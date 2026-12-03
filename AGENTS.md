@@ -21,9 +21,11 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 
 | 位置 | 保留职责 |
 | --- | --- |
-| `src/server/`、`src/worker/` | SQLite、内容寻址存储、任务队列、租约、素材修订、审核、通用 ZIP 和 Godot 导出。 |
+| `src/server/catalog/` | 按项目与样式、资产与修订、Blob、上传与媒体职责拆分的目录服务。 |
+| `src/server/api/routes/` | 按项目、资产、任务、导出职责拆分的 Fastify 路由。 |
+| `src/server/`、`src/worker/` | SQLite、内容寻址存储、任务队列、租约、审核、通用 ZIP 和 Godot 导出。 |
 | `src/contracts/`、`src/domain/`、`schemas/v1/` | 现有资产合同、样式合同、清单校验和前述模块依赖的纯规则。 |
-| `src/server/main.ts`、`src/server/api.ts` | Fastify 服务与 `/api/v1` 路由，覆盖项目、样式、资产、修订、审核、任务状态、健康检查和导出。 |
+| `src/server/main.ts`、`src/server/api.ts` | Fastify 启动入口与路由装配，具体路由位于 `src/server/api/routes/`。 |
 | `scripts/migrate.ts` | 初始化及升级 SQLite。 |
 
 当前后端提供资产持久化和导出。PixelForge 的生产入口、程序化引擎、MCP 和双语工作台按首版需求建设。结构化错误和语言协商以项目自身的 API 合同维护，简体中文是首版工作的一部分。当前道具和角色精灵的导出路径由 TypeScript 执行，接入确实需要 Python 的引擎后再安装其依赖。
