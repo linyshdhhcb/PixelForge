@@ -1,0 +1,50 @@
+import path from "node:path";
+
+/**
+ * Configuração local (02 §persistência). O catálogo fica fora do build em
+ * `PIXELFORGE_DATA_DIR`; API e worker compartilham o mesmo diretório.
+ */
+
+export interface StudioPaths {
+  dataDir: string;
+  database: string;
+  blobs: string;
+  staging: string;
+  exports: string;
+  backups: string;
+  dev: string;
+}
+
+export interface StudioConfig {
+  paths: StudioPaths;
+  /** Reserva mínima de disco antes de gravar staging/blobs. */
+  minFreeBytes: number;
+  /** Prazo da reserva de um job; o worker renova a cada terço. */
+  leaseMs: number;
+}
+
+/** Os comandos do Bun são executados na raiz do repositório. */
+export const REPO_ROOT = path.resolve(process.env.PIXELFORGE_ROOT ?? process.cwd());
+
+export function resolvePaths(dataDir: string): StudioPaths {
+  const root = path.resolve(dataDir);
+  return {
+    dataDir: root,
+    database: path.join(root, "studio.sqlite"),
+    blobs: path.join(root, "blobs"),
+    staging: path.join(root, "staging"),
+    exports: path.join(root, "exports"),
+    backups: path.join(root, "backups"),
+    dev: path.join(root, "dev"),
+  };
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): StudioConfig {
+  const dataDir = env.PIXELFORGE_DATA_DIR ?? path.join(REPO_ROOT, "data");
+  return {
+    paths: resolvePaths(dataDir),
+    minFreeBytes: Number(env.PIXELFORGE_MIN_FREE_BYTES ?? 256 * 1024 * 1024),
+    leaseMs: Number(env.PIXELFORGE_LEASE_MS ?? 30_000),
+  };
+}
+

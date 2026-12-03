@@ -1,0 +1,107 @@
+import { expect, test } from "bun:test";
+import { createImage, encodePng, fillRect } from "@/lib/media/png";
+import { readZip } from "@/lib/zip";
+import { buildApi } from "./api";
+import { createAsset, getRevision, publishRevision, reviewRevision } from "./catalog/catalog";
+import { makeTestStudio } from "./testing";
+
+test.each(["portable-v1", "godot-v1"] as const)("queues and downloads a sprite and clip as %s", async (profile) => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  try {
+    const { db, clock } = studio;
+    const created = await api.inject({ method: "POST", url: "/api/v1/projects", payload: { name: "PixelForge fixture" } });
+    expect(created.statusCode).toBe(201);
+    const { project: { id: projectId } } = created.json<{ project: { id: string } }>();
+    const image = createImage(16, 16);
+    fillRect(image, 3, 3, 7, 7, [225, 90, 35, 255]);
+    const png = encodePng(image);
+    const stored = await studio.blobs.putBytes(png);
+    const blob = { sha256: stored.sha256, bytes: stored.bytes, mime: "image/png", modality: "raster" as const, metadata: { width: 16, height: 16 } };
+    const logicalSize = [16, 16];
+    const pivot = [8, 12];
+    const rect = [0, 0, 16, 16];
+    const items = [
+      { family: "item" as const, kind: "consumable", name: "Potion", payload: { itemKey: "potion", representations: [{ role: "world", state: "default", fileId: "image", rect, sourceOffset: [0, 0], logicalSize, pivot }] } },
+      { family: "character" as const, kind: "clip", name: "Cat Idle", payload: { rigRevisionId: null, motionRevisionId: null, action: "idle", state: null, stance: null, direction: "S", logicalSize, pivot, margins: { left: 0, right: 0, top: 0, bottom: 0 }, playback: "loop", frames: [{ frameId: "idle-1", durationMs: 80, layers: [{ partId: "body", fileId: "image", rect, offset: [0, 0] }], sockets: [], rootOffset: [0, 0] }], events: [] } },
+    ];
+    const revisionIds = items.map(({ payload, ...input }) => {
+      const { id: assetId } = createAsset(db, clock, { projectId, ...input });
+      const revision = publishRevision(db, clock, {
+        projectId, assetId, payload, origin: "generation", styleRevisionId: null,
+        files: [{ fileKey: "image", role: "normalized", idx: 0, blob }],
+      });
+      return reviewRevision(db, clock, { projectId, assetId, revisionId: revision.id, expectedActiveRevisionId: null, decision: "approve", reason: null }).revision.id;
+    });
+
+    const projectUrl = `/api/v1/projects/${projectId}`;
+    const exportsUrl = `${projectUrl}/exports`;
+    const submission = { method: "POST" as const, url: exportsUrl, headers: { "idempotency-key": profile }, payload: { revisionIds, profile } };
+    const queued = await api.inject(submission);
+    expect(queued.statusCode).toBe(202);
+    const location = queued.headers.location!;
+    expect(location).toStartWith(`${exportsUrl}/`);
+    expect((await api.inject(submission)).headers.location).toBe(location);
+    expect((await api.inject(`${location}/download`)).statusCode).toBe(404);
+    expect(await studio.runner().runOnce()).toBe(true);
+    expect((await api.inject(location)).json()).toMatchObject({ export: { state: "ready" } });
+    const download = await api.inject(`${location}/download`);
+    expect(download.statusCode).toBe(200);
+    expect(download.headers["content-type"]).toBe("application/zip");
+    expect(Number(download.headers["content-length"])).toBe(download.rawPayload.length);
+    const archive = readZip(download.rawPayload);
+    const manifest = JSON.parse(new TextDecoder().decode(archive.read("manifest.json")));
+    expect(manifest.entries).toHaveLength(2);
+    for (const file of manifest.files) expect(Buffer.from(archive.read(file.path))).toEqual(Buffer.from(png));
+    if (profile === "godot-v1") {
+      expect(new TextDecoder().decode(archive.read("godot/project.godot"))).toContain("gallery.tscn");
+      expect(archive.paths.some((path) => path.startsWith("godot/scenes/") && path.endsWith(".tscn"))).toBe(true);
+    }
+
+    const fileId = getRevision(db, projectId, revisionIds[0]!).files[0]!.id;
+    const mediaUrl = `${projectUrl}/media/${fileId}`;
+    const media = await api.inject(mediaUrl);
+    expect(media.statusCode).toBe(200);
+    expect(media.rawPayload).toEqual(Buffer.from(png));
+    const cached = await api.inject({ url: mediaUrl, headers: { "if-none-match": media.headers.etag } });
+    expect(cached.statusCode).toBe(304);
+    expect(cached.rawPayload).toHaveLength(0);
+  } finally {
+    await api.close();
+    studio.cleanup();
+  }
+});
+
+test("rejects invalid hosts, cross-origin mutations and invalid request bodies", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  try {
+    const url = "/api/v1/projects";
+    const health = await api.inject("/api/v1/health");
+    expect(health.statusCode).toBe(200);
+    expect(health.json()).toMatchObject({ sqlite: { schemaVersion: 6 }, worker: { online: false } });
+
+    const host = await api.inject({ url, headers: { host: "example.test" } });
+    expect(host.statusCode).toBe(403);
+    expect(host.json().code).toBe("forbidden_host");
+
+    const origin = await api.inject({ method: "POST", url, headers: { origin: "https://example.test" }, payload: { name: "Test" } });
+    expect(origin.statusCode).toBe(403);
+    expect(origin.json().code).toBe("forbidden_origin");
+
+    const malformed = await api.inject({ method: "POST", url, headers: { "content-type": "application/json" }, payload: "{" });
+    expect(malformed.statusCode).toBe(422);
+    expect(malformed.json().code).toBe("validation_failed");
+
+    const oversized = await api.inject({ method: "POST", url, payload: { name: "x".repeat(1024 * 1024) } });
+    expect(oversized.statusCode).toBe(413);
+    expect(oversized.json().code).toBe("payload_too_large");
+
+    const emptyRetry = await api.inject({ method: "POST", url: `${url}/missing/jobs/missing/retry`, headers: { "content-type": "application/json" } });
+    expect(emptyRetry.statusCode).toBe(404);
+    expect(emptyRetry.json().code).toBe("not_found");
+  } finally {
+    await api.close();
+    studio.cleanup();
+  }
+});
