@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { AssetPreview as AssetPreviewData } from "../../src/contracts/asset-plan";
 import type { copy } from "./prop-copy";
 
@@ -13,9 +13,11 @@ export function AssetPreview({ image, src, preview, t }: Props) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [tiled, setTiled] = useState(false);
+  const phaseId = useId();
   const frame = preview?.frames[index];
   const last = index === (preview?.frames.length ?? 0) - 1;
   const total = preview?.frames.reduce((ms, item) => ms + (item.durationMs ?? 100), 0);
+  const currentStage = preview?.stages?.findLast(stage => index >= stage.firstFrame);
 
   useEffect(() => {
     if (!playing || preview?.kind !== "animation" || !frame) return;
@@ -78,8 +80,30 @@ export function AssetPreview({ image, src, preview, t }: Props) {
             {playing ? t.pause : t.play}
           </button>
           <span className="metrics" data-frame={frame.name}>
+            {currentStage && `${t.phases[currentStage.stage]} · `}
             {t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
           </span>
+        </div>
+      )}
+      {!!preview.stages?.length && (
+        <div className="preview-tools">
+          {preview.stages.length > 1 && <div className="preview-option">
+            <label htmlFor={phaseId}>{t.phase}</label>
+            <select id={phaseId} value={currentStage?.firstFrame} onChange={event => {
+              setPlaying(false);
+              setIndex(Number(event.target.value));
+            }}>
+              {preview.stages.map(stage => <option value={stage.firstFrame} key={stage.stage}>{t.phases[stage.stage]}</option>)}
+            </select>
+          </div>}
+          <button type="button" className="outline" disabled={index === 0} onClick={() => {
+            setPlaying(false);
+            setIndex(index - 1);
+          }}>{t.previousFrame}</button>
+          <button type="button" className="outline" disabled={last} onClick={() => {
+            setPlaying(false);
+            setIndex(index + 1);
+          }}>{t.nextFrame}</button>
         </div>
       )}
     </>

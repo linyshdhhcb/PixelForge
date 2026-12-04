@@ -36,10 +36,15 @@ export function AssetPlanPanel({ plan, changes, selected, disabled, submitting, 
         </div>
         {plan.intent.assets.filter(asset => asset.profile === profile).map(asset => {
           const slots = plan.slots.filter(slot => slot.spec.key === asset.key);
+          const effect = slots[0]?.spec.effect;
+          const direction = slots[0]?.spec.variant.direction as keyof typeof t.directions | undefined;
           return (
             <fieldset key={asset.key} className="plan-asset">
               <legend>{asset.name}</legend>
               <p>{asset.description}</p>
+              {effect && <p className="metrics">
+                {t.elements[effect.element]} · {t.intensities[effect.intensity ?? "medium"]} · {direction ? t.directions[direction] : t.fixedView}
+              </p>}
               {slots.length > 1 && selectButton(slots, t.selectAsset, t.clearAsset)}
               <ul className="plan-slots">
                 {slots.map(slot => (
@@ -50,6 +55,7 @@ export function AssetPlanPanel({ plan, changes, selected, disabled, submitting, 
                       <span>
                         <span>{slot.spec.variant.label}</span>
                         <small>{t.requirements[slot.requirement]} · {slot.spec.size} × {slot.spec.size} px
+                          {slot.spec.variant.stageDurationMs && ` · ${slot.spec.variant.stageDurationMs} ms`}
                           {slot.blockedBy.map(reason => ` · ${t.blockers[reason]}`)}</small>
                       </span>
                     </label>

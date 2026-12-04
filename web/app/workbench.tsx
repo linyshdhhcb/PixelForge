@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PropBrief, PropSpec } from "../../src/contracts/static-prop";
 import type { SpritePlan } from "../../src/contracts/sprite-plan";
-import type { PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
+import type { EffectStage, PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
 import { AssetPlanPanel, isRunnable } from "./asset-plan-panel";
 import { AssetPreview } from "./asset-preview";
 import { CharacterMotionPicker, type CharacterMotion } from "./character-motion-picker";
@@ -12,7 +12,8 @@ import { copy } from "./prop-copy";
 type Locale = PropBrief["locale"];
 type Prepared = { planId: string; plan: PlanIR; model: string; changes: { affected: string[]; removed: string[] } | null };
 type LegacyResult = { fileId: string; spec: SpritePlan | PropSpec };
-type Slot = { id: string; name: string; label: string; motion?: CharacterMotion; artifact: SlotOutput | null; error: unknown };
+type Slot = { id: string; name: string; label: string; motion?: CharacterMotion; effectStage?: EffectStage | "sequence";
+  artifact: SlotOutput | null; error: unknown };
 type RunEvent = { seq: number; kind: keyof (typeof copy)["en"]["events"]; slotId: string | null };
 type Job = {
   id: string;
@@ -206,8 +207,10 @@ export function PropWorkbench() {
     finally { setBusy(null); }
   }
 
-  const generated = slots.flatMap(slot => slot.artifact ? [{ ...slot.artifact, slotId: slot.id, name: slot.name, motion: slot.motion }] : []);
-  const selectedArtifact = generated.find(artifact => artifact.fileId === previewId) ?? generated[0];
+  const generated = slots.flatMap(slot => slot.artifact
+    ? [{ ...slot.artifact, slotId: slot.id, name: slot.name, motion: slot.motion, effectStage: slot.effectStage }] : []);
+  const selectedArtifact = generated.find(artifact => artifact.fileId === previewId)
+    ?? generated.find(artifact => artifact.effectStage === "sequence") ?? generated[0];
   const choices = generated.filter((artifact, index) => !artifact.motion ||
     generated.findIndex(item => item.motion?.assetKey === artifact.motion!.assetKey) === index);
   const legacy = job?.state === "succeeded" && job.result && "spec" in job.result ? job.result : null;
@@ -215,6 +218,7 @@ export function PropWorkbench() {
     title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
   const project = jobRef ? `/api/v1/projects/${jobRef.projectId}` : "";
   const media = result ? `${project}/media/${result.fileId}` : undefined;
+  const effectCell = selectedArtifact?.effectStage ? selectedArtifact.preview?.frames[0]?.rect : undefined;
   const status = job
     ? job.cancelRequested && job.state === "running" ? t.cancelling
       : job.state === "running" ? (job.stage === "process" ? t.process : job.stage === "publish" ? t.publish : t.prepare)
@@ -265,7 +269,9 @@ export function PropWorkbench() {
           <section className="preview" aria-labelledby="preview-title">
             <div className="canvas-bar">
               <h2 id="preview-title">{t.preview}</h2>
-              {result && <span className="metrics">{result.width} × {result.height} px</span>}
+              {result && <span className="metrics" title={effectCell ? `${t.atlas} ${result.width} × ${result.height} px` : undefined}>
+                {effectCell?.[2] ?? result.width} × {effectCell?.[3] ?? result.height} px
+              </span>}
             </div>
             <div className="canvas">
               {result && media
