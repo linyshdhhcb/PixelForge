@@ -459,6 +459,12 @@ export const TilemapPayload = z
     entrances: z.array(MapEntrance).max(64),
     /** Passagens exigidas entre entradas (conferidas ao publicar). */
     passages: z.array(z.strictObject({ from: Id, to: Id })).max(64),
+    generatedLayers: z.strictObject({
+      image: z.strictObject({ fileId: Id, rect: Rect }),
+      atlas: z.strictObject({ fileId: Id, rect: Rect }),
+      layers: z.strictObject({ fileId: Id, rect: Rect }),
+      roadMasks: z.array(z.int().min(0).max(15)),
+    }).optional(),
   })
   .superRefine((m, ctx) => {
     const [cols, rows] = m.size;
@@ -468,6 +474,9 @@ export const TilemapPayload = z
     }
     const inside = (c: readonly [number, number]) => c[0] < cols && c[1] < rows;
     const t = m.terrain;
+    if (m.generatedLayers && m.generatedLayers.roadMasks.length !== cols * rows) {
+      localizedIssue(ctx, tx("Camada de estradas deve cobrir o mapa", "The road layer must cover the map"), ["generatedLayers", "roadMasks"]);
+    }
     const expectMode = m.projection === "side" ? "side" : m.projection === "isometric" ? "isometric" : "corner";
     if (t.mode !== expectMode) localizedIssue(ctx, tx(`Projeção ${m.projection} usa terreno ${expectMode}`, `Projection ${m.projection} uses ${expectMode} terrain`), ["terrain", "mode"]);
     const lengths: [string, number, number][] =

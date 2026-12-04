@@ -164,6 +164,12 @@ export function entryRefs(entry: ManifestEntry): EntryRefs {
       entry.payload.objects.forEach((o, i) =>
         rev(o.objectRevisionId, [P, "objects", i, "objectRevisionId"], true, [{ family: "map", kinds: ["object"] }]),
       );
+      if (entry.payload.generatedLayers) {
+        for (const layer of ["image", "atlas", "layers"] as const) {
+          const image = entry.payload.generatedLayers[layer];
+          raster(image.fileId, image.rect, [P, "generatedLayers", layer]);
+        }
+      }
       break;
 
     case "ui":
