@@ -3,9 +3,13 @@ import { HexColor, Id, Sha256Hex, Slug } from "./common";
 import { PROP_LOCALES } from "./static-prop";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
-export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop"]);
+export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
+  "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
+export const Season = z.enum(["spring", "summer", "autumn", "winter"]);
+export const GrowthStage = z.enum(["seed", "sprout", "growing", "mature", "withered"]);
+export const PortraitExpression = z.enum(["neutral", "happy", "surprised"]);
 export const PlanDirection = z.enum(["N", "E", "S", "W", "NE", "SE", "SW", "NW"]);
 const Key = Slug.max(32);
 const Subset = z.array(HexColor).min(2).max(12);
@@ -14,12 +18,20 @@ const Variant = z.strictObject({
   label: z.string().trim().min(1).max(60),
   color: HexColor.optional(),
   state: ProductionState.optional(),
+  season: Season.optional(),
+  growth: GrowthStage.optional(),
+  expression: PortraitExpression.optional(),
+  direction: PlanDirection.optional(),
+  action: Key.optional(),
   requirement: z.enum(["required", "optional", "excluded"]).default("required"),
 });
 
 export const AssetRequest = z.strictObject({
   key: Key, name: z.string().trim().min(1).max(80), profile: AssetProfileId,
   production: ProductionType.optional(),
+  archetype: Key.optional(),
+  seed: z.number().int().min(0).max(0xffffffff).optional(),
+  color: HexColor.optional(),
   description: z.string().trim().min(1).max(300), size: z.number().int().min(1).max(1024).optional(),
   glyphs: z.string().min(1).max(48).optional(),
   variants: z.array(Variant).max(12).default([]),
@@ -63,12 +75,16 @@ export interface AssetSpec {
   name: string;
   profile: AssetProfileId;
   production?: ProductionType;
+  archetype?: string;
+  seed?: number;
+  color?: string;
   form: "still" | "clip" | "tile" | "layout";
   description: string;
   glyphs?: string;
   size: number;
   palette: { policy: "guided" | "strict"; colors: string[] };
-  variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState> };
+  variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
+    season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression> };
 }
 export interface EngineChoice {
   id: string;

@@ -1,4 +1,4 @@
-import { ProductionState, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
+import { GrowthStage, ProductionState, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
   type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
 import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -17,9 +17,16 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
   if (asset.profile === "character") {
     const directions = [...new Set(asset.directions.length ? asset.directions : ["N", "E", "S", "W"])];
     const actions = [...new Set(asset.actions.length ? asset.actions : ["idle", "walk"])];
-    const combinations = directions.flatMap(direction => actions.map(action => ({
+    const pairs = asset.variants.filter(variant => variant.direction && variant.action && !variant.expression);
+    const combinations = pairs.length && (asset.production === "npc" || asset.production === "creature")
+      ? pairs.map(({ key, direction, action }) => ({ key, direction: direction!, action: action! }))
+      : directions.flatMap(direction => actions.map(action => ({
       key: `${direction.toLowerCase()}-${action}`, direction, action,
-    })));
+      })));
+    if (asset.production === "npc" && asset.variants.some(variant => variant.expression) &&
+        !combinations.some(variant => variant.direction === "S" && variant.action === "idle")) {
+      combinations.push({ key: "s-idle", direction: "S", action: "idle" });
+    }
     const extra = asset.variants.filter(variant => !combinations.some(({ key }) => variant.key === key));
     const fixedColor = extra.length === 1 && extra[0]?.requirement === "required" ? extra[0].color : undefined;
     const coverage = combinations.map(({ key, direction, action }) => {
@@ -29,7 +36,19 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
         requirement: override?.requirement ?? "required" as const,
       };
     });
-    return fixedColor ? coverage : [...coverage, ...extra.map(({ requirement, ...variant }) => ({ requirement, variant }))];
+    return fixedColor && !extra[0]?.expression ? coverage : [...coverage, ...extra.map(({ requirement, ...variant }) => ({ requirement, variant }))];
+  }
+  if (asset.production === "tree" || asset.production === "crop") {
+    const definitions = asset.production === "tree"
+      ? { spring: ["春季", "Spring"], summer: ["夏季", "Summer"], autumn: ["秋季", "Autumn"], winter: ["冬季", "Winter"] }
+      : { seed: ["播种", "Seed"], growing: ["生长", "Growing"], mature: ["成熟", "Mature"] };
+    const choices = asset.variants.length ? asset.variants : Object.entries(definitions).map(([key, labels]) =>
+      ({ key, label: labels[locale === "zh-CN" ? 0 : 1]!, requirement: "required" as const }));
+    return choices.map(({ requirement, ...variant }) => ({ requirement, variant: {
+      ...variant,
+      season: ("season" in variant ? variant.season : undefined) ?? Season.safeParse(variant.key).data,
+      growth: ("growth" in variant ? variant.growth : undefined) ?? GrowthStage.safeParse(variant.key).data,
+    } }));
   }
   if (asset.production === "chest" || asset.production === "button") {
     if (asset.variants.length) {
@@ -92,27 +111,33 @@ export function compilePlan(input: {
     const profile = assetProfiles[asset.profile];
     const size = asset.size ?? profile.defaultSize;
     const { conflict, ...palette } = resolvedPalette(style.palette, input.palette, asset.palette);
-    const rows = variants(asset, input.locale ?? "en").map(({ variant, requirement }): PlanSlot => {
-      const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip" : profile.form;
+    const rows: PlanSlot[] = [];
+    for (const { variant, requirement } of variants(asset, input.locale ?? "en")) {
+      const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
+        : (asset.production === "npc" || asset.production === "creature") && variant.action !== "walk" ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
-        description: asset.description, glyphs: asset.glyphs, size, palette, variant };
+        description: asset.description, glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant };
       const blockedBy: PlanBlocker[] = [];
       if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
-      const dimensionsUnsupported = asset.profile === "character" ? !variant.direction
+      const dimensionsUnsupported = asset.profile === "character" ? !variant.direction && !(asset.production === "npc" && variant.expression)
         : asset.directions.length > 0 || asset.actions.length > 0;
       if (dimensionsUnsupported) blockedBy.push("unsupported_dimensions");
-      if (conflict || (palette.policy === "strict" && variant.color && !palette.colors.includes(variant.color.toLowerCase()))) {
+      if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {
         blockedBy.push("style_conflict");
       }
-      if (noRequiredDependency || dependencies.some(slot => slot.blockedBy.length)) blockedBy.push("dependency_unavailable");
+      const portraitBase = variant.expression
+        ? rows.find(row => row.spec.variant.direction === "S" && row.spec.variant.action === "idle") : undefined;
+      const slotDependencies = portraitBase ? [...dependencies, portraitBase] : dependencies;
+      if (noRequiredDependency || slotDependencies.some(slot => slot.blockedBy.length || slot.requirement === "excluded") ||
+          (asset.production === "npc" && variant.expression && !portraitBase)) blockedBy.push("dependency_unavailable");
       const engine = requirement === "excluded" ? null : route(spec);
       if (!engine && !blockedBy.length && requirement !== "excluded") blockedBy.push("capability_unavailable");
       const digest = canonicalDigest({
         compiler: PROFILE_VERSION, spec, styleId: style.id, styleDigest: style.digest,
-        engine, dependencies: dependencies.map(slot => slot.digest),
+        engine, dependencies: slotDependencies.map(slot => slot.digest),
       });
-      return { id: `${key}:${variant.key}`, spec, requirement, dependencies: dependencies.map(slot => slot.id), engine, blockedBy, digest };
-    });
+      rows.push({ id: `${key}:${variant.key}`, spec, requirement, dependencies: slotDependencies.map(slot => slot.id), engine, blockedBy, digest });
+    }
     slots.push(...rows);
     if (slots.length > 128) throw new PlanProblem("too_many_slots");
     visiting.delete(key);
