@@ -9,6 +9,7 @@ import type { Studio } from "../studio";
 import { interpretPropBrief } from "./prop-brief";
 import { PROP_ENGINE_VERSION, renderStaticProp } from "./prop-renderer";
 import { generateAgentProp } from "./agent-props";
+import { executeAssetPlan } from "./execute-asset-plan";
 import { publishGeneratedProp } from "./publish-prop";
 
 const templates = {
@@ -42,6 +43,7 @@ const FrozenPropRequest = PropSubmission.extend({
 
 export const generateStaticProp: JobHandler = async (ctx) => {
   const input: unknown = JSON.parse(ctx.job.request_json);
+  if (input && typeof input === "object" && "type" in input && input.type === "asset-plan/1") return executeAssetPlan(ctx, input);
   if (input && typeof input === "object" && "planId" in input) return generateAgentProp(ctx, input);
   const request = FrozenPropRequest.safeParse(input);
   if (!request.success) {

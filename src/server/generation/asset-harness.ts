@@ -1,0 +1,179 @@
+import { z } from "zod";
+import { AssetIntent, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
+import { Id } from "@/contracts/common";
+import { PROP_LOCALES } from "@/contracts/static-prop";
+import { directAssetPlan } from "@/agent/asset-director";
+import { activePlannerModel } from "@/agent/pi-session";
+import { changedSlots, compilePlan, PlanProblem } from "@/domain/production/compile-plan";
+import { canonicalDigest } from "@/domain/canonical-json";
+import { tx } from "@/i18n/locales";
+import { getProject, getStyleRevision } from "../catalog/catalog";
+import type { Db } from "../db/connection";
+import { DomainFailure } from "../errors";
+import { jobView } from "../services";
+import type { Studio } from "../studio";
+import { iso, newId, parseJson } from "../util";
+import { routeEngine } from "./engines";
+
+export const AssetRunRequest = z.strictObject({
+  type: z.literal("asset-plan/1"), planId: Id, digest: z.string().length(64), slots: z.array(Id).min(1).max(24),
+  modelRuns: z.number().int().min(0).max(24),
+  outputBytes: z.number().int().min(1024).max(16 * 1024 * 1024),
+  locale: z.enum(PROP_LOCALES),
+  planner: z.strictObject({ id: z.string(), fingerprint: z.string().length(64) }),
+});
+export type AssetRunRequest = z.infer<typeof AssetRunRequest>;
+
+export function lookupAssetPlan(db: Db, projectId: string, planId: string) {
+  const row = db.get<{ plan_json: string; previous_id: string | null; locale: PlanBrief["locale"]; model_id: string | null; model_fingerprint: string | null }>(
+    "SELECT plan_json, previous_id, locale, model_id, model_fingerprint FROM asset_plans WHERE id = :id AND project_id = :project",
+    { id: planId, project: projectId },
+  );
+  if (!row) throw new DomainFailure("not_found", tx("Plano não encontrado neste projeto", "Asset plan not found in this project"));
+  return {
+    plan: JSON.parse(row.plan_json) as PlanIR, previousPlanId: row.previous_id, locale: row.locale,
+    planner: row.model_id && row.model_fingerprint ? { id: row.model_id, fingerprint: row.model_fingerprint } : null,
+  };
+}
+
+export async function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown) {
+  const project = getProject(studio.db, projectId);
+  if (!project.activeStyleRevisionId) throw new DomainFailure("validation_failed", tx("O projeto precisa de um estilo ativo", "The project needs an active style"));
+  const style = getStyleRevision(studio.db, projectId, project.activeStyleRevisionId);
+  const previous = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId).plan : undefined;
+  const planned = intentInput === undefined
+    ? await directAssetPlan(brief, style.payload.palette, studio.config.paths.dataDir, previous?.intent)
+    : { value: AssetIntent.parse(intentInput), model: null };
+  let plan: PlanIR;
+  try {
+    plan = compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
+      palette: brief.palette, locale: brief.locale, budget: brief.budget, route: routeEngine });
+  } catch (error) {
+    if (!(error instanceof PlanProblem)) throw error;
+    throw new DomainFailure("validation_failed", tx("O plano tem dependências ou variantes inválidas", "Plan contains invalid dependencies or variants"),
+      { reason: error.reason, key: error.key });
+  }
+  const planId = newId("apn");
+  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at)
+    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now)`,
+    { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
+      locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
+      plan: JSON.stringify(plan), now: iso(studio.clock.now()) });
+  return { planId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+}
+
+export function getCachedOutput(db: Db, projectId: string, digest: string): SlotOutput | null {
+  const row = db.get<{ output_json: string }>(`SELECT o.output_json FROM asset_plan_outputs o
+    JOIN asset_revisions r ON r.id = o.revision_id AND r.project_id = o.project_id
+    JOIN assets a ON a.id = r.asset_id AND a.project_id = o.project_id
+    WHERE o.project_id = :project AND o.digest = :digest AND r.status = 'approved' AND a.archived_at IS NULL`,
+    { project: projectId, digest });
+  return parseJson<SlotOutput>(row?.output_json);
+}
+
+export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale">) {
+  return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, locale: execution.locale });
+}
+
+export function sharedRecipeKey(slot: PlanSlot, plan: PlanIR, execution: Pick<AssetRunRequest, "planner" | "locale">) {
+  if (slot.spec.production !== "chest" && slot.spec.production !== "button") return null;
+  const { variant, ...asset } = slot.spec;
+  return canonicalDigest({ asset, color: variant.color?.toLowerCase(), style: plan.styleDigest, engine: slot.engine?.version,
+    compiler: plan.compilerVersion, model: execution.planner.fingerprint, locale: execution.locale });
+}
+
+export function getSharedRecipe(db: Db, projectId: string, digest: string | null) {
+  if (!digest) return null;
+  const row = db.get<{ recipe_json: string }>(
+    "SELECT recipe_json FROM pixelbolt_recipes WHERE project_id = :project AND digest = :digest", { project: projectId, digest });
+  return parseJson<unknown>(row?.recipe_json);
+}
+
+export function artifactBytes(artifact: SlotOutput) {
+  return artifact.bytes + (artifact.metadataBytes ?? 0);
+}
+
+export function addRunEvent(db: Db, jobId: string, now: string, kind: string, slotId?: string, details?: unknown) {
+  db.run("INSERT INTO asset_plan_events (job_id, kind, slot_id, details_json, created_at) VALUES (:job, :kind, :slot, :details, :now)",
+    { job: jobId, kind, slot: slotId ?? null, details: details === undefined ? null : JSON.stringify(details), now });
+}
+
+export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string) {
+  const view = lookupAssetPlan(studio.db, projectId, input.planId);
+  const { plan } = view;
+  if (plan.digest !== input.digest) throw new DomainFailure("revision_conflict", tx("Confirme a versão atual do plano", "Confirm the current plan revision"));
+  const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
+  const selected = new Set<string>();
+
+  function include(id: string) {
+    if (selected.has(id)) return;
+    const slot = byId.get(id);
+    if (!slot || slot.requirement === "excluded" || slot.blockedBy.length || !slot.engine) {
+      throw new DomainFailure("capability_missing", tx("Variante indisponível", "Selected variant is unavailable"), { slotId: id, reasons: slot?.blockedBy });
+    }
+    selected.add(id);
+    slot.dependencies.forEach(include);
+  }
+  input.slotIds.forEach(include);
+  const slots = plan.slots.filter(slot => selected.has(slot.id));
+  const modelRuns = input.modelRuns ?? plan.budget.maxModelRuns;
+  const planner = activePlannerModel();
+  if (view.planner && view.planner.fingerprint !== planner.fingerprint) {
+    throw new DomainFailure("revision_conflict", tx("O modelo mudou desde o planejamento", "The model changed after this plan was created"));
+  }
+  const request: AssetRunRequest = { type: "asset-plan/1", planId: input.planId, digest: plan.digest,
+    slots: slots.map(slot => slot.id), modelRuns, outputBytes: plan.budget.maxOutputBytes, locale: view.locale, planner };
+
+  return studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey,
+    apply: jobId => {
+      const estimates = slots.map(slot => ({ slot, cached: getCachedOutput(studio.db, projectId, slotCacheKey(slot, request)) }));
+      const recipeKeys = new Set<string>();
+      let modelEstimate = 0;
+      let byteEstimate = 0;
+      for (const { slot, cached } of estimates) {
+        byteEstimate += cached ? artifactBytes(cached) : slot.engine!.outputBytes;
+        if (cached) continue;
+        const key = sharedRecipeKey(slot, plan, request) ?? slot.id;
+        if (recipeKeys.has(key)) continue;
+        recipeKeys.add(key);
+        if (!getSharedRecipe(studio.db, projectId, key)) modelEstimate += slot.engine!.modelRuns;
+      }
+      if (modelRuns > plan.budget.maxModelRuns || modelEstimate > modelRuns || slots.length > plan.budget.maxVariants ||
+          byteEstimate > plan.budget.maxOutputBytes) {
+        throw new DomainFailure("budget_exceeded", tx("A seleção excede o orçamento do plano", "Selected work exceeds the plan budget"),
+          { modelEstimate, byteEstimate, variants: slots.length, budget: plan.budget });
+      }
+      addRunEvent(studio.db, jobId, iso(studio.clock.now()), "plan.confirmed", undefined,
+        { planId: input.planId, digest: plan.digest, selected: request.slots, reservedModelRuns: modelRuns, reservedBytes: request.outputBytes });
+    },
+  });
+}
+
+export type SlotCheckpoint = { output?: SlotOutput; recipe?: unknown };
+export type RunEvent = { seq: number; kind: string; slotId: string | null; details: unknown; createdAt: string };
+
+export function readRun(studio: Studio, projectId: string, jobId: string, after?: number) {
+  const job = studio.queue.getForProject(projectId, jobId);
+  const request = AssetRunRequest.safeParse(parseJson(job.request_json));
+  if (!request.success) throw new DomainFailure("not_found", tx("Execução de plano não encontrada", "Asset plan run not found"));
+  const parts = new Map(studio.queue.parts(jobId).map(part => [part.part_key, part]));
+  const { plan } = lookupAssetPlan(studio.db, projectId, request.data.planId);
+  const slotsById = new Map(plan.slots.map(slot => [slot.id, slot]));
+  const rows = studio.db.all<{ seq: number; kind: string; slot_id: string | null; details_json: string | null; created_at: string }>(
+    after === undefined
+      ? "SELECT * FROM (SELECT * FROM asset_plan_events WHERE job_id = :job ORDER BY seq DESC LIMIT 100) ORDER BY seq"
+      : "SELECT * FROM asset_plan_events WHERE job_id = :job AND seq > :after ORDER BY seq LIMIT 100",
+    after === undefined ? { job: jobId } : { job: jobId, after },
+  );
+  const events: RunEvent[] = rows.map(row => ({ seq: row.seq, kind: row.kind, slotId: row.slot_id, details: parseJson(row.details_json), createdAt: row.created_at }));
+  return {
+    job: jobView(studio, job), planId: request.data.planId, events,
+    slots: request.data.slots.map(id => {
+      const part = parts.get(id);
+      const checkpoint = parseJson<SlotCheckpoint>(part?.processed_json);
+      return { id, name: slotsById.get(id)?.spec.name ?? id, label: slotsById.get(id)?.spec.variant.label ?? id,
+        artifact: checkpoint?.output ?? null, error: parseJson(part?.error_json), remoteState: part?.remote_state ?? "not_sent" };
+    }),
+    digest: canonicalDigest({ plan: plan.digest, selection: request.data.slots }),
+  };
+}
