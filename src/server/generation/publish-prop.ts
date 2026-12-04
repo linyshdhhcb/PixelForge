@@ -1,49 +1,73 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createAsset, publishRevision, reviewRevision } from "../catalog/catalog";
+import type { PublishFile } from "../catalog/assets";
 import type { HandlerContext } from "../jobs/context";
+import type { StoredBlob } from "../storage/blob-store";
+import type { Graphic } from "./pixelbolt";
 
-export async function publishGeneratedProp(ctx: HandlerContext, input: {
+type GeneratedProp = {
   name: string;
   kind: string;
   itemKey: string;
   size: number;
   styleRevisionId: string;
-  image: { png: Uint8Array; pivot: readonly number[]; foreground: number; paletteColors: number };
+  image: { png: Uint8Array; pivot: readonly number[]; foreground: number; paletteColors: number;
+    width?: number; height?: number; catalog?: Graphic["catalog"]; preview?: Graphic["preview"] };
   provenance: Record<string, unknown>;
+  state?: string;
+  role?: "icon" | "world";
   result: Record<string, unknown>;
-}) {
+};
+
+export async function stageProp(ctx: HandlerContext, png: Uint8Array, name = "prop") {
+  const stagedFile = path.join(ctx.workDir, `${name}.png`);
+  await writeFile(stagedFile, png, { flag: "wx" });
+  ctx.checkpoint();
+  return ctx.blobs.putFile(stagedFile);
+}
+
+export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, stored: StoredBlob, metadata?: StoredBlob) {
   const { job, db, clock } = ctx;
   const projectId = job.project_id;
   const { size, image, styleRevisionId } = input;
-  const stagedFile = path.join(ctx.workDir, "prop.png");
-  await writeFile(stagedFile, image.png, { flag: "wx" });
-  ctx.checkpoint();
-  const stored = await ctx.blobs.putFile(stagedFile);
-  ctx.queue.setStage(ctx.attempt, "publish");
-
-  ctx.queue.succeed(ctx.attempt, () => {
-    const asset = createAsset(db, clock, { projectId, family: "item", kind: input.kind, name: input.name });
-    const revision = publishRevision(db, clock, {
-      projectId, assetId: asset.id, styleRevisionId, origin: "generation", jobAttemptId: ctx.attempt.id,
-      payload: {
-        itemKey: input.itemKey,
-        representations: [{
-          role: "world", state: "default", fileId: "prop", rect: [0, 0, size, size], sourceOffset: [0, 0],
-          logicalSize: [size, size], pivot: image.pivot,
-        }],
-      },
-      files: [{
-        fileKey: "prop", role: "normalized", idx: 0,
-        blob: { sha256: stored.sha256, bytes: stored.bytes, mime: "image/png", modality: "raster", metadata: { width: size, height: size } },
-      }],
-      technicalReport: { ...input.provenance, foreground: image.foreground, paletteColors: image.paletteColors },
-    });
-    reviewRevision(db, clock, {
-      projectId, assetId: asset.id, revisionId: revision.id, decision: "approve", expectedActiveRevisionId: null, reason: null,
-    });
-    const [file] = revision.files;
-    if (!file) throw new Error("Generated revision has no PNG");
-    return { ...input.result, assetId: asset.id, revisionId: revision.id, fileId: file.id, sha256: stored.sha256 };
+  const width = image.width ?? size;
+  const height = image.height ?? size;
+  const asset = createAsset(db, clock, { projectId, family: image.catalog?.family ?? "item",
+    kind: image.catalog?.kind ?? input.kind, name: input.name });
+  const files: PublishFile[] = [{
+    fileKey: "prop", role: "normalized", idx: 0,
+    blob: { sha256: stored.sha256, bytes: stored.bytes, mime: "image/png", modality: "raster", metadata: { width, height } },
+  }];
+  if (metadata) files.push({
+    fileKey: "metadata", role: "metadata", idx: 0,
+    blob: { sha256: metadata.sha256, bytes: metadata.bytes, mime: "application/json", modality: "data", metadata: { purpose: "pixelbolt-delivery" } },
   });
+  const revision = publishRevision(db, clock, {
+    projectId, assetId: asset.id, styleRevisionId, origin: "generation", jobAttemptId: ctx.attempt.id,
+    payload: image.catalog?.payload ?? {
+      itemKey: input.itemKey,
+      representations: [{
+        role: input.role ?? "world", state: input.state ?? "default", fileId: "prop", rect: [0, 0, width, height], sourceOffset: [0, 0],
+        logicalSize: [width, height], pivot: image.pivot,
+      }],
+    },
+    files,
+    technicalReport: { ...input.provenance, foreground: image.foreground, paletteColors: image.paletteColors },
+  });
+  reviewRevision(db, clock, {
+    projectId, assetId: asset.id, revisionId: revision.id, decision: "approve", expectedActiveRevisionId: null, reason: null,
+  });
+  const file = revision.files.find(file => file.fileKey === "prop");
+  const sidecar = revision.files.find(file => file.fileKey === "metadata");
+  if (!file) throw new Error("Generated revision has no PNG");
+  return { ...input.result, assetId: asset.id, revisionId: revision.id, fileId: file.id, sha256: stored.sha256,
+    bytes: stored.bytes, width, height, title: input.name, ...(image.preview && { preview: image.preview }),
+    ...(metadata && sidecar && { metadataFileId: sidecar.id, metadataSha256: metadata.sha256, metadataBytes: metadata.bytes }) };
+}
+
+export async function publishGeneratedProp(ctx: HandlerContext, input: GeneratedProp) {
+  const stored = await stageProp(ctx, input.image.png);
+  ctx.queue.setStage(ctx.attempt, "publish");
+  ctx.queue.succeed(ctx.attempt, () => recordGeneratedProp(ctx, input, stored));
 }
