@@ -1,5 +1,7 @@
 # dependências e build
 node_modules/
+.next/
+next-env.d.ts
 out/
 build/
 *.tsbuildinfo

@@ -5,6 +5,7 @@ import { health } from "./services";
 import type { Studio } from "./studio";
 import { registerAssetRoutes } from "./api/routes/assets";
 import { registerExportRoutes } from "./api/routes/exports";
+import { registerGenerationRoutes } from "./api/routes/generation";
 import { registerJobRoutes } from "./api/routes/jobs";
 import { registerProjectRoutes } from "./api/routes/projects";
 
@@ -17,6 +18,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
 
   registerProjectRoutes(app, studio);
   registerAssetRoutes(app, studio);
+  registerGenerationRoutes(app, studio);
   registerJobRoutes(app, studio);
   registerExportRoutes(app, studio);
 

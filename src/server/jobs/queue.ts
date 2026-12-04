@@ -273,8 +273,9 @@ export class JobQueue {
   heartbeat(attempt: Attempt): boolean {
     const r = this.db.run(
       `UPDATE job_attempts SET lease_expires_at = :lease
-       WHERE id = :id AND finished_at IS NULL AND id = (SELECT current_attempt_id FROM jobs WHERE id = :job AND state = 'running')`,
-      { id: attempt.id, job: attempt.jobId, lease: this.after(this.options.leaseMs) },
+       WHERE id = :id AND finished_at IS NULL AND lease_expires_at > :now
+         AND id = (SELECT current_attempt_id FROM jobs WHERE id = :job AND state = 'running')`,
+      { id: attempt.id, job: attempt.jobId, lease: this.after(this.options.leaseMs), now: this.now() },
     );
     return r.changes === 1;
   }
@@ -286,8 +287,9 @@ export class JobQueue {
   /** Confere a posse dentro da transação corrente. */
   assertCurrent(attempt: Attempt, opts: { allowCancelRequested?: boolean } = {}): JobRow {
     const job = this.db.get<JobRow & { attempt_finished_at: string | null }>(
-      `SELECT j.*, a.finished_at AS attempt_finished_at FROM jobs j JOIN job_attempts a ON a.id = :a WHERE j.id = :job`,
-      { a: attempt.id, job: attempt.jobId },
+      `SELECT j.*, a.finished_at AS attempt_finished_at FROM jobs j JOIN job_attempts a ON a.id = :a
+       WHERE j.id = :job AND a.lease_expires_at > :now`,
+      { a: attempt.id, job: attempt.jobId, now: this.now() },
     );
     if (!job || job.current_attempt_id !== attempt.id || job.state !== "running" || job.attempt_finished_at) {
       throw new StaleAttemptError(attempt.id);

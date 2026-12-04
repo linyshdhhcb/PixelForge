@@ -79,7 +79,8 @@ test("rejects invalid hosts, cross-origin mutations and invalid request bodies",
     const url = "/api/v1/projects";
     const health = await api.inject("/api/v1/health");
     expect(health.statusCode).toBe(200);
-    expect(health.json()).toMatchObject({ sqlite: { schemaVersion: 6 }, worker: { online: false } });
+    const healthView = health.json();
+    expect(healthView).toMatchObject({ sqlite: { schemaVersion: healthView.sqlite.latest }, worker: { online: false } });
 
     const host = await api.inject({ url, headers: { host: "example.test" } });
     expect(host.statusCode).toBe(403);

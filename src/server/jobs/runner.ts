@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ErrorCode, JobKind } from "@/contracts";
 import { DomainFailure, toDomainError } from "../errors";
 import { exportHandler } from "../export/exports";
+import { generateStaticProp } from "../generation/static-props";
 import { iso, sleep } from "../util";
 import { type HandlerContext, type JobHandler, makeCheckpoint, type WorkerDeps } from "./context";
 import { CancelRequestedError, StaleAttemptError } from "./queue";
@@ -14,6 +15,7 @@ import { CancelRequestedError, StaleAttemptError } from "./queue";
  */
 
 export const DEFAULT_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
+  generation: generateStaticProp,
   export: exportHandler,
 };
 
