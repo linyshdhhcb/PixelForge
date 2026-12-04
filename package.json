@@ -23,6 +23,8 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0",
+    "@openbone/core": "0.4.17",
+    "@openbone/runtime": "0.4.17",
     "@pixelproject/ppae": "file:vendor/ppae/pixelproject-ppae-0.2.0-alpha.1.tgz",
     "fastify": "5.12.8",
     "pixelbolt": "0.23.0",

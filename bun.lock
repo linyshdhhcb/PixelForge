@@ -6,6 +6,8 @@
       "name": "pixel-forge",
       "dependencies": {
         "@earendil-works/pi-coding-agent": "1.8.0",
+        "@openbone/core": "0.4.17",
+        "@openbone/runtime": "0.4.17",
         "@pixelproject/ppae": "file:vendor/ppae/pixelproject-ppae-0.2.0-alpha.1.tgz",
         "fastify": "5.12.8",
         "pixelbolt": "0.23.0",
@@ -183,6 +185,10 @@
 
     "@next/swc-win32-x64-msvc": ["@next/swc-win32-x64-msvc@16.4.6", "", { "os": "win32", "cpu": "x64" }, "sha512-3ZG15/5WIdlTQsIEvc9sPTTSL5XFrlLklIKmfF4fwsDnoAhu6NcBDXsk3mbGxNyo6aVLEGex+fHCv2MahY7a9g=="],
 
+    "@openbone/core": ["@openbone/core@0.4.17", "", { "dependencies": { "earcut": "^3.0.1", "zod": "^4.1.0" } }, "sha512-1O70VqQOXcF3AT+Prt1w+dE9EMcXZ3rX+nj3qAIagOiTOZ6EU4vyXLwNBExhSIaxTb2ka1FVeLF9Fl182p4Ixg=="],
+
+    "@openbone/runtime": ["@openbone/runtime@0.4.17", "", { "dependencies": { "@openbone/core": "0.4.17" } }, "sha512-aPeLcoFOJF2toYUe6hzY69f1FB7pFssNF/ZAZFL1BpDZcXrFHrTBqEDXngliQfQ/YwU4NVdTe56BCxxZWzmqqA=="],
+
     "@pinojs/redact": ["@pinojs/redact@0.4.0", "", {}, "sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg=="],
 
     "@pixelforge/web": ["@pixelforge/web@workspace:web"],
@@ -298,6 +304,8 @@
     "detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
 
     "diff": ["diff@8.0.4", "", {}, "sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw=="],
+
+    "earcut": ["earcut@3.2.4", "", {}, "sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg=="],
 
     "ecdsa-sig-formatter": ["ecdsa-sig-formatter@1.0.11", "", { "dependencies": { "safe-buffer": "^5.0.1" } }, "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ=="],
 
