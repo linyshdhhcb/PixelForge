@@ -41,7 +41,8 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
   }];
   if (metadata) files.push({
     fileKey: "metadata", role: "metadata", idx: 0,
-    blob: { sha256: metadata.sha256, bytes: metadata.bytes, mime: "application/json", modality: "data", metadata: { purpose: "pixelbolt-delivery" } },
+    blob: { sha256: metadata.sha256, bytes: metadata.bytes, mime: "application/json", modality: "data",
+      metadata: { purpose: image.catalog?.family === "vfx" ? "vfx-delivery" : "pixelbolt-delivery" } },
   });
   const revision = publishRevision(db, clock, {
     projectId, assetId: asset.id, styleRevisionId, origin: "generation", jobAttemptId: ctx.attempt.id,

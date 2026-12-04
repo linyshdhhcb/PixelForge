@@ -40,6 +40,7 @@ export async function runPlanner<T>(input: {
   description: string;
   schema: z.ZodType<T>;
   signal?: AbortSignal;
+  maxOutputTokens?: number;
 }): Promise<{ value: T; model: ReturnType<typeof activePlannerModel> }> {
   const config = configuration();
   input.signal?.throwIfAborted();
@@ -50,7 +51,8 @@ export async function runPlanner<T>(input: {
   runtime.registerProvider(providerId, {
     baseUrl: config.baseUrl, api: "openai-completions", apiKey: config.key || "pixel-local",
     models: [{
-      id: config.id, name: config.id, input: ["text"], reasoning: config.deepseek, contextWindow: 8192, maxTokens: 2500,
+      id: config.id, name: config.id, input: ["text"], reasoning: config.deepseek,
+      contextWindow: input.maxOutputTokens ? 16384 : 8192, maxTokens: input.maxOutputTokens ?? 2500,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       compat: { supportsDeveloperRole: false, supportsStore: false, maxTokensField: "max_tokens",
         supportsUsageInStreaming: !config.local, ...(config.deepseek ? { thinkingFormat: "deepseek" as const } : {}) },
@@ -105,7 +107,8 @@ export async function runPlanner<T>(input: {
     input.signal?.throwIfAborted();
     await session.prompt(JSON.stringify(input.context));
     const firstReply = session.messages.findLast(message => message.role === "assistant");
-    if (!accepted && !stopped && turns < 4 && firstReply?.role === "assistant" && firstReply.stopReason === "stop") {
+    if (!accepted && !stopped && turns < 4 && firstReply?.role === "assistant" &&
+        (firstReply.stopReason === "stop" || firstReply.stopReason === "length")) {
       input.signal?.throwIfAborted();
       await session.prompt(`Submit the result now by calling ${input.toolName}, using the same brief and schema. Finish after a valid submission.`);
     }

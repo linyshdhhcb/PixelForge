@@ -6,7 +6,7 @@ import type { HandlerContext } from "../jobs/context";
 import type { PartRow } from "../jobs/queue";
 import { iso, parseJson } from "../util";
 import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
-import { lockedEngine } from "./engines";
+import { lockedEngine, type RenderContext } from "./engines";
 import { recordGeneratedProp, stageProp } from "./publish-prop";
 
 export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
@@ -68,7 +68,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       if (!item) throw new DomainFailure("coverage_incomplete", tx("Uma dependência não foi produzida", "An asset dependency was not produced"), { slotId: slot.id });
       return { ...item, slotId };
     });
-    const linkedRevisions = slot.spec.production === "npc" && slot.spec.variant.expression
+    const linkedRevisions = (slot.spec.production === "npc" && slot.spec.variant.expression) || slot.spec.variant.effectStage === "sequence"
       ? dependencies.map(item => item.revisionId) : undefined;
     const cacheKey = slotCacheKey(slot, input, linkedRevisions);
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
@@ -133,7 +133,15 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     ctx.queue.setStage(ctx.attempt, "process");
     let image: Awaited<ReturnType<typeof engine.generate>>;
     let recipe = savedRecipe ?? checkpoint.recipe;
-    const renderContext = { workDir: ctx.workDir, signal: ctx.signal, dependencies };
+    const renderContext: RenderContext = {
+      workDir: ctx.workDir, signal: ctx.signal, dependencies,
+      async readDependency(slotId, format) {
+        const dependency = dependencies.find(item => item.slotId === slotId);
+        const sha = format === "png" ? dependency?.sha256 : dependency?.metadataSha256;
+        if (!sha) throw new DomainFailure("coverage_incomplete", "Dependency file is missing", { slotId, format });
+        return ctx.blobs.read(sha);
+      },
+    };
     try {
       image = await engine.generate(recipe, slot.spec, renderContext);
       if (recipeKey && !savedRecipe) {

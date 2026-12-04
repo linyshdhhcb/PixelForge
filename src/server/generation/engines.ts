@@ -2,26 +2,29 @@ import { PIXELBOLT_ENGINE, renderSpritePlan, type Graphic } from "./pixelbolt";
 import { planSprite } from "./pi-planner";
 import { planArt, planChest, renderArt, renderChest } from "./pixelbolt-art";
 import { planMaterial, renderCollection, supportsGlyphs } from "./pixelbolt-collections";
-import type { AssetSpec, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
+import type { AssetSpec, EffectStage, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
 import { ppaeEngine } from "./ppae";
 import { openboneEngine } from "./openbone";
 import { spritekilnEngine } from "./spritekiln";
+import { pixelfxEngine } from "./pixelfx";
 
 type Dependency = { title: string; width: number; height: number };
-export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[] };
+export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
+  readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array> };
 type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: readonly number[]; production?: AssetSpec["production"];
   archetypes?: readonly string[]; directions?: readonly string[]; actions?: readonly string[];
-  expressions?: readonly string[]; seasons?: readonly string[]; growth?: readonly string[] };
+  expressions?: readonly string[]; seasons?: readonly string[]; growth?: readonly string[];
+  stages?: readonly EffectStage[]; elements?: readonly string[]; loops?: boolean };
 
 export interface AssetEngine {
   id: string;
   version: string;
   capabilities(): Capability[];
   supports(spec: AssetSpec): boolean;
-  estimate(): Pick<EngineChoice, "modelRuns" | "outputBytes">;
+  estimate(spec: AssetSpec): Pick<EngineChoice, "modelRuns" | "outputBytes">;
   prepare(spec: AssetSpec, context: { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: Dependency[] }): Promise<unknown>;
   generate(recipe: unknown, spec: AssetSpec, context: RenderContext): Graphic | Promise<Graphic>;
   inspect(output: Graphic): { foreground: number; paletteColors: number };
@@ -97,7 +100,7 @@ const pixelboltCollections: AssetEngine = {
   inspect: pixelbolt.inspect,
 };
 
-const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine];
+const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine, pixelfxEngine];
 
 export function engineCapabilities() {
   return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));
@@ -105,7 +108,7 @@ export function engineCapabilities() {
 
 export function routeEngine(spec: AssetSpec): EngineChoice | null {
   const candidates = engines.filter(engine => engine.supports(spec)).map(engine => ({
-    id: engine.id, version: engine.version, reason: "validated_profile_and_size", ...engine.estimate(),
+    id: engine.id, version: engine.version, reason: "validated_profile_and_size", ...engine.estimate(spec),
   }));
   candidates.sort((a, b) => a.modelRuns - b.modelRuns || a.outputBytes - b.outputBytes || a.id.localeCompare(b.id));
   return candidates[0] ?? null;

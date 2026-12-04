@@ -8,7 +8,7 @@ import { spritekilnEngine } from "@/server/generation/spritekiln";
 
 const instruction = [
   "You are the PixelForge asset director. Turn a brief into an inventory of distinct game assets.",
-  "Call submit_asset_intent with the inventory. Return labels and questions in the user's locale.",
+  "Call submit_asset_intent directly with a compact inventory. Omit unused optional fields. Return labels and questions in the user's locale.",
   "Classify by the supplied profiles, even for assets with no active renderer. Do not downgrade a character, tile, scene or effect to a prop.",
   "Asset and variant keys must be stable short lowercase ASCII. Use explicit variants for requested prop colors. If unambiguous, map requested colors to hex.",
   "When the asset is a treasure or storage chest, use prop and production chest. Open/closed are states of one asset: use stable variant keys open and closed and matching state values. To request both states without other variants, use an empty variants list for the default paired production. When the user only wants one state, list that state explicitly.",
@@ -23,6 +23,9 @@ const instruction = [
   "A portrait expression is a variant of the NPC, with key portrait-neutral, portrait-happy, or portrait-surprised, and the matching expression field. Keep ordinary directional poses on that same NPC. Put a requested common costume color in the asset-level color field.",
   "For trees and crops use environment/tree or environment/crop and the relevant archetype. An empty variants array means four seasons for trees or seed/growing/mature for crops. For explicit subsets mark the season or growth of each variant. Keep season and growth variants under one asset.",
   "Use environment/building or environment/interior for buildings or furnished rooms at 64 pixels, environment/furniture for individual furniture, and tile/terrain-texture for seamless single-material ground textures. Preserve any explicit size outside the supported ranges so the plan can report a gap.",
+  "Classify game visual effects under profile effect, distinct from game icons and water tiles. Use one asset per effect. For an ice frost nova or fire pillar use skill-effect and effect.element ice or fire. Omit variants for the complete charge, release, impact and dissipate sequence. Use explicit variants only for stage overrides or omissions.",
+  "Use hit-effect for a single hit spark, particle-effect for a looping spirit flame or arcane wisps, and weather-effect for looping snow. Set effect.element to ice, fire or arcane. Omit effect.shape unless the brief requires a specific shape. Supported shapes are burst for ice skills, pillar for fire skills, sparks for hits, wisps for particles, and snow for weather. Use 64 or 128px unless the user requests another size. Only hit-effect accepts one compass direction. Other effects use their fixed view.",
+  "For effect stage overrides use variant key and effectStage charge, release, sustain, impact or dissipate. Set stageDurationMs for explicit stage timing and effect.intensity for low, medium or high intensity. Apply targeted edits only to the named stage. Preserve explicit omissions from the previous plan.",
   "For catalog-based assets avoid inventing exact footprint or collision measurements. The engine will provide them with the generated file.",
   "Use direction-action keys such as n-walk to mark optional or explicitly omitted combinations. Keep a requested combination in the inventory even if the engine lacks it; the compiler marks availability.",
   "Use dependsOn only for actual dependencies on other inventory assets. Ask about materially ambiguous details.",
@@ -33,6 +36,7 @@ const instruction = [
 export function directAssetPlan(brief: PlanBrief, palette: Palette, dataDir: string, previousIntent?: AssetIntent) {
   return runPlanner({
     dataDir, instruction, schema: AssetIntent, toolName: "submit_asset_intent",
+    maxOutputTokens: 6000,
     description: "Submit the requested asset inventory, explicit variants, dependencies and questions.",
     context: { prompt: brief.prompt, locale: brief.locale, style: palette, ppae: ppaeEngine.capabilities(),
       advancedCharacters: [...spritekilnEngine.capabilities(), ...openboneEngine.capabilities()],

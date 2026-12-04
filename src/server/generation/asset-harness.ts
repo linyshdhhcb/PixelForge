@@ -175,7 +175,7 @@ export function readRun(studio: Studio, projectId: string, jobId: string, after?
       const variant = spec?.variant;
       const motion = spec?.profile === "character" && variant?.action && variant.direction && !variant.expression
         ? { assetKey: spec.key, direction: variant.direction, action: variant.action } : undefined;
-      return { id, name: spec?.name ?? id, label: variant?.label ?? id, motion,
+      return { id, name: spec?.name ?? id, label: variant?.label ?? id, motion, effectStage: variant?.effectStage,
         artifact: checkpoint?.output ?? null, error: parseJson(part?.error_json), remoteState: part?.remote_state ?? "not_sent" };
     }),
     digest: canonicalDigest({ plan: plan.digest, selection: request.data.slots }),
