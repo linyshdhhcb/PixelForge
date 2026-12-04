@@ -42,6 +42,9 @@ export function AssetPlanPanel({ plan, changes, selected, disabled, submitting, 
             <fieldset key={asset.key} className="plan-asset">
               <legend>{asset.name}</legend>
               <p>{asset.description}</p>
+              {asset.layout && <p className="metrics">
+                {asset.layout.columns} × {asset.layout.rows} {t.mapCells}{asset.seed !== undefined && ` · ${t.mapSeed} ${asset.seed}`}
+              </p>}
               {effect && <p className="metrics">
                 {t.elements[effect.element]} · {t.intensities[effect.intensity ?? "medium"]} · {direction ? t.directions[direction] : t.fixedView}
               </p>}

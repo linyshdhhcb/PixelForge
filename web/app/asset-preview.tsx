@@ -53,12 +53,13 @@ export function AssetPreview({ image, src, preview, t }: Props) {
         ) : <img alt={image.title} src={src} width={192} height={192} />}
       </div>
       {preview.kind === "layers" && (
-        <label className="preview-option">{t.layer}
-          <select value={index} onChange={event => setIndex(Number(event.target.value))}>
+        <div className="preview-option">
+          <label htmlFor={`${phaseId}-layer`}>{t.layer}</label>
+          <select id={`${phaseId}-layer`} value={index} onChange={event => setIndex(Number(event.target.value))}>
             {preview.frames.map((item, value) => <option key={item.name} value={value}>
               {t.layers[item.name as keyof typeof t.layers] ?? item.name}</option>)}
           </select>
-        </label>
+        </div>
       )}
       {preview.kind === "tiles" && (
         <div className="preview-tools">

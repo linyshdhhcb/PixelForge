@@ -210,7 +210,7 @@ export function PropWorkbench() {
   const generated = slots.flatMap(slot => slot.artifact
     ? [{ ...slot.artifact, slotId: slot.id, name: slot.name, motion: slot.motion, effectStage: slot.effectStage }] : []);
   const selectedArtifact = generated.find(artifact => artifact.fileId === previewId)
-    ?? generated.find(artifact => artifact.effectStage === "sequence") ?? generated[0];
+    ?? generated.find(artifact => artifact.effectStage === "sequence" || artifact.auxiliary?.some(file => file.key === "atlas")) ?? generated[0];
   const choices = generated.filter((artifact, index) => !artifact.motion ||
     generated.findIndex(item => item.motion?.assetKey === artifact.motion!.assetKey) === index);
   const legacy = job?.state === "succeeded" && job.result && "spec" in job.result ? job.result : null;
@@ -218,6 +218,7 @@ export function PropWorkbench() {
     title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
   const project = jobRef ? `/api/v1/projects/${jobRef.projectId}` : "";
   const media = result ? `${project}/media/${result.fileId}` : undefined;
+  const mapLayers = selectedArtifact?.auxiliary?.find(file => file.key === "layers");
   const effectCell = selectedArtifact?.effectStage ? selectedArtifact.preview?.frames[0]?.rect : undefined;
   const status = job
     ? job.cancelRequested && job.state === "running" ? t.cancelling
@@ -275,7 +276,8 @@ export function PropWorkbench() {
             </div>
             <div className="canvas">
               {result && media
-                ? <AssetPreview key={result.fileId} image={result} src={media} preview={selectedArtifact?.preview} t={t} />
+                ? <AssetPreview key={result.fileId} image={mapLayers ? { ...mapLayers, title: result.title } : result}
+                  src={mapLayers ? `${project}/media/${mapLayers.fileId}` : media} preview={selectedArtifact?.preview} t={t} />
                 : <div className="transparency"><span className="pixel-guide" aria-hidden="true" /></div>}
               {!result && !status && <p>{t.empty}</p>}
             </div>
@@ -299,9 +301,16 @@ export function PropWorkbench() {
                   <a className="primary" href={media} download={`pixelforge-${selectedArtifact?.slotId.replaceAll(":", "-") ?? "prop"}.png`}>{t.png}</a>
                   {selectedArtifact?.metadataFileId && <a className="outline" href={`${project}/media/${selectedArtifact.metadataFileId}`}
                     download={`pixelforge-${selectedArtifact.slotId.replaceAll(":", "-")}.json`}>{t.metadata}</a>}
+                  {selectedArtifact?.auxiliary?.map(file => <a key={file.fileId} className="outline" href={`${project}/media/${file.fileId}`}
+                    download={`pixelforge-${selectedArtifact.slotId.replaceAll(":", "-")}-${file.key}.png`}>{file.key === "atlas" ? t.mapAtlas : t.mapLayers}</a>)}
                 </div>
               )}
-              {slots.filter(slot => slot.error).map(slot => <p key={slot.id}>{t.slotFailed} · {slot.name} · {slot.label}</p>)}
+              {slots.filter(slot => slot.error).map(slot => {
+                const details = (slot.error as { details?: { reason?: keyof typeof t.mapIssues; cells?: number[][] } })?.details;
+                const issue = details?.reason && t.mapIssues[details.reason];
+                return <p key={slot.id}>{t.slotFailed} · {slot.name} · {issue || slot.label}
+                  {issue && details?.cells?.length ? ` · ${details.cells.slice(0, 5).map(cell => `(${cell.join(", ")})`).join(" ")}` : ""}</p>;
+              })}
               {events.length > 0 && (
                 <details>
                   <summary>{t.timeline}</summary>
