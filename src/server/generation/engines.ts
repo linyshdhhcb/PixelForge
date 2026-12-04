@@ -2,13 +2,16 @@ import { PIXELBOLT_ENGINE, renderSpritePlan, type Graphic } from "./pixelbolt";
 import { planSprite } from "./pi-planner";
 import { planArt, planChest, renderArt, renderChest } from "./pixelbolt-art";
 import { planMaterial, renderCollection, supportsGlyphs } from "./pixelbolt-collections";
-import type { AssetSpec, EngineChoice } from "@/contracts/asset-plan";
+import type { AssetSpec, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
+import { ppaeEngine } from "./ppae";
 
 type Dependency = { title: string; width: number; height: number };
-type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: number[]; production?: AssetSpec["production"] };
+type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: readonly number[]; production?: AssetSpec["production"];
+  archetypes?: readonly string[]; directions?: readonly string[]; actions?: readonly string[];
+  expressions?: readonly string[]; seasons?: readonly string[]; growth?: readonly string[] };
 
 export interface AssetEngine {
   id: string;
@@ -17,7 +20,7 @@ export interface AssetEngine {
   supports(spec: AssetSpec): boolean;
   estimate(): Pick<EngineChoice, "modelRuns" | "outputBytes">;
   prepare(spec: AssetSpec, context: { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: Dependency[] }): Promise<unknown>;
-  generate(recipe: unknown, spec: AssetSpec): Graphic;
+  generate(recipe: unknown, spec: AssetSpec, dependencies?: readonly (SlotOutput & { slotId: string })[]): Graphic;
   inspect(output: Graphic): { foreground: number; paletteColors: number };
 }
 
@@ -91,7 +94,7 @@ const pixelboltCollections: AssetEngine = {
   inspect: pixelbolt.inspect,
 };
 
-const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections];
+const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine];
 
 export function engineCapabilities() {
   return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));

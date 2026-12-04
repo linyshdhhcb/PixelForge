@@ -63,7 +63,14 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       return;
     }
 
-    const cacheKey = slotCacheKey(slot, input);
+    const dependencies = slot.dependencies.map(slotId => {
+      const item = output.get(slotId);
+      if (!item) throw new DomainFailure("coverage_incomplete", tx("Uma dependência não foi produzida", "An asset dependency was not produced"), { slotId: slot.id });
+      return { ...item, slotId };
+    });
+    const linkedRevisions = slot.spec.production === "npc" && slot.spec.variant.expression
+      ? dependencies.map(item => item.revisionId) : undefined;
+    const cacheKey = slotCacheKey(slot, input, linkedRevisions);
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
     if (cached && await ctx.blobs.exists(cached.sha256) &&
         (!cached.metadataSha256 || await ctx.blobs.exists(cached.metadataSha256))) {
@@ -78,10 +85,6 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     if (!engine || slot.blockedBy.length || slot.requirement === "excluded") {
       throw new DomainFailure("capability_missing", tx("Motor do plano indisponível", "The plan's engine is unavailable"), { slotId: slot.id });
     }
-    const dependencies = slot.dependencies.map(id => output.get(id));
-    if (dependencies.some(item => !item)) {
-      throw new DomainFailure("coverage_incomplete", tx("Uma dependência não foi produzida", "An asset dependency was not produced"), { slotId: slot.id });
-    }
     const recipeKey = sharedRecipeKey(slot, plan, input);
     const savedRecipe = getSharedRecipe(ctx.db, projectId, recipeKey);
     if (!checkpoint?.recipe && savedRecipe) {
@@ -89,27 +92,29 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_reused");
     }
     if (!checkpoint?.recipe) {
-      if (spent >= input.modelRuns) {
+      const modelRuns = slot.engine!.modelRuns;
+      if (spent + modelRuns > input.modelRuns) {
         throw new DomainFailure("budget_exceeded", tx("Limite de chamadas do modelo atingido", "Model run budget exhausted"), { slotId: slot.id, spent });
       }
-      if (activePlannerModel().fingerprint !== input.planner.fingerprint) {
+      if (modelRuns > 0 && activePlannerModel().fingerprint !== input.planner.fingerprint) {
         throw new DomainFailure("revision_conflict", tx("O modelo mudou desde a confirmação", "Model configuration changed since confirmation"));
       }
-      ctx.queue.setStage(ctx.attempt, "submit");
-      part = change(part, { remote_state: "sending", error_json: null }, "slot.started", { engine: engine.version }, true);
-      spent++;
+      ctx.queue.setStage(ctx.attempt, modelRuns > 0 ? "submit" : "process");
+      part = change(part, { remote_state: modelRuns > 0 ? "sending" : "not_sent", error_json: null },
+        "slot.started", { engine: engine.version, modelRuns }, modelRuns > 0);
+      spent += modelRuns;
       try {
         const recipe = await engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, locale: input.locale, signal: ctx.signal,
-          dependencies: dependencies.filter(item => item !== undefined),
+          dependencies,
         });
         checkpoint = { recipe };
         part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_saved");
       } catch (error) {
         ctx.checkpoint();
         if (!(error instanceof DomainFailure)) throw error;
-        const ambiguous = error.code === "provider_unavailable"
-          || (error.code === "provider_rejected" && Number(error.details?.providerStatus) >= 500);
+        const ambiguous = modelRuns > 0 && (error.code === "provider_unavailable"
+          || (error.code === "provider_rejected" && Number(error.details?.providerStatus) >= 500));
         if (ambiguous) {
           const issue = new DomainFailure("submission_uncertain", tx("Resultado da chamada do modelo é incerto", "The model call outcome is uncertain"),
             { slotId: slot.id, previousCode: error.code });
@@ -129,7 +134,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     let image: ReturnType<typeof engine.generate>;
     let recipe = savedRecipe ?? checkpoint.recipe;
     try {
-      image = engine.generate(recipe, slot.spec);
+      image = engine.generate(recipe, slot.spec, dependencies);
       if (recipeKey && !savedRecipe) {
         const storedRecipe = ctx.queue.fenced(ctx.attempt, () => {
           ctx.db.run(`INSERT INTO pixelbolt_recipes (project_id, digest, recipe_json)
@@ -139,7 +144,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         });
         if (JSON.stringify(recipe) !== JSON.stringify(storedRecipe)) {
           recipe = storedRecipe;
-          image = engine.generate(recipe, slot.spec);
+          image = engine.generate(recipe, slot.spec, dependencies);
         }
       }
     } catch (error) {
@@ -171,7 +176,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         styleRevisionId: plan.styleRevisionId, image,
         provenance: { planId: input.planId, slotId: slot.id, slotDigest: slot.digest, model: input.planner.id,
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
-          dependencies: dependencies.map(item => item!.revisionId), qa: { ...engine.inspect(image), ...image.metadata } },
+          dependencies: dependencies.map(item => item.revisionId), qa: { ...engine.inspect(image), ...image.metadata } },
         result: {},
       }, blob, metadata);
       canFit(result);

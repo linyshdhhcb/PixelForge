@@ -71,8 +71,8 @@ export function getCachedOutput(db: Db, projectId: string, digest: string): Slot
   return parseJson<SlotOutput>(row?.output_json);
 }
 
-export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale">) {
-  return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, locale: execution.locale });
+export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale">, linkedRevisions?: readonly string[]) {
+  return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, locale: execution.locale, linkedRevisions });
 }
 
 export function sharedRecipeKey(slot: PlanSlot, plan: PlanIR, execution: Pick<AssetRunRequest, "planner" | "locale">) {
