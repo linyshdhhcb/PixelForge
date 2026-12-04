@@ -1,10 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { Id } from "@/contracts/common";
+import { AssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
 import { PropBrief, PROP_COLORS, PROP_SIZES, PROP_TEMPLATES, PropSubmission } from "@/contracts/static-prop";
 import { tx } from "@/i18n/locales";
 import { preparePropSpec, requestStaticProp } from "../../generation/static-props";
 import { prepareAgentProp, requestAgentProp } from "../../generation/agent-props";
+import { createAssetPlan, lookupAssetPlan, readRun, requestPlanRun } from "../../generation/asset-harness";
+import { engineCapabilities } from "../../generation/engines";
 import { HttpError, readJson } from "../../http";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
@@ -21,9 +24,32 @@ function jobReference(projectId: string, jobId: string, created: boolean) {
 }
 
 const PlanConfirmation = z.strictObject({ planId: Id });
+const AssetPlanInput = PlanBrief.extend({ intent: AssetIntent.optional() });
+const Cursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
+type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };
+type RunRoute = { Params: ProjectRoute["Params"] & { jobId: string }; Querystring: { after?: string } };
 
 export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): void {
   const base = "/api/v1/projects/:projectId/generation";
+  app.get(`${base}/capabilities`, () => ({ engines: engineCapabilities() }));
+  app.post<ProjectRoute>(`${base}/asset-plans`, async (req, reply) => {
+    const { intent, ...brief } = readJson(req, AssetPlanInput);
+    const view = await createAssetPlan(studio, req.params.projectId, brief, intent);
+    return reply.code(201).send(view);
+  });
+  app.get<PlanRoute>(`${base}/asset-plans/:planId`, req => lookupAssetPlan(studio.db, req.params.projectId, req.params.planId));
+  app.post<ProjectRoute>(`${base}/asset-runs`, (req, reply) => {
+    const { projectId } = req.params;
+    const key = idempotencyKey(req.headers["idempotency-key"]);
+    const { job, created } = requestPlanRun(studio, projectId, readJson(req, PlanSubmission), key);
+    const statusUrl = `/api/v1/projects/${projectId}/generation/asset-runs/${job.id}`;
+    return reply.code(202).header("location", statusUrl).send({ jobId: job.id, statusUrl, created });
+  });
+  app.get<RunRoute>(`${base}/asset-runs/:jobId`, (req) => {
+    const cursor = Cursor.safeParse(req.query.after);
+    if (!cursor.success) throw new HttpError(400, "invalid_cursor", tx("Cursor inválido", "Invalid event cursor"));
+    return readRun(studio, req.params.projectId, req.params.jobId, cursor.data);
+  });
   app.post<ProjectRoute>(`${base}/specs`, (req) => ({
     ...preparePropSpec(studio, req.params.projectId, readJson(req, PropBrief)),
     options: { templates: PROP_TEMPLATES, colors: PROP_COLORS, sizes: PROP_SIZES },

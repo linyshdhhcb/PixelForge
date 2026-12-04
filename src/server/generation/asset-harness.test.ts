@@ -1,0 +1,117 @@
+import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { SpritePlan } from "@/contracts/sprite-plan";
+import { readPngInfo } from "@/lib/media/png";
+import { buildApi } from "../api";
+import { createProject, listAssets } from "../catalog/catalog";
+import { makeTestStudio } from "../testing";
+
+test("runs a confirmed selection with isolated inputs, recovery, budget and traceable downloads", async () => {
+  const studio = makeTestStudio();
+  const app = buildApi(studio);
+  const initialModel = process.env.OPENAI_MODEL;
+  const initialEndpoint = process.env.OPENAI_BASE_URL;
+  process.env.OPENAI_MODEL = "offline-fixture";
+  process.env.OPENAI_BASE_URL = "http://localhost:9";
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "QA fixtures" });
+    const other = createProject(studio.db, studio.clock, { name: "Separate project" });
+    const base = `/api/v1/projects/${project.id}`;
+    const foreign = `/api/v1/projects/${other.id}`;
+    const route = `${base}/generation`;
+    const intent = {
+      summary: "Bottles and cat", assets: [
+        { key: "bottle", name: "Bottle", profile: "prop", description: "A potion bottle", variants: [
+          { key: "gold", label: "Gold" }, { key: "blue", label: "Blue" },
+        ] },
+        { key: "cat", name: "Cat", profile: "character", description: "A small cat" },
+      ],
+    };
+    const brief = { prompt: "Gold and blue bottles and a small cat", locale: "en", intent };
+    const create = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: `${route}/asset-plans`, payload });
+    expect((await create({ ...brief, tool: "shell", projectPath: "../private" })).statusCode).toBe(422);
+    const planned = await create(brief);
+    expect(planned.statusCode).toBe(201);
+    const { planId, plan } = planned.json();
+    expect((await create({ ...brief, previousPlanId: "apn_missing" })).statusCode).toBe(404);
+    expect((await app.inject(`${foreign}/generation/asset-plans/${planId}`)).statusCode).toBe(404);
+    const submit = (key: string, slotIds: string[], modelRuns = 4, prefix = base, digest = plan.digest) => app.inject({
+      method: "POST", url: `${prefix}/generation/asset-runs`, headers: { "idempotency-key": key },
+      payload: { planId, digest, slotIds, modelRuns },
+    });
+    const selection = ["bottle:gold", "bottle:blue"];
+    expect((await submit("foreign", selection, 4, foreign)).statusCode).toBe(404);
+    expect((await submit("changed", selection, 4, base, "0".repeat(64))).json().code).toBe("revision_conflict");
+    expect((await submit("under-budget", selection, 0)).json().code).toBe("budget_exceeded");
+    expect((await submit("missing", ["cat:n-idle"])).json()).toMatchObject({
+      code: "capability_missing", details: { slotId: "cat:n-idle", reasons: ["capability_unavailable"] },
+    });
+
+    const submitted = await submit("run", selection);
+    expect(submitted.statusCode).toBe(202);
+    const { jobId, statusUrl } = submitted.json();
+    expect((await submit("run", selection)).json()).toMatchObject({ jobId, created: false });
+    expect((await app.inject(`${foreign}/generation/asset-runs/${jobId}`)).statusCode).toBe(404);
+    const gold = SpritePlan.parse({ title: "Gold", size: 32, shapes: [
+      { op: "rect", x: 13, y: 5, w: 6, h: 7, color: "#d5a84d" },
+      { op: "ellipse", x: 7, y: 10, w: 18, h: 16, color: "#87551e" },
+      { op: "ellipse", x: 10, y: 12, w: 12, h: 10, color: "#d5a84d" },
+    ] });
+    const blue = SpritePlan.parse({ ...gold, title: "Blue", shapes: gold.shapes.map((shape, index) =>
+      ({ ...shape, color: index === 1 ? "#16518a" : "#73d5ff" })) });
+    const initial = studio.queue.claim("interrupted")!.attempt;
+    studio.queue.ensureParts(initial, selection.map(partKey => ({ partKey })));
+    studio.queue.updatePart(initial, selection[0]!, { remote_state: "completed", processed_json: JSON.stringify({ recipe: gold }) }, { countSubmission: true });
+    studio.queue.updatePart(initial, selection[1]!, { remote_state: "sending" }, { countSubmission: true });
+    studio.clock.advance(31_000);
+    expect(await studio.runner().runOnce()).toBe(true);
+    const paused = (await app.inject(statusUrl)).json();
+    expect(paused.job).toMatchObject({ state: "needs_attention", attemptCount: 2, actions: { retryMayCharge: true } });
+    expect(paused.events.map((event: { kind: string }) => event.kind))
+      .toEqual(["plan.confirmed", "slot.published", "slot.needs_attention"]);
+    const published = paused.slots[0].artifact;
+    expect(published).toBeTruthy();
+    expect(paused.slots[1].artifact).toBeNull();
+
+    const retry = (acknowledgePossibleCharge: boolean) => app.inject({
+      method: "POST", url: `${base}/jobs/${jobId}/retry`, payload: { acknowledgePossibleCharge },
+    });
+    expect((await retry(false)).json().code).toBe("submission_uncertain");
+    expect((await retry(true)).statusCode).toBe(200);
+    const restarted = studio.queue.claim("recipe-saved")!.attempt;
+    studio.queue.updatePart(restarted, selection[1]!, { remote_state: "completed", processed_json: JSON.stringify({ recipe: blue }) }, { countSubmission: true });
+    studio.clock.advance(31_000);
+    expect(await studio.runner().runOnce()).toBe(true);
+    const complete = (await app.inject(statusUrl)).json();
+    expect(complete.job).toMatchObject({ state: "succeeded", attemptCount: 4 });
+    expect(complete.slots[0].artifact).toEqual(published);
+    const after = paused.events.at(-1).seq;
+    expect((await app.inject(`${statusUrl}?after=${after}`)).json().events.map((event: { kind: string }) => event.kind))
+      .toEqual(["slot.published", "run.completed"]);
+    expect(listAssets(studio.db, project.id)).toHaveLength(2);
+    for (const { artifact } of complete.slots) {
+      expect((await app.inject(`${foreign}/media/${artifact.fileId}`)).statusCode).toBe(404);
+      const png = await app.inject(`${base}/media/${artifact.fileId}`);
+      expect(readPngInfo(png.rawPayload)).toMatchObject({ width: 32, height: 32, colorType: 6 });
+      expect(createHash("sha256").update(png.rawPayload).digest("hex")).toBe(artifact.sha256);
+      const provenance = studio.db.get("SELECT job_attempt_id FROM asset_revisions WHERE id = :id", { id: artifact.revisionId });
+      expect(provenance).toMatchObject({ job_attempt_id: expect.any(String) });
+    }
+    const cached = await submit("cache", selection, 0);
+    expect(cached.statusCode).toBe(202);
+    expect(await studio.runner().runOnce()).toBe(true);
+    const reused = (await app.inject(cached.json().statusUrl)).json();
+    expect(reused.job).toMatchObject({ state: "succeeded", result: { modelRuns: 0 } });
+    expect(reused.events.map((event: { kind: string }) => event.kind))
+      .toEqual(["plan.confirmed", "slot.reused", "slot.reused", "run.completed"]);
+    process.env.OPENAI_MODEL = "different-model";
+    expect((await submit("new-model", selection, 0)).json().code).toBe("budget_exceeded");
+  } finally {
+    if (initialModel === undefined) delete process.env.OPENAI_MODEL;
+    else process.env.OPENAI_MODEL = initialModel;
+    if (initialEndpoint === undefined) delete process.env.OPENAI_BASE_URL;
+    else process.env.OPENAI_BASE_URL = initialEndpoint;
+    await app.close();
+    studio.cleanup();
+  }
+});
