@@ -1,0 +1,138 @@
+import { ProductionState, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
+  type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
+import type { Palette } from "@/contracts/style";
+import { canonicalDigest } from "@/domain/canonical-json";
+import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
+
+type Route = (spec: AssetSpec) => EngineChoice | null;
+type Locale = "zh-CN" | "en";
+
+export class PlanProblem extends Error {
+  constructor(readonly reason: "duplicate_asset" | "duplicate_variant" | "unknown_dependency" | "dependency_cycle" | "too_many_slots", readonly key?: string) {
+    super(reason);
+  }
+}
+
+function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
+  if (asset.profile === "character") {
+    const directions = [...new Set(asset.directions.length ? asset.directions : ["N", "E", "S", "W"])];
+    const actions = [...new Set(asset.actions.length ? asset.actions : ["idle", "walk"])];
+    const combinations = directions.flatMap(direction => actions.map(action => ({
+      key: `${direction.toLowerCase()}-${action}`, direction, action,
+    })));
+    const extra = asset.variants.filter(variant => !combinations.some(({ key }) => variant.key === key));
+    const fixedColor = extra.length === 1 && extra[0]?.requirement === "required" ? extra[0].color : undefined;
+    const coverage = combinations.map(({ key, direction, action }) => {
+      const override = asset.variants.find(variant => variant.key === key);
+      return {
+        variant: { key, label: override?.label ?? `${direction} / ${action}`, direction, action, color: override?.color ?? fixedColor },
+        requirement: override?.requirement ?? "required" as const,
+      };
+    });
+    return fixedColor ? coverage : [...coverage, ...extra.map(({ requirement, ...variant }) => ({ requirement, variant }))];
+  }
+  if (asset.production === "chest" || asset.production === "button") {
+    if (asset.variants.length) {
+      return asset.variants.map(({ requirement, ...variant }) => ({
+        variant: { ...variant, state: variant.state ?? ProductionState.safeParse(variant.key).data },
+        requirement,
+      }));
+    }
+    const labels = { closed: ["关闭", "Closed"], open: ["打开", "Open"], normal: ["正常", "Normal"],
+      hover: ["悬停", "Hover"], disabled: ["禁用", "Disabled"] } as const;
+    const states = asset.production === "chest" ? (["closed", "open"] as const) : (["normal", "hover", "disabled"] as const);
+    return states.map(state => ({ variant: { key: state, state, label: labels[state][locale === "zh-CN" ? 0 : 1] }, requirement: "required" }));
+  }
+  return asset.variants.length
+    ? asset.variants.map(({ requirement, ...variant }) => ({ variant, requirement }))
+    : [{ variant: { key: "default", label: asset.name }, requirement: "required" }];
+}
+
+function resolvedPalette(project: Palette, pack?: string[], asset?: string[]) {
+  const projectColors = project.colors.map(({ hex }) => hex.toLowerCase());
+  const packColors = pack?.map(color => color.toLowerCase());
+  const assetColors = asset?.map(color => color.toLowerCase());
+  const inherited = project.policy === "strict" ? projectColors : null;
+  const conflict = (packColors && inherited && !packColors.every(color => inherited.includes(color)))
+    || (assetColors && (packColors ?? inherited) && !assetColors.every(color => (packColors ?? inherited)!.includes(color)));
+  const colors = [...new Set(assetColors ?? packColors ?? projectColors)];
+  const policy = inherited || packColors || assetColors ? "strict" : "guided";
+  return { policy, colors, conflict: Boolean(conflict) || (policy === "strict" && colors.length < 2) } as const;
+}
+
+export function compilePlan(input: {
+  intent: AssetIntent;
+  style: { id: string; digest: string; palette: Palette };
+  palette?: string[];
+  locale?: Locale;
+  budget: ProductionBudget;
+  route: Route;
+}): PlanIR {
+  const { intent, style, budget, route } = input;
+  const byKey = new Map(intent.assets.map(asset => [asset.key, asset]));
+  if (byKey.size !== intent.assets.length) throw new PlanProblem("duplicate_asset");
+  const completed = new Map<string, PlanSlot[]>();
+  const visiting = new Set<string>();
+  const slots: PlanSlot[] = [];
+
+  function compileAsset(key: string): PlanSlot[] {
+    const cached = completed.get(key);
+    if (cached) return cached;
+    if (visiting.has(key)) throw new PlanProblem("dependency_cycle", key);
+    const asset = byKey.get(key);
+    if (!asset) throw new PlanProblem("unknown_dependency", key);
+    visiting.add(key);
+    if (new Set(asset.variants.map(variant => variant.key)).size !== asset.variants.length) {
+      throw new PlanProblem("duplicate_variant", key);
+    }
+    const dependencies = [...new Set(asset.dependsOn)].sort().flatMap(dependency =>
+      compileAsset(dependency).filter(slot => slot.requirement === "required"));
+    const noRequiredDependency = asset.dependsOn.some(dependency =>
+      !completed.get(dependency)?.some(slot => slot.requirement === "required"));
+    const profile = assetProfiles[asset.profile];
+    const size = asset.size ?? profile.defaultSize;
+    const { conflict, ...palette } = resolvedPalette(style.palette, input.palette, asset.palette);
+    const rows = variants(asset, input.locale ?? "en").map(({ variant, requirement }): PlanSlot => {
+      const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip" : profile.form;
+      const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
+        description: asset.description, glyphs: asset.glyphs, size, palette, variant };
+      const blockedBy: PlanBlocker[] = [];
+      if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
+      const dimensionsUnsupported = asset.profile === "character" ? !variant.direction
+        : asset.directions.length > 0 || asset.actions.length > 0;
+      if (dimensionsUnsupported) blockedBy.push("unsupported_dimensions");
+      if (conflict || (palette.policy === "strict" && variant.color && !palette.colors.includes(variant.color.toLowerCase()))) {
+        blockedBy.push("style_conflict");
+      }
+      if (noRequiredDependency || dependencies.some(slot => slot.blockedBy.length)) blockedBy.push("dependency_unavailable");
+      const engine = requirement === "excluded" ? null : route(spec);
+      if (!engine && !blockedBy.length && requirement !== "excluded") blockedBy.push("capability_unavailable");
+      const digest = canonicalDigest({
+        compiler: PROFILE_VERSION, spec, styleId: style.id, styleDigest: style.digest,
+        engine, dependencies: dependencies.map(slot => slot.digest),
+      });
+      return { id: `${key}:${variant.key}`, spec, requirement, dependencies: dependencies.map(slot => slot.id), engine, blockedBy, digest };
+    });
+    slots.push(...rows);
+    if (slots.length > 128) throw new PlanProblem("too_many_slots");
+    visiting.delete(key);
+    completed.set(key, rows);
+    return rows;
+  }
+
+  for (const asset of intent.assets) compileAsset(asset.key);
+  const body = { version: 1 as const, compilerVersion: PROFILE_VERSION, styleRevisionId: style.id, styleDigest: style.digest, budget, intent, slots };
+  return { ...body, digest: canonicalDigest(body) };
+}
+
+export function changedSlots(previous: PlanIR, next: PlanIR) {
+  const previousById = new Map(previous.slots.map(slot => [slot.id, slot]));
+  const nextIds = new Set(next.slots.map(slot => slot.id));
+  return {
+    affected: next.slots.filter(slot => {
+      const before = previousById.get(slot.id);
+      return !before || before.digest !== slot.digest || before.requirement !== slot.requirement;
+    }).map(slot => slot.id),
+    removed: previous.slots.filter(slot => !nextIds.has(slot.id)).map(slot => slot.id),
+  };
+}

@@ -1,0 +1,123 @@
+import { z } from "zod";
+import { HexColor, Id, Sha256Hex, Slug } from "./common";
+import { PROP_LOCALES } from "./static-prop";
+
+export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
+export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop"]);
+export type ProductionType = z.infer<typeof ProductionType>;
+export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
+export const PlanDirection = z.enum(["N", "E", "S", "W", "NE", "SE", "SW", "NW"]);
+const Key = Slug.max(32);
+const Subset = z.array(HexColor).min(2).max(12);
+const Variant = z.strictObject({
+  key: Key,
+  label: z.string().trim().min(1).max(60),
+  color: HexColor.optional(),
+  state: ProductionState.optional(),
+  requirement: z.enum(["required", "optional", "excluded"]).default("required"),
+});
+
+export const AssetRequest = z.strictObject({
+  key: Key, name: z.string().trim().min(1).max(80), profile: AssetProfileId,
+  production: ProductionType.optional(),
+  description: z.string().trim().min(1).max(300), size: z.number().int().min(1).max(1024).optional(),
+  glyphs: z.string().min(1).max(48).optional(),
+  variants: z.array(Variant).max(12).default([]),
+  directions: z.array(PlanDirection).max(8).default([]),
+  actions: z.array(Key).max(8).default([]),
+  dependsOn: z.array(Key).max(5).default([]),
+  palette: Subset.optional(),
+});
+export const AssetIntent = z.strictObject({
+  summary: z.string().trim().min(1).max(240),
+  assets: z.array(AssetRequest).min(1).max(8),
+  questions: z.array(z.string().trim().min(1).max(200)).max(5).default([]),
+});
+const Budget = z.strictObject({
+  maxModelRuns: z.number().int().min(0).max(24).default(8),
+  maxVariants: z.number().int().min(1).max(24).default(16),
+  maxOutputBytes: z.number().int().min(1024).max(16 * 1024 * 1024).default(1024 * 1024),
+});
+export const PlanBrief = z.strictObject({
+  prompt: z.string().trim().min(1).max(1200), locale: z.enum(PROP_LOCALES),
+  budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
+  palette: Subset.optional(),
+  previousPlanId: Id.optional(),
+});
+export const PlanSubmission = z.strictObject({
+  planId: Id, digest: Sha256Hex, slotIds: z.array(Id).min(1).max(24),
+  modelRuns: z.number().int().min(0).max(24).optional(),
+});
+
+export type AssetProfileId = z.infer<typeof AssetProfileId>;
+export type AssetRequest = z.infer<typeof AssetRequest>;
+export type AssetIntent = z.infer<typeof AssetIntent>;
+export type PlanBrief = z.infer<typeof PlanBrief>;
+export type PlanSubmission = z.infer<typeof PlanSubmission>;
+export type ProductionBudget = PlanBrief["budget"];
+
+export type PlanBlocker =
+  | "capability_unavailable" | "unsupported_size" | "unsupported_dimensions" | "style_conflict" | "dependency_unavailable";
+export interface AssetSpec {
+  key: string;
+  name: string;
+  profile: AssetProfileId;
+  production?: ProductionType;
+  form: "still" | "clip" | "tile" | "layout";
+  description: string;
+  glyphs?: string;
+  size: number;
+  palette: { policy: "guided" | "strict"; colors: string[] };
+  variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState> };
+}
+export interface EngineChoice {
+  id: string;
+  version: string;
+  reason: string;
+  modelRuns: number;
+  outputBytes: number;
+}
+export interface PlanSlot {
+  id: string;
+  spec: AssetSpec;
+  requirement: "required" | "optional" | "excluded";
+  dependencies: string[];
+  engine: EngineChoice | null;
+  blockedBy: PlanBlocker[];
+  digest: string;
+}
+export interface PlanIR {
+  version: 1;
+  compilerVersion: string;
+  styleRevisionId: string;
+  styleDigest: string;
+  budget: ProductionBudget;
+  intent: AssetIntent;
+  slots: PlanSlot[];
+  digest: string;
+}
+export interface SlotOutput {
+  assetId: string;
+  revisionId: string;
+  fileId: string;
+  sha256: string;
+  bytes: number;
+  width: number;
+  height: number;
+  title: string;
+  metadataFileId?: string;
+  metadataSha256?: string;
+  metadataBytes?: number;
+  preview?: AssetPreview;
+}
+
+export interface PreviewFrame {
+  name: string;
+  rect: [number, number, number, number];
+  durationMs?: number;
+}
+
+export interface AssetPreview {
+  kind: "tiles" | "layers" | "animation";
+  frames: PreviewFrame[];
+}
