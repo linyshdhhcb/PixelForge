@@ -32,10 +32,9 @@ button:disabled { cursor: default; opacity: .55; }
 }
 .wordmark { display: flex; align-items: center; gap: 11px; font-size: 18px; font-weight: 700; }
 .mark {
-  background: var(--accent);
   width: 19px;
   height: 19px;
-  clip-path: polygon(0 0, 100% 0, 100% 30%, 58% 30%, 58% 58%, 30% 58%, 30% 100%, 0 100%);
+  background: url("/icons/pixelforge.svg") center / contain no-repeat;
 }
 .language { display: flex; gap: 12px; }
 .language button {
@@ -100,11 +99,23 @@ textarea::placeholder { color: var(--muted); }
 .primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
 .outline:hover:not(:disabled), .examples button:hover:not(:disabled) { background: var(--raised); border-color: var(--accent); }
 .confirmation { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--border); }
+.confirmation p { margin: 0; }
+.plan-categories { display: grid; gap: 12px; }
+.plan-category { display: grid; gap: 8px; }
+.plan-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.plan-heading h3 { margin: 0; font-size: 14px; }
+.scope-button { min-height: 30px; padding: 3px 8px; font-size: 12px; }
+.plan-asset { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.plan-asset legend { padding: 0 4px; font-weight: 650; }
+.plan-asset p { overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
+.plan-asset > button { justify-self: start; }
+.plan-slots { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.variant-label { display: flex; align-items: flex-start; gap: 6px; font-size: 13px; font-weight: 500; }
+.variant-label input { flex: none; accent-color: var(--accent); }
+.variant-label small { display: block; color: var(--muted); }
 .spec-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .spec-fields select { display: block; margin-top: 8px; }
-.alpha, .issues, .error { font-size: 13px; margin: 4px 0; line-height: 1.45; }
-.alpha { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.alpha > span { width: 14px; height: 14px; --tile: 6px; border: 1px solid var(--border); }
+.issues, .error { font-size: 13px; margin: 4px 0; line-height: 1.45; }
 .issues { padding-left: 18px; color: var(--muted); }
 .error { color: var(--danger); margin-top: 10px; }
 .canvas-bar, .output { padding: 15px 19px; }
@@ -120,11 +131,9 @@ textarea::placeholder { color: var(--muted); }
   border-block: 1px solid var(--border);
 }
 .canvas p { color: var(--muted); font-size: 13px; margin: 14px 0 0; text-align: center; }
-.transparency, .alpha > span {
-  background: repeating-conic-gradient(#e5e6e0 0% 25%, #f9f9f6 0% 50%) 0 0 / var(--tile) var(--tile);
-}
 .transparency {
   --tile: 24px;
+  background: repeating-conic-gradient(#e5e6e0 0% 25%, #f9f9f6 0% 50%) 0 0 / var(--tile) var(--tile);
   display: grid;
   place-items: center;
   height: 216px;
@@ -132,15 +141,18 @@ textarea::placeholder { color: var(--muted); }
   max-width: 100%;
   border: 1px solid #dedfd9;
 }
-.transparency img { display: block; image-rendering: pixelated; }
+.transparency img { display: block; image-rendering: pixelated; object-fit: contain; }
+.pixel-crop { display: grid; }
+.pixel-crop > div { position: relative; overflow: hidden; }
+.pixel-crop img { position: absolute; max-width: none; }
+.preview-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 8px; }
+.preview-option { display: grid; gap: 4px; }
+.preview-option, .preview-play, .preview-tools { margin-top: 12px; }
+.preview-tools .preview-option { margin-top: 0; }
 .pixel-guide {
   width: 38px;
   height: 38px;
-  position: relative;
-  color: #88918a;
-  background:
-    linear-gradient(currentColor 0 0) center / 2px 38px no-repeat,
-    linear-gradient(currentColor 0 0) center / 38px 2px no-repeat;
+  background: url("/icons/preview-guide.svg") center / contain no-repeat;
 }
 .output:empty { display: none; }
 .status-row:empty { display: none; }
@@ -150,6 +162,8 @@ textarea::placeholder { color: var(--muted); }
 .output > p { color: var(--muted); font-size: 13px; }
 .output > button { margin-top: 12px; }
 .downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.artifact-choice { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.artifact-choice[aria-pressed="true"] { border-color: var(--accent); }
 details { margin-top: 16px; font-size: 13px; color: var(--muted); }
 summary { width: fit-content; color: var(--text); }
 details ol { padding-left: 20px; line-height: 1.55; }

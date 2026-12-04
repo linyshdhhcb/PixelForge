@@ -1,23 +1,44 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PropBrief, PropSpec } from "../../src/contracts/static-prop";
 import type { SpritePlan } from "../../src/contracts/sprite-plan";
+import type { PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
+import { AssetPlanPanel, isRunnable } from "./asset-plan-panel";
+import { AssetPreview } from "./asset-preview";
 import { copy } from "./prop-copy";
 
 type Locale = PropBrief["locale"];
-type Prepared = { planId: string; spec: SpritePlan; model: string };
-type Result = { fileId: string; spec: SpritePlan | PropSpec };
+type Prepared = { planId: string; plan: PlanIR; model: string; changes: { affected: string[]; removed: string[] } | null };
+type LegacyResult = { fileId: string; spec: SpritePlan | PropSpec };
+type Slot = { id: string; name: string; label: string; artifact: SlotOutput | null; error: unknown };
+type RunEvent = { seq: number; kind: keyof (typeof copy)["en"]["events"]; slotId: string | null };
 type Job = {
+  id: string;
   state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "needs_attention";
   stage: "prepare" | "process" | "publish" | "submit" | "download";
-  result: Result | null;
+  result: LegacyResult | { planId: string } | null;
   cancelRequested: boolean;
-  actions: { canCancel: boolean; canRetry: boolean };
+  actions: { canCancel: boolean; canRetry: boolean; retryMayCharge?: boolean };
 };
 type JobRef = { projectId: string; statusUrl: string };
-type ErrorCopy = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
+type ErrorCopy = "requestError" | "modelMissing" | "modelFailed" | "unsupported" | "budgetExceeded" | "changedPlan";
 const storageKey = "pixelforge.current-prop";
+
+function selectSlots(plan: PlanIR, current: ReadonlySet<string>, ids: string[], checked: boolean) {
+  const selected = new Set(current);
+  for (const id of ids) checked ? selected.add(id) : selected.delete(id);
+  if (checked) {
+    for (const slot of [...plan.slots].reverse()) {
+      if (selected.has(slot.id)) for (const dependency of slot.dependencies) selected.add(dependency);
+    }
+  } else {
+    for (const slot of plan.slots) {
+      if (slot.dependencies.some(id => !selected.has(id))) selected.delete(slot.id);
+    }
+  }
+  return selected;
+}
 
 async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, { ...init, cache: "no-store" });
@@ -40,13 +61,18 @@ export function PropWorkbench() {
   const [locale, setLocale] = useState<Locale>("zh-CN");
   const [prompt, setPrompt] = useState("");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [previousPlanId, setPreviousPlanId] = useState<string | undefined>();
+  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [jobRef, setJobRef] = useState<JobRef | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [events, setEvents] = useState<RunEvent[]>([]);
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [busy, setBusy] = useState<"read" | "submit" | "job" | null>(null);
   const [error, setError] = useState<ErrorCopy | null>(null);
   const [offline, setOffline] = useState(false);
   const projectId = useRef<string | null>(null);
-  const submission = useRef<{ planId: string; key: string } | null>(null);
+  const submission = useRef<{ selection: string; key: string } | null>(null);
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const t = copy[locale];
 
@@ -56,7 +82,7 @@ export function PropWorkbench() {
       setLocale(stored === "en" || stored === "zh-CN" ? stored : navigator.language.startsWith("zh") ? "zh-CN" : "en");
       const restored: JobRef | null = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
       if (restored && /^prj_[a-z0-9]+$/i.test(restored.projectId) &&
-        new RegExp(`^/api/v1/projects/${restored.projectId}/jobs/job_[a-z0-9]+$`, "i").test(restored.statusUrl)) {
+        new RegExp(`^/api/v1/projects/${restored.projectId}/(?:jobs|generation/asset-runs)/job_[a-z0-9]+$`, "i").test(restored.statusUrl)) {
         projectId.current = restored.projectId;
         setJobRef(restored);
       }
@@ -73,17 +99,25 @@ export function PropWorkbench() {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const { job: current } = await api<{ job: Job }>(jobRef.statusUrl, { signal: controller.signal });
+        const { job: current, slots: currentSlots, events: currentEvents, planId } =
+          await api<{ job: Job; slots?: Slot[]; events?: RunEvent[]; planId?: string }>(jobRef.statusUrl, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setOffline(false);
         setJob(current);
+        setSlots(currentSlots ?? []);
+        setEvents(currentEvents ?? []);
+        if (planId) setPreviousPlanId(previous => previous ?? planId);
         if (current.state === "queued" || current.state === "running") timer = setTimeout(poll, 500);
       } catch (failure) {
         if (controller.signal.aborted) return;
         if (failure instanceof Error && failure.message === "not_found") {
           projectId.current = null;
+          setPreviousPlanId(undefined);
           setError("requestError");
           setJobRef(null);
+          setJob(null);
+          setSlots([]);
+          setEvents([]);
           return;
         }
         setOffline(true);
@@ -105,8 +139,7 @@ export function PropWorkbench() {
     setError(null);
   }
 
-  async function readBrief(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function readBrief(revise: boolean) {
     if (busy || !prompt.trim()) return;
     setBusy("read");
     setError(null);
@@ -115,7 +148,12 @@ export function PropWorkbench() {
         const { project } = await post<{ project: { id: string } }>("/api/v1/projects", { name: "PixelForge" });
         projectId.current = project.id;
       }
-      setPrepared(await post<Prepared>(`/api/v1/projects/${projectId.current}/generation/plans`, { prompt, locale }));
+      const next = await post<Prepared>(`/api/v1/projects/${projectId.current}/generation/asset-plans`,
+        { prompt, locale, previousPlanId: revise ? previousPlanId : undefined });
+      setPreviousPlanId(next.planId);
+      setPrepared(next);
+      setSelection(selectSlots(next.plan, new Set(), next.plan.slots.filter(slot =>
+        isRunnable(slot) && slot.requirement === "required").map(slot => slot.id), true));
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : "";
       setError(code === "capability_missing" || code === "provider_auth" ? "modelMissing"
@@ -127,36 +165,51 @@ export function PropWorkbench() {
 
   async function generate() {
     const id = projectId.current;
-    if (!prepared || !id || busy) return;
-    const { planId } = prepared;
-    if (submission.current?.planId !== planId) submission.current = { planId, key: crypto.randomUUID() };
+    if (!prepared || !id || busy || !selection.size) return;
+    const { planId, plan } = prepared;
+    const slotIds = plan.slots.filter(slot => selection.has(slot.id)).map(slot => slot.id);
+    const selectionKey = [planId, ...slotIds].join(" ");
+    if (submission.current?.selection !== selectionKey) submission.current = { selection: selectionKey, key: crypto.randomUUID() };
     setBusy("submit");
     setError(null);
     try {
-      const { statusUrl } = await post<{ statusUrl: string }>(`/api/v1/projects/${id}/generation/plan-jobs`, { planId }, submission.current.key);
+      const { statusUrl } = await post<{ statusUrl: string }>(`/api/v1/projects/${id}/generation/asset-runs`,
+        { planId, digest: plan.digest, slotIds }, submission.current.key);
       const reference = { projectId: id, statusUrl };
       try { sessionStorage.setItem(storageKey, JSON.stringify(reference)); } catch {}
       setJob(null);
+      setSlots([]);
+      setEvents([]);
+      setPreviewId(null);
       setOffline(false);
       setJobRef(reference);
-    } catch { setError("requestError"); }
+    } catch (failure) {
+      const code = failure instanceof Error ? failure.message : "";
+      setError(code === "budget_exceeded" ? "budgetExceeded" : code === "revision_conflict" ? "changedPlan" : "requestError");
+    }
     finally { setBusy(null); }
   }
 
   async function jobAction(action: "retry" | "cancel") {
-    if (!jobRef || busy) return;
+    if (!jobRef || !job || busy) return;
+    const acknowledgePossibleCharge = action === "retry" && Boolean(job.actions.retryMayCharge);
+    if (acknowledgePossibleCharge && !window.confirm(t.retryCharge)) return;
     setBusy("job");
     setError(null);
     try {
-      const current = await post<{ job: Job }>(`${jobRef.statusUrl}/${action}`, {});
+      const current = await post<{ job: Job }>(`/api/v1/projects/${jobRef.projectId}/jobs/${job.id}/${action}`,
+        action === "retry" ? { acknowledgePossibleCharge } : {});
       setJob(current.job);
       setJobRef({ ...jobRef });
     } catch { setError("requestError"); }
     finally { setBusy(null); }
   }
 
-  const result = job?.state === "succeeded" ? job.result : null;
-  const title = result ? ("title" in result.spec ? result.spec.title : t.templates[result.spec.template]) : "";
+  const generated = slots.flatMap(slot => slot.artifact ? [{ ...slot.artifact, slotId: slot.id }] : []);
+  const selectedArtifact = generated.find(artifact => artifact.fileId === previewId) ?? generated[0];
+  const legacy = job?.state === "succeeded" && job.result && "spec" in job.result ? job.result : null;
+  const result = selectedArtifact ?? (legacy && { fileId: legacy.fileId, width: legacy.spec.size, height: legacy.spec.size,
+    title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
   const project = jobRef ? `/api/v1/projects/${jobRef.projectId}` : "";
   const media = result ? `${project}/media/${result.fileId}` : undefined;
   const status = job
@@ -179,13 +232,13 @@ export function PropWorkbench() {
         <div className="intro"><h1>{t.headline}</h1><p>{t.lead}</p></div>
         <div className="workbench">
           <section className="controls" aria-label={t.prompt}>
-            <form onSubmit={readBrief}>
+            <form onSubmit={event => { event.preventDefault(); void readBrief(false); }}>
               <label htmlFor="prompt">{t.prompt}</label>
-              <textarea ref={promptInput} id="prompt" rows={4} maxLength={240} required
+              <textarea ref={promptInput} id="prompt" rows={4} maxLength={1200} required
                 value={prompt} disabled={Boolean(busy)} placeholder={t.placeholder} onChange={(event) => changePrompt(event.target.value)} />
               <div className="examples">
                 <span>{t.examples}</span>
-                {(["potion", "coin", "key"] as const).map((item, index) => (
+                {(["potion", "coin", "key", "chest"] as const).map((item, index) => (
                   <button type="button" key={item} disabled={Boolean(busy)} onClick={() => {
                     changePrompt(t.sample[index] ?? "");
                     promptInput.current?.focus();
@@ -195,22 +248,13 @@ export function PropWorkbench() {
               <button className={prepared ? "outline" : "primary"} disabled={Boolean(busy) || !prompt.trim()}>
                 {busy === "read" ? t.reading : t.read}
               </button>
+              {previousPlanId && <button type="button" className="outline" disabled={Boolean(busy) || !prompt.trim()}
+                onClick={() => readBrief(true)}>{t.revise}</button>}
             </form>
             {prepared && (
-              <section className="confirmation" aria-labelledby="spec-title">
-                <h2 id="spec-title">{t.confirm}</h2>
-                <div><strong>{prepared.spec.title}</strong></div>
-                <div className="metrics">{prepared.spec.size} × {prepared.spec.size} px</div>
-                <div className="examples" aria-label={t.color}>
-                  {[...new Set(prepared.spec.shapes.map(({ color }) => color))].map((color) =>
-                    <span key={color} title={color} aria-label={color} className="color-swatch" style={{ backgroundColor: color }} />)}
-                </div>
-                <p className="alpha"><span aria-hidden="true" />{t.transparent}</p>
-                <button type="button" className="primary" onClick={generate}
-                  disabled={Boolean(busy || active)}>
-                  {busy === "submit" ? t.sending : t.generate}
-                </button>
-              </section>
+              <AssetPlanPanel plan={prepared.plan} changes={prepared.changes} selected={selection} disabled={Boolean(busy || active)} t={t}
+                submitting={busy === "submit"} onGenerate={generate}
+                onSelect={(ids, checked) => setSelection(current => selectSlots(prepared.plan, current, ids, checked))} />
             )}
             {error && <p className="error" role="alert">{t[error]}</p>}
           </section>
@@ -218,12 +262,12 @@ export function PropWorkbench() {
           <section className="preview" aria-labelledby="preview-title">
             <div className="canvas-bar">
               <h2 id="preview-title">{t.preview}</h2>
-              {result && <span className="metrics">{result.spec.size} × {result.spec.size} px</span>}
+              {result && <span className="metrics">{result.width} × {result.height} px</span>}
             </div>
             <div className="canvas">
-              <div className="transparency">
-                {result && media ? <img alt={title} src={media} width={192} height={192} /> : <span className="pixel-guide" aria-hidden="true" />}
-              </div>
+              {result && media
+                ? <AssetPreview key={result.fileId} image={result} src={media} preview={selectedArtifact?.preview} t={t} />
+                : <div className="transparency"><span className="pixel-guide" aria-hidden="true" /></div>}
               {!result && !status && <p>{t.empty}</p>}
             </div>
             <div className="output">
@@ -233,10 +277,28 @@ export function PropWorkbench() {
               {offline && <p role="status">{t.reconnect}</p>}
               {job?.actions.canCancel && <button className="outline" disabled={Boolean(busy)} onClick={() => jobAction("cancel")}>{t.cancel}</button>}
               {job?.actions.canRetry && <button className="outline" disabled={Boolean(busy)} onClick={() => jobAction("retry")}>{t.retry}</button>}
+              {generated.length > 1 && (
+                <div className="downloads" role="group" aria-label={t.assets}>
+                  {generated.map(artifact => <button key={artifact.slotId} type="button" className="outline artifact-choice"
+                    aria-pressed={artifact.fileId === result?.fileId} onClick={() => setPreviewId(artifact.fileId)}>{artifact.title}</button>)}
+                </div>
+              )}
               {result && media && (
                 <div className="downloads">
-                  <a className="primary" href={media} download="pixelforge-prop.png">{t.png}</a>
+                  <a className="primary" href={media} download={`pixelforge-${selectedArtifact?.slotId.replaceAll(":", "-") ?? "prop"}.png`}>{t.png}</a>
+                  {selectedArtifact?.metadataFileId && <a className="outline" href={`${project}/media/${selectedArtifact.metadataFileId}`}
+                    download={`pixelforge-${selectedArtifact.slotId.replaceAll(":", "-")}.json`}>{t.metadata}</a>}
                 </div>
+              )}
+              {slots.filter(slot => slot.error).map(slot => <p key={slot.id}>{t.slotFailed} · {slot.name} · {slot.label}</p>)}
+              {events.length > 0 && (
+                <details>
+                  <summary>{t.timeline}</summary>
+                  <ol>{events.map(event => {
+                    const slot = slots.find(item => item.id === event.slotId);
+                    return <li key={event.seq}>{t.events[event.kind] ?? event.kind}{slot && ` · ${slot.name} · ${slot.label}`}</li>;
+                  })}</ol>
+                </details>
               )}
             </div>
           </section>
