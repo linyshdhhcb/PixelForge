@@ -4,6 +4,7 @@ import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
 import { compileEffectVariants, defaultEffectLook, effectProduction } from "./effect-profiles";
+import { farmAssets } from "./farm-components";
 
 type Route = (spec: AssetSpec) => EngineChoice | null;
 type Locale = "zh-CN" | "en";
@@ -94,7 +95,8 @@ export function compilePlan(input: {
   budget: ProductionBudget;
   route: Route;
 }): PlanIR {
-  const { intent, style, budget, route } = input;
+  const { style, budget, route } = input;
+  const intent = farmAssets(input.intent, input.locale === "zh-CN");
   const byKey = new Map(intent.assets.map(asset => [asset.key, asset]));
   if (byKey.size !== intent.assets.length) throw new PlanProblem("duplicate_asset");
   const completed = new Map<string, PlanSlot[]>();
@@ -119,7 +121,8 @@ export function compilePlan(input: {
     const noRequiredDependency = asset.dependsOn.some(dependency =>
       !completed.get(dependency)?.some(slot => slot.requirement === "required"));
     const profile = assetProfiles[asset.profile];
-    const size = asset.size ?? (effect || asset.production === "spritekiln" || asset.production === "openbone" ? 64 : profile.defaultSize);
+    const size = asset.size ?? (asset.production === "farm-map" || asset.production === "farm-shore" ? 16
+      : effect || asset.production === "spritekiln" || asset.production === "openbone" || asset.production === "map-cottage" ? 64 : profile.defaultSize);
     const { conflict, ...palette } = resolvedPalette(style.palette, input.palette, asset.palette);
     const rows: PlanSlot[] = [];
     const compiledVariants = variants(asset, input.locale ?? "en");
@@ -131,7 +134,8 @@ export function compilePlan(input: {
         : (asset.production === "npc" || asset.production === "creature") && variant.action !== "walk" ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
-        ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }) };
+        ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }),
+        ...(asset.production === "farm-map" && { layout: asset.layout }) };
       const blockedBy: PlanBlocker[] = [];
       if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
       const dimensionsUnsupported = asset.profile === "character" ? !variant.direction && !(asset.production === "npc" && variant.expression)

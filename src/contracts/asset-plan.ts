@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { HexColor, Id, Sha256Hex, Slug } from "./common";
 import { PROP_LOCALES } from "./static-prop";
+import { FarmLayout } from "./farm-layout";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
   "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
-  "skill-effect", "hit-effect", "particle-effect", "weather-effect"]);
+  "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
 export const Season = z.enum(["spring", "summer", "autumn", "winter"]);
@@ -47,6 +48,7 @@ export const AssetRequest = z.strictObject({
   description: z.string().trim().min(1).max(300), size: z.number().int().min(1).max(1024).optional(),
   glyphs: z.string().min(1).max(48).optional(),
   effect: EffectLook.optional(),
+  layout: FarmLayout.optional(),
   variants: z.array(Variant).max(12).default([]),
   directions: z.array(PlanDirection).max(8).default([]),
   actions: z.array(Key).max(8).default([]),
@@ -95,6 +97,7 @@ export interface AssetSpec {
   description: string;
   glyphs?: string;
   effect?: EffectLook;
+  layout?: FarmLayout;
   size: number;
   palette: { policy: "guided" | "strict"; colors: string[] };
   variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
@@ -140,6 +143,7 @@ export interface SlotOutput {
   metadataSha256?: string;
   metadataBytes?: number;
   preview?: AssetPreview;
+  auxiliary?: Array<{ key: "atlas" | "layers"; fileId: string; sha256: string; bytes: number; width: number; height: number }>;
 }
 
 export interface PreviewFrame {
