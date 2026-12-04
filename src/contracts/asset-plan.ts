@@ -4,13 +4,22 @@ import { PROP_LOCALES } from "./static-prop";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
-  "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone"]);
+  "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
+  "skill-effect", "hit-effect", "particle-effect", "weather-effect"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
 export const Season = z.enum(["spring", "summer", "autumn", "winter"]);
 export const GrowthStage = z.enum(["seed", "sprout", "growing", "mature", "withered"]);
 export const PortraitExpression = z.enum(["neutral", "happy", "surprised"]);
 export const PlanDirection = z.enum(["N", "E", "S", "W", "NE", "SE", "SW", "NW"]);
+export const EffectStage = z.enum(["charge", "release", "sustain", "impact", "dissipate"]);
+export type EffectStage = z.infer<typeof EffectStage>;
+export const EffectLook = z.strictObject({
+  element: z.enum(["ice", "fire", "arcane"]),
+  shape: z.enum(["burst", "pillar", "sparks", "wisps", "snow"]).optional(),
+  intensity: z.enum(["low", "medium", "high"]).optional(),
+});
+export type EffectLook = z.infer<typeof EffectLook>;
 const Key = Slug.max(32);
 const Subset = z.array(HexColor).min(2).max(12);
 const Variant = z.strictObject({
@@ -24,6 +33,8 @@ const Variant = z.strictObject({
   direction: PlanDirection.optional(),
   action: Key.optional(),
   frameDurationMs: z.number().int().min(40).max(600).optional(),
+  effectStage: EffectStage.optional(),
+  stageDurationMs: z.number().int().min(120).max(4800).optional(),
   requirement: z.enum(["required", "optional", "excluded"]).default("required"),
 });
 
@@ -35,6 +46,7 @@ export const AssetRequest = z.strictObject({
   color: HexColor.optional(),
   description: z.string().trim().min(1).max(300), size: z.number().int().min(1).max(1024).optional(),
   glyphs: z.string().min(1).max(48).optional(),
+  effect: EffectLook.optional(),
   variants: z.array(Variant).max(12).default([]),
   directions: z.array(PlanDirection).max(8).default([]),
   actions: z.array(Key).max(8).default([]),
@@ -82,11 +94,12 @@ export interface AssetSpec {
   form: "still" | "clip" | "tile" | "layout";
   description: string;
   glyphs?: string;
+  effect?: EffectLook;
   size: number;
   palette: { policy: "guided" | "strict"; colors: string[] };
   variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
     season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression>;
-    frameDurationMs?: number };
+    frameDurationMs?: number; effectStage?: EffectStage | "sequence"; stageDurationMs?: number };
 }
 export interface EngineChoice {
   id: string;
@@ -139,4 +152,5 @@ export interface AssetPreview {
   kind: "tiles" | "layers" | "animation";
   frames: PreviewFrame[];
   playback?: "loop" | "once";
+  stages?: Array<{ stage: EffectStage; firstFrame: number; frameCount: number; durationMs: number }>;
 }

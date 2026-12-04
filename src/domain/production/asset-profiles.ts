@@ -18,7 +18,7 @@ export const assetProfiles: Record<AssetProfileId, AssetProfile> = {
     guidance: "Capture the footprint, viewpoint and season in the brief when relevant." },
   tile: { form: "tile", workerSizes: [16, 32, 64], defaultSize: 32, skill: "terrain-tiles/1",
     guidance: "Capture grid size and edge transitions. Keep tiles separate from the assembled map." },
-  effect: { form: "clip", workerSizes: [16, 32, 64], defaultSize: 32, skill: "effect-stages/1",
+  effect: { form: "clip", workerSizes: [16, 32, 64, 128], defaultSize: 32, skill: "effect-stages/1",
     guidance: "Capture the source, timing, lifetime and any distinct start, loop or end stages." },
   ui: { form: "still", workerSizes: [16, 32, 64], defaultSize: 32, skill: "interface-art/1",
     guidance: "Keep function, state variants and visual requirements explicit." },

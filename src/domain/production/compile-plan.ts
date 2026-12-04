@@ -1,8 +1,9 @@
-import { GrowthStage, ProductionState, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
+import { EffectStage, GrowthStage, ProductionState, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
   type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
 import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
+import { compileEffectVariants, defaultEffectLook, effectProduction } from "./effect-profiles";
 
 type Route = (spec: AssetSpec) => EngineChoice | null;
 type Locale = "zh-CN" | "en";
@@ -14,6 +15,8 @@ export class PlanProblem extends Error {
 }
 
 function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
+  const effect = effectProduction(asset.production);
+  if (asset.profile === "effect" && effect) return compileEffectVariants(effect, asset, locale);
   if (asset.profile === "character") {
     const defaultDirections = asset.production === "openbone" ? ["E", "W"]
       : asset.production === "spritekiln" ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["N", "E", "S", "W"];
@@ -105,7 +108,10 @@ export function compilePlan(input: {
     const asset = byKey.get(key);
     if (!asset) throw new PlanProblem("unknown_dependency", key);
     visiting.add(key);
-    if (new Set(asset.variants.map(variant => variant.key)).size !== asset.variants.length) {
+    const effect = asset.profile === "effect" ? effectProduction(asset.production) : undefined;
+    const variantKeys = asset.variants.map(variant => effect
+      ? variant.effectStage ?? EffectStage.safeParse(variant.key).data ?? variant.key : variant.key);
+    if (new Set(variantKeys).size !== asset.variants.length) {
       throw new PlanProblem("duplicate_variant", key);
     }
     const dependencies = [...new Set(asset.dependsOn)].sort().flatMap(dependency =>
@@ -113,25 +119,31 @@ export function compilePlan(input: {
     const noRequiredDependency = asset.dependsOn.some(dependency =>
       !completed.get(dependency)?.some(slot => slot.requirement === "required"));
     const profile = assetProfiles[asset.profile];
-    const size = asset.size ?? (asset.production === "spritekiln" || asset.production === "openbone" ? 64 : profile.defaultSize);
+    const size = asset.size ?? (effect || asset.production === "spritekiln" || asset.production === "openbone" ? 64 : profile.defaultSize);
     const { conflict, ...palette } = resolvedPalette(style.palette, input.palette, asset.palette);
     const rows: PlanSlot[] = [];
-    for (const { variant, requirement } of variants(asset, input.locale ?? "en")) {
+    const compiledVariants = variants(asset, input.locale ?? "en");
+    if (new Set(compiledVariants.map(row => row.variant.key)).size !== compiledVariants.length) {
+      throw new PlanProblem("duplicate_variant", key);
+    }
+    for (const { variant, requirement } of compiledVariants) {
       const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
         : (asset.production === "npc" || asset.production === "creature") && variant.action !== "walk" ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
-        description: asset.description, glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant };
+        description: asset.description, glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
+        ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }) };
       const blockedBy: PlanBlocker[] = [];
       if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
       const dimensionsUnsupported = asset.profile === "character" ? !variant.direction && !(asset.production === "npc" && variant.expression)
-        : asset.directions.length > 0 || asset.actions.length > 0;
+        : asset.directions.length > (effect === "hit-effect" ? 1 : 0) || asset.actions.length > 0;
       if (dimensionsUnsupported) blockedBy.push("unsupported_dimensions");
       if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {
         blockedBy.push("style_conflict");
       }
       const portraitBase = variant.expression
         ? rows.find(row => row.spec.variant.direction === "S" && row.spec.variant.action === "idle") : undefined;
-      const slotDependencies = portraitBase ? [...dependencies, portraitBase] : dependencies;
+      const slotDependencies = variant.effectStage === "sequence" ? rows.filter(row => row.requirement === "required" && row.spec.variant.effectStage)
+        : portraitBase ? [...dependencies, portraitBase] : dependencies;
       if (noRequiredDependency || slotDependencies.some(slot => slot.blockedBy.length || slot.requirement === "excluded") ||
           (asset.production === "npc" && variant.expression && !portraitBase)) blockedBy.push("dependency_unavailable");
       const engine = requirement === "excluded" ? null : route(spec);

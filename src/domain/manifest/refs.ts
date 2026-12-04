@@ -126,6 +126,8 @@ export function entryRefs(entry: ManifestEntry): EntryRefs {
 
     case "vfx":
       entry.payload.frames.forEach((f, i) => raster(f.fileId, f.rect, [P, "frames", i]));
+      entry.payload.stages?.forEach((stage, i) =>
+        rev(stage.sourceRevisionId, [P, "stages", i, "sourceRevisionId"], false, [{ family: "vfx" }], "stage-source"));
       break;
 
     case "texture":

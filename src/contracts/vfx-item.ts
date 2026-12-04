@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { checkUnique, DurationMs, GridPoint, gridPointInside, Id, Offset, Rect, rectFits, Size, Slug } from "./common";
+import { checkUnique, DurationMs, GridPoint, gridPointInside, Id, NonNegInt, Offset, PosInt, Rect, rectFits, Size, Slug } from "./common";
+import { EffectStage } from "./asset-plan";
 
 /**
  * VFX e itens (02a §formato portátil, 04 §VFX, 01 §famílias).
@@ -35,6 +36,11 @@ export const VfxPayload = z
     /** Política de alfa; VFX pode preservar alfa parcial. */
     alpha: z.enum(["binary", "partial"]).optional(),
     frames: z.array(SequenceFrame).min(1).max(256),
+    stages: z.array(z.strictObject({
+      stage: EffectStage, firstFrame: NonNegInt, frameCount: PosInt, durationMs: DurationMs, sourceRevisionId: Id.optional(),
+    })).min(1).max(5).optional(),
+    events: z.array(z.strictObject({ name: Slug, frameId: Id, atMs: NonNegInt })).max(32).optional(),
+    attachments: z.record(Slug, GridPoint).optional(),
   })
   .superRefine((vfx, ctx) => {
     checkUnique(ctx, vfx.frames, (f) => f.frameId, "Frame", ["frames"]);
@@ -46,6 +52,35 @@ export const VfxPayload = z
         ctx.addIssue({ code: "custom", message: "Frame não cabe na célula lógica", path: ["frames", i] });
       }
     });
+    let cursor = 0;
+    if (vfx.stages) {
+      checkUnique(ctx, vfx.stages, (stage) => stage.stage, "Etapa", ["stages"]);
+      vfx.stages.forEach((stage, i) => {
+        const end = cursor + stage.frameCount;
+        const duration = vfx.frames.slice(cursor, end).reduce((ms, frame) => ms + frame.durationMs, 0);
+        if (stage.firstFrame !== cursor || end > vfx.frames.length || stage.durationMs !== duration) {
+          ctx.addIssue({ code: "custom", message: "Stage does not match its frame range and duration", path: ["stages", i] });
+        }
+        cursor = end;
+      });
+      if (cursor !== vfx.frames.length) ctx.addIssue({ code: "custom", message: "Stages must cover all frames", path: ["stages"] });
+    }
+    let elapsed = 0;
+    const starts = new Map(vfx.frames.map(frame => {
+      const start = elapsed;
+      elapsed += frame.durationMs;
+      return [frame.frameId, start];
+    }));
+    vfx.events?.forEach((event, i) => {
+      if (starts.get(event.frameId) !== event.atMs) {
+        ctx.addIssue({ code: "custom", message: "Event is not aligned to its frame", path: ["events", i] });
+      }
+    });
+    for (const [id, point] of Object.entries(vfx.attachments ?? {})) {
+      if (!gridPointInside(point, vfx.logicalSize)) {
+        ctx.addIssue({ code: "custom", message: "Attachment is outside the logical frame", path: ["attachments", id] });
+      }
+    }
   });
 export type VfxPayload = z.infer<typeof VfxPayload>;
 
