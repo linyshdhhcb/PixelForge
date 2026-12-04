@@ -136,10 +136,11 @@ function renderCharacter(spec: AssetSpec, recipe: EnvironmentRecipe,
   if (frames.every(frame => frame.pixels.every((value, index) => value === first.pixels[index]))) {
     throw ppaeIssue("identical_animation_frames");
   }
-  const durationMs = 115;
+  const durationMs = spec.variant.frameDurationMs ?? 115;
   const { graphic, rects } = ppaeStrip(frames, size, frames.map((_, index) => `f${index + 1}`), durationMs);
-  return { ...graphic, pivot, preview: { kind: "animation", frames: rects },
-    metadata: { ...metadata, pivot, frames: rects, anchorPoints: frames.map(frame => frame.anchors) },
+  return { ...graphic, pivot, preview: { kind: "animation", frames: rects, playback: "loop" },
+    metadata: { ...metadata, pivot, frames: rects, playback: "loop", totalDurationMs: count * durationMs,
+      anchorPoints: frames.map(frame => frame.anchors) },
     catalog: { family: "character", kind: "clip", payload: { rigRevisionId: null, motionRevisionId: null, action,
       state: null, stance: null, direction, logicalSize: [size, size], pivot, margins: { left: 0, top: 0, right: 0, bottom: 0 },
       playback: "loop", events: [], frames: rects.map((frame, index) => ({
@@ -281,6 +282,7 @@ export function renderPpae(input: unknown, spec: AssetSpec, dependencies: readon
 export const ppaeEngine: AssetEngine = {
   id: "ppae", version: PPAE_VERSION, capabilities: () => capabilities, supports,
   estimate: () => ({ modelRuns: 0, outputBytes: 64 * 1024 }),
-  prepare: async spec => preparePpae(spec), generate: renderPpae,
+  prepare: async spec => preparePpae(spec),
+  generate: (recipe, spec, context) => renderPpae(recipe, spec, context.dependencies),
   inspect: ({ foreground, paletteColors }) => ({ foreground, paletteColors }),
 };

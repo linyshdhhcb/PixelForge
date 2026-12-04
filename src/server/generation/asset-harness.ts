@@ -171,7 +171,11 @@ export function readRun(studio: Studio, projectId: string, jobId: string, after?
     slots: request.data.slots.map(id => {
       const part = parts.get(id);
       const checkpoint = parseJson<SlotCheckpoint>(part?.processed_json);
-      return { id, name: slotsById.get(id)?.spec.name ?? id, label: slotsById.get(id)?.spec.variant.label ?? id,
+      const spec = slotsById.get(id)?.spec;
+      const variant = spec?.variant;
+      const motion = spec?.profile === "character" && variant?.action && variant.direction && !variant.expression
+        ? { assetKey: spec.key, direction: variant.direction, action: variant.action } : undefined;
+      return { id, name: spec?.name ?? id, label: variant?.label ?? id, motion,
         artifact: checkpoint?.output ?? null, error: parseJson(part?.error_json), remoteState: part?.remote_state ?? "not_sent" };
     }),
     digest: canonicalDigest({ plan: plan.digest, selection: request.data.slots }),

@@ -131,10 +131,11 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
 
     ctx.checkpoint();
     ctx.queue.setStage(ctx.attempt, "process");
-    let image: ReturnType<typeof engine.generate>;
+    let image: Awaited<ReturnType<typeof engine.generate>>;
     let recipe = savedRecipe ?? checkpoint.recipe;
+    const renderContext = { workDir: ctx.workDir, signal: ctx.signal, dependencies };
     try {
-      image = engine.generate(recipe, slot.spec, dependencies);
+      image = await engine.generate(recipe, slot.spec, renderContext);
       if (recipeKey && !savedRecipe) {
         const storedRecipe = ctx.queue.fenced(ctx.attempt, () => {
           ctx.db.run(`INSERT INTO pixelbolt_recipes (project_id, digest, recipe_json)
@@ -144,7 +145,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         });
         if (JSON.stringify(recipe) !== JSON.stringify(storedRecipe)) {
           recipe = storedRecipe;
-          image = engine.generate(recipe, slot.spec, dependencies);
+          image = await engine.generate(recipe, slot.spec, renderContext);
         }
       }
     } catch (error) {
@@ -153,9 +154,10 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       }
       throw error;
     }
+    ctx.checkpoint();
     const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
-      size: [image.width, image.height], engine: engine.version,
+      size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,
       ...(image.preview ? { preview: image.preview } : { pivot: image.pivot }), ...image.metadata,
     }));
     if (outputBytes + image.png.byteLength + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {

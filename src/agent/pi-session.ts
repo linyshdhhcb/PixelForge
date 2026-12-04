@@ -57,6 +57,7 @@ export async function runPlanner<T>(input: {
     }],
   });
   let accepted: { value: T } | undefined;
+  let issues: { path: string; code: string }[] | undefined;
   const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
   const parameters = z.toJSONSchema(input.schema, { io: "input" });
   delete parameters.$schema;
@@ -66,8 +67,11 @@ export async function runPlanner<T>(input: {
     async execute(_id, candidate) {
       if (accepted) return reply("Already saved. Finish.");
       const parsed = input.schema.safeParse(candidate);
-      if (!parsed.success) return reply(parsed.error.issues.slice(0, 4).map(issue =>
-        `${issue.path.join(".")}: ${issue.message}`).join("\n"));
+      if (!parsed.success) {
+        const rejected = parsed.error.issues.slice(0, 4);
+        issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code }));
+        return reply(rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n"));
+      }
       accepted = { value: parsed.data };
       return reply("Valid result saved. Finish now.");
     },
@@ -100,6 +104,11 @@ export async function runPlanner<T>(input: {
     if (tools.length !== 1 || tools[0] !== input.toolName) throw new Error("Unexpected planning tools");
     input.signal?.throwIfAborted();
     await session.prompt(JSON.stringify(input.context));
+    const firstReply = session.messages.findLast(message => message.role === "assistant");
+    if (!accepted && !stopped && turns < 4 && firstReply?.role === "assistant" && firstReply.stopReason === "stop") {
+      input.signal?.throwIfAborted();
+      await session.prompt(`Submit the result now by calling ${input.toolName}, using the same brief and schema. Finish after a valid submission.`);
+    }
     input.signal?.throwIfAborted();
     if (accepted) return { value: (accepted as { value: T }).value, model: config.identity };
     if (stopped) throw new DomainFailure("provider_unavailable", tx("Tempo limite do planejador excedido", "Planning run limit reached"));
@@ -110,7 +119,7 @@ export async function runPlanner<T>(input: {
     }
     const status = failure?.match(/^([45]\d\d)\b/)?.[1];
     throw new DomainFailure("provider_rejected", tx("O modelo não entregou um plano válido", "The model did not submit a valid plan"),
-      status ? { providerStatus: Number(status) } : undefined);
+      status ? { providerStatus: Number(status) } : issues ? { issues } : undefined);
   } catch (error) {
     input.signal?.throwIfAborted();
     if (error instanceof DomainFailure) throw error;

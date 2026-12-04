@@ -2,7 +2,9 @@ import { AssetIntent, type PlanBrief } from "@/contracts/asset-plan";
 import { assetProfiles } from "@/domain/production/asset-profiles";
 import type { Palette } from "@/contracts/style";
 import { runPlanner } from "./pi-session";
+import { openboneEngine } from "@/server/generation/openbone";
 import { ppaeEngine } from "@/server/generation/ppae";
+import { spritekilnEngine } from "@/server/generation/spritekiln";
 
 const instruction = [
   "You are the PixelForge asset director. Turn a brief into an inventory of distinct game assets.",
@@ -15,6 +17,8 @@ const instruction = [
   "For a bitmap glyph atlas use profile ui and production glyphs. If the brief names individual characters give them as one glyphs string. Use tile/autotile for two-terrain transition sets, tile/fence for connecting fence pieces, environment/background for one layered scene, and environment/water-loop for one animated water surface or stream. Each atlas, layered background and water loop is a single asset, not a separate variant per cell or frame.",
   "For characters, list actions and compass directions explicitly. Default four cardinal directions and idle/walk only when unspecified.",
   "For people, use character/npc and a matching PPAE archetype. For animals or enemies, use character/creature and the actual species as its archetype. If absent from the provided catalog, keep that species as an unrecognized key so it can be reported as blocked. Never choose a different species to force a render.",
+  "For the supported 64px multi-angle procedural explorer, set character/spritekiln with archetype explorer, eight compass directions when unspecified, and idle/walk when unspecified. For the supported 64px 2D clockwork scout with an IK arm, use character/openbone with archetype clockwork-scout, E and W when unspecified, and idle/wave when unspecified. Keep requested directions and actions when explicit, even if unavailable.",
+  "If a revision requests a specific animation frame duration, set frameDurationMs only on the intended direction-action variants. Copy the original explicit pairs or expand the original full set to preserve unaffected coverage. Keep unrelated wording, keys and fields unchanged.",
   "For a sparse set of poses, such as four idle facings plus only south walk, explicitly list each requested variant with key such as s-walk and both direction and action. Include exactly the requested pairs.",
   "A portrait expression is a variant of the NPC, with key portrait-neutral, portrait-happy, or portrait-surprised, and the matching expression field. Keep ordinary directional poses on that same NPC. Put a requested common costume color in the asset-level color field.",
   "For trees and crops use environment/tree or environment/crop and the relevant archetype. An empty variants array means four seasons for trees or seed/growing/mature for crops. For explicit subsets mark the season or growth of each variant. Keep season and growth variants under one asset.",
@@ -31,6 +35,7 @@ export function directAssetPlan(brief: PlanBrief, palette: Palette, dataDir: str
     dataDir, instruction, schema: AssetIntent, toolName: "submit_asset_intent",
     description: "Submit the requested asset inventory, explicit variants, dependencies and questions.",
     context: { prompt: brief.prompt, locale: brief.locale, style: palette, ppae: ppaeEngine.capabilities(),
+      advancedCharacters: [...spritekilnEngine.capabilities(), ...openboneEngine.capabilities()],
       previousIntent, profiles: Object.entries(assetProfiles).map(([id, profile]) => ({ id, ...profile })) },
   });
 }

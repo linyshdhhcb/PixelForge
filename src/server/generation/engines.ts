@@ -7,8 +7,11 @@ import type { PropBrief } from "@/contracts/static-prop";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
 import { ppaeEngine } from "./ppae";
+import { openboneEngine } from "./openbone";
+import { spritekilnEngine } from "./spritekiln";
 
 type Dependency = { title: string; width: number; height: number };
+export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[] };
 type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: readonly number[]; production?: AssetSpec["production"];
   archetypes?: readonly string[]; directions?: readonly string[]; actions?: readonly string[];
   expressions?: readonly string[]; seasons?: readonly string[]; growth?: readonly string[] };
@@ -20,7 +23,7 @@ export interface AssetEngine {
   supports(spec: AssetSpec): boolean;
   estimate(): Pick<EngineChoice, "modelRuns" | "outputBytes">;
   prepare(spec: AssetSpec, context: { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: Dependency[] }): Promise<unknown>;
-  generate(recipe: unknown, spec: AssetSpec, dependencies?: readonly (SlotOutput & { slotId: string })[]): Graphic;
+  generate(recipe: unknown, spec: AssetSpec, context: RenderContext): Graphic | Promise<Graphic>;
   inspect(output: Graphic): { foreground: number; paletteColors: number };
 }
 
@@ -94,7 +97,7 @@ const pixelboltCollections: AssetEngine = {
   inspect: pixelbolt.inspect,
 };
 
-const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine];
+const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine];
 
 export function engineCapabilities() {
   return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));
