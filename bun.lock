@@ -6,6 +6,7 @@
       "name": "pixel-forge",
       "dependencies": {
         "@earendil-works/pi-coding-agent": "1.8.0",
+        "@pixelproject/ppae": "file:vendor/ppae/pixelproject-ppae-0.2.0-alpha.1.tgz",
         "fastify": "5.12.8",
         "pixelbolt": "0.23.0",
         "typebox": "1.3.27",
@@ -185,6 +186,8 @@
     "@pinojs/redact": ["@pinojs/redact@0.4.0", "", {}, "sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg=="],
 
     "@pixelforge/web": ["@pixelforge/web@workspace:web"],
+
+    "@pixelproject/ppae": ["@pixelproject/ppae@vendor/ppae/pixelproject-ppae-0.2.0-alpha.1.tgz", {}, "sha512-b9Lnmp8083p1u+N20Tv1u2A3dRc123tyT5AqS96NVhrVipKTGtYLpiJYkkQ9vuAVxgP4lmHr+XWkXqwRKYxGnQ=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
