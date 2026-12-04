@@ -6,12 +6,13 @@ import type { SpritePlan } from "../../src/contracts/sprite-plan";
 import type { PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
 import { AssetPlanPanel, isRunnable } from "./asset-plan-panel";
 import { AssetPreview } from "./asset-preview";
+import { CharacterMotionPicker, type CharacterMotion } from "./character-motion-picker";
 import { copy } from "./prop-copy";
 
 type Locale = PropBrief["locale"];
 type Prepared = { planId: string; plan: PlanIR; model: string; changes: { affected: string[]; removed: string[] } | null };
 type LegacyResult = { fileId: string; spec: SpritePlan | PropSpec };
-type Slot = { id: string; name: string; label: string; artifact: SlotOutput | null; error: unknown };
+type Slot = { id: string; name: string; label: string; motion?: CharacterMotion; artifact: SlotOutput | null; error: unknown };
 type RunEvent = { seq: number; kind: keyof (typeof copy)["en"]["events"]; slotId: string | null };
 type Job = {
   id: string;
@@ -205,8 +206,10 @@ export function PropWorkbench() {
     finally { setBusy(null); }
   }
 
-  const generated = slots.flatMap(slot => slot.artifact ? [{ ...slot.artifact, slotId: slot.id }] : []);
+  const generated = slots.flatMap(slot => slot.artifact ? [{ ...slot.artifact, slotId: slot.id, name: slot.name, motion: slot.motion }] : []);
   const selectedArtifact = generated.find(artifact => artifact.fileId === previewId) ?? generated[0];
+  const choices = generated.filter((artifact, index) => !artifact.motion ||
+    generated.findIndex(item => item.motion?.assetKey === artifact.motion!.assetKey) === index);
   const legacy = job?.state === "succeeded" && job.result && "spec" in job.result ? job.result : null;
   const result = selectedArtifact ?? (legacy && { fileId: legacy.fileId, width: legacy.spec.size, height: legacy.spec.size,
     title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
@@ -277,12 +280,14 @@ export function PropWorkbench() {
               {offline && <p role="status">{t.reconnect}</p>}
               {job?.actions.canCancel && <button className="outline" disabled={Boolean(busy)} onClick={() => jobAction("cancel")}>{t.cancel}</button>}
               {job?.actions.canRetry && <button className="outline" disabled={Boolean(busy)} onClick={() => jobAction("retry")}>{t.retry}</button>}
-              {generated.length > 1 && (
+              {choices.length > 1 && (
                 <div className="downloads" role="group" aria-label={t.assets}>
-                  {generated.map(artifact => <button key={artifact.slotId} type="button" className="outline artifact-choice"
-                    aria-pressed={artifact.fileId === result?.fileId} onClick={() => setPreviewId(artifact.fileId)}>{artifact.title}</button>)}
+                  {choices.map(artifact => <button key={artifact.slotId} type="button" className="outline artifact-choice"
+                    aria-pressed={artifact.motion ? artifact.motion.assetKey === selectedArtifact?.motion?.assetKey : artifact.fileId === result?.fileId}
+                    onClick={() => setPreviewId(artifact.fileId)}>{artifact.motion ? artifact.name : artifact.title}</button>)}
                 </div>
               )}
+              {selectedArtifact?.motion && <CharacterMotionPicker slots={slots} motion={selectedArtifact.motion} select={setPreviewId} t={t} />}
               {result && media && (
                 <div className="downloads">
                   <a className="primary" href={media} download={`pixelforge-${selectedArtifact?.slotId.replaceAll(":", "-") ?? "prop"}.png`}>{t.png}</a>

@@ -147,8 +147,12 @@ textarea::placeholder { color: var(--muted); }
 .pixel-crop img { position: absolute; max-width: none; }
 .preview-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 8px; }
 .preview-option { display: grid; gap: 4px; }
-.preview-option, .preview-play, .preview-tools { margin-top: 12px; }
+.preview-option, .preview-tools { margin-top: 12px; }
 .preview-tools .preview-option { margin-top: 0; }
+.animation-timing { align-items: center; }
+.motion-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-top: 14px; }
+.motion-picker .preview-option { margin: 0; min-width: 88px; }
+.motion-picker .metrics { padding-block: 8px; }
 .pixel-guide {
   width: 38px;
   height: 38px;

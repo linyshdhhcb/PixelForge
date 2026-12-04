@@ -14,12 +14,17 @@ export function AssetPreview({ image, src, preview, t }: Props) {
   const [playing, setPlaying] = useState(false);
   const [tiled, setTiled] = useState(false);
   const frame = preview?.frames[index];
+  const last = index === (preview?.frames.length ?? 0) - 1;
+  const total = preview?.frames.reduce((ms, item) => ms + (item.durationMs ?? 100), 0);
 
   useEffect(() => {
     if (!playing || preview?.kind !== "animation" || !frame) return;
-    const next = window.setTimeout(() => setIndex(current => (current + 1) % preview.frames.length), frame.durationMs ?? 100);
+    const next = window.setTimeout(() => {
+      if (last && preview.playback === "once") setPlaying(false);
+      else setIndex(current => (current + 1) % preview.frames.length);
+    }, frame.durationMs ?? 100);
     return () => window.clearTimeout(next);
-  }, [frame, playing, preview]);
+  }, [frame, last, playing, preview]);
 
   if (!preview || !frame) {
     return <div className="transparency"><img alt={image.title} src={src} width={192} height={192} /></div>;
@@ -64,9 +69,18 @@ export function AssetPreview({ image, src, preview, t }: Props) {
         </div>
       )}
       {preview.kind === "animation" && (
-        <button className="outline preview-play" type="button" onClick={() => setPlaying(value => !value)}>
-          {playing ? t.pause : t.play}
-        </button>
+        <div className="preview-tools animation-timing">
+          <button className="outline" type="button" disabled={preview.frames.length < 2}
+            onClick={() => {
+              if (!playing && last && preview.playback === "once") setIndex(0);
+              setPlaying(value => !value);
+            }}>
+            {playing ? t.pause : t.play}
+          </button>
+          <span className="metrics" data-frame={frame.name}>
+            {t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
+          </span>
+        </div>
       )}
     </>
   );
