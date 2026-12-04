@@ -286,3 +286,34 @@ export const ppaeEngine: AssetEngine = {
   generate: (recipe, spec, context) => renderPpae(recipe, spec, context.dependencies),
   inspect: ({ foreground, paletteColors }) => ({ foreground, paletteColors }),
 };
+
+function mapObjectSource(spec: AssetSpec): AssetSpec {
+  return spec.production === "map-cottage" ? { ...spec, production: "building", archetype: "village_cottage_01" }
+    : { ...spec, production: "tree", archetype: "oak", variant: { ...spec.variant, season: spec.variant.season ?? "summer" } };
+}
+
+export const ppaeMapObjects: AssetEngine = {
+  ...ppaeEngine,
+  version: `${PPAE_VERSION}+farm.1`,
+  capabilities: () => [
+    { profile: "environment", form: "still", production: "map-cottage", sizes: [64] },
+    { profile: "environment", form: "still", production: "map-tree", sizes: [32] },
+  ],
+  supports: spec => spec.profile === "environment" && spec.form === "still" &&
+    (spec.production === "map-cottage" && spec.size === 64 && (!spec.archetype || spec.archetype === "village_cottage_01") ||
+     spec.production === "map-tree" && spec.size === 32 && (!spec.archetype || spec.archetype === "oak")),
+  prepare: async spec => preparePpae(mapObjectSource(spec)),
+  generate(recipe, spec) {
+    const image = renderPpae(recipe, mapObjectSource(spec));
+    const size = spec.size;
+    const rect: [number, number, number, number] = [0, 0, size, size];
+    const footprintCells = spec.production === "map-cottage" ? image.metadata!.footprintTiles as Point : [1, 1] as Point;
+    const door = image.metadata?.door as { x: number } | undefined;
+    const supportPoint: Point = [image.pivot[0]!, image.pivot[1]!];
+    return { ...image, metadata: { ...image.metadata, rect, footprintCells, supportPoint,
+      ...(door && { doorOffset: Math.floor(door.x / 16) }) },
+    catalog: { family: "map", kind: "object", payload: { projection: "three_quarter", fileId: "prop", rect, logicalSize: [size, size],
+      supportPoint, footprintCells, collision: [[supportPoint[0] - 2, supportPoint[1] - 3, 4, 3]],
+      occlusionAboveY: supportPoint[1] } } };
+  },
+};

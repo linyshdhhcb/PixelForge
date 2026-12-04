@@ -6,14 +6,16 @@ import type { AssetSpec, EffectStage, EngineChoice, SlotOutput } from "@/contrac
 import type { PropBrief } from "@/contracts/static-prop";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
-import { ppaeEngine } from "./ppae";
+import { ppaeEngine, ppaeMapObjects } from "./ppae";
 import { openboneEngine } from "./openbone";
 import { spritekilnEngine } from "./spritekiln";
 import { pixelfxEngine } from "./pixelfx";
+import { farmMapEngine } from "./farm-map";
 
 type Dependency = { title: string; width: number; height: number };
 export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
-  readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array> };
+  readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array>;
+  readPreviousMetadata?: () => Promise<Uint8Array> };
 type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: readonly number[]; production?: AssetSpec["production"];
   archetypes?: readonly string[]; directions?: readonly string[]; actions?: readonly string[];
   expressions?: readonly string[]; seasons?: readonly string[]; growth?: readonly string[];
@@ -100,7 +102,21 @@ const pixelboltCollections: AssetEngine = {
   inspect: pixelbolt.inspect,
 };
 
-const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine, pixelfxEngine];
+const farmShore: AssetEngine = {
+  ...pixelboltCollections,
+  version: `${PIXELBOLT_ENGINE}+farm-shore.2`,
+  capabilities: () => [{ profile: "tile", form: "tile", production: "farm-shore", sizes: [16] }],
+  supports: spec => spec.profile === "tile" && spec.form === "tile" && spec.production === "farm-shore" && spec.size === 16,
+  estimate: () => ({ modelRuns: 0, outputBytes: 32 * 1024 }),
+  async prepare(spec) {
+    return { type: "material/1", seed: (spec.seed ?? 9187) % 65536, scenery: "canopy", detail: "subtle",
+      colors: { outline: "#164055", base: spec.color ?? "#739d60", shadow: "#567e73", light: "#abd090",
+        accent: "#85c5c8", secondary: "#428ea2" } };
+  },
+};
+
+const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
+  pixelfxEngine, farmShore, ppaeMapObjects, farmMapEngine];
 
 export function engineCapabilities() {
   return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));

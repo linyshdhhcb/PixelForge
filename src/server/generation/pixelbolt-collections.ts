@@ -143,10 +143,41 @@ function terrainAtlas(spec: AssetSpec, recipe: MaterialRecipe, colors: Colors): 
   });
   const cellSize = [spec.size, spec.size];
   const terrains = [{ terrainId: "terrain-a", name: "A", color: colors.base }, { terrainId: "terrain-b", name: "B", color: colors.secondary }];
-  return { ...packed.image, metadata: { tiles: masks, cellSize, terrains, seams: tiles.metadata.seams },
+  const image = spec.production === "farm-shore" ? decorateShore(packed, spec, colors) : packed.image;
+  return { ...image, metadata: { tiles: masks, cellSize, terrains, seams: tiles.metadata.seams },
     preview: { kind: "tiles", frames: packed.frames },
     catalog: { family: "tileset", kind: "corner", payload: { projection: "top_down", cellSize, atlas: { fileId: "prop", margin: 0, spacing: 0 },
       terrains, diagonals: { mask5: "separate", mask10: "separate" }, tiles: masks, complete: true } } };
+}
+
+function decorateShore(packed: ReturnType<typeof atlas>, spec: AssetSpec, colors: Colors) {
+  const { width, height } = packed.image;
+  const output = new Uint8Array(width * height * 4);
+  const details = [
+    { base: colors.base, color: "#638a54", points: [[3, 5], [9, 11], [10, 10], [12, 4], [5, 12]] },
+    { base: colors.secondary, color: "#5198aa", points: [[5, 4], [6, 4], [7, 4], [10, 11], [11, 11], [12, 11]] },
+  ];
+  const rgb = (color: string) => [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
+  packed.rendered.frames.forEach((frame, i) => {
+    const [left, top, w, h] = packed.frames[i]!.rect;
+    for (let row = 0; row < h; row++) {
+      output.set(frame.data.subarray(row * w * 4, (row + 1) * w * 4), ((top + row) * width + left) * 4);
+    }
+    for (const detail of details) {
+      const base = rgb(detail.base);
+      const tint = rgb(detail.color);
+      const candidates = Object.values(colors).map(rgb);
+      const distance = (value: number[]) => value.reduce((sum, channel, c) => sum + (channel - tint[c]!) ** 2, 0);
+      const shaded = spec.palette.policy === "strict" ? candidates.reduce((a, b) => distance(a) < distance(b) ? a : b) : tint;
+      for (const [x, y] of detail.points as Array<[number, number]>) {
+        const neighborhood = [[x, y], [x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]];
+        if (neighborhood.every(([nx, ny]) => base.every((channel, c) => frame.data[(ny! * w + nx!) * 4 + c] === channel))) {
+          output.set(shaded, ((top + y) * width + left + x) * 4);
+        }
+      }
+    }
+  });
+  return rasterImage(output, width, height, { allowOpaque: true });
 }
 
 function fenceAtlas(spec: AssetSpec, colors: Colors): Graphic {
@@ -264,7 +295,7 @@ export function renderCollection(input: unknown, spec: AssetSpec): Graphic {
   switch (spec.production) {
     case "button": return button(spec, colors);
     case "glyphs": return glyphAtlas(spec, colors);
-    case "autotile": return terrainAtlas(spec, recipe, colors);
+    case "autotile": case "farm-shore": return terrainAtlas(spec, recipe, colors);
     case "fence": return fenceAtlas(spec, colors);
     case "background": return background(spec, recipe, colors);
     case "water-loop": return waterLoop(spec, recipe, colors);
