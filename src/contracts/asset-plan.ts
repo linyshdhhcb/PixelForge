@@ -4,7 +4,7 @@ import { PROP_LOCALES } from "./static-prop";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
-  "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture"]);
+  "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
 export const Season = z.enum(["spring", "summer", "autumn", "winter"]);
@@ -23,6 +23,7 @@ const Variant = z.strictObject({
   expression: PortraitExpression.optional(),
   direction: PlanDirection.optional(),
   action: Key.optional(),
+  frameDurationMs: z.number().int().min(40).max(600).optional(),
   requirement: z.enum(["required", "optional", "excluded"]).default("required"),
 });
 
@@ -84,7 +85,8 @@ export interface AssetSpec {
   size: number;
   palette: { policy: "guided" | "strict"; colors: string[] };
   variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
-    season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression> };
+    season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression>;
+    frameDurationMs?: number };
 }
 export interface EngineChoice {
   id: string;
@@ -136,4 +138,5 @@ export interface PreviewFrame {
 export interface AssetPreview {
   kind: "tiles" | "layers" | "animation";
   frames: PreviewFrame[];
+  playback?: "loop" | "once";
 }

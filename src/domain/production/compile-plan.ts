@@ -15,10 +15,13 @@ export class PlanProblem extends Error {
 
 function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
   if (asset.profile === "character") {
-    const directions = [...new Set(asset.directions.length ? asset.directions : ["N", "E", "S", "W"])];
-    const actions = [...new Set(asset.actions.length ? asset.actions : ["idle", "walk"])];
+    const defaultDirections = asset.production === "openbone" ? ["E", "W"]
+      : asset.production === "spritekiln" ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["N", "E", "S", "W"];
+    const directions = [...new Set(asset.directions.length ? asset.directions : defaultDirections)];
+    const actions = [...new Set(asset.actions.length ? asset.actions : ["idle", asset.production === "openbone" ? "wave" : "walk"])];
     const pairs = asset.variants.filter(variant => variant.direction && variant.action && !variant.expression);
-    const combinations = pairs.length && (asset.production === "npc" || asset.production === "creature")
+    const combinations = pairs.length && (asset.production === "npc" || asset.production === "creature" ||
+      asset.production === "spritekiln" || asset.production === "openbone")
       ? pairs.map(({ key, direction, action }) => ({ key, direction: direction!, action: action! }))
       : directions.flatMap(direction => actions.map(action => ({
       key: `${direction.toLowerCase()}-${action}`, direction, action,
@@ -32,7 +35,8 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
     const coverage = combinations.map(({ key, direction, action }) => {
       const override = asset.variants.find(variant => variant.key === key);
       return {
-        variant: { key, label: override?.label ?? `${direction} / ${action}`, direction, action, color: override?.color ?? fixedColor },
+        variant: { key, label: override?.label ?? `${direction} / ${action}`, direction, action,
+          color: override?.color ?? fixedColor, frameDurationMs: override?.frameDurationMs },
         requirement: override?.requirement ?? "required" as const,
       };
     });
@@ -109,7 +113,7 @@ export function compilePlan(input: {
     const noRequiredDependency = asset.dependsOn.some(dependency =>
       !completed.get(dependency)?.some(slot => slot.requirement === "required"));
     const profile = assetProfiles[asset.profile];
-    const size = asset.size ?? profile.defaultSize;
+    const size = asset.size ?? (asset.production === "spritekiln" || asset.production === "openbone" ? 64 : profile.defaultSize);
     const { conflict, ...palette } = resolvedPalette(style.palette, input.palette, asset.palette);
     const rows: PlanSlot[] = [];
     for (const { variant, requirement } of variants(asset, input.locale ?? "en")) {
