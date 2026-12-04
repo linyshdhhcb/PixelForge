@@ -14,6 +14,7 @@ export type Graphic = ReturnType<typeof rasterImage> & {
   metadata?: Record<string, unknown>;
   preview?: AssetPreview;
   catalog?: { family: AssetFamily; kind: string; payload: unknown };
+  auxiliary?: Array<Pick<ReturnType<typeof rasterImage>, "png" | "width" | "height"> & { key: "atlas" | "layers" }>;
 };
 
 function rgbDistance(a: string, b: string) {

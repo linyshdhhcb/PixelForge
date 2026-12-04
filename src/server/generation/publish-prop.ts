@@ -5,6 +5,9 @@ import type { PublishFile } from "../catalog/assets";
 import type { HandlerContext } from "../jobs/context";
 import type { StoredBlob } from "../storage/blob-store";
 import type { Graphic } from "./pixelbolt";
+import type { SlotOutput } from "@/contracts/asset-plan";
+
+type StoredRaster = Pick<NonNullable<SlotOutput["auxiliary"]>[number], "key" | "width" | "height"> & { stored: StoredBlob };
 
 type GeneratedProp = {
   name: string;
@@ -27,7 +30,8 @@ export async function stageProp(ctx: HandlerContext, png: Uint8Array, name = "pr
   return ctx.blobs.putFile(stagedFile);
 }
 
-export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, stored: StoredBlob, metadata?: StoredBlob) {
+export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, stored: StoredBlob,
+  metadata?: StoredBlob, auxiliary: StoredRaster[] = []) {
   const { job, db, clock } = ctx;
   const projectId = job.project_id;
   const { size, image, styleRevisionId } = input;
@@ -42,8 +46,13 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
   if (metadata) files.push({
     fileKey: "metadata", role: "metadata", idx: 0,
     blob: { sha256: metadata.sha256, bytes: metadata.bytes, mime: "application/json", modality: "data",
-      metadata: { purpose: image.catalog?.family === "vfx" ? "vfx-delivery" : "pixelbolt-delivery" } },
+      metadata: { purpose: image.catalog?.family === "vfx" ? "vfx-delivery"
+        : image.catalog?.kind === "tilemap" ? "map-delivery" : "pixelbolt-delivery" } },
   });
+  files.push(...auxiliary.map(({ key, width, height, stored }) => ({
+    fileKey: key, role: key, idx: 0,
+    blob: { sha256: stored.sha256, bytes: stored.bytes, mime: "image/png" as const, modality: "raster" as const, metadata: { width, height } },
+  })));
   const revision = publishRevision(db, clock, {
     projectId, assetId: asset.id, styleRevisionId, origin: "generation", jobAttemptId: ctx.attempt.id,
     payload: image.catalog?.payload ?? {
@@ -62,9 +71,13 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
   const file = revision.files.find(file => file.fileKey === "prop");
   const sidecar = revision.files.find(file => file.fileKey === "metadata");
   if (!file) throw new Error("Generated revision has no PNG");
+  const extras = auxiliary.map(({ key, width, height, stored }) => ({
+    key, fileId: revision.files.find(file => file.fileKey === key)!.id, sha256: stored.sha256, bytes: stored.bytes, width, height,
+  }));
   return { ...input.result, assetId: asset.id, revisionId: revision.id, fileId: file.id, sha256: stored.sha256,
     bytes: stored.bytes, width, height, title: input.name, ...(image.preview && { preview: image.preview }),
-    ...(metadata && sidecar && { metadataFileId: sidecar.id, metadataSha256: metadata.sha256, metadataBytes: metadata.bytes }) };
+    ...(metadata && sidecar && { metadataFileId: sidecar.id, metadataSha256: metadata.sha256, metadataBytes: metadata.bytes }),
+    ...(extras.length > 0 && { auxiliary: extras }) };
 }
 
 export async function publishGeneratedProp(ctx: HandlerContext, input: GeneratedProp) {

@@ -90,7 +90,25 @@ export function getSharedRecipe(db: Db, projectId: string, digest: string | null
 }
 
 export function artifactBytes(artifact: SlotOutput) {
-  return artifact.bytes + (artifact.metadataBytes ?? 0);
+  return artifact.bytes + (artifact.metadataBytes ?? 0) + (artifact.auxiliary?.reduce((total, file) => total + file.bytes, 0) ?? 0);
+}
+
+export function precedingMapOutput(db: Db, projectId: string, previousPlan: string | null, slotId: string): SlotOutput | null {
+  const visited = new Set<string>();
+  for (let planId = previousPlan; planId && visited.size < 20 && !visited.has(planId);) {
+    visited.add(planId);
+    const row = db.get<{ output_json: string }>(`SELECT o.output_json FROM asset_plan_outputs o
+      JOIN asset_revisions r ON r.id = o.revision_id AND r.project_id = o.project_id
+      JOIN assets a ON a.id = r.asset_id AND a.project_id = o.project_id
+      WHERE o.project_id = :project AND r.status = 'approved' AND a.archived_at IS NULL
+        AND json_extract(r.technical_report_json, '$.planId') = :plan
+        AND json_extract(r.technical_report_json, '$.slotId') = :slot
+      ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+    { project: projectId, plan: planId, slot: slotId });
+    if (row) return parseJson<SlotOutput>(row.output_json);
+    planId = lookupAssetPlan(db, projectId, planId).previousPlanId;
+  }
+  return null;
 }
 
 export function addRunEvent(db: Db, jobId: string, now: string, kind: string, slotId?: string, details?: unknown) {

@@ -5,14 +5,14 @@ import { DomainFailure } from "../errors";
 import type { HandlerContext } from "../jobs/context";
 import type { PartRow } from "../jobs/queue";
 import { iso, parseJson } from "../util";
-import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
+import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, precedingMapOutput, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
 import { lockedEngine, type RenderContext } from "./engines";
 import { recordGeneratedProp, stageProp } from "./publish-prop";
 
 export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
   const projectId = ctx.job.project_id;
-  const { plan } = lookupAssetPlan(ctx.db, projectId, input.planId);
+  const { plan, previousPlanId } = lookupAssetPlan(ctx.db, projectId, input.planId);
   if (plan.digest !== input.digest) {
     throw new DomainFailure("revision_conflict", tx("Versão do plano mudou", "Plan revision changed"));
   }
@@ -68,12 +68,16 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       if (!item) throw new DomainFailure("coverage_incomplete", tx("Uma dependência não foi produzida", "An asset dependency was not produced"), { slotId: slot.id });
       return { ...item, slotId };
     });
-    const linkedRevisions = (slot.spec.production === "npc" && slot.spec.variant.expression) || slot.spec.variant.effectStage === "sequence"
+    const isFarm = slot.spec.production === "farm-map";
+    const base = isFarm && slot.spec.layout?.repair ? precedingMapOutput(ctx.db, projectId, previousPlanId, slot.id) : null;
+    const linkedRevisions = (slot.spec.production === "npc" && slot.spec.variant.expression) || slot.spec.variant.effectStage === "sequence" || isFarm
       ? dependencies.map(item => item.revisionId) : undefined;
+    if (base) linkedRevisions?.push(base.revisionId);
     const cacheKey = slotCacheKey(slot, input, linkedRevisions);
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
     if (cached && await ctx.blobs.exists(cached.sha256) &&
-        (!cached.metadataSha256 || await ctx.blobs.exists(cached.metadataSha256))) {
+        (!cached.metadataSha256 || await ctx.blobs.exists(cached.metadataSha256)) &&
+        (!cached.auxiliary || (await Promise.all(cached.auxiliary.map(file => ctx.blobs.exists(file.sha256)))).every(Boolean))) {
       ctx.checkpoint();
       canFit(cached);
       change(part, { processed_json: JSON.stringify({ output: cached }), remote_state: "completed", error_json: null }, "slot.reused");
@@ -135,6 +139,13 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     let recipe = savedRecipe ?? checkpoint.recipe;
     const renderContext: RenderContext = {
       workDir: ctx.workDir, signal: ctx.signal, dependencies,
+      ...(base?.metadataSha256 && { async readPreviousMetadata() {
+        const bytes = await ctx.blobs.read(base.metadataSha256!);
+        if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== base.metadataSha256) {
+          throw new DomainFailure("validation_failed", "Previous map does not match its approved revision", { reason: "repair_base_hash_mismatch" });
+        }
+        return bytes;
+      } }),
       async readDependency(slotId, format) {
         const dependency = dependencies.find(item => item.slotId === slotId);
         const sha = format === "png" ? dependency?.sha256 : dependency?.metadataSha256;
@@ -166,18 +177,26 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
       size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,
+      ...(isFarm && { styleRevisionId: plan.styleRevisionId, previousMapRevisionId: base?.revisionId,
+        atlasFile: `pixelforge-${slot.id.replaceAll(":", "-")}-atlas.png`,
+        layersFile: `pixelforge-${slot.id.replaceAll(":", "-")}-layers.png` }),
       ...(image.preview ? { preview: image.preview } : { pivot: image.pivot }), ...image.metadata,
     }));
-    if (outputBytes + image.png.byteLength + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
+    const extraBytes = image.auxiliary?.reduce((total, raster) => total + raster.png.byteLength, 0) ?? 0;
+    if (outputBytes + image.png.byteLength + extraBytes + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
       throw new DomainFailure("budget_exceeded", tx("Limite de arquivos excedido", "Output byte budget exceeded"), { slotId: slot.id });
     }
     const blob = await stageProp(ctx, image.png, slot.digest);
     const metadata = metadataBytes && await ctx.blobs.putBytes(metadataBytes);
+    const auxiliary = await Promise.all((image.auxiliary ?? []).map(async ({ key, png, width, height }) => ({
+      key, width, height, stored: await ctx.blobs.putBytes(png),
+    })));
     ctx.queue.setStage(ctx.attempt, "publish");
     const artifact = ctx.queue.fenced(ctx.attempt, () => {
       const candidate = getCachedOutput(ctx.db, projectId, cacheKey);
       const existing = candidate && (candidate.revisionId !== cached?.revisionId ||
-        (candidate.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256)) ? candidate : null;
+        (candidate.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256 &&
+          auxiliary.every(file => candidate.auxiliary?.some(saved => saved.key === file.key && saved.sha256 === file.stored.sha256)))) ? candidate : null;
       const result = existing ?? recordGeneratedProp(ctx, {
         name: (slot.spec.variant.key === "default" ? slot.spec.name : `${slot.spec.name} · ${slot.spec.variant.label}`).slice(0, 120),
         kind: slot.spec.production === "equipment" ? "gear" : "misc",
@@ -188,7 +207,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
           dependencies: dependencies.map(item => item.revisionId), qa: { ...engine.inspect(image), ...image.metadata } },
         result: {},
-      }, blob, metadata);
+      }, blob, metadata, auxiliary);
       canFit(result);
       ctx.db.run(`INSERT INTO asset_plan_outputs (project_id, digest, revision_id, output_json)
         VALUES (:project, :digest, :revision, :output) ON CONFLICT(project_id, digest) DO UPDATE
