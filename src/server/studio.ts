@@ -4,6 +4,7 @@ import { loadConfig, type StudioConfig } from "./config";
 import { Db } from "./db/connection";
 import { assertMigrated } from "./db/migrate";
 import { JobQueue, type QueueOptions } from "./jobs/queue";
+import { Telemetry } from "./observability";
 import { BlobStore } from "./storage/blob-store";
 import { type Clock, systemClock } from "./util";
 
@@ -18,6 +19,7 @@ export interface Studio {
   blobs: BlobStore;
   queue: JobQueue;
   clock: Clock;
+  telemetry: Telemetry;
 }
 
 export function openStudio(opts: { config?: StudioConfig; clock?: Clock; queue?: Partial<QueueOptions>; skipMigrationCheck?: boolean } = {}): Studio {
@@ -35,12 +37,14 @@ export function openStudio(opts: { config?: StudioConfig; clock?: Clock; queue?:
       throw err;
     }
   }
+  const telemetry = new Telemetry(db, clock, config.logRetention);
   return {
     config,
     db,
     clock,
+    telemetry,
     blobs: new BlobStore(config.paths.blobs, path.join(config.paths.staging, "tmp"), config.minFreeBytes),
-    queue: new JobQueue(db, clock, { leaseMs: config.leaseMs, maxActiveJobs: config.maxActiveJobs, ...opts.queue }),
+    queue: new JobQueue(db, clock, { leaseMs: config.leaseMs, maxActiveJobs: config.maxActiveJobs, ...opts.queue }, telemetry),
   };
 }
 

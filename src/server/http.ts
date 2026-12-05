@@ -111,7 +111,6 @@ export function configureHttp(app: FastifyInstance): void {
       return reply.code(tooLarge.status).send(tooLarge.toJSON(locale));
     }
     const failure = toDomainError(error);
-    if (failure.code === "internal") req.log.error({ err: error }, "Request failed");
     // Recurso de outro projeto responde como inexistente.
     const body = failure.code === "cross_project_reference" ? { ...failure.toJSON(locale), code: "not_found" } : failure.toJSON(locale);
     return reply.code(failure.status).send(body);

@@ -22,6 +22,7 @@ export interface StudioConfig {
   /** Prazo da reserva de um job; o worker renova a cada terço. */
   leaseMs: number;
   maxActiveJobs?: number;
+  logRetention?: { days: number; maxEvents: number };
 }
 
 /** Os comandos do Bun são executados na raiz do repositório. */
@@ -47,6 +48,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): StudioConfig {
     minFreeBytes: Number(env.PIXELFORGE_MIN_FREE_BYTES ?? 256 * 1024 * 1024),
     leaseMs: Number(env.PIXELFORGE_LEASE_MS ?? 30_000),
     maxActiveJobs: trialLimit(env.PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS, "PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS"),
+    logRetention: {
+      days: Math.min(365, trialLimit(env.PIXELFORGE_LOG_RETENTION_DAYS, "PIXELFORGE_LOG_RETENTION_DAYS") ?? 14),
+      maxEvents: Math.min(1_000_000, trialLimit(env.PIXELFORGE_LOG_MAX_EVENTS, "PIXELFORGE_LOG_MAX_EVENTS") ?? 50_000),
+    },
   };
 }
 

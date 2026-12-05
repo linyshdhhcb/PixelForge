@@ -10,10 +10,14 @@ import { registerJobRoutes } from "./api/routes/jobs";
 import { registerProjectRoutes } from "./api/routes/projects";
 import { registerRigImportRoutes } from "./api/routes/rig-import";
 
+import { observeHttp } from "./api/observability-hooks";
+import { registerObservabilityRoutes } from "./api/routes/observability";
 import { registerRuntimeSettingsRoutes } from "./api/routes/runtime-settings";
 
 export function buildApi(studio: Studio, { logger = false }: { logger?: boolean } = {}) {
-  const app = Fastify({ bodyLimit: MAX_JSON_BYTES, logger: logger ? { redact: ["req.headers.authorization"] } : false });
+  const app = Fastify({ bodyLimit: MAX_JSON_BYTES, logger: false });
+  if (logger) studio.telemetry.enableStdout();
+  observeHttp(app, studio);
   configureHttp(app);
 
   app.get("/api/v1/health", () => health(studio));
@@ -26,6 +30,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
   registerJobRoutes(app, studio);
   registerExportRoutes(app, studio);
   registerRuntimeSettingsRoutes(app, studio);
+  registerObservabilityRoutes(app, studio);
 
   return app;
 }

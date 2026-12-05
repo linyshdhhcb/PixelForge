@@ -3,6 +3,7 @@ import type { CostAmount, JobKind, JobStage, JobState, RemoteSubmission } from "
 import { canonicalDigest } from "@/domain/canonical-json";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
+import { addObservationFields, currentObservation, newTraceId, observe, type Telemetry } from "../observability";
 import { type Clock, iso, newId, parseJson } from "../util";
 
 /**
@@ -43,6 +44,7 @@ export interface JobRow {
   idempotency_key: string;
   request_digest: string;
   request_json: string;
+  trace_id: string | null;
   current_attempt_id: string | null;
   attempt_count: number;
   max_attempts: number;
@@ -116,6 +118,7 @@ export class JobQueue {
     private readonly db: Db,
     private readonly clock: Clock,
     options: Partial<QueueOptions> = {},
+    private readonly telemetry?: Telemetry,
   ) {
     this.options = { ...DEFAULT_QUEUE_OPTIONS, ...options };
   }
@@ -145,11 +148,12 @@ export class JobQueue {
     request: unknown;
     idempotencyKey: string;
     maxAttempts?: number;
+    traceId?: string;
     /** Efeitos na mesma transação (ex.: vincular o upload ao job). */
     apply?: (jobId: string) => void;
   }): { job: JobRow; created: boolean } {
     const digest = canonicalDigest({ kind: input.kind, request: input.request });
-    return this.db.transaction(() => {
+    const result = this.db.transaction(() => {
       const existing = this.db.get<JobRow>("SELECT * FROM jobs WHERE project_id = :p AND idempotency_key = :k", {
         p: input.projectId,
         k: input.idempotencyKey,
@@ -170,8 +174,8 @@ export class JobQueue {
       const now = this.now();
       this.db.run(
         `INSERT INTO jobs (id, project_id, kind, state, stage, idempotency_key, request_digest, request_json,
-           attempt_count, max_attempts, next_run_at, created_at, updated_at)
-         VALUES (:id, :p, :kind, 'queued', 'prepare', :key, :digest, :request, 0, :max, :now, :now, :now)`,
+           attempt_count, max_attempts, next_run_at, created_at, updated_at, trace_id)
+         VALUES (:id, :p, :kind, 'queued', 'prepare', :key, :digest, :request, 0, :max, :now, :now, :now, :trace)`,
         {
           id,
           p: input.projectId,
@@ -179,6 +183,7 @@ export class JobQueue {
           key: input.idempotencyKey,
           digest,
           request: JSON.stringify(input.request),
+          trace: input.traceId ?? currentObservation()?.fields.traceId ?? newTraceId(),
           max: input.maxAttempts ?? this.options.defaultMaxAttempts,
           now,
         },
@@ -186,6 +191,15 @@ export class JobQueue {
       input.apply?.(id);
       return { job: this.mustGet(id), created: true };
     });
+    const fields = { projectId: input.projectId, jobId: result.job.id, traceId: result.job.trace_id ?? newTraceId() };
+    const attributes = { kind: input.kind, created: result.created };
+    if (currentObservation()) {
+      addObservationFields(fields);
+      observe("job.enqueued", attributes);
+    } else {
+      this.telemetry?.write("system", "job.enqueued", fields, attributes);
+    }
+    return result;
   }
 
   get(jobId: string): JobRow | undefined {
@@ -223,9 +237,10 @@ export class JobQueue {
 
   /** Reassume reservas vencidas e reserva o próximo job pronto. */
   claim(workerId: string): Claimed | null {
-    return this.db.transaction(() => {
+    const recovered: Array<{ previous: JobRow; state: JobState }> = [];
+    const claimed = this.db.transaction(() => {
       const now = this.now();
-      this.recoverExpired(now);
+      this.recoverExpired(now, recovered);
       const job = this.db.get<JobRow>(
         "SELECT * FROM jobs WHERE state = 'queued' AND next_run_at <= :now ORDER BY next_run_at, created_at LIMIT 1",
         { now },
@@ -244,19 +259,30 @@ export class JobQueue {
       );
       return { job: this.mustGet(job.id), attempt };
     });
+    for (const { previous, state } of recovered) {
+      this.telemetry?.write("worker", "job.recovered", {
+        traceId: previous.trace_id ?? newTraceId(), projectId: previous.project_id, jobId: previous.id,
+        attemptId: previous.current_attempt_id ?? undefined, workerId,
+        planId: parseJson<{ planId?: string }>(previous.request_json)?.planId,
+      }, { kind: previous.kind, attempt: previous.attempt_count, reason: "lease_expired", state, requeued: state === "queued" }, "warn");
+    }
+    return claimed;
   }
 
-  private recoverExpired(now: string) {
+  private recoverExpired(now: string, recovered: Array<{ previous: JobRow; state: JobState }>) {
     const expired = this.db.all<JobRow & { attempt_id: string }>(
       `SELECT j.*, a.id AS attempt_id FROM jobs j JOIN job_attempts a ON a.id = j.current_attempt_id
        WHERE j.state = 'running' AND a.finished_at IS NULL AND a.lease_expires_at <= :now`,
       { now },
     );
     for (const job of expired) {
+      let state: JobState;
       this.db.run("UPDATE job_attempts SET outcome = 'lease_expired', finished_at = :now WHERE id = :id", { id: job.attempt_id, now });
       if (job.cancel_requested_at) {
-        this.setTerminal(job.id, "cancelled", now);
+        state = "cancelled";
+        this.setTerminal(job.id, state, now);
       } else if (job.attempt_count >= job.max_attempts) {
+        state = "needs_attention";
         // Worker caiu repetidamente neste job: exige decisão explícita em vez de repetir para sempre.
         this.db.run(
           `UPDATE jobs SET state = 'needs_attention', error_json = :err, updated_at = :now WHERE id = :id`,
@@ -272,9 +298,11 @@ export class JobQueue {
           },
         );
       } else {
+        state = "queued";
         // Retoma pelo estágio persistido: partes já salvas não são refeitas.
         this.db.run("UPDATE jobs SET state = 'queued', next_run_at = :now, updated_at = :now WHERE id = :id", { id: job.id, now });
       }
+      recovered.push({ previous: job, state });
     }
   }
 

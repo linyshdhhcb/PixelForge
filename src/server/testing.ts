@@ -22,7 +22,7 @@ export function makeTestStudio(): TestStudio {
   return {
     ...studio,
     clock,
-    runner: () => new JobRunner({ ...studio, log: () => undefined }, { workerId: "worker-test", heartbeatMs: 3_600_000 }),
+    runner: () => new JobRunner(studio, { workerId: "worker-test", heartbeatMs: 3_600_000 }),
     cleanup() {
       studio.db.close();
       rmSync(dir, { recursive: true, force: true });

@@ -1,5 +1,6 @@
 import type { StudioConfig } from "../config";
 import type { Db } from "../db/connection";
+import type { Telemetry } from "../observability";
 import type { BlobStore } from "../storage/blob-store";
 import type { Clock } from "../util";
 import { type Attempt, CancelRequestedError, type JobQueue, type JobRow } from "./queue";
@@ -10,7 +11,7 @@ export interface WorkerDeps {
   queue: JobQueue;
   blobs: BlobStore;
   config: StudioConfig;
-  log: (message: string, extra?: Record<string, unknown>) => void;
+  telemetry: Telemetry;
 }
 
 export interface HandlerContext extends WorkerDeps {

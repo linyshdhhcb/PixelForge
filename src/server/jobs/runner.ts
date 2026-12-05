@@ -6,9 +6,10 @@ import { DomainFailure, toDomainError } from "../errors";
 import { exportHandler } from "../export/exports";
 import { generateStaticProp } from "../generation/static-props";
 import { runRigBake } from "../rig-import/service";
-import { iso, sleep } from "../util";
+import { elapsedMs, errorCode, newTraceId, observe, runObserved } from "../observability";
+import { iso, parseJson, sleep } from "../util";
 import { type HandlerContext, type JobHandler, makeCheckpoint, type WorkerDeps } from "./context";
-import { CancelRequestedError, StaleAttemptError } from "./queue";
+import { CancelRequestedError, type Claimed, StaleAttemptError } from "./queue";
 
 /**
  * Executor de jobs (02 §jobs longos). Um consumidor por processo no início;
@@ -42,10 +43,21 @@ export class JobRunner {
 
   /** Reserva e executa um job. `false` quando a fila está vazia. */
   async runOnce(): Promise<boolean> {
-    const { queue, log } = this.deps;
+    const { queue, telemetry } = this.deps;
     const claimed = queue.claim(this.options.workerId);
     if (!claimed) return false;
     const { job, attempt } = claimed;
+    const planId = parseJson<{ planId?: string }>(job.request_json)?.planId;
+    return runObserved(telemetry, "worker", {
+      projectId: job.project_id, planId, jobId: job.id, attemptId: attempt.id, traceId: job.trace_id ?? undefined,
+      workerId: this.options.workerId,
+    }, () => this.execute(claimed));
+  }
+
+  private async execute({ job, attempt }: Claimed): Promise<true> {
+    const { queue } = this.deps;
+    const started = performance.now();
+    const queueMs = Math.max(0, this.deps.clock.now().getTime() - Date.parse(job.next_run_at));
     const controller = new AbortController();
     const workDir = path.join(this.deps.config.paths.staging, job.id, attempt.id);
     this.setCurrentJob(job.id);
@@ -54,7 +66,7 @@ export class JobRunner {
       try {
         if (!queue.heartbeat(attempt)) controller.abort(new StaleAttemptError(attempt.id));
       } catch (err) {
-        log("Falha ao renovar reserva", { jobId: job.id, error: String(err) });
+        observe("job.status_write_failed", { code: errorCode(err), reason: "heartbeat" }, { level: "error" });
       }
     }, this.options.heartbeatMs);
 
@@ -67,7 +79,7 @@ export class JobRunner {
       checkpoint: makeCheckpoint(queue, attempt, controller.signal),
     };
 
-    log("Job reservado", { jobId: job.id, kind: job.kind, attempt: attempt.number, stage: job.stage });
+    observe("job.started", { kind: job.kind, attempt: attempt.number, queueMs, stage: job.stage });
     try {
       const handler = this.handlers[job.kind];
       if (!handler) throw new DomainFailure("capability_missing", tx(`Nenhum executor para jobs do tipo ${job.kind}`, `No executor for jobs of kind ${job.kind}`));
@@ -86,29 +98,36 @@ export class JobRunner {
       await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
     }
     const final = queue.get(job.id);
-    log("Job processado", { jobId: job.id, state: final?.state, stage: final?.stage });
+    const state = final?.current_attempt_id === attempt.id ? final.state : undefined;
+    observe("job.finished", { kind: job.kind, state, stage: final?.stage, attempt: attempt.number,
+      outcome: !state ? "unknown" : state === "succeeded" ? "ok" : state === "cancelled" ? "cancelled" : state === "needs_attention" ? "needs_attention" : "failed" },
+    { durationMs: elapsedMs(started), level: state === "needs_attention" || !state ? "warn" : "info" });
     return true;
   }
 
   private handleError(ctx: HandlerContext, err: unknown) {
-    const { queue, log } = this.deps;
+    const { queue } = this.deps;
     try {
       if (err instanceof StaleAttemptError || (ctx.signal.aborted && ctx.signal.reason instanceof StaleAttemptError)) {
         // Outro worker assumiu ou o job foi encerrado: nada a publicar.
-        log("Tentativa perdeu a posse; resultado descartado", { jobId: ctx.job.id, attempt: ctx.attempt.number });
+        observe("job.lease_lost", { reason: "stale_attempt", attempt: ctx.attempt.number }, { level: "warn" });
         return;
       }
       if (err instanceof CancelRequestedError) {
         queue.acknowledgeCancel(ctx.attempt, err.note);
+        observe("job.cancelled", { outcome: "cancelled" });
         return;
       }
       const failure = toDomainError(err);
       const retryAfterMs = typeof failure.details?.retryAfterMs === "number" ? failure.details.retryAfterMs : undefined;
       const state = queue.fail(ctx.attempt, failure, { retryable: RETRYABLE.includes(failure.code), ...(retryAfterMs ? { retryAfterMs } : {}) });
-      log("Job falhou", { jobId: ctx.job.id, code: failure.code, message: failure.message, next: state });
+      observe("job.failed", { code: failure.code, state, requeued: state === "queued" }, { level: "error" });
     } catch (inner) {
-      if (inner instanceof StaleAttemptError) return;
-      log("Falha ao registrar erro do job", { jobId: ctx.job.id, error: String(inner) });
+      if (inner instanceof StaleAttemptError) {
+        observe("job.lease_lost", { reason: "stale_attempt" }, { level: "warn" });
+        return;
+      }
+      observe("job.status_write_failed", { code: errorCode(inner) }, { level: "error" });
     }
   }
 
@@ -139,7 +158,8 @@ export class JobRunner {
       try {
         worked = await this.runOnce();
       } catch (err) {
-        this.deps.log("Erro no laço do worker", { error: String(err) });
+        this.deps.telemetry.write("worker", "worker.loop_failed", { traceId: newTraceId(), workerId: this.options.workerId },
+          { code: errorCode(err), reason: "loop" }, "error");
       }
       if (!worked) await sleep(idleMs, stop).catch(() => undefined);
     }
