@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
       <body>
-        <WorkspaceShell>{children}</WorkspaceShell>
+        <WorkspaceShell localTools={!process.env.PIXELFORGE_WEB_ORIGIN}>{children}</WorkspaceShell>
         <DocumentScrollbars />
       </body>
     </html>

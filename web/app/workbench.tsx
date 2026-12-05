@@ -35,7 +35,7 @@ function selectSlots(plan: PlanIR, current: ReadonlySet<string>, ids: string[], 
 }
 
 export function PropWorkbench({ projectId }: { projectId: string }) {
-  const { locale, hash } = useWorkspace();
+  const { locale, hash, localTools } = useWorkspace();
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [jobRef, setJobRef] = useState<JobRef | null>(null);
@@ -249,6 +249,9 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
           {prepared && <p>{ui.projectSummary(prepared.plan.intent.assets.length, prepared.plan.slots.length)}</p>}
         </div>
         <div className="pf-detail-hero-actions">
+          {localTools && <Link className="outline" href={"/studio/logs?" + new URLSearchParams({ project: projectId,
+            ...(stage === "run" && job && { jobId: job.id }) })}><StudioIcon name="pipeline" />
+            {locale === "zh-CN" ? "执行日志" : "Execution logs"}</Link>}
           {stage === "review" ? <>
             <Link className="outline" href={editBriefUrl}><StudioIcon name="edit" />{ui.editBrief}</Link>
             {prepared && <button type="button" className="primary" disabled={Boolean(busy || active) || !selection.size} onClick={() => void generate()}>

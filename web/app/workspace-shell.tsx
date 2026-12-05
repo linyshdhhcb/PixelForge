@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { WorkspaceIcon as Icon } from "./workspace-icon";
 
 type Locale = "zh-CN" | "en";
-type WorkspaceState = { locale: Locale; hash: string; query: string; searchRequested: boolean; finishSearch: () => void };
+type WorkspaceState = { localTools: boolean; locale: Locale; hash: string; query: string; searchRequested: boolean; finishSearch: () => void };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
 export function useWorkspace() {
@@ -42,7 +42,7 @@ function watchHash(update: () => void) {
   };
 }
 
-export function WorkspaceShell({ children }: { children: ReactNode }) {
+export function WorkspaceShell({ localTools, children }: { localTools: boolean; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [locale, setLocale] = useState<Locale>("zh-CN");
@@ -107,7 +107,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <WorkspaceContext.Provider value={{ locale, hash, query, searchRequested, finishSearch: () => setSearchRequested(false) }}>
+    <WorkspaceContext.Provider value={{ localTools, locale, hash, query, searchRequested, finishSearch: () => setSearchRequested(false) }}>
       <div className="pf-shell">
         <aside className="pf-sidebar" ref={sidebar}>
           <Link className="pf-brand" href="/" onNavigate={() => setMenuOpen(false)}>

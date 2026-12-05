@@ -202,3 +202,46 @@ test("英文生成需求保留在编辑页，项目页头显示本地化摘要",
   await summary.getByRole("link", { name: "在首页修改需求" }).click();
   await expect(prompt).toHaveValue(englishBrief);
 });
+
+test("项目执行日志可筛选、查看追踪详情和切换运行诊断", async ({ page }) => {
+  const traceId = "a".repeat(32);
+  const entry = {
+    id: 45, version: 1, occurredAt: "2026-01-01T12:00:00Z", traceId, projectId: recentProject.id,
+    source: "worker", level: "info", name: "slot.render", durationMs: 82, attributes: { outcome: "ok" },
+  };
+  await page.route("**/api/v1/projects/*/logs?**", route => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: {
+      entries: query.get("level") === "error" ? [] : query.has("before") ? [{ ...entry, id: 44, name: "job.started" }] : [entry],
+      nextBefore: query.has("before") || query.get("level") === "error" ? null : entry.id,
+    } });
+  });
+  await page.route("**/api/v1/diagnostics/logs?**", route => route.fulfill({ json: { entries: [], nextBefore: null } }));
+  await page.route("**/api/v1/diagnostics", route => route.fulfill({ json: {
+    worker: { active: 1, online: true }, queue: { queued: 0, running: 1 },
+    recent: { errors: 3, jobs: { p95Ms: 82 }, api: { p95Ms: 10 }, model: { p95Ms: null } }, signals: [],
+  } }));
+  await page.getByRole("link", { name: new RegExp(recentProject.name) }).click();
+  await page.getByRole("link", { name: "执行日志", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "项目执行日志" })).toBeVisible();
+  await page.getByText("渲染素材", { exact: true }).click();
+  await expect(page.getByRole("link", { name: traceId, exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole("link", { name: "下一页" }).click();
+  await expect(page.getByText("Worker 领取任务", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "返回最新" }).click();
+  await page.getByRole("combobox", { name: "级别" }).click();
+  await page.getByRole("option", { name: "错误", exact: true }).click();
+  await page.getByRole("button", { name: "应用筛选" }).click();
+  await expect(page).toHaveURL(/level=error/);
+  await expect(page.getByText("没有符合条件的日志。")).toBeVisible();
+  await page.getByRole("link", { name: "清除筛选" }).click();
+  await expect(page.getByText("渲染素材", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "返回项目" }).click();
+  await expect(page.getByRole("heading", { name: recentProject.name, exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "执行日志", exact: true }).click();
+  await page.getByRole("link", { name: "运行诊断", exact: true }).click();
+  await expect(page.getByText("活跃 Worker", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});

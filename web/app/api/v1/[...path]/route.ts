@@ -4,7 +4,7 @@ const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
 const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match"];
 const responseHeaders = [
   "content-type", "content-length", "content-disposition", "content-security-policy", "x-content-type-options",
-  "etag", "cache-control", "location",
+  "etag", "cache-control", "location", "x-pixelforge-trace-id", "x-pixelforge-request-id",
 ];
 
 async function forward(request: Request, context: { params: Promise<{ path: string[] }> }) {
@@ -26,7 +26,8 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
 
   const { path } = await context.params;
   const publicProxy = configuredOrigin && host && !localHost.test(host);
-  if (publicProxy && path[0] === "settings") {
+  if (publicProxy && (path[0] === "settings" || path[0] === "diagnostics" ||
+    (path[0] === "projects" && path.length === 3 && path[2] === "logs"))) {
     return Response.json({ code: "capability_missing" }, { status: 403 });
   }
   if (path.some((segment) => segment === "." || segment === ".." || !/^[A-Za-z0-9_-]+$/.test(segment))) {
