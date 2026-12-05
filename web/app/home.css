@@ -83,6 +83,10 @@
 }
 .pf-brief textarea::placeholder { color: #d5cee5; }
 .pf-brief-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 13px; align-items: center; }
+.pf-brief-production { display: flex; flex-wrap: wrap; gap: 6px 9px; align-items: center; margin-inline-end: auto; color: #dfdcee; font-size: var(--pf-type-small); }
+.pf-brief-production select { min-height: 44px; max-width: 100%; padding: 5px 8px; border: 1px solid var(--pf-border); border-radius: 8px; background: var(--pf-panel); color: var(--pf-ink); font: inherit; color-scheme: dark; }
+.pf-brief-production select:focus-visible { outline: 2px solid var(--pf-cyan); outline-offset: 2px; }
+.pf-brief-status a { color: var(--pf-cyan); }
 .pf-brief-actions > span { color: #dfdcee; font-size: var(--pf-type-small); font-variant-numeric: tabular-nums; }
 .pf-home .pf-primary {
   border: 1px solid #d7ffa5;

@@ -1,0 +1,56 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { RuntimeSettingsInput, RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
+import { api } from "../workspace-api";
+import { useWorkspace } from "../workspace-shell";
+import { AgentSettings } from "./agent-settings";
+import { ProviderSettings } from "./provider-settings";
+import { settingsCopy } from "./settings-copy";
+import "./settings.css";
+
+const url = "/api/v1/settings";
+const fields = ["chat", "image"] as const;
+export default function SettingsPage() {
+  const { locale } = useWorkspace();
+  const t = settingsCopy[locale];
+  const [configuration, setConfiguration] = useState<RuntimeSettingsView>();
+  const [failure, setFailure] = useState<string>();
+  const saved = useRef<RuntimeSettingsView | undefined>(undefined);
+  const pending = useRef<Promise<RuntimeSettingsView> | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<RuntimeSettingsView>(url, { signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) { saved.current = value; setConfiguration(value); }
+    }, error => { if (!controller.signal.aborted) setFailure(error instanceof Error ? error.message : "error"); });
+    return () => controller.abort();
+  }, []);
+
+  async function update(patch: Omit<RuntimeSettingsInput, "revision">) {
+    const preceding = pending.current;
+    const request = (async () => {
+      await preceding?.catch(() => {});
+      const next = await api<RuntimeSettingsView>(url, { method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ revision: saved.current?.revision ?? null, ...patch }) });
+      saved.current = next;
+      setConfiguration(next);
+      return next;
+    })();
+    pending.current = request;
+    try { return await request; }
+    finally { if (pending.current === request) pending.current = null; }
+  }
+
+  return <main id="settings-main" className="pf-settings">
+    <header className="pf-settings-heading"><h1>{t.title}</h1><p>{t.intro}</p></header>
+    {failure ? <p role="alert">{failure === "capability_missing" ? t.localOnly : t.error}</p>
+      : configuration ? <>
+        <AgentSettings stored={configuration.agent} t={t} onSave={async agent => { await update({ agent }); }} />
+        <div className="pf-config-models">{fields.map(kind => {
+          const view = configuration[kind];
+          return <ProviderSettings key={kind} kind={kind} t={t} view={view}
+            onSave={async provider => (await update({ [kind]: provider }))[kind]} />;
+        })}</div>
+      </> : <p role="status">{t.loading}</p>}
+  </main>;
+}

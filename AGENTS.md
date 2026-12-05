@@ -74,4 +74,4 @@ bun run check
 
 三个终端分别运行 `bun start`、`bun run worker` 和 `bun run web:dev`。前端默认在 `http://127.0.0.1:3001/`，后端健康检查默认在 `http://127.0.0.1:3000/api/v1/health`。首批以真实 AI 规划、生成、预览和打开实际下载的图片为验收，记录模型与引擎版本、种子、任务及产物摘要。
 
-运行 AI 规划前，在本地 `.env` 设置 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY`。已验证 DeepSeek 的 `deepseek-flash`。页面通过 `generation/asset-plans` 获得待确认方案，通过 `generation/asset-runs` 提交队列，Worker 用同一份方案开展 Agent 绘制与质检。
+在本地 Web 的「模型与 Agent」设置中配置 Chat / Coding、Image 或 ACP Agent。`.env` 中的 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY` 提供内置 Agent 的默认配置。页面提交待确认方案后，Worker 用创建方案时冻结的配置开展生成和质检。详见 [模型与 Agent 设置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md)。

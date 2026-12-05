@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { RuntimeSettingsView } from "../../src/contracts/runtime-settings";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, themes, type Theme } from "./home-copy";
@@ -12,6 +13,7 @@ import { useWorkspace } from "./workspace-shell";
 
 type Locale = keyof typeof homeCopy;
 type BriefTarget = Project & { previousPlanId?: string };
+type Production = "agent" | "image";
 type BriefError = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
 
 const cards = ["sprout", "castle", "swords", "leaf"] as const;
@@ -40,6 +42,8 @@ export function HomeDashboard() {
   const [requestedProject, setRequestedProject] = useState<string | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [imageConfigured, setImageConfigured] = useState(false);
+  const [production, setProduction] = useState<Production>();
   const [briefError, setBriefError] = useState<BriefError | null>(null);
   const planRequest = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -78,6 +82,14 @@ export function HomeDashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
+    void api<RuntimeSettingsView>("/api/v1/settings", { signal: controller.signal }).then(settings => {
+      if (!controller.signal.aborted) setImageConfigured(Boolean(settings.image?.modelId));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
     void fetch("/api/v1/projects", { signal: controller.signal, cache: "no-store" }).then(async response => {
       if (!response.ok) throw new Error("projects");
       const { projects: fetched } = await response.json() as { projects: ProjectSummary[] };
@@ -100,6 +112,7 @@ export function HomeDashboard() {
     setRequestedProject(null);
     setBriefError(null);
     setGenre(null);
+    setProduction(undefined);
     setCustomPrompt(null);
     window.history.replaceState(null, "", "/#create");
     input.current?.focus({ preventScroll: true });
@@ -127,7 +140,7 @@ export function HomeDashboard() {
       }
       try { sessionStorage.setItem(projectDraftKey(target.id), draftPrompt); } catch {}
       await post(`/api/v1/projects/${target.id}/generation/asset-plans`,
-        { prompt: draftPrompt, locale, previousPlanId: target.previousPlanId }, undefined, controller.signal);
+        { prompt: draftPrompt, locale, previousPlanId: target.previousPlanId, productionMode: production }, undefined, controller.signal);
       try { sessionStorage.removeItem(projectDraftKey(target.id)); } catch {}
       router.push(`/studio?project=${encodeURIComponent(target.id)}#plan`);
     } catch (failure) {
@@ -173,12 +186,22 @@ export function HomeDashboard() {
                 <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} maxLength={1200} rows={4} disabled={blocked}
                   onChange={event => setCustomPrompt(event.target.value === preset ? null : event.target.value)} />
                 <div className="pf-brief-actions">
+                  {imageConfigured && <label className="pf-brief-production">
+                    {locale === "zh-CN" ? "生成方式" : "Production mode"}
+                    <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
+                      {briefTarget?.previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
+                      <option value={briefTarget?.previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>
+                      <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
+                    </select>
+                  </label>}
                   <span>{prompt.length} / 1,200</span>
                   <button className="pf-primary" type="submit" disabled={blocked || !prompt.trim()}><Icon name="sparkles" />{planning ? propCopy[locale].reading : briefTarget ? t.updatePlan : t.start}<Icon name="arrow" /></button>
                 </div>
               </form>
               {briefBusy && <p className="pf-brief-status" role="status">{planning ? t.planning : t.briefLoading}</p>}
-              {briefError && <p className="pf-brief-status" data-error role="alert">{propCopy[locale][briefError]}</p>}
+              {briefError && <p className="pf-brief-status" data-error role="alert">{propCopy[locale][briefError]}
+                {briefError === "modelMissing" && <> <Link href="/settings">{locale === "zh-CN" ? "打开模型与 Agent 设置" : "Open model and Agent settings"}</Link></>}
+              </p>}
               <div className="pf-genres" role="group" aria-label={t.genres}>
                 {themes.map((theme, i) => (
                   <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={() => selectGenre(theme)}>

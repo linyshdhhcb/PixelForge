@@ -30,4 +30,5 @@
   <symbol id="scan" viewBox="0 0 24 24"><path d="m16 16 6 6m-15-11 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
   <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" d="m13 1-10 13h7l-1 9L21 9h-8z"/></symbol>
   <symbol id="infinity" viewBox="0 0 24 24"><path d="M12 12c-2.5-4-4.2-5-6-5a5 5 0 1 0 0 10c1.8 0 3.5-1 6-5s4.2-5 6-5a5 5 0 1 1 0 10c-1.8 0-3.5-1-6-5z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 </svg>

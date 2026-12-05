@@ -25,6 +25,10 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   }
 
   const { path } = await context.params;
+  const publicProxy = configuredOrigin && host && !localHost.test(host);
+  if (publicProxy && path[0] === "settings") {
+    return Response.json({ code: "capability_missing" }, { status: 403 });
+  }
   if (path.some((segment) => segment === "." || segment === ".." || !/^[A-Za-z0-9_-]+$/.test(segment))) {
     return Response.json({ code: "invalid_path" }, { status: 400 });
   }
@@ -37,6 +41,7 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   }
   const accessToken = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN;
   if (accessToken) headers.set("authorization", `Bearer ${accessToken}`);
+  if (publicProxy) headers.set("x-pixelforge-public-proxy", "1");
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (!readOnly && request.body) {
     const isRigUpload = request.method === "POST" && path.length === 3 && path[0] === "projects" && path[2] === "rig-sources" &&

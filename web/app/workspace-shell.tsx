@@ -19,12 +19,12 @@ const copy = {
   "zh-CN": {
     product: "AI 游戏资产工厂", home: "首页", factory: "资产工厂", pipeline: "生产流水线",
     quality: "质量检测", mcp: "MCP 接入", library: "资产库", exports: "导出中心", search: "搜索项目或模板…",
-    language: "切换语言", workspace: "本地工作区", menu: "菜单",
+    language: "切换语言", workspace: "本地工作区", menu: "菜单", settings: "模型与 Agent",
   },
   en: {
     product: "AI Game Asset Studio", home: "Home", factory: "Asset Studio", pipeline: "Pipeline",
     quality: "Quality checks", mcp: "MCP Integration", library: "Asset library", exports: "Exports", search: "Search projects or templates…",
-    language: "Switch language", workspace: "Local workspace", menu: "Menu",
+    language: "Switch language", workspace: "Local workspace", menu: "Menu", settings: "Models and Agent",
   },
 } as const;
 const studioLinks = [
@@ -140,6 +140,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             </Link>
             <Link href="/integrations" onNavigate={() => setMenuOpen(false)} aria-current={pathname === "/integrations" ? "page" : undefined}>
               <Icon name="link" /><span>{t.mcp}</span>
+            </Link>
+            <Link href="/settings" onNavigate={() => setMenuOpen(false)} aria-current={pathname === "/settings" ? "page" : undefined}>
+              <Icon name="settings" /><span>{t.settings}</span>
             </Link>
           </nav>
           <div className="pf-sidebar-art" aria-hidden="true" />
