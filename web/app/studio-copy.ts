@@ -13,7 +13,7 @@ export const studioCopy = {
     quality: "质量检测", qualityPassed: "质检通过", qualityFailed: "未交付", qualityPending: "等待结果",
     downloads: "图片下载", downloadHint: "下载完整素材或图集。", format: "图片格式", background: "JPEG 背景", previewAsset: "选择素材",
     download: "下载图片", downloading: "正在准备下载…", downloadError: "下载失败，请重试或选择其他格式。",
-    run: "选择执行记录", engine: "生成引擎", noQuality: "通过质检的素材可预览与下载。",
+    run: "选择执行记录", runPlaceholder: "选择一条记录…", engine: "生成引擎", noQuality: "通过质检的素材可预览与下载。",
   },
   en: {
     title: "Asset Studio", project: "Current project", chooseProject: "Choose a project", switchProject: "Switch project",
@@ -29,7 +29,7 @@ export const studioCopy = {
     quality: "Quality checks", qualityPassed: "Passed", qualityFailed: "Not delivered", qualityPending: "Pending",
     downloads: "Image downloads", downloadHint: "Download the full asset or sprite atlas.", format: "Image format", background: "JPEG background", previewAsset: "Select an asset",
     download: "Download image", downloading: "Preparing download…", downloadError: "Download failed. Try again or choose another format.",
-    run: "Choose a run", engine: "Engine", noQuality: "Assets become available to preview and download after quality checks.",
+    run: "Choose a run", runPlaceholder: "Select a run…", engine: "Engine", noQuality: "Assets become available to preview and download after quality checks.",
   },
 } as const;
 

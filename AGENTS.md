@@ -48,6 +48,13 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 - 改动动效、悬停、按压、拖拽、弹窗等交互时，必须应用 [`emil-design-eng`](https://github.com/emilkowalski/skills/tree/main/skills/emil-design-eng)。
 - 浏览器验证使用 Microsoft 官方 [`playwright-cli`](https://playwright.dev/agent-cli/skills) 技能和仓库的 Playwright Test 套件。优先读取环境中的 `SKILL.md`，也可读取上述上游来源。
 
+## 前端组件选型
+
+- 页面布局、卡片、像素素材预览和品牌视觉由项目实现。简单按钮、链接和表单控件优先采用原生语义元素，复用现有样式和 SVG 图标。
+- 需要自定义展开态的选择器，以及菜单、弹窗、组合框等交互控件，优先复用项目已接入的 Radix UI Primitives。由库处理键盘导航、焦点管理、触控和弹层定位，项目提供视觉样式与业务状态。
+- 同类组件复用已有实现。只引入当前需要的模块，新增依赖前核对许可证、维护状态、React / Next.js 兼容性和包体积。现有控件按实际改动逐步统一。
+- 交互组件在桌面和移动端检查关闭、展开、选中、聚焦及禁用状态，并验证键盘操作、触控、长文本和视口边缘。
+
 ## 前端验收
 
 - 每次前端改动交付前，必须运行 `bun run --cwd web test:e2e`，通过桌面 Chromium 和 390 × 844 移动 WebKit 两组测试。首次安装浏览器运行 `bun run --cwd web playwright install chromium webkit`。

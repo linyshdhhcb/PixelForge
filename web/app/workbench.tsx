@@ -169,7 +169,9 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
   const stage = stageFromHash(hash) ?? (active ? "run" : prepared && prepared.planId !== runPlanId ? "review"
     : hasOutput ? "delivery" : jobRef ? "run" : "review");
   const editBriefUrl = `/?project=${encodeURIComponent(projectId)}#create`;
-  const picker = <RunPicker runs={runs} value={jobRef?.statusUrl} disabled={Boolean(busy) || active} locale={locale} t={t} ui={ui}
+  const currentRunState = job?.state ?? runs.find(run => run.statusUrl === jobRef?.statusUrl)?.state;
+  const picker = <RunPicker runs={runs} value={jobRef?.statusUrl}
+    disabled={Boolean(busy) || currentRunState === "queued" || currentRunState === "running"} locale={locale} t={t} ui={ui}
     select={url => {
       const next = runs.find(item => item.statusUrl === url);
       if (next) openRun({ projectId, statusUrl: next.statusUrl }, next.planId);
