@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { WorkspaceShell } from "./workspace-shell";
 import "./styles.css";
+import "./workspace.css";
 
 export const metadata: Metadata = {
-  title: "PixelForge · 道具生成",
-  description: "用 AI 规划并生成可下载的透明 PNG 像素道具。",
+  title: "PixelForge · AI 游戏资产工厂",
+  description: "用文字规划、生成、质检和下载像素游戏资产。",
+  icons: { icon: "/home/mark.png" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="zh-CN"><body>{children}</body></html>;
+  return <html lang="zh-CN"><body><WorkspaceShell>{children}</WorkspaceShell></body></html>;
 }

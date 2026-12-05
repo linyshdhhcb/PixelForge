@@ -1,31 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { PropBrief, PropSpec } from "../../src/contracts/static-prop";
-import type { SpritePlan } from "../../src/contracts/sprite-plan";
-import type { EffectStage, PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
+import type { PlanIR } from "../../src/contracts/asset-plan";
 import { AssetPlanPanel, isRunnable } from "./asset-plan-panel";
-import { AssetPreview } from "./asset-preview";
-import { CharacterMotionPicker, type CharacterMotion } from "./character-motion-picker";
 import { copy } from "./prop-copy";
+import { studioCopy } from "./studio-copy";
+import { StudioIcon, StudioSteps, goToStage, stageFromHash } from "./studio-shell";
+import { StudioRunPanel, RunPicker, legacyArtifact, type RunSummary, type Job, type Slot, type RunEvent } from "./studio-runs";
+import { StudioDelivery } from "./studio-delivery";
+import type { JobRef, Project } from "./studio-session";
+import { api, post } from "./workspace-api";
+import { useWorkspace } from "./workspace-shell";
 
-type Locale = PropBrief["locale"];
-type Prepared = { planId: string; plan: PlanIR; model: string; changes: { affected: string[]; removed: string[] } | null };
-type LegacyResult = { fileId: string; spec: SpritePlan | PropSpec };
-type Slot = { id: string; name: string; label: string; motion?: CharacterMotion; effectStage?: EffectStage | "sequence";
-  artifact: SlotOutput | null; error: unknown };
-type RunEvent = { seq: number; kind: keyof (typeof copy)["en"]["events"]; slotId: string | null };
-type Job = {
-  id: string;
-  state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "needs_attention";
-  stage: "prepare" | "process" | "publish" | "submit" | "download";
-  result: LegacyResult | { planId: string } | null;
-  cancelRequested: boolean;
-  actions: { canCancel: boolean; canRetry: boolean; retryMayCharge?: boolean };
-};
-type JobRef = { projectId: string; statusUrl: string };
-type ErrorCopy = "requestError" | "modelMissing" | "modelFailed" | "unsupported" | "budgetExceeded" | "changedPlan";
-const storageKey = "pixelforge.current-prop";
+type Prepared = { planId: string; plan: PlanIR; model: string | null; changes: { affected: string[]; removed: string[] } | null };
+type Workspace = { project: Project; plan: Prepared | null; runs: RunSummary[] };
+type ErrorCopy = "requestError" | "budgetExceeded" | "changedPlan";
 
 function selectSlots(plan: PlanIR, current: ReadonlySet<string>, ids: string[], checked: boolean) {
   const selected = new Set(current);
@@ -42,58 +32,53 @@ function selectSlots(plan: PlanIR, current: ReadonlySet<string>, ids: string[], 
   return selected;
 }
 
-async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, { ...init, cache: "no-store" });
-  if (!response.ok) {
-    const failure = await response.json().catch(() => null);
-    throw new Error(failure?.code ?? `http_${response.status}`);
-  }
-  return response.json();
-}
-
-function post<T>(url: string, body: unknown, key?: string) {
-  return api<T>(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) },
-    body: JSON.stringify(body),
-  });
-}
-
-export function PropWorkbench() {
-  const [locale, setLocale] = useState<Locale>("zh-CN");
-  const [prompt, setPrompt] = useState("");
+export function PropWorkbench({ projectId }: { projectId: string }) {
+  const { locale, hash } = useWorkspace();
   const [prepared, setPrepared] = useState<Prepared | null>(null);
-  const [previousPlanId, setPreviousPlanId] = useState<string | undefined>();
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [jobRef, setJobRef] = useState<JobRef | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [previewId, setPreviewId] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"read" | "submit" | "job" | null>(null);
+  const [projectInfo, setProjectInfo] = useState<Project | null>(null);
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  const [runPlanId, setRunPlanId] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(true);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [busy, setBusy] = useState<"submit" | "job" | null>(null);
   const [error, setError] = useState<ErrorCopy | null>(null);
   const [offline, setOffline] = useState(false);
-  const projectId = useRef<string | null>(null);
   const submission = useRef<{ selection: string; key: string } | null>(null);
-  const promptInput = useRef<HTMLTextAreaElement>(null);
+  const panelStart = useRef<HTMLDivElement>(null);
   const t = copy[locale];
+  const ui = studioCopy[locale];
+
+  function showPlan(next: Prepared) {
+    setPrepared(next);
+    setSelection(selectSlots(next.plan, new Set(), next.plan.slots.filter(slot =>
+      isRunnable(slot) && slot.requirement === "required").map(slot => slot.id), true));
+  }
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("pixelforge.language");
-      setLocale(stored === "en" || stored === "zh-CN" ? stored : navigator.language.startsWith("zh") ? "zh-CN" : "en");
-      const restored: JobRef | null = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
-      if (restored && /^prj_[a-z0-9]+$/i.test(restored.projectId) &&
-        new RegExp(`^/api/v1/projects/${restored.projectId}/(?:jobs|generation/asset-runs)/job_[a-z0-9]+$`, "i").test(restored.statusUrl)) {
-        projectId.current = restored.projectId;
-        setJobRef(restored);
-      }
-    } catch {
-      // Storage may be unavailable in a private browsing session.
-    }
-  }, []);
-
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+    const controller = new AbortController();
+    setRestoring(true);
+    setRestoreFailed(false);
+    void api<Workspace>(`/api/v1/projects/${projectId}/generation/workspace`, { signal: controller.signal }).then(workspace => {
+      if (controller.signal.aborted) return;
+      setProjectInfo(workspace.project);
+      setRuns(workspace.runs);
+      if (workspace.plan) showPlan(workspace.plan);
+      const latest = workspace.runs[0];
+      if (latest) openRun({ projectId, statusUrl: latest.statusUrl }, latest.planId);
+    }).catch(() => {
+      if (!controller.signal.aborted) setRestoreFailed(true);
+    }).finally(() => {
+      if (!controller.signal.aborted) setRestoring(false);
+    });
+    return () => controller.abort();
+  }, [projectId, restoreAttempt]);
 
   useEffect(() => {
     if (!jobRef) return;
@@ -108,13 +93,12 @@ export function PropWorkbench() {
         setJob(current);
         setSlots(currentSlots ?? []);
         setEvents(currentEvents ?? []);
-        if (planId) setPreviousPlanId(previous => previous ?? planId);
+        setRunPlanId(planId ?? null);
+        setRuns(items => items.map(item => item.id === current.id ? { ...item, state: current.state } : item));
         if (current.state === "queued" || current.state === "running") timer = setTimeout(poll, 500);
       } catch (failure) {
         if (controller.signal.aborted) return;
         if (failure instanceof Error && failure.message === "not_found") {
-          projectId.current = null;
-          setPreviousPlanId(undefined);
           setError("requestError");
           setJobRef(null);
           setJob(null);
@@ -130,44 +114,8 @@ export function PropWorkbench() {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [jobRef]);
 
-  function changeLanguage(next: Locale) {
-    setLocale(next);
-    try { localStorage.setItem("pixelforge.language", next); } catch {}
-  }
-
-  function changePrompt(value: string) {
-    setPrompt(value);
-    setPrepared(null);
-    setError(null);
-  }
-
-  async function readBrief(revise: boolean) {
-    if (busy || !prompt.trim()) return;
-    setBusy("read");
-    setError(null);
-    try {
-      if (!projectId.current) {
-        const { project } = await post<{ project: { id: string } }>("/api/v1/projects", { name: "PixelForge" });
-        projectId.current = project.id;
-      }
-      const next = await post<Prepared>(`/api/v1/projects/${projectId.current}/generation/asset-plans`,
-        { prompt, locale, previousPlanId: revise ? previousPlanId : undefined });
-      setPreviousPlanId(next.planId);
-      setPrepared(next);
-      setSelection(selectSlots(next.plan, new Set(), next.plan.slots.filter(slot =>
-        isRunnable(slot) && slot.requirement === "required").map(slot => slot.id), true));
-    } catch (failure) {
-      const code = failure instanceof Error ? failure.message : "";
-      setError(code === "capability_missing" || code === "provider_auth" ? "modelMissing"
-        : code.startsWith("provider_") ? "modelFailed"
-        : code === "validation_failed" ? "unsupported" : "requestError");
-    }
-    finally { setBusy(null); }
-  }
-
   async function generate() {
-    const id = projectId.current;
-    if (!prepared || !id || busy || !selection.size) return;
+    if (!prepared || busy || !selection.size) return;
     const { planId, plan } = prepared;
     const slotIds = plan.slots.filter(slot => selection.has(slot.id)).map(slot => slot.id);
     const selectionKey = [planId, ...slotIds].join(" ");
@@ -175,21 +123,28 @@ export function PropWorkbench() {
     setBusy("submit");
     setError(null);
     try {
-      const { statusUrl } = await post<{ statusUrl: string }>(`/api/v1/projects/${id}/generation/asset-runs`,
+      const { statusUrl, jobId } = await post<{ statusUrl: string; jobId: string }>(`/api/v1/projects/${projectId}/generation/asset-runs`,
         { planId, digest: plan.digest, slotIds }, submission.current.key);
-      const reference = { projectId: id, statusUrl };
-      try { sessionStorage.setItem(storageKey, JSON.stringify(reference)); } catch {}
-      setJob(null);
-      setSlots([]);
-      setEvents([]);
-      setPreviewId(null);
-      setOffline(false);
-      setJobRef(reference);
+      const reference = { projectId, statusUrl };
+      setRuns(items => [{ id: jobId, planId, statusUrl, state: "queued", createdAt: new Date().toISOString() },
+        ...items.filter(item => item.id !== jobId)]);
+      openRun(reference, planId);
+      goToStage("run");
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : "";
       setError(code === "budget_exceeded" ? "budgetExceeded" : code === "revision_conflict" ? "changedPlan" : "requestError");
     }
     finally { setBusy(null); }
+  }
+
+  function openRun(reference: JobRef, planId: string | null) {
+    setJob(null);
+    setSlots([]);
+    setEvents([]);
+    setPreviewId(null);
+    setOffline(false);
+    setRunPlanId(planId);
+    setJobRef(reference);
   }
 
   async function jobAction(action: "retry" | "cancel") {
@@ -207,123 +162,63 @@ export function PropWorkbench() {
     finally { setBusy(null); }
   }
 
-  const generated = slots.flatMap(slot => slot.artifact
-    ? [{ ...slot.artifact, slotId: slot.id, name: slot.name, motion: slot.motion, effectStage: slot.effectStage }] : []);
-  const selectedArtifact = generated.find(artifact => artifact.fileId === previewId)
-    ?? generated.find(artifact => artifact.effectStage === "sequence" || artifact.auxiliary?.some(file => file.key === "atlas")) ?? generated[0];
-  const choices = generated.filter((artifact, index) => !artifact.motion ||
-    generated.findIndex(item => item.motion?.assetKey === artifact.motion!.assetKey) === index);
-  const legacy = job?.state === "succeeded" && job.result && "spec" in job.result ? job.result : null;
-  const result = selectedArtifact ?? (legacy && { fileId: legacy.fileId, width: legacy.spec.size, height: legacy.spec.size,
-    title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
-  const project = jobRef ? `/api/v1/projects/${jobRef.projectId}` : "";
-  const media = result ? `${project}/media/${result.fileId}` : undefined;
-  const mapLayers = selectedArtifact?.auxiliary?.find(file => file.key === "layers");
-  const effectCell = selectedArtifact?.effectStage ? selectedArtifact.preview?.frames[0]?.rect : undefined;
-  const status = job
-    ? job.cancelRequested && job.state === "running" ? t.cancelling
-      : job.state === "running" ? (job.stage === "process" ? t.process : job.stage === "publish" ? t.publish : t.prepare)
-      : t[job.state]
-    : jobRef ? t.submitted : "";
-  const active = jobRef && (!job || job.state === "queued" || job.state === "running");
+  const active = Boolean(jobRef && (!job || job.state === "queued" || job.state === "running"));
+  const hasOutput = slots.some(slot => slot.artifact) || Boolean(legacyArtifact(job));
+  const reachable = hasOutput ? 2 : jobRef ? 1 : 0;
+  const completed = jobRef && (!prepared || prepared.planId === runPlanId) ? hasOutput && !active ? 2 : 1 : 0;
+  const stage = stageFromHash(hash) ?? (active ? "run" : prepared && prepared.planId !== runPlanId ? "review"
+    : hasOutput ? "delivery" : jobRef ? "run" : "review");
+  const editBriefUrl = `/?project=${encodeURIComponent(projectId)}#create`;
+  const picker = <RunPicker runs={runs} value={jobRef?.statusUrl} disabled={Boolean(busy) || active} locale={locale} t={t} ui={ui}
+    select={url => {
+      const next = runs.find(item => item.statusUrl === url);
+      if (next) openRun({ projectId, statusUrl: next.statusUrl }, next.planId);
+    }} />;
+
+  useEffect(() => {
+    const pane = panelStart.current;
+    if (!pane) return;
+    const heading = pane.querySelector<HTMLElement>("h2");
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || pane.closest("main")?.contains(focused)) {
+      heading?.setAttribute("tabindex", "-1");
+      heading?.focus({ preventScroll: true });
+    }
+    pane.closest("main")?.scrollIntoView({ block: "start" });
+  }, [stage]);
 
   return (
-    <>
-      <header className="topbar">
-        <div className="wordmark"><span className="mark" aria-hidden="true" />PixelForge</div>
-        <div className="language" role="group" aria-label="Language">
-          <button type="button" lang="zh-CN" aria-pressed={locale === "zh-CN"} onClick={() => changeLanguage("zh-CN")}>中文</button>
-          <button type="button" lang="en" aria-label="English" aria-pressed={locale === "en"} onClick={() => changeLanguage("en")}>EN</button>
-        </div>
+    <main className="pf-studio pf-studio-main">
+      <header className="pf-studio-heading">
+        <h1>{ui.title}</h1>
+        <p className="pf-studio-project">
+          <StudioIcon name="folder" /><span>{ui.project}</span><strong>{projectInfo?.name ?? "…"}</strong>
+          <Link className="pf-studio-switch" href="/studio#plan">{ui.switchProject}</Link>
+        </p>
       </header>
-      <main className="sheet">
-        <div className="intro"><h1>{t.headline}</h1><p>{t.lead}</p></div>
-        <div className="workbench">
-          <section className="controls" aria-label={t.prompt}>
-            <form onSubmit={event => { event.preventDefault(); void readBrief(false); }}>
-              <label htmlFor="prompt">{t.prompt}</label>
-              <textarea ref={promptInput} id="prompt" rows={4} maxLength={1200} required
-                value={prompt} disabled={Boolean(busy)} placeholder={t.placeholder} onChange={(event) => changePrompt(event.target.value)} />
-              <div className="examples">
-                <span>{t.examples}</span>
-                {(["potion", "coin", "key", "chest"] as const).map((item, index) => (
-                  <button type="button" key={item} disabled={Boolean(busy)} onClick={() => {
-                    changePrompt(t.sample[index] ?? "");
-                    promptInput.current?.focus();
-                  }}>{t.templates[item]}</button>
-                ))}
-              </div>
-              <button className={prepared ? "outline" : "primary"} disabled={Boolean(busy) || !prompt.trim()}>
-                {busy === "read" ? t.reading : t.read}
-              </button>
-              {previousPlanId && <button type="button" className="outline" disabled={Boolean(busy) || !prompt.trim()}
-                onClick={() => readBrief(true)}>{t.revise}</button>}
-            </form>
-            {prepared && (
-              <AssetPlanPanel plan={prepared.plan} changes={prepared.changes} selected={selection} disabled={Boolean(busy || active)} t={t}
-                submitting={busy === "submit"} onGenerate={generate}
-                onSelect={(ids, checked) => setSelection(current => selectSlots(prepared.plan, current, ids, checked))} />
-            )}
-            {error && <p className="error" role="alert">{t[error]}</p>}
-          </section>
-
-          <section className="preview" aria-labelledby="preview-title">
-            <div className="canvas-bar">
-              <h2 id="preview-title">{t.preview}</h2>
-              {result && <span className="metrics" title={effectCell ? `${t.atlas} ${result.width} × ${result.height} px` : undefined}>
-                {effectCell?.[2] ?? result.width} × {effectCell?.[3] ?? result.height} px
-              </span>}
-            </div>
-            <div className="canvas">
-              {result && media
-                ? <AssetPreview key={result.fileId} image={mapLayers ? { ...mapLayers, title: result.title } : result}
-                  src={mapLayers ? `${project}/media/${mapLayers.fileId}` : media} preview={selectedArtifact?.preview} t={t} />
-                : <div className="transparency"><span className="pixel-guide" aria-hidden="true" /></div>}
-              {!result && !status && <p>{t.empty}</p>}
-            </div>
-            <div className="output">
-              <div className="status-row" aria-live="polite">
-                {status && <span className={active ? "status active" : "status"}>{status}</span>}
-              </div>
-              {offline && <p role="status">{t.reconnect}</p>}
-              {job?.actions.canCancel && <button className="outline" disabled={Boolean(busy)} onClick={() => jobAction("cancel")}>{t.cancel}</button>}
-              {job?.actions.canRetry && <button className="outline" disabled={Boolean(busy)} onClick={() => jobAction("retry")}>{t.retry}</button>}
-              {choices.length > 1 && (
-                <div className="downloads" role="group" aria-label={t.assets}>
-                  {choices.map(artifact => <button key={artifact.slotId} type="button" className="outline artifact-choice"
-                    aria-pressed={artifact.motion ? artifact.motion.assetKey === selectedArtifact?.motion?.assetKey : artifact.fileId === result?.fileId}
-                    onClick={() => setPreviewId(artifact.fileId)}>{artifact.motion ? artifact.name : artifact.title}</button>)}
-                </div>
-              )}
-              {selectedArtifact?.motion && <CharacterMotionPicker slots={slots} motion={selectedArtifact.motion} select={setPreviewId} t={t} />}
-              {result && media && (
-                <div className="downloads">
-                  <a className="primary" href={media} download={`pixelforge-${selectedArtifact?.slotId.replaceAll(":", "-") ?? "prop"}.png`}>{t.png}</a>
-                  {selectedArtifact?.metadataFileId && <a className="outline" href={`${project}/media/${selectedArtifact.metadataFileId}`}
-                    download={`pixelforge-${selectedArtifact.slotId.replaceAll(":", "-")}.json`}>{t.metadata}</a>}
-                  {selectedArtifact?.auxiliary?.map(file => <a key={file.fileId} className="outline" href={`${project}/media/${file.fileId}`}
-                    download={`pixelforge-${selectedArtifact.slotId.replaceAll(":", "-")}-${file.key}.png`}>{file.key === "atlas" ? t.mapAtlas : t.mapLayers}</a>)}
-                </div>
-              )}
-              {slots.filter(slot => slot.error).map(slot => {
-                const details = (slot.error as { details?: { reason?: keyof typeof t.mapIssues; cells?: number[][] } })?.details;
-                const issue = details?.reason && t.mapIssues[details.reason];
-                return <p key={slot.id}>{t.slotFailed} · {slot.name} · {issue || slot.label}
-                  {issue && details?.cells?.length ? ` · ${details.cells.slice(0, 5).map(cell => `(${cell.join(", ")})`).join(" ")}` : ""}</p>;
-              })}
-              {events.length > 0 && (
-                <details>
-                  <summary>{t.timeline}</summary>
-                  <ol>{events.map(event => {
-                    const slot = slots.find(item => item.id === event.slotId);
-                    return <li key={event.seq}>{t.events[event.kind] ?? event.kind}{slot && ` · ${slot.name} · ${slot.label}`}</li>;
-                  })}</ol>
-                </details>
-              )}
+      <StudioSteps t={ui} current={stage} reachable={reachable} completed={completed} />
+      {restoreFailed && <div className="pf-studio-alert" role="alert">{ui.restoreFailed}
+        <button type="button" className="outline" onClick={() => setRestoreAttempt(value => value + 1)}>{ui.tryAgain}</button>
+      </div>}
+      {error && <p className="pf-studio-alert error" role="alert">{t[error]}</p>}
+      <div ref={panelStart} className="pf-stage">
+        {stage === "review" && (prepared
+          ? <AssetPlanPanel plan={prepared.plan} changes={prepared.changes} selected={selection} disabled={Boolean(busy || active)} t={t} ui={ui}
+            model={prepared.model} editBriefUrl={editBriefUrl} submitting={busy === "submit"} onGenerate={generate}
+            onSelect={(ids, checked) => setSelection(current => selectSlots(prepared.plan, current, ids, checked))} />
+          : <section className="pf-studio-panel" id="plan" aria-labelledby="spec-title">
+            <div className="pf-stage-heading"><h2 id="spec-title">{t.confirm}</h2></div>
+            <div className="pf-stage-empty">
+              <p role={restoring ? "status" : undefined}>{restoring ? ui.restoring : ui.noPlan}</p>
+              {!restoring && !restoreFailed && <Link className="primary" href={editBriefUrl}>{ui.editBrief}</Link>}
             </div>
           </section>
-        </div>
-      </main>
-    </>
+        )}
+        {stage === "run" && <StudioRunPanel job={job} slots={slots} events={events} offline={offline} active={active} busy={Boolean(busy)} restoring={restoring}
+          hasOutput={hasOutput} onAction={jobAction} picker={picker} t={t} ui={ui} />}
+        {stage === "delivery" && <StudioDelivery projectId={jobRef?.projectId} job={job} slots={slots} previewId={previewId} select={setPreviewId}
+          hasRun={Boolean(jobRef)} loading={restoring || Boolean(jobRef && !job)} picker={picker} t={t} ui={ui} />}
+      </div>
+    </main>
   );
 }
