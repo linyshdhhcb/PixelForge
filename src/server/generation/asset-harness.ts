@@ -54,12 +54,28 @@ export async function createAssetPlan(studio: Studio, projectId: string, brief: 
       { reason: error.reason, key: error.key });
   }
   const planId = newId("apn");
-  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at)
-    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now)`,
+  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt)
+    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt)`,
     { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
       locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
-      plan: JSON.stringify(plan), now: iso(studio.clock.now()) });
+      plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt });
   return { planId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+}
+
+export function readProjectWorkspace(db: Db, projectId: string) {
+  const project = getProject(db, projectId);
+  const latest = db.get<{ id: string; prompt: string | null }>(
+    "SELECT id, prompt FROM asset_plans WHERE project_id = :project ORDER BY created_at DESC, rowid DESC LIMIT 1", { project: projectId });
+  const saved = latest ? lookupAssetPlan(db, projectId, latest.id) : null;
+  const plan = latest && saved ? { planId: latest.id, plan: saved.plan, model: saved.planner?.id ?? null, prompt: latest.prompt,
+    changes: saved.previousPlanId ? changedSlots(lookupAssetPlan(db, projectId, saved.previousPlanId).plan, saved.plan) : null } : null;
+  const runs = db.all<{ id: string; state: string; created_at: string; plan_id: string | null; kind: string | null }>(
+    `SELECT id, state, created_at, json_extract(request_json, '$.planId') AS plan_id, json_extract(request_json, '$.type') AS kind
+     FROM jobs WHERE project_id = :project AND kind = 'generation'
+     ORDER BY created_at DESC, rowid DESC LIMIT 20`, { project: projectId },
+  ).map(row => ({ id: row.id, state: row.state, createdAt: row.created_at, planId: row.plan_id,
+    statusUrl: `/api/v1/projects/${projectId}/${row.kind === "asset-plan/1" ? "generation/asset-runs" : "jobs"}/${row.id}` }));
+  return { project, plan, runs };
 }
 
 export function getCachedOutput(db: Db, projectId: string, digest: string): SlotOutput | null {

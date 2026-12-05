@@ -51,8 +51,24 @@ export function createProject(db: Db, clock: Clock, input: { name: string; style
   });
 }
 
-export function listProjects(db: Db): ProjectView[] {
-  return db.all<ProjectRow>("SELECT * FROM projects ORDER BY updated_at DESC").map(projectView);
+export function listProjects(db: Db) {
+  const rows = db.all<ProjectRow & { activity: string; asset_count: number; cover_file_id: string | null }>(
+    `SELECT p.*,
+       MAX(p.updated_at,
+         COALESCE((SELECT MAX(created_at) FROM asset_plans WHERE project_id = p.id), ''),
+         COALESCE((SELECT MAX(updated_at) FROM jobs WHERE project_id = p.id AND kind = 'generation'), ''),
+         COALESCE((SELECT MAX(updated_at) FROM assets WHERE project_id = p.id), '')) AS activity,
+       (SELECT COUNT(*) FROM assets a
+         WHERE a.project_id = p.id AND a.approved_revision_id IS NOT NULL AND a.archived_at IS NULL) AS asset_count,
+       (SELECT f.id FROM assets a
+         JOIN revision_files f ON f.revision_id = a.approved_revision_id AND f.project_id = a.project_id
+         JOIN blobs b ON b.sha256 = f.blob_sha256
+         WHERE a.project_id = p.id AND a.archived_at IS NULL AND b.mime = 'image/png'
+         ORDER BY a.updated_at DESC, a.id, CASE f.role WHEN 'normalized' THEN 0 WHEN 'preview' THEN 1 ELSE 2 END, f.idx, f.id
+         LIMIT 1) AS cover_file_id
+     FROM projects p ORDER BY activity DESC, p.created_at DESC, p.id`,
+  );
+  return rows.map(row => ({ ...projectView(row), lastActivityAt: row.activity, assetCount: row.asset_count, coverFileId: row.cover_file_id }));
 }
 
 export function getProject(db: Db, projectId: string): ProjectView {

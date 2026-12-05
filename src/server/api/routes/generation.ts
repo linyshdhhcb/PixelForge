@@ -6,7 +6,7 @@ import { PropBrief, PROP_COLORS, PROP_SIZES, PROP_TEMPLATES, PropSubmission } fr
 import { tx } from "@/i18n/locales";
 import { preparePropSpec, requestStaticProp } from "../../generation/static-props";
 import { prepareAgentProp, requestAgentProp } from "../../generation/agent-props";
-import { createAssetPlan, lookupAssetPlan, readRun, requestPlanRun } from "../../generation/asset-harness";
+import { createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/asset-harness";
 import { engineCapabilities } from "../../generation/engines";
 import { HttpError, readJson } from "../../http";
 import type { Studio } from "../../studio";
@@ -31,6 +31,7 @@ type RunRoute = { Params: ProjectRoute["Params"] & { jobId: string }; Querystrin
 
 export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): void {
   const base = "/api/v1/projects/:projectId/generation";
+  app.get<ProjectRoute>(`${base}/workspace`, req => readProjectWorkspace(studio.db, req.params.projectId));
   app.get(`${base}/capabilities`, () => ({ engines: engineCapabilities() }));
   app.post<ProjectRoute>(`${base}/asset-plans`, async (req, reply) => {
     const { intent, ...brief } = readJson(req, AssetPlanInput);
