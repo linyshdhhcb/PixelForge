@@ -94,6 +94,12 @@ export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "p
 }
 
 export function sharedRecipeKey(slot: PlanSlot, plan: PlanIR, execution: Pick<AssetRunRequest, "planner" | "locale">) {
+  if (slot.spec.production === "openbone" && slot.engine?.version.includes("+agent-rig.")) {
+    const { variant, ...asset } = slot.spec;
+    const { direction, action, color } = variant;
+    return canonicalDigest({ asset, direction, action, color, style: plan.styleDigest, engine: slot.engine.version,
+      model: execution.planner.fingerprint, locale: execution.locale });
+  }
   if (slot.spec.production !== "chest" && slot.spec.production !== "button") return null;
   const { variant, ...asset } = slot.spec;
   return canonicalDigest({ asset, color: variant.color?.toLowerCase(), style: plan.styleDigest, engine: slot.engine?.version,

@@ -79,9 +79,10 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     if (!await studio.blobs.verify(media.sha256)) throw new HttpError(422, "invalid_file_checksum", "Run quality checks and repair this file before downloading");
     const data = format === "png" || format === "json" ? studio.blobs.stream(media.sha256)
       : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
+    const extension = format === "json" ? media.sourceExtension ?? "json" : format === "jpeg" ? "jpg" : format;
     return reply.headers({
       "content-type": downloadMime[format],
-      "content-disposition": `attachment; filename="${name}.${format === "jpeg" ? "jpg" : format}"`,
+      "content-disposition": `attachment; filename="${name}.${extension}"`,
       "content-security-policy": "default-src 'none'",
       "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",

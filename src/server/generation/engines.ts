@@ -8,7 +8,7 @@ import type { PropBrief } from "@/contracts/static-prop";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
 import { ppaeEngine } from "./ppae";
-import { openboneEngine } from "./openbone";
+import { planAgentRig, renderAgentRig } from "./agent-rig";
 import { spritekilnEngine } from "./spritekiln";
 import { pixelfxEngine } from "./pixelfx";
 import { MapObjectPayload } from "@/contracts/world";
@@ -137,7 +137,13 @@ const agentMapObject: AssetEngine = {
   inspect: pixelbolt.inspect,
 };
 
-const engines: readonly AssetEngine[] = [agentAutotile, agentMap, agentMapObject, pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
+const rigCapability: Capability = { profile: "character", form: "clip", production: "openbone", sizes: [32, 64] };
+const agentRig: AssetEngine = { id: "openbone", version: "0.4.17+agent-rig.1", capabilities: () => [rigCapability],
+    supports: spec => spec.profile === rigCapability.profile && spec.form === rigCapability.form &&
+      spec.production === rigCapability.production && rigCapability.sizes.includes(spec.size) && Boolean(spec.variant.action && spec.variant.direction) && !spec.variant.outfit,
+    estimate: () => ({ modelRuns: 1, outputBytes: 160 * 1024 }), prepare: planAgentRig, generate: renderAgentRig, inspect: pixelbolt.inspect };
+
+const engines: readonly AssetEngine[] = [agentRig, agentAutotile, agentMap, agentMapObject, pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine,
   pixelfxEngine];
 
 export function engineCapabilities() {

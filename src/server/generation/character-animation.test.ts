@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { PlanBrief } from "@/contracts/asset-plan";
 import { createProject, getRevision } from "../catalog/catalog";
 import { makeTestStudio } from "../testing";
+import { useLegacyEngineFixtures } from "./legacy-engines.fixture";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
 
 const farmer = {
@@ -20,6 +21,7 @@ test("bakes OpenBone poses and reuses unaffected approved character revisions", 
   process.env.OPENAI_MODEL = "offline-animation";
   process.env.OPENAI_BASE_URL = "http://localhost:9";
   const studio = makeTestStudio();
+  const restoreEngines = useLegacyEngineFixtures();
   try {
     const project = createProject(studio.db, studio.clock, { name: "Character animation" });
     const brief = PlanBrief.parse({ prompt: "Farmer and clockwork scout", locale: "en", budget: { maxModelRuns: 0 } });
@@ -100,6 +102,7 @@ test("bakes OpenBone poses and reuses unaffected approved character revisions", 
     }
     expect(revisedWave.assetId).toBe(wave.assetId);
   } finally {
+    restoreEngines();
     if (previous === undefined) delete process.env.OPENAI_MODEL;
     else process.env.OPENAI_MODEL = previous;
     if (previousEndpoint === undefined) delete process.env.OPENAI_BASE_URL;

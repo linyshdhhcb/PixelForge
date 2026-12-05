@@ -106,9 +106,12 @@ export function markUploadRejected(db: Db, uploadId: string, error: { code: stri
 }
 
 /** Arquivo servível por `GET /media/{fileId}`: vínculo de revisão ou upload do projeto. */
-export function resolveMedia(db: Db, projectId: string, fileId: string, variant: "default" | "original"): { sha256: string; mime: string } {
-  const file = db.get<{ sha256: string; mime: string }>(
-    `SELECT f.blob_sha256 AS sha256, b.mime FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256
+export function resolveMedia(db: Db, projectId: string, fileId: string, variant: "default" | "original"): { sha256: string; mime: string; sourceExtension?: "obone" | null } {
+  const file = db.get<{ sha256: string; mime: string; sourceExtension: "obone" | null }>(
+    `SELECT f.blob_sha256 AS sha256, b.mime,
+      CASE WHEN f.file_key = 'metadata' AND json_extract(r.technical_report_json, '$.qa.format') = 'openbone' THEN 'obone' END AS sourceExtension
+     FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256
+     JOIN asset_revisions r ON r.id = f.revision_id AND r.project_id = f.project_id
      WHERE f.id = :id AND f.project_id = :p`,
     { id: fileId, p: projectId },
   );
