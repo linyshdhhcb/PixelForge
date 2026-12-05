@@ -2,12 +2,14 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { Id } from "@/contracts/common";
 import { AssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
+import { RepairInput } from "@/contracts/library";
 import { PropBrief, PROP_COLORS, PROP_SIZES, PROP_TEMPLATES, PropSubmission } from "@/contracts/static-prop";
 import { tx } from "@/i18n/locales";
 import { preparePropSpec, requestStaticProp } from "../../generation/static-props";
 import { prepareAgentProp, requestAgentProp } from "../../generation/agent-props";
 import { createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/asset-harness";
 import { engineCapabilities } from "../../generation/engines";
+import { confirmRepair, inspectRun, prepareRepair } from "../../generation/run-quality";
 import { HttpError, readJson } from "../../http";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
@@ -50,6 +52,15 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     const cursor = Cursor.safeParse(req.query.after);
     if (!cursor.success) throw new HttpError(400, "invalid_cursor", tx("Cursor inválido", "Invalid event cursor"));
     return readRun(studio, req.params.projectId, req.params.jobId, cursor.data);
+  });
+  app.get<RunRoute>(`${base}/asset-runs/:jobId/qa`, ({ params }) => inspectRun(studio, params.projectId, params.jobId));
+  app.post<RunRoute>(`${base}/asset-runs/:jobId/repair-plan`, req =>
+    prepareRepair(studio, req.params.projectId, req.params.jobId, readJson(req, RepairInput)));
+  app.post<RunRoute>(`${base}/asset-runs/:jobId/repairs`, async (req, reply) => {
+    const { projectId, jobId } = req.params;
+    const { job, created } = await confirmRepair(studio, projectId, jobId, readJson(req, RepairInput), idempotencyKey(req.headers["idempotency-key"]));
+    const statusUrl = `${base.replace(":projectId", projectId)}/asset-runs/${job.id}`;
+    return reply.code(202).header("location", statusUrl).send({ jobId: job.id, statusUrl, created });
   });
   app.post<ProjectRoute>(`${base}/specs`, (req) => ({
     ...preparePropSpec(studio, req.params.projectId, readJson(req, PropBrief)),

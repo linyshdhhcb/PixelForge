@@ -1,10 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AssetFamily, Id } from "@/contracts";
+import { LibrarySearch } from "@/contracts/library";
 import {
-  assetLineage, createAsset, getAsset, listAssets, listRevisions, resolveMedia, reviewRevision,
+  createAsset, listAssets, listRevisions, resolveMedia, reviewRevision,
 } from "../../catalog/catalog";
-import { encodeImage, imageMime, ImageDownload } from "../../export/image";
+import { assertDeliverableFile, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
+import { downloadMime, encodeImage, MediaDownload } from "../../export/image";
 import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
 import type { Studio } from "../../studio";
@@ -25,17 +27,22 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     const family = AssetFamily.safeParse(query.family);
     return { assets: listAssets(studio.db, params.projectId, family.success ? { family: family.data } : {}) };
   });
+  app.get<ProjectRoute>(`${project}/assets/search`, ({ params, query }) => {
+    const filter = LibrarySearch.safeParse(query);
+    if (!filter.success) throw new HttpError(400, "invalid_asset_search", "Invalid library filters");
+    return searchLibrary(studio.db, params.projectId, filter.data);
+  });
   app.post<ProjectRoute>(`${project}/assets`, (req, reply) => {
     const body = readJson(req, CreateAssetInput);
     return reply.code(201).send({
       asset: createAsset(studio.db, studio.clock, { projectId: req.params.projectId, ...body }),
     });
   });
-  app.get<AssetRoute>(asset, ({ params: { projectId, assetId } }) => ({
-    asset: getAsset(studio.db, projectId, assetId),
-    revisions: listRevisions(studio.db, projectId, assetId),
-    lineage: assetLineage(studio.db, projectId, assetId),
-  }));
+  app.get<AssetRoute>(asset, ({ params: { projectId, assetId } }) => libraryAsset(studio, projectId, assetId));
+  app.post<AssetRoute>(`${asset}/tags`, (req) => {
+    const { tag, enabled } = readJson(req, z.strictObject({ tag: RevisionTag, enabled: z.boolean() }));
+    return setAssetTag(studio, req.params.projectId, req.params.assetId, tag, enabled);
+  });
   app.get<AssetRoute>(`${asset}/revisions`, ({ params: { projectId, assetId } }) => ({
     revisions: listRevisions(studio.db, projectId, assetId),
   }));
@@ -60,15 +67,20 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
   });
 
   app.get<MediaRoute>(`${project}/media/:fileId/download`, async (req, reply) => {
-    const query = ImageDownload.safeParse(req.query);
+    const query = MediaDownload.safeParse(req.query);
     if (!query.success) throw new HttpError(400, "invalid_image_format", "Invalid image export options");
     const { format, name, background } = query.data;
     const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, "default");
-    if (media.mime !== "image/png") throw new HttpError(415, "unsupported_image", "Image export requires a PNG source");
-    const data = format === "png" ? studio.blobs.stream(media.sha256)
+    assertDeliverableFile(studio.db, req.params.projectId, req.params.fileId);
+    const expected = format === "json" ? "application/json" : "image/png";
+    if (media.mime !== expected) throw new HttpError(415, format === "json" ? "unsupported_media" : "unsupported_image",
+      `Download requires a ${expected} source`);
+    if (!await studio.blobs.exists(media.sha256)) throw new HttpError(404, "not_found", "The asset file is missing from storage");
+    if (!await studio.blobs.verify(media.sha256)) throw new HttpError(422, "invalid_file_checksum", "Run quality checks and repair this file before downloading");
+    const data = format === "png" || format === "json" ? studio.blobs.stream(media.sha256)
       : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
     return reply.headers({
-      "content-type": imageMime[format],
+      "content-type": downloadMime[format],
       "content-disposition": `attachment; filename="${name}.${format === "jpeg" ? "jpg" : format}"`,
       "content-security-policy": "default-src 'none'",
       "x-content-type-options": "nosniff",

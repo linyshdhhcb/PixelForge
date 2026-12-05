@@ -1,0 +1,46 @@
+import type { PlanSubmission, ProductionBudget } from "./asset-plan";
+
+export interface LibraryPageView {
+  assets: { id: string; name: string; family: string; kind: string; updatedAt: string;
+    revisionId: string | null; status: string; form: string | null; coverFileId: string | null }[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface LibraryDetailView {
+  asset: { id: string; name: string; approvedRevisionId: string | null };
+  revisions: {
+    id: string; number: number; status: "candidate" | "approved" | "rejected"; styleRevisionId: string | null;
+    origin: string; payload: unknown; payloadDigest: string; technicalReport: unknown;
+    files: { id: string; role: string; mime: string; metadata: Record<string, unknown> }[];
+  }[];
+  lineage: Record<string, { revisionId: string; assetId: string; assetName: string; number: number; role: string }[]>;
+  tags: string[];
+}
+
+export interface QualityFinding {
+  version: 1;
+  code: string;
+  severity: "blocking" | "warning";
+  slotId: string;
+  profile: string;
+  evidence?: unknown;
+}
+
+export interface QualityReport {
+  version: 1;
+  jobId: string;
+  planId: string;
+  digest: string;
+  state: string;
+  slots: { id: string; profile: string; label: string; requirement: string; dependencies: string[]; state: string }[];
+  findings: QualityFinding[];
+}
+
+export interface RepairPlanView {
+  submission: PlanSubmission;
+  affected: string[];
+  budget: ProductionBudget;
+  requiresChargeConfirmation: boolean;
+}

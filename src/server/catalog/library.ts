@@ -1,0 +1,86 @@
+import { Id } from "@/contracts";
+import { LibrarySearch } from "@/contracts/library";
+import type { LibraryPageView } from "@/contracts/library-view";
+import { z } from "zod";
+import type { Db } from "../db/connection";
+import { DomainFailure } from "../errors";
+import type { Studio } from "../studio";
+import { assetLineage, getAsset, getRevision, listRevisions } from "./assets";
+import { getProject } from "./projects";
+
+export function searchLibrary(db: Db, projectId: string, filter: z.infer<typeof LibrarySearch>): LibraryPageView {
+  getProject(db, projectId);
+  const view = `WITH library AS (
+    SELECT a.id, a.name, a.family, a.kind, a.updated_at AS updatedAt, r.id AS revisionId,
+      COALESCE(r.status, 'empty') AS status,
+      COALESCE(json_extract(r.technical_report_json, '$.spec.form'), CASE
+        WHEN a.kind = 'tilemap' THEN 'layout' WHEN a.family = 'tileset' THEN 'tile'
+        WHEN a.kind IN ('clip', 'motion') THEN 'clip' WHEN a.kind = 'base' OR a.family = 'portrait' THEN 'still' END) AS form,
+      (SELECT f.id FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256
+       WHERE f.revision_id = r.id AND b.mime = 'image/png'
+       ORDER BY CASE f.role WHEN 'normalized' THEN 0 WHEN 'preview' THEN 1 ELSE 2 END, f.idx, f.id LIMIT 1) AS coverFileId
+    FROM assets a LEFT JOIN asset_revisions r ON r.id = COALESCE(a.approved_revision_id,
+      (SELECT rr.id FROM asset_revisions rr WHERE rr.asset_id = a.id ORDER BY rr.number DESC LIMIT 1))
+    WHERE a.project_id = :project AND a.archived_at IS NULL
+      AND (:family IS NULL OR a.family = :family)
+      AND (:q = '' OR instr(lower(a.name), lower(:q)) > 0 OR a.id = :q)
+      AND (:tag IS NULL OR EXISTS (SELECT 1 FROM asset_tags t WHERE t.project_id = :project AND t.asset_id = a.id AND t.tag = :tag))
+  )`;
+  const where = "WHERE (:status IS NULL OR status = :status) AND (:form IS NULL OR form = :form)";
+  const params = { project: projectId, family: filter.family ?? null, q: filter.q, tag: filter.tag ?? null,
+    status: filter.status ?? null, form: filter.form ?? null };
+  return db.transaction(() => {
+    const total = db.get<{ count: number }>(`${view} SELECT COUNT(*) AS count FROM library ${where}`, params)!.count;
+    const assets = db.all<LibraryPageView["assets"][number]>(
+      `${view} SELECT * FROM library ${where} ORDER BY updatedAt DESC, id LIMIT :limit OFFSET :offset`,
+      { ...params, limit: filter.limit, offset: (filter.page - 1) * filter.limit });
+    return { assets, total, page: filter.page, limit: filter.limit };
+  });
+}
+
+export function libraryAsset(studio: Studio, projectId: string, assetId: string) {
+  return studio.db.transaction(() => ({
+    asset: getAsset(studio.db, projectId, assetId),
+    revisions: listRevisions(studio.db, projectId, assetId),
+    lineage: assetLineage(studio.db, projectId, assetId),
+    tags: studio.db.all<{ tag: string }>(
+      "SELECT tag FROM asset_tags WHERE project_id = :project AND asset_id = :asset ORDER BY tag",
+      { project: projectId, asset: assetId },
+    ).map(item => item.tag),
+  }));
+}
+
+export const RevisionTag = z.string().trim().min(1).max(48);
+
+export function hasBlockedMaterialLicense(value: unknown) {
+  const report = value as { license?: { status?: string }; qa?: { license?: { status?: string } } } | null;
+  const license = report?.license ?? report?.qa?.license;
+  return license?.status === "missing" || license?.status === "blocked";
+}
+
+export function setAssetTag(studio: Studio, projectId: string, assetId: string, tag: string, enabled: boolean) {
+  return studio.db.transaction(() => {
+    getAsset(studio.db, projectId, assetId);
+    const params = { project: projectId, asset: assetId, tag };
+    if (enabled) {
+      studio.db.run(`INSERT INTO asset_tags (project_id, asset_id, tag, created_at)
+        VALUES (:project, :asset, :tag, :now) ON CONFLICT(asset_id, tag) DO NOTHING`,
+      { ...params, now: studio.clock.now().toISOString() });
+    } else {
+      studio.db.run("DELETE FROM asset_tags WHERE project_id = :project AND asset_id = :asset AND tag = :tag", params);
+    }
+    return { tag, enabled };
+  });
+}
+
+export function assertDeliverableFile(db: Db, projectId: string, fileId: string) {
+  const row = db.get<{ revision_id: string; status: string }>(`SELECT r.id AS revision_id, r.status
+    FROM revision_files f JOIN asset_revisions r ON r.id = f.revision_id AND r.project_id = f.project_id
+    WHERE f.id = :file AND f.project_id = :project`, { file: fileId, project: projectId });
+  if (!row) return;
+  if (row.status !== "approved") throw new DomainFailure("validation_failed", "Only approved revisions may be delivered");
+  const revision = getRevision(db, projectId, Id.parse(row.revision_id));
+  if (hasBlockedMaterialLicense(revision.technicalReport)) {
+    throw new DomainFailure("validation_failed", "The revision requires a cleared material license", { revisionId: revision.id });
+  }
+}

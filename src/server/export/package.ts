@@ -4,11 +4,12 @@ import { entryRefs } from "@/domain/manifest/refs";
 import { validateManifest } from "@/domain/manifest/validate";
 import { readPngInfo } from "@/lib/media/png";
 import { getAsset, getRevision } from "../catalog/catalog";
+import { hasBlockedMaterialLicense } from "../catalog/library";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import { inspectAudio, inspectFont, sniff } from "../media/inspect";
 import type { BlobStore } from "../storage/blob-store";
-import { slugify } from "../util";
+import { parseJson, slugify } from "../util";
 import { EXPORT_PROFILES } from "./profiles";
 
 /**
@@ -18,7 +19,7 @@ import { EXPORT_PROFILES } from "./profiles";
  */
 
 export interface ClosureProblem {
-  code: "not_found" | "not_approved" | "unsupported_asset";
+  code: "not_found" | "not_approved" | "unsupported_asset" | "material_license_required";
   revisionId: string;
   message: LocalizedText;
   /** Revisão que exige esta dependência (`null` = selecionada diretamente). */
@@ -39,6 +40,7 @@ interface ClosureRow {
   asset_name: string;
   family: string;
   kind: string;
+  technical_report_json: string | null;
 }
 
 export function resolveClosure(db: Db, projectId: string, selected: string[]): Closure {
@@ -51,7 +53,8 @@ export function resolveClosure(db: Db, projectId: string, selected: string[]): C
     if (state.has(id)) return; // ciclos já são impedidos na publicação; "visiting" aqui só encerra a recursão
     state.set(id, "visiting");
     const row = db.get<ClosureRow>(
-      `SELECT r.id, r.status, r.number, a.name AS asset_name, a.family, a.kind FROM asset_revisions r JOIN assets a ON a.id = r.asset_id
+      `SELECT r.id, r.status, r.number, a.name AS asset_name, a.family, a.kind, r.technical_report_json
+       FROM asset_revisions r JOIN assets a ON a.id = r.asset_id
        WHERE r.id = :id AND r.project_id = :p`,
       { id, p: projectId },
     );
@@ -59,6 +62,10 @@ export function resolveClosure(db: Db, projectId: string, selected: string[]): C
       problems.push({ code: "not_found", revisionId: id, requiredBy, message: tx(`Revisão ${id} não existe neste projeto`, `Revision ${id} does not exist in this project`) });
       state.set(id, "done");
       return;
+    }
+    if (hasBlockedMaterialLicense(parseJson(row.technical_report_json))) {
+      problems.push({ code: "material_license_required", revisionId: id, requiredBy,
+        message: tx("A licença do material precisa de aprovação", "The material license requires review") });
     }
     if (row.status !== "approved") {
       problems.push({

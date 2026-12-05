@@ -353,8 +353,8 @@ export function reviewRevision(db: Db, clock: Clock, input: ReviewInput): Review
 /** Origem de cada revisão do asset: de quais revisões ela depende (referências, peças, derivação). */
 export function assetLineage(db: Db, projectId: string, assetId: string) {
   getAsset(db, projectId, assetId);
-  const rows = db.all<{ fromId: string; revisionId: string; assetName: string; number: number; role: string; runtime: number }>(
-    `SELECT e.from_revision_id AS fromId, e.to_revision_id AS revisionId, a.name AS assetName, t.number, e.role, e.runtime
+  const rows = db.all<{ fromId: string; revisionId: string; assetId: string; assetName: string; number: number; role: string; runtime: number }>(
+    `SELECT e.from_revision_id AS fromId, e.to_revision_id AS revisionId, a.id AS assetId, a.name AS assetName, t.number, e.role, e.runtime
      FROM revision_edges e
      JOIN asset_revisions f ON f.id = e.from_revision_id
      JOIN asset_revisions t ON t.id = e.to_revision_id
@@ -363,8 +363,9 @@ export function assetLineage(db: Db, projectId: string, assetId: string) {
      ORDER BY e.from_revision_id, e.ordinal`,
     { asset: assetId, p: projectId },
   );
-  const lineage: Record<string, { revisionId: string; assetName: string; number: number; role: string; runtime: boolean }[]> = {};
-  for (const r of rows) (lineage[r.fromId] ??= []).push({ revisionId: r.revisionId, assetName: r.assetName, number: r.number, role: r.role, runtime: r.runtime === 1 });
+  const lineage: Record<string, { revisionId: string; assetId: string; assetName: string; number: number; role: string; runtime: boolean }[]> = {};
+  for (const r of rows) (lineage[r.fromId] ??= []).push({ revisionId: r.revisionId, assetId: r.assetId, assetName: r.assetName,
+    number: r.number, role: r.role, runtime: r.runtime === 1 });
   return lineage;
 }
 

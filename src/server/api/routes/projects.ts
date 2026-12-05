@@ -30,4 +30,7 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     const body = readJson(req, StyleBody);
     return { style: publishStyleRevision(studio.db, studio.clock, req.params.projectId, body) };
   });
+  app.get<{ Params: ProjectRoute["Params"] & { revisionId: string } }>(`${project}/style/:revisionId`, ({ params }) => ({
+    style: getStyleRevision(studio.db, params.projectId, params.revisionId),
+  }));
 }

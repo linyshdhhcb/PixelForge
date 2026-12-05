@@ -3,13 +3,13 @@ import { z } from "zod";
 import { tx } from "@/i18n/locales";
 import { HttpError } from "../http";
 
-export const ImageDownload = z.object({
-  format: z.enum(["png", "webp", "jpeg", "svg"]),
+export const MediaDownload = z.object({
+  format: z.enum(["png", "webp", "jpeg", "svg", "json"]),
   name: z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/).default("pixelforge-asset"),
   background: z.string().regex(/^[0-9a-fA-F]{6}$/).default("ffffff"),
 });
 
-export const imageMime = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg", svg: "image/svg+xml" };
+export const downloadMime = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg", svg: "image/svg+xml", json: "application/json" };
 const pixelLimit = 4_194_304;
 const svgShapeLimit = 131_072;
 

@@ -6,6 +6,7 @@ import { TilemapPayload } from "@/contracts/world";
 import { createProject, getRevision } from "../catalog/catalog";
 import { makeTestStudio } from "../testing";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
+import { inspectRun } from "./run-quality";
 
 test("publishes a real farm map and repairs a bounded shoreline while retaining all component revisions", async () => {
   const model = process.env.OPENAI_MODEL, endpoint = process.env.OPENAI_BASE_URL;
@@ -39,6 +40,7 @@ test("publishes a real farm map and repairs a bounded shoreline while retaining 
     const firstRun = await execute(first, "farm-first");
     expect(firstRun.slots.map(slot => slot.error)).toEqual([null, null, null, null]);
     expect(firstRun.job.state).toBe("succeeded");
+    expect((await inspectRun(studio, project.id, firstRun.job.id)).findings).toEqual([]);
     const exported = firstRun.slots.at(-1)!.artifact!;
     async function read(file: typeof exported) {
       return JSON.parse(new TextDecoder().decode(await studio.blobs.read(file.metadataSha256!)));
