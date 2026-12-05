@@ -1,8 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { decode } from "fast-png";
+import sharp from "sharp";
 import { PlanBrief, type AssetSpec, type SlotOutput } from "@/contracts/asset-plan";
 import { VfxPayload } from "@/contracts/vfx-item";
 import { createProject, getRevision } from "../catalog/catalog";
+import { buildApi } from "../api";
 import { makeTestStudio } from "../testing";
 import { useLegacyEngineFixtures } from "./legacy-engines.fixture";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
@@ -43,6 +45,7 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
   process.env.OPENAI_MODEL = "offline-pixelfx";
   process.env.OPENAI_BASE_URL = "http://localhost:9";
   const studio = makeTestStudio();
+  const api = buildApi(studio);
   const restoreEngines = useLegacyEngineFixtures();
   try {
     const project = createProject(studio.db, studio.clock, { name: "VFX acceptance" });
@@ -69,6 +72,16 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     const sequence = outputs.get("frost:sequence")!;
     const data = await dataFor(sequence);
     expect(sequence.preview?.playback).toBe("once");
+    for (const [key, loop] of [["frost:sequence", 1], ["weather:sustain", 0]] as const) {
+      const artifact = outputs.get(key)!;
+      const download = await api.inject(`/api/v1/projects/${project.id}/media/${artifact.fileId}/download?format=gif`);
+      expect(download.statusCode).toBe(200);
+      expect(download.headers["content-type"]).toBe("image/gif");
+      const gif = await sharp(download.rawPayload, { animated: true }).metadata();
+      expect(gif).toMatchObject({ width: 64, pageHeight: 64, pages: artifact.preview?.frames.length, loop, hasAlpha: true });
+      const requestedMs = artifact.preview!.frames.reduce((sum, frame) => sum + frame.durationMs!, 0);
+      expect(gif.delay?.reduce((sum, delay) => sum + delay, 0)).toBe(Math.round(requestedMs / 10) * 10);
+    }
     const phases = ["charge", "release", "impact", "dissipate"];
     expect(data.stages.map((row: { stage: string }) => row.stage)).toEqual(phases);
     expect(data.events.map((row: { name: string }) => row.name)).toEqual(phases);
@@ -122,6 +135,7 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     await studio.runner().runOnce();
     expect(readRun(studio, project.id, fireJob.id).job.state).toBe("succeeded");
   } finally {
+    await api.close();
     restoreEngines();
     if (previousModel === undefined) delete process.env.OPENAI_MODEL;
     else process.env.OPENAI_MODEL = previousModel;

@@ -28,7 +28,7 @@ const flags = new Set(["created", "fallback", "historical", "requeued", "uncerta
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
 const errors = new Set([
   ...ErrorCode.options, "authentication_required", "forbidden_origin", "forbidden_host",
-  "payload_too_large", "invalid_cursor", "invalid_idempotency_key", "unsupported_image", "invalid_image_format", "invalid_file_checksum",
+  "payload_too_large", "invalid_cursor", "invalid_idempotency_key", "unsupported_image", "invalid_image_format", "invalid_file_checksum", "invalid_animation_export",
   "unsupported_media", "storage_full", "cancelled", "rate_limited", "invalid_log_filter", "method_not_allowed",
 ]);
 const enumFields: Record<string, Set<string>> = {
@@ -39,7 +39,7 @@ const enumFields: Record<string, Set<string>> = {
   stage: new Set(JobStage.options),
   provider: new Set(["deepseek", "openai", "compatible", "local", "acp"]),
   executor: new Set(["pi", "acp", "image", "structured", "builtin", "local"]),
-  format: new Set(["png", "webp", "jpeg", "svg", "json", "zip"]),
+  format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip"]),
   reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired"]),
   code: errors,
 };

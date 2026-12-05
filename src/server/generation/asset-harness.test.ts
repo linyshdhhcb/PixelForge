@@ -144,6 +144,9 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     }
     expect((await app.inject(`${foreign}${exportPath}?format=svg`)).statusCode).toBe(404);
     expect((await app.inject(`${base}${exportPath}?format=unsupported`)).statusCode).toBe(400);
+    const gif = await app.inject(base + exportPath + "?format=gif");
+    expect(gif.statusCode).toBe(422);
+    expect(gif.json().code).toBe("invalid_animation_export");
     const cached = await submit("cache", selection, 0);
     expect(cached.statusCode).toBe(202);
     expect(await studio.runner().runOnce()).toBe(true);

@@ -6,7 +6,7 @@ import {
   createAsset, listAssets, listRevisions, resolveMedia, reviewRevision,
 } from "../../catalog/catalog";
 import { assertDeliverableFile, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
-import { downloadMime, encodeImage, MediaDownload } from "../../export/image";
+import { downloadMime, encodeImage, exportAnimationGif, MediaDownload } from "../../export/image";
 import { observe } from "../../observability";
 import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
@@ -79,7 +79,8 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     if (!await studio.blobs.exists(media.sha256)) throw new HttpError(404, "not_found", "The asset file is missing from storage");
     if (!await studio.blobs.verify(media.sha256)) throw new HttpError(422, "invalid_file_checksum", "Run quality checks and repair this file before downloading");
     const data = format === "png" || format === "json" ? studio.blobs.stream(media.sha256)
-      : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
+      : format === "gif" ? await exportAnimationGif(studio, req.params.projectId, req.params.fileId, media.sha256)
+        : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
     observe("asset.download", { fileId: req.params.fileId, format, sha256: media.sha256, outcome: "ok",
       outputBytes: ArrayBuffer.isView(data) ? data.byteLength : media.bytes });
     const extension = format === "json" ? media.sourceExtension ?? "json" : format === "jpeg" ? "jpg" : format;
