@@ -1,42 +1,63 @@
-# dependências e build
-node_modules/
-.next/
-next-env.d.ts
-out/
-build/
-*.tsbuildinfo
-coverage/
-playwright-report/
-test-results/
-
-# dados locais do Studio (catálogo, blobs, exportações, backups)
-data/
-*.sqlite
-*.sqlite-wal
-*.sqlite-shm
-
-# segredos e ambiente
+# 本地环境变量与凭据，保留示例模板
 .env
 .env.*
 !.env.example
 
-# Python
-python/.venv/
-__pycache__/
-.pytest_cache/
+# 前端与后端的依赖、构建结果和编译缓存
+node_modules/
+.next/
+next-env.d.ts
+/out/
+/dist/
+/build/
+/web/out/
+/web/dist/
+/web/build/
+*.tsbuildinfo
+
+# 自动化测试与覆盖率输出
+coverage/
+playwright-report/
+test-results/
 .coverage
 .coverage.*
-*.pyc
 
-# sistema
-.DS_Store
+# 本地运行数据，包括资产目录、媒体文件、导出件和备份
+/data/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
 
-# documentos internos de planejamento e relatórios de avaliação (imagens geradas);
-# o resumo público dos benchmarks fica em MODELS.md
+# Python 虚拟环境与缓存
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# 本地验收截图和压缩包，保留说明文档与正式发布素材
+/artifacts/qa/**/*.png
+/artifacts/qa/**/*.jpg
+/artifacts/qa/**/*.jpeg
+/artifacts/qa/**/*.webp
+/artifacts/qa/**/*.zip
+
+# 内部规划草稿与本地评估报告
 /plan/
 /reports/
 
-# ferramentas locais
+# 本地开发工具配置与日志
+/.idea/
+*.iml
 .claude/
-*.log
 /.taste-skill/
+*.log
+
+# 操作系统生成的文件
+.DS_Store
+Thumbs.db
+Desktop.ini
