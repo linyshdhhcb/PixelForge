@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { DocumentScrollbars } from "./document-scrollbars";
 import { WorkspaceShell } from "./workspace-shell";
+import "overlayscrollbars/overlayscrollbars.css";
 import "./styles.css";
 import "./workspace.css";
 
@@ -11,5 +13,12 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="zh-CN"><body><WorkspaceShell>{children}</WorkspaceShell></body></html>;
+  return (
+    <html lang="zh-CN">
+      <body>
+        <WorkspaceShell>{children}</WorkspaceShell>
+        <DocumentScrollbars />
+      </body>
+    </html>
+  );
 }
