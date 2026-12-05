@@ -4,7 +4,7 @@ type Options = Record<string, number | boolean | string[]>;
 type Recipe = {
   meta: { size: Point; origin: Point; duration: number; loop: boolean; options: Options; actor?: number };
 };
-export const recipes: Record<"frost-nova" | "flame-pillar" | "spirit-flame" | "snow" | "hit-spark", Recipe>;
+export const recipes: Record<"frost-nova" | "flame-pillar" | "spirit-flame" | "snow" | "hit-spark" | "shield-block" | "small-explosion", Recipe>;
 export function createFrame(w: number, h: number): Frame;
 export function clearFrame(frame: Frame): Frame;
 export function composite<T extends Uint8Array | Uint8ClampedArray>(frame: Frame, output: T): T;

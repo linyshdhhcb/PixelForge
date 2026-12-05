@@ -18,7 +18,7 @@ export const EffectStage = z.enum(["charge", "release", "sustain", "impact", "di
 export type EffectStage = z.infer<typeof EffectStage>;
 export const EffectLook = z.strictObject({
   element: z.enum(["ice", "fire", "arcane"]),
-  shape: z.enum(["burst", "pillar", "sparks", "wisps", "snow"]).optional(),
+  shape: z.enum(["burst", "pillar", "sparks", "wisps", "snow", "shield", "explosion"]).optional(),
   intensity: z.enum(["low", "medium", "high"]).optional(),
 });
 export type EffectLook = z.infer<typeof EffectLook>;

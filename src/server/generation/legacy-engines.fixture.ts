@@ -9,7 +9,7 @@ import type { Palette } from "@/contracts/style";
 import { ppaeEngine, ppaeMapObjects } from "./ppae";
 import { openboneEngine } from "./openbone";
 import { spritekilnEngine } from "./spritekiln";
-import { pixelfxEngine } from "./pixelfx";
+import { pixelfxEngine, pixelfxImpactEngine } from "./pixelfx";
 import { farmMapEngine } from "./farm-map";
 import { spyOn } from "bun:test";
 import * as active from "./engines";
@@ -120,7 +120,7 @@ const farmShore: AssetEngine = {
 };
 
 const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
-  pixelfxEngine, farmShore, ppaeMapObjects, farmMapEngine];
+  pixelfxEngine, pixelfxImpactEngine, farmShore, ppaeMapObjects, farmMapEngine];
 
 export function engineCandidates(spec: AssetSpec): EngineChoice[] {
   const candidates = engines.filter(engine => engine.supports(spec)).map(engine => ({

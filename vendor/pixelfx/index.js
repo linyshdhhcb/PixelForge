@@ -1171,6 +1171,43 @@ class Particles {
     }
   }
 }
+
+class Blazes {
+  constructor(ps) {
+    this.ps = ps;
+    this.list = [];
+  }
+  add(x, y, life, power) {
+    this.list.push({ x, y, life, max: life, acc: this.ps.R.next(), power });
+  }
+  get count() {
+    return this.list.length;
+  }
+  update(dt) {
+    const ps = this.ps, R = ps.R;
+    for (let i = this.list.length - 1;i >= 0; i--) {
+      const b = this.list[i];
+      if ((b.life -= dt) <= 0) {
+        this.list.splice(i, 1);
+        continue;
+      }
+      const k = b.life / b.max, intensity = b.power * (k > 0.7 ? 1 : 0.35 + k / 0.7 * 0.65);
+      for (b.acc += dt * (6 + 16 * intensity);b.acc > 1; b.acc--) {
+        const s = R.range(1.2, 2.8) * intensity;
+        ps.spawn(P.FIRE, b.x + R.range(-1.5, 1.5), b.y - s * 0.6, R.range(-6, 6), R.range(-30, -12), R.range(0.28, 0.6), 0, s, 0, PF.BACK | (R.chance(0.3) ? PF.SMOKES : 0));
+        if (R.chance(0.06))
+          ps.spawn(P.EMBER, b.x, b.y - 1.5, R.range(-15, 15), R.range(-45, -15), R.range(0.6, 1.4), HOT[2], 1, 0, PF.BACK);
+      }
+    }
+  }
+  drawBack(p) {
+    for (const b of this.list) {
+      const k = b.life / b.max;
+      p.px(b.x, b.y, k > 0.4 ? Math.sin(b.life * 31 + b.x) > 0 ? HOT[1] : HOT[2] : HOT[3]);
+      p.glow(b.x, b.y, 6 + 5 * k * b.power, HOT[2], 0.3 * k * b.power);
+    }
+  }
+}
 var B = { SHARD: 0, CHUNK: 1, DRIP: 2 };
 
 class Bits {
@@ -2617,13 +2654,320 @@ function create3(o) {
   };
 }
 
-// pixelforge-entry.js
+// src/fx/impacts/_lib.js
+var SOOT2 = hex("#0d0a12");
+var OUTLINE2 = hex("#1a1422");
+var LIGHT2 = Math.atan2(-1, -1);
+function spikes(R, n, aim, { len = [7, 10], w = [1.5, 2.1], fwd = 1.8, back = 0.6, jag = 1, jit = 0.18 } = {}) {
+  return Array.from({ length: n }, (_, i) => {
+    const a = aim + i / n * TAU + R.range(-jit, jit), cb = Math.cos(a - aim);
+    const L = R.range(len[0], len[1]) * (1 + fwd * Math.pow(Math.max(0, cb), 3) + back * Math.pow(Math.max(0, -cb), 3)) * (i % 2 ? jag : 1);
+    return { a, len: L, w: R.range(w[0], w[1]) * (i % 2 ? Math.sqrt(jag) : 1) };
+  });
+}
+function star(p, x, y, list, sc, th, [rim, body, inner, core], a = 1, heart = 2.4) {
+  for (let pass = 0;pass < 3; pass++)
+    for (const s of list) {
+      const c = Math.cos(s.a), sn = Math.sin(s.a), L = s.len * sc;
+      for (let d = 0;d <= L; d += 0.5) {
+        if (pass === 2 && d > L * 0.55)
+          break;
+        const hw0 = s.w * th * (1 - d / L) * Math.min(1, 0.5 + d / 3);
+        const hw = pass === 0 ? hw0 + 0.8 : pass === 1 ? hw0 : hw0 * 0.45;
+        const col = pass === 0 ? rim : pass === 1 ? d < L * 0.35 ? inner : body : core;
+        for (let o = -hw;o <= hw; o += 0.5)
+          p.dot(x + c * d - sn * o, y + sn * d + c * o, col, a);
+      }
+    }
+  const r = heart * sc * Math.sqrt(th);
+  p.circle(x, y, r + 0.8, inner, a);
+  p.circle(x, y, r, core, a);
+}
+
+// src/fx/impacts/shield-block.js
+var meta6 = {
+  name: "Shield block",
+  desc: "A blow is caught on a half-dome of energy in front of the character: its diamond lattice flashes, a ripple runs over it, sparks glance off, then it blinks out cell by cell.",
+  tags: ["impact", "block", "shield", "barrier", "energy", "ripple", "actor", "one-shot"],
+  size: [148, 104],
+  origin: [40, 88],
+  duration: 1.1,
+  loop: false,
+  fps: 30,
+  bg: "ground",
+  actor: 2,
+  options: {
+    palette: ["#151a3d", "#212f6b", "#2c58aa", "#3a8bd8", "#62c8f4", "#a6ecff", "#dcfbff", "#ffffff"],
+    sparks: ["#fff3a6", "#ffe26b", "#ff8a2a", "#f2561d"],
+    seed: 12
+  }
+};
+var BRACE = { ...READY, crouch: 4, lean: 2, fx: 13, fy: -28, bx: 6, by: -21, ffx: 9, fbx: -9 };
+var act2 = {
+  poses: [
+    [-0.36, READY],
+    [-0.1, BRACE],
+    [0, { ...BRACE, x: -3, crouch: 6, lean: -2, fx: 10, fy: -26 }, "snap"],
+    [0.18, { ...BRACE, x: -4, crouch: 5, lean: 0 }],
+    [0.65, { ...BRACE, x: -3 }],
+    [1.1, { ...READY, x: 0 }]
+  ],
+  hits: [{ t: 0.005, stop: 0.09, shake: 0.2, amp: 2 }],
+  dust: [{ t: 0.01, x: -10, n: 6, dir: -1 }]
+};
+var CX = 3;
+var RX = 28;
+var RY = 44;
+var GRID = 3.4;
+var HIT = { lon: 1.18, lat: 0.5 };
+var GONE2 = 0.5;
+var onDome = (lon, lat) => [CX + RX * Math.cos(lat) * Math.sin(lon), -RY * Math.sin(lat)];
+function create4(o) {
+  const C = fit(o.palette, 8), S = fit(o.sparks, 4), R = new Rng(o.seed), floor = () => 0;
+  const ps = new Particles({ rng: R, ground: floor, sparks: S });
+  const lights = new Lights;
+  const [hx, hy] = onDome(HIT.lon, HIT.lat), sp = spikes(R, 8, 0.2, { len: [5, 8], w: [1.4, 1.9], fwd: 1.2, back: 0.3 });
+  lights.add(hx, hy, 40, S[1], 0.7, 0.2);
+  lights.add(hx, hy, 12, WHITE, 0.7, 0.06);
+  const nA = Math.atan2(-Math.sin(HIT.lat) / RY, Math.cos(HIT.lat) * Math.sin(HIT.lon) / RX);
+  for (let i = 0;i < 14; i++) {
+    const a = nA + R.range(-1.2, 0.9), v = R.range(130, 300);
+    ps.spawn(P.SPARK, hx + 1, hy, Math.cos(a) * v, Math.sin(a) * v - 30, R.range(0.15, 0.42), WHITE, 1, i > 10 ? R.range(0.01, 0.04) : 0);
+  }
+  let t = 0;
+  const dome = (p, back) => {
+    const fade = 1 - smooth(GONE2 + 0.35, GONE2 + 0.55, t);
+    if (fade <= 0)
+      return;
+    for (let y = -RY - 1;y < 0; y++)
+      for (let x = CX;x <= CX + RX + 1; x++) {
+        const u = (x + 0.5 - CX) / RX, v = -(y + 0.5) / RY, q = u * u + v * v;
+        if (q > 1 || u < 0 || v < 0)
+          continue;
+        const z = Math.sqrt(1 - q) * (back ? -1 : 1), lon = Math.atan2(u, z), lat = Math.asin(clamp(v));
+        const a = (lon + lat) * GRID, b = (lon - lat) * GRID, fa = a - Math.floor(a), fb = b - Math.floor(b);
+        const cell = rand(Math.floor(a), Math.floor(b), 31), line = Math.min(fa, 1 - fa, fb, 1 - fb) < 0.13;
+        const gone = GONE2 + cell * 0.35;
+        if (t > gone)
+          continue;
+        const d = Math.acos(clamp(Math.cos(lat) * Math.cos(HIT.lat) * Math.cos(lon - HIT.lon) + Math.sin(lat) * Math.sin(HIT.lat), -1, 1));
+        let hit = 0;
+        for (const [t0, k0] of [[0, 1], [0.12, 0.55]]) {
+          const k = t - t0, front = k * 3.6;
+          if (k < 0 || k > 0.55)
+            continue;
+          if (Math.abs(d - front) < 0.2)
+            hit = Math.max(hit, k0 * (1 - k / 0.55));
+          else if (d < front)
+            hit = Math.max(hit, 0.3 * k0 * (1 - k / 0.55));
+        }
+        const rim = 1 - Math.abs(z), flash = t < 0.05, blink = t > gone - 0.06, sheen = Math.abs(((lat * 0.8 - lon * 0.3 - t * 1.6) % 1 + 1) % 1 - 0.5) < 0.05;
+        if (back) {
+          if (line)
+            p.dot(x, y, C[3], 0.5 * fade);
+          continue;
+        }
+        if (q > 0.9)
+          p.dot(x, y, flash || hit > 0.5 ? WHITE : C[6], fade);
+        else if (line)
+          p.dot(x, y, flash || blink || hit > 0.5 ? WHITE : hit > 0.2 || sheen ? C[6] : rim > 0.7 ? C[5] : rim > 0.35 ? C[4] : C[3], fade);
+        else
+          p.blend(x, y, flash || hit > 0.35 ? C[6] : C[3], fade * Math.min(0.85, (flash ? 0.35 : 0.1 + 0.25 * rim * rim) + hit * 0.65));
+        if ((x * 7 + y * 3 & 15) === 0)
+          p.light(x, y, C[4], 0.15 + 0.5 * hit);
+      }
+  };
+  return {
+    update(dt) {
+      t += dt;
+      if (t > GONE2 && t < GONE2 + 0.38 && R.chance(0.5)) {
+        const lon = R.range(0, Math.PI / 2), lat = R.range(0.05, 1.4), [x, y] = onDome(lon, lat);
+        ps.spawn(P.STAR, x, y, R.range(-10, 10), -R.range(10, 40), R.range(0.2, 0.36), R.chance(0.5) ? C[6] : C[5], R.range(0.6, 1.4));
+      }
+      ps.update(dt);
+      lights.update(dt);
+    },
+    drawBack(p) {
+      dome(p, true);
+    },
+    draw(p) {
+      dome(p, false);
+      const fade = 1 - smooth(GONE2 + 0.3, GONE2 + 0.55, t);
+      if (fade > 0)
+        for (let x = CX;x <= CX + RX; x++)
+          p.dot(x, 0, t < 0.05 ? WHITE : C[5], fade * (0.6 + 0.4 * ((x - CX) / RX)));
+      if (t < 0.03)
+        star(p, hx, hy, sp, 1, 1, [S[3], S[0], S[1], WHITE], 1, 2);
+      else if (t < 0.06)
+        star(p, hx, hy, sp, 1.25, 0.55, [S[3], S[1], S[2], S[0]], 1, 2);
+      ps.draw(p);
+      p.glow(CX + RX * 0.5, -RY * 0.45, RY * 0.9, C[4], 0.2 * (1 - smooth(GONE2, GONE2 + 0.55, t)) + 0.35 * Math.exp(-t / 0.08));
+      lights.draw(p);
+    }
+  };
+}
+
+// src/fx/explosions/small-explosion.js
+var meta7 = {
+  name: "Explosion",
+  desc: "A ground blast: a white flash and shock rings, fire that cools into a rolling smoke column, sparks, burning brands that land and keep burning, tumbling rocks and a glowing scorch.",
+  tags: ["explosion", "fire", "smoke", "debris", "impact", "one-shot"],
+  size: [300, 240],
+  origin: [150, 196],
+  duration: 5.4,
+  loop: false,
+  fps: 30,
+  bg: "ground",
+  options: { palette: ["#4a1712", "#c9281f", "#f2561d", "#ff8a2a", "#ffc23d", "#ffe26b", "#fff3a6", "#ffffff"], stone: "#4a3f69", size: 1, seed: 7 }
+};
+var SOOT3 = hex("#0d0a12");
+var SOOT22 = hex("#17121d");
+var OUTLINE3 = hex("#1a1422");
+var WARM2 = rgb(255, 176, 96);
+function stone2(c) {
+  c = hex(c);
+  return { light: mix(scale(c, 1.35), WHITE, 0.08), body: c, shade: scale(c, 0.64), dust: mix(scale(c, 1.2), rgb(150, 140, 150), 0.3) };
+}
+function scorch(p, F, t, rx0, cool, fade) {
+  if (fade <= 0)
+    return;
+  const rx = rx0 * Math.min(1, t / 0.08), ry = 4, heat = [...F].reverse();
+  for (let y = 0;y <= 2; y++)
+    for (let x = Math.floor(-rx);x <= Math.ceil(rx); x++) {
+      const dx = (x + 0.5) / rx, dy = (y + 0.5) / ry, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 1)
+        continue;
+      const k = rand(x * 31 + y, 3), T = Math.pow(clamp(1 - t / cool), 1.4) * (1.25 - d) - k * 0.35;
+      if (T > 0.06) {
+        const c = heat[Math.min(heat.length - 1, Math.floor((1 - Math.min(1, T)) * (heat.length - 1)))];
+        p.dot(x, y, c, fade);
+        if ((x & 3) === 0)
+          p.glow(x + 0.5, y, 6, c, 0.18 * T * fade);
+      } else
+        p.dot(x, y, d < 0.5 ? SOOT3 : SOOT22, (d < 0.95 - k * 0.3 ? 1 : 1 - d) * fade);
+    }
+}
+function rock2(p, b, st) {
+  const r = 0.6 + b.s * 0.75, fade = Math.min(1, b.life / 0.5), lx = Math.cos(b.a) * r * 0.4, ly = Math.sin(b.a) * r * 0.4;
+  p.shade(b.x - r - 1, b.y - r - 1, b.x + r + 1, b.y + r + 1, (x, y, out) => {
+    const dx = x - b.x, dy = y - b.y, d = Math.hypot(dx * 1.15, dy);
+    if (d > r + 0.9)
+      return;
+    const lit = dx * lx + dy * ly;
+    out.c = d > r ? OUTLINE3 : lit < -0.4 ? st.light : lit > 0.6 ? st.shade : st.body;
+    out.a = fade;
+  });
+}
+function create5(o) {
+  const F = fit(o.palette, 8), S = o.size, RAD = 18 * S, POWER = 0.9 * Math.pow(S, 0.8), EARTH = 1.6, st = stone2(o.stone);
+  const R = new Rng(o.seed), floor = () => 0;
+  let blazes;
+  const ps = new Particles({ rng: R, ground: floor, sparks: [F[6], F[5], F[3], F[2]], onLand: (x, y) => blazes.add(x, y - 0.25, R.range(0.9, 1.5), R.range(0.55, 0.85)) });
+  blazes = new Blazes(ps);
+  const rocks = new Bits({ ground: floor }), lights = new Lights, flashes = [], rings = [];
+  const Y = -RAD * 0.3;
+  let t = 0;
+  flashes.push({ r: RAD * 1.05, life: 0.06, max: 0.06 });
+  rings.push({ r0: RAD * 0.45, r1: RAD * 2.7, life: 0.34, max: 0.34, thick: 3, c: F[5] }, { r0: RAD * 0.3, r1: RAD * 1.6, life: 0.22, max: 0.22, thick: 1.8, c: F[3] });
+  lights.add(0, Y, RAD * 3.4, WARM2, 0.6 * POWER, 0.7);
+  lights.add(0, Y, RAD * 1.6, WHITE, 0.6, 0.08);
+  for (let i = 0;i < 5; i++)
+    ps.spawn(P.FIRE, R.range(-2.5, 2.5), Y + R.range(-2.5, 2.5), R.range(-20, 20), R.range(-40, -10), R.range(0.18, 0.3), 0, R.range(RAD * 0.4, RAD * 0.55));
+  for (let i = 0;i < Math.round(28 * POWER); i++) {
+    const a = R.range(0, TAU), d = R.range(0, RAD * 0.55), sp = R.range(40, 210) * POWER;
+    ps.spawn(P.FIRE, Math.cos(a) * d, Y + Math.sin(a) * d, Math.cos(a) * sp, Math.sin(a) * sp * 0.8 - 40, R.range(0.55, 1.15), 0, R.range(RAD * 0.22, RAD * 0.46), 0, R.chance(0.45) ? PF.SMOKES | PF.BIG : 0);
+  }
+  for (let i = 0;i < 5; i++) {
+    const a = R.range(0, TAU), d = R.range(RAD * 0.1, RAD * 0.5);
+    ps.spawn(P.SMOKE, Math.cos(a) * d, Y + Math.sin(a) * d, Math.cos(a) * 30, Math.sin(a) * 20 - 30, R.range(0.9, 1.5), rgb(34, 29, 38), R.range(RAD * 0.15, RAD * 0.26), R.range(0.06, 0.2), PF.BIG);
+  }
+  for (let i = 0;i < 5; i++)
+    ps.spawn(P.FIRE, R.range(-RAD * 0.25, RAD * 0.25), Y, R.range(-12, 12), R.range(-180, -100), R.range(0.8, 1.3), 0, R.range(RAD * 0.24, RAD * 0.36), R.range(0, 0.1), R.chance(0.6) ? PF.SMOKES | PF.BIG : 0);
+  for (let i = 0;i < Math.round(10 * POWER); i++) {
+    const a = R.range(0, TAU), d = R.range(0, RAD * 0.7), sp = R.range(15, 100);
+    ps.spawn(P.SMOKE, Math.cos(a) * d, Y + Math.sin(a) * d, Math.cos(a) * sp, Math.sin(a) * sp * 0.6 - 35, R.range(1.8, 2.8), 0, R.range(RAD * 0.26, RAD * 0.44), R.range(0.12, 0.45), PF.BIG);
+  }
+  for (let i = 0;i < Math.round(80 * POWER); i++) {
+    const a = R.range(0, TAU), sp = R.range(140, 380) * POWER;
+    ps.spawn(P.SPARK, 0, Y, Math.cos(a) * sp, Math.sin(a) * sp - 70, R.range(0.18, 0.6));
+  }
+  for (let i = 0;i < Math.round(40 * POWER); i++) {
+    const a = R.range(0, TAU), sp = R.range(30, 150);
+    ps.spawn(P.EMBER, Math.cos(a) * RAD * 0.4, Y + Math.sin(a) * RAD * 0.4, Math.cos(a) * sp, Math.sin(a) * sp - 75, R.range(1.2, 2.6), F[3]);
+  }
+  for (let i = 0;i < Math.round(R.range(9, 14) * Math.max(0, POWER - 0.55)); i++) {
+    const a = -Math.PI / 2 + R.range(-1.35, 1.35), sp = R.range(170, 330);
+    ps.spawn(P.BRAND, 0, Y, Math.cos(a) * sp, Math.sin(a) * sp, R.range(0.7, 1.3));
+  }
+  for (let i = 0;i < Math.round(RAD * 0.5); i++) {
+    const s = R.sign();
+    ps.spawn(P.SMOKE, s * R.range(0, RAD * 0.6), -R.range(1, 5 + RAD * 0.04), s * R.range(3, 9.5) * RAD, -R.range(2, 15), R.range(1.1, 2), st.dust, R.range(4, 7) + RAD / 6, R.range(0, 0.06), PF.BIG);
+  }
+  for (let i = 0;i < 26 * Math.min(1.5, S); i++)
+    rocks.add({ kind: B.CHUNK, x: R.range(-0.4, 0.4) * RAD, y: -3, vx: R.range(-9, 9) * RAD * 0.25, vy: -R.range(7, 16) * RAD * 0.9, g: 1, drag: 0.4, bounce: 0.3, life: R.range(1.8, 2.6), a: R.range(0, TAU), va: R.range(-16, 16), s: R.int(1, 3) });
+  for (let i = 0;i < Math.round(EARTH * RAD * 4); i++) {
+    const u = R.range(-1, 1), a = -Math.PI / 2 + u * 0.5, sp = R.range(5, 15) * RAD * (1 - 0.45 * Math.abs(u));
+    ps.spawn(P.GRIT, u * 0.25 * RAD, -1, Math.cos(a) * sp, Math.sin(a) * sp, R.range(1.2, 2.2), R.pick([st.light, st.body, st.body, st.shade]), R.chance(0.45) ? 2 : 1);
+  }
+  for (let i = 0;i < Math.round(EARTH * 12); i++)
+    ps.spawn(P.SMOKE, R.range(-0.3, 0.3) * RAD, -R.range(2, RAD * 0.6), R.range(-15, 15), -R.range(60, 190) * EARTH * 0.6, R.range(1.6, 2.6), st.dust, R.range(5, 9) * Math.sqrt(S) + RAD / 7, R.range(0, 0.15), PF.BIG);
+  return {
+    update(dt) {
+      t += dt;
+      for (const a of [flashes, rings])
+        for (let i = a.length - 1;i >= 0; i--)
+          if ((a[i].life -= dt) <= 0)
+            a.splice(i, 1);
+      rocks.update(dt);
+      for (const b of rocks.list)
+        if (b.rest && !b.dusted) {
+          b.dusted = true;
+          for (let i = 0;i < 3; i++)
+            ps.spawn(P.DUST, b.x + R.range(-1.5, 1.5), -0.5, R.sign() * R.range(10, 55) * 0.6, -R.range(2, 22), R.range(0.3, 0.65), st.dust, R.range(1.3, 2.8));
+        }
+      blazes.update(dt);
+      ps.update(dt);
+      lights.update(dt);
+    },
+    drawBack(p) {
+      scorch(p, F, t, 22 * S, 1.2 + RAD / 14, 1 - smooth(meta7.duration - 1.2, meta7.duration - 0.2, t));
+      ps.draw(p, "back");
+      blazes.drawBack(p);
+      const k = t / 0.5;
+      if (k < 1)
+        band(p, 0, 0.5, 80 * S * ease.outCubic(k), 0.16, Math.max(1, (2 + RAD / 9) * (1 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], (g) => Math.sin(g) < 0);
+    },
+    draw(p) {
+      const k = t / 0.5;
+      if (k < 1)
+        band(p, 0, 0.5, 80 * S * ease.outCubic(k), 0.16, Math.max(1, (2 + RAD / 9) * (1 - k)), 1.15 - k, [st.body, st.light, F[3], F[6]], (g) => Math.sin(g) >= 0);
+      for (const b of rocks.list)
+        rock2(p, b, st);
+      ps.draw(p, "front");
+      for (const f of flashes) {
+        const k2 = f.life / f.max, r = f.r * (0.8 + 0.2 * k2);
+        p.circle(0, Y, r + 1.2, F[2]);
+        p.circle(0, Y, r, k2 > 0.45 ? F[6] : F[5]);
+        p.circle(0, Y, r * 0.6, k2 > 0.45 ? WHITE : F[6]);
+      }
+      for (const r of rings) {
+        const k2 = r.life / r.max, e = 1 - Math.pow(k2, 3);
+        p.ring(0, Y, r.r0 + (r.r1 - r.r0) * e, Math.max(1, r.thick * k2 + 0.4), r.c, Math.min(1, k2 * 1.6));
+      }
+      lights.draw(p);
+    }
+  };
+}
+
+// .pixelforge-bundle-entry.js
 var recipes = {
   "frost-nova": { meta, create },
   "flame-pillar": { meta: meta2, create: create2 },
   "spirit-flame": { meta: meta3, draw },
   snow: { meta: meta4, draw: draw2 },
-  "hit-spark": { meta: meta5, create: create3 }
+  "hit-spark": { meta: meta5, create: create3 },
+  "shield-block": { meta: meta6, create: create4 },
+  "small-explosion": { meta: meta7, create: create5 }
 };
 export {
   clearFrame,

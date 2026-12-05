@@ -1,15 +1,41 @@
 import { expect, spyOn, test } from "bun:test";
 import { decode } from "fast-png";
-import { PlanBrief, type SlotOutput } from "@/contracts/asset-plan";
+import { PlanBrief, type AssetSpec, type SlotOutput } from "@/contracts/asset-plan";
 import { VfxPayload } from "@/contracts/vfx-item";
 import { createProject, getRevision } from "../catalog/catalog";
 import { makeTestStudio } from "../testing";
+import { useLegacyEngineFixtures } from "./legacy-engines.fixture";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
 import { pixelfxEngine } from "./pixelfx";
 import { effectIssue } from "./pixelfx-raster";
+import { lockedEngine, routeEngine } from "./legacy-engines.fixture";
 
 const ice = { key: "frost", name: "Frost Nova", description: "A cyan frost nova", profile: "effect", production: "skill-effect",
   effect: { element: "ice", shape: "burst" }, color: "#56bdf2", seed: 117, size: 64 };
+
+test("renders named PixelFX impacts as distinct animation atlases", async () => {
+  const shield: AssetSpec = { key: "shield", name: "Shield block", description: "Energy shield", profile: "effect", production: "hit-effect",
+    form: "clip", size: 64, palette: { policy: "guided", colors: [] }, effect: { element: "arcane", shape: "shield" },
+    variant: { key: "impact", label: "Impact", effectStage: "impact", direction: "E" } };
+  const explosion: AssetSpec = { ...shield, key: "explosion", name: "Explosion", size: 128, effect: { element: "fire", shape: "explosion" } };
+  const signal = new AbortController().signal;
+  const outputs = await Promise.all([shield, explosion].map(async spec => {
+    const choice = routeEngine(spec)!;
+    expect(choice).toMatchObject({ id: "pixelfx", modelRuns: 0 });
+    expect(choice.version).toEndWith("+impacts.1");
+    const engine = lockedEngine(choice, spec)!;
+    const recipe = await engine.prepare(spec, { dataDir: "", locale: "en", signal, dependencies: [] });
+    const art = await engine.generate(recipe, spec, { workDir: "", signal, dependencies: [],
+      readDependency: async () => { throw new Error("Named impacts use native simulation"); } });
+    expect(VfxPayload.safeParse(art.catalog?.payload).success).toBe(true);
+    expect(art.preview?.playback).toBe("once");
+    expect(art.preview?.frames.length).toBeGreaterThan(10);
+    return art;
+  }));
+  expect(outputs[0]?.metadata?.sources).toMatchObject([{ recipe: "shield-block" }]);
+  expect(outputs[1]?.metadata?.sources).toMatchObject([{ recipe: "small-explosion" }]);
+  expect(routeEngine({ ...shield, variant: { ...shield.variant, direction: "N" } })).toBeNull();
+});
 
 test("PixelFX stages publish alpha, timing and approved assembly lineage, then retry only a changed failed stage", async () => {
   const previousModel = process.env.OPENAI_MODEL;
@@ -17,6 +43,7 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
   process.env.OPENAI_MODEL = "offline-pixelfx";
   process.env.OPENAI_BASE_URL = "http://localhost:9";
   const studio = makeTestStudio();
+  const restoreEngines = useLegacyEngineFixtures();
   try {
     const project = createProject(studio.db, studio.clock, { name: "VFX acceptance" });
     const brief = PlanBrief.parse({ prompt: "PixelFX effects", locale: "en", budget: { maxModelRuns: 0 } });
@@ -95,6 +122,7 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     await studio.runner().runOnce();
     expect(readRun(studio, project.id, fireJob.id).job.state).toBe("succeeded");
   } finally {
+    restoreEngines();
     if (previousModel === undefined) delete process.env.OPENAI_MODEL;
     else process.env.OPENAI_MODEL = previousModel;
     if (previousEndpoint === undefined) delete process.env.OPENAI_BASE_URL;

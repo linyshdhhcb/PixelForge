@@ -33,12 +33,21 @@ function recipeId(spec: AssetSpec): RecipeId | undefined {
   if (stage === "sequence" ? production === "skill-effect" : effectProfiles[production].stages.some(item => item === stage)) return choice[0];
 }
 
+function impactRecipeId(spec: AssetSpec): RecipeId | undefined {
+  const { effect, variant } = spec;
+  if (spec.profile !== "effect" || spec.form !== "clip" || spec.production !== "hit-effect" ||
+      variant.effectStage !== "impact" || !effectProfiles["hit-effect"].sizes.some(size => size === spec.size)) return;
+  if (effect?.shape === "shield" && effect.element === "arcane" && (!variant.direction || variant.direction === "E") &&
+      (!effect.intensity || effect.intensity === "medium")) return "shield-block";
+  if (effect?.shape === "explosion" && effect.element === "fire") return "small-explosion";
+}
+
 type Segment = {
   stage: EffectStage; pivot: Point; frames: StageFrame[]; playback: "loop" | "once";
   sourceRevisionId?: string; evidence: Record<string, unknown>;
 };
 
-function pack(spec: AssetSpec, segments: Segment[]): Graphic {
+export function packEffect(spec: AssetSpec, segments: Segment[]): Graphic {
   const { size } = spec;
   const first = segments[0]!;
   const loop = first.playback === "loop";
@@ -138,6 +147,12 @@ async function loadStage(ctx: RenderContext, dependency: SlotOutput & { slotId: 
     evidence: sidecar.sources[0]! };
 }
 
+export async function assembleEffect(spec: AssetSpec, ctx: RenderContext) {
+  const segments = await Promise.all(ctx.dependencies.map(dependency => loadStage(ctx, dependency, spec.size)));
+  if (segments.length < 2) throw effectIssue("missing_sequence_stages");
+  return packEffect(spec, segments);
+}
+
 export const pixelfxEngine: AssetEngine = {
   id: "pixelfx", version,
   capabilities: () => recipesByProfile,
@@ -150,10 +165,27 @@ export const pixelfxEngine: AssetEngine = {
     const recipe = recipeId(spec);
     const stage = spec.variant.effectStage;
     if (!stage || !recipe || (prepared as { recipe?: string })?.recipe !== recipe) throw effectIssue("invalid_effect_recipe");
-    if (stage !== "sequence") return pack(spec, [{ stage, ...renderStage(recipe, stage, spec) }]);
-    const results = await Promise.all(ctx.dependencies.map(dependency => loadStage(ctx, dependency, spec.size)));
-    if (results.length < 2) throw effectIssue("missing_sequence_stages");
-    return pack(spec, results);
+    if (stage !== "sequence") return packEffect(spec, [{ stage, ...renderStage(recipe, stage, spec) }]);
+    return assembleEffect(spec, ctx);
   },
   inspect: ({ foreground, paletteColors }) => ({ foreground, paletteColors }),
+};
+
+export const pixelfxImpactEngine: AssetEngine = {
+  ...pixelfxEngine,
+  version: `${nativeId}+impacts.1`,
+  capabilities: () => [{ profile: "effect", form: "clip", production: "hit-effect", sizes: effectProfiles["hit-effect"].sizes,
+    stages: ["impact"], elements: ["arcane"], shapes: ["shield"], directions: ["E"], loops: false },
+  { profile: "effect", form: "clip", production: "hit-effect", sizes: effectProfiles["hit-effect"].sizes,
+    stages: ["impact"], elements: ["fire"], shapes: ["explosion"], loops: false }],
+  supports: spec => Boolean(impactRecipeId(spec)),
+  estimate: () => ({ modelRuns: 0, outputBytes: 256 * 1024 }),
+  async prepare(spec) {
+    return { recipe: impactRecipeId(spec) };
+  },
+  generate(prepared, spec) {
+    const recipe = impactRecipeId(spec);
+    if (!recipe || (prepared as { recipe?: string })?.recipe !== recipe) throw effectIssue("invalid_effect_recipe");
+    return packEffect(spec, [{ stage: "impact", ...renderStage(recipe, "impact", spec) }]);
+  },
 };
