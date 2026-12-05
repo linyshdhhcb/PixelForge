@@ -25,6 +25,8 @@ export interface Migration {
  * atualizado pela próxima `migrate`.
  */
 export const COMMENT_ONLY_REVISIONS: Readonly<Record<number, readonly string[]>> = {
+  // A local trial applied migration 12 before its line endings were normalized.
+  12: ["62a437ec2e536382fcff22309a3108cb5d90e2709e2d860609fb0c2c07340f9f"],
   4: ["ca07391a122c510716c0eb98eb9fc089e08c87f324df52b36adc71e4a3fc9294"],
 };
 

@@ -10,6 +10,8 @@ import { registerJobRoutes } from "./api/routes/jobs";
 import { registerProjectRoutes } from "./api/routes/projects";
 import { registerRigImportRoutes } from "./api/routes/rig-import";
 
+import { registerRuntimeSettingsRoutes } from "./api/routes/runtime-settings";
+
 export function buildApi(studio: Studio, { logger = false }: { logger?: boolean } = {}) {
   const app = Fastify({ bodyLimit: MAX_JSON_BYTES, logger: logger ? { redact: ["req.headers.authorization"] } : false });
   configureHttp(app);
@@ -23,6 +25,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
   registerGenerationRoutes(app, studio);
   registerJobRoutes(app, studio);
   registerExportRoutes(app, studio);
+  registerRuntimeSettingsRoutes(app, studio);
 
   return app;
 }

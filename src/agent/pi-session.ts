@@ -10,31 +10,37 @@ import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
 import { reservePlannerSession } from "@/server/trial-quota";
 
+import type { Provider } from "@/contracts/runtime-settings";
+import { agentIdentity, environmentProvider, isLoopback, providerEndpoint, type Execution } from "@/server/runtime-settings";
+import { runAcp } from "./acp-session";
+
 const providerId = "pixelforge";
 
-function configuration() {
-  const id = process.env.OPENAI_MODEL?.trim();
-  const endpoint = process.env.OPENAI_BASE_URL?.trim();
-  const key = process.env.OPENAI_API_KEY?.trim();
+function configuration(provider = environmentProvider("chat")) {
+  const id = provider?.modelId;
+  const endpoint = provider?.baseUrl;
+  const key = provider?.apiKey;
   if (!id || !endpoint) throw new DomainFailure("capability_missing", tx("Configure o modelo de planejamento", "Configure the planning model"));
-  const url = URL.parse(endpoint);
-  const local = !!url && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
-  if (!url || (url.protocol !== "https:" && !(local && url.protocol === "http:"))
-    || url.username || url.password || url.search || url.hash || (!local && !key)) {
+  const baseUrl = providerEndpoint(endpoint);
+  const url = new URL(baseUrl);
+  const local = isLoopback(url.hostname);
+  if (!local && !key) {
     throw new DomainFailure("provider_auth", tx("Configuração do modelo inválida", "Invalid model endpoint or credentials"));
   }
-  const baseUrl = url.href.replace(/\/$/, "");
   return { id, baseUrl, key, local, deepseek: url.hostname === "api.deepseek.com",
     identity: { id, fingerprint: canonicalDigest({ id, baseUrl }) } };
 }
 
-export function activePlannerModel() {
-  return configuration().identity;
+export function activePlannerModel(execution?: Execution) {
+  if (execution?.agent.mode === "local") return agentIdentity(execution.agent);
+  if (execution && !execution.chat) throw new DomainFailure("capability_missing", "Configure a Chat model for the built-in Agent.");
+  return configuration(execution?.chat).identity;
 }
 
 // This runtime discovers no repository resources and exposes exactly one typed result tool.
 export async function runPlanner<T>(input: {
   dataDir: string;
+  execution?: Execution;
   instruction: string;
   context: unknown;
   toolName: string;
@@ -44,9 +50,39 @@ export async function runPlanner<T>(input: {
   maxOutputTokens?: number;
   reviewDraft?: (value: T) => { score: number; feedback: string };
 }): Promise<{ value: T; model: ReturnType<typeof activePlannerModel>; draftsReviewed: number }> {
-  const config = configuration();
+  const identity = activePlannerModel(input.execution);
   input.signal?.throwIfAborted();
   reservePlannerSession(input.dataDir);
+  const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
+  const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
+  let issues: { path: string; code: string }[] | undefined;
+  const parameters = z.toJSONSchema(input.schema, { io: "input" });
+  delete parameters.$schema;
+  function submit(candidate: unknown) {
+    if (finished()) return "Already saved. Finish.";
+    const parsed = input.schema.safeParse(candidate);
+    if (!parsed.success) {
+      const rejected = parsed.error.issues.slice(0, 4);
+      issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code }));
+      return rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n");
+    }
+    const review = input.reviewDraft?.(parsed.data);
+    const score = review?.score ?? 0;
+    if (!selection.best || score >= selection.best.score) selection.best = { value: parsed.data, score };
+    if (!review) return "Valid result saved. Finish now.";
+    selection.draftsReviewed++;
+    if (finished()) return "Review complete. The stronger valid draft is saved. Finish now.";
+    selection.feedback = review.feedback;
+    return `${review.feedback}\nSubmit one revised drawing using ${input.toolName}. Keep the brief's identity and the strong parts of the first draft.`;
+  }
+  if (input.execution?.agent.mode === "local") {
+    await runAcp(input.execution.agent.command, { instruction: input.instruction, context: input.context,
+      tool: { name: input.toolName, description: input.description, inputSchema: parameters }, submit,
+      hasResult: () => !!selection.best }, input.signal);
+    return { value: selection.best!.value, model: identity, draftsReviewed: selection.draftsReviewed };
+  }
+  const configuredProvider: Provider | undefined = input.execution?.chat;
+  const config = configuration(configuredProvider);
   const agentDir = path.join(input.dataDir, "agent");
   const runtime = await ModelRuntime.create({
     authPath: path.join(agentDir, "auth.json"), modelsPath: null, refreshOnCreate: false,
@@ -61,31 +97,11 @@ export async function runPlanner<T>(input: {
         supportsUsageInStreaming: !config.local, ...(config.deepseek ? { thinkingFormat: "deepseek" as const } : {}) },
     }],
   });
-  const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
-  const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
-  let issues: { path: string; code: string }[] | undefined;
-  const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
-  const parameters = z.toJSONSchema(input.schema, { io: "input" });
-  delete parameters.$schema;
   const tool = defineTool({
     name: input.toolName, label: "Submit validated result", description: input.description,
     parameters: Type.Unsafe<unknown>(parameters),
     async execute(_id, candidate) {
-      if (finished()) return reply("Already saved. Finish.");
-      const parsed = input.schema.safeParse(candidate);
-      if (!parsed.success) {
-        const rejected = parsed.error.issues.slice(0, 4);
-        issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code }));
-        return reply(rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n"));
-      }
-      const review = input.reviewDraft?.(parsed.data);
-      const score = review?.score ?? 0;
-      if (!selection.best || score >= selection.best.score) selection.best = { value: parsed.data, score };
-      if (!review) return reply("Valid result saved. Finish now.");
-      selection.draftsReviewed++;
-      if (finished()) return reply("Review complete. The stronger valid draft is saved. Finish now.");
-      selection.feedback = review.feedback;
-      return reply(`${review.feedback}\nSubmit one revised drawing using ${input.toolName}. Keep the brief's identity and the strong parts of the first draft.`);
+      return { content: [{ type: "text" as const, text: submit(candidate) }], details: {} };
     },
   });
   const resourceLoader: ResourceLoader = {
@@ -107,7 +123,7 @@ export async function runPlanner<T>(input: {
 
   let turns = 0;
   let stopped = false;
-  const turnLimit = input.reviewDraft ? 6 : 4;
+  const turnLimit = input.reviewDraft ? 7 : 6;
   const stop = () => { stopped = true; void session.abort(); };
   const unsubscribe = session.subscribe(event => { if (event.type === "turn_start" && ++turns > turnLimit) stop(); });
   const timer = setTimeout(stop, 60_000);
@@ -127,7 +143,7 @@ export async function runPlanner<T>(input: {
     }
     input.signal?.throwIfAborted();
     if (selection.best) return { value: selection.best.value, model: config.identity, draftsReviewed: selection.draftsReviewed };
-    if (stopped) throw new DomainFailure("provider_unavailable", tx("Tempo limite do planejador excedido", "Planning run limit reached"));
+    if (stopped && !issues) throw new DomainFailure("provider_unavailable", tx("Tempo limite do planejador excedido", "Planning run limit reached"));
     const message = session.messages.findLast(message => message.role === "assistant");
     const failure = message?.role === "assistant" ? message.errorMessage : undefined;
     if (failure && /\b401\b|authentication_error/i.test(failure)) {

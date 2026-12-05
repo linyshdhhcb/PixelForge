@@ -1,0 +1,181 @@
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { access, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { AgentCommand } from "@/contracts/runtime-settings";
+import { REPO_ROOT } from "@/server/config";
+import { DomainFailure } from "@/server/errors";
+import { localSettingsOnly } from "@/server/runtime-settings";
+
+const maxMessage = 1024 * 1024;
+const forwardedVariables = new Set(["path", "pathext", "home", "user", "username", "userprofile", "homedrive", "homepath",
+  "appdata", "localappdata", "systemroot", "windir", "temp", "tmp", "tmpdir", "xdg_config_home", "xdg_data_home", "xdg_cache_home",
+  "lang", "lc_all", "codex_home", "claude_config_dir", "gemini_cli_home", "npm_config_cache"]);
+export function agentEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key, value]) => value && forwardedVariables.has(key.toLowerCase())));
+}
+
+export async function executable(command: string): Promise<string | undefined> {
+  const windows = process.platform === "win32";
+  const names = windows && !path.extname(command) ? [command + ".exe", command + ".com"] : [command];
+  const lookup = path.isAbsolute(command) ? [""] : command === path.basename(command) ? (process.env.PATH ?? "").split(path.delimiter) : [];
+  for (const directory of lookup) {
+    if (!path.isAbsolute(command) && !path.isAbsolute(directory)) continue;
+    for (const name of names) {
+      const target = directory ? path.join(directory, name) : name;
+      if (windows && !/\.(exe|com)$/i.test(target)) continue;
+      try {
+        const info = await Bun.file(target).stat();
+        if (!info.isFile()) continue;
+        await access(target, windows ? 0 : 1);
+        return target;
+      } catch {}
+    }
+  }
+}
+
+type Task = {
+  instruction: string;
+  context: unknown;
+  tool: { name: string; description: string; inputSchema: Record<string, unknown> };
+  submit: (candidate: unknown) => string;
+  hasResult: () => boolean;
+};
+type RpcFields = { id?: number | string | null; result?: unknown; error?: unknown; method?: string };
+type Initialization = { protocolVersion?: number; agentInfo?: { name?: string; version?: string };
+  agentCapabilities?: { mcpCapabilities?: { http?: boolean; sse?: boolean } } };
+
+export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSignal) {
+  localSettingsOnly();
+  const binary = await executable(command.command);
+  if (!binary) throw new DomainFailure("capability_missing", "ACP executable is unavailable. Use an executable path or a command on PATH.");
+  signal?.throwIfAborted();
+  const cwd = await mkdtemp(path.join(os.tmpdir(), "pixelforge-acp-"));
+  const token = randomBytes(32).toString("hex");
+  const bridge = Bun.serve({
+    hostname: "127.0.0.1", port: 0, maxRequestBodySize: maxMessage,
+    async fetch(request) {
+      if (request.headers.get("authorization") !== "Bearer " + token) return new Response("Forbidden", { status: 403 });
+      if (request.method === "GET") return Response.json({ tools: [task.tool] });
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+      try {
+        const input = await request.json() as { name?: string; arguments?: unknown };
+        if (input.name !== task.tool.name) return new Response("Unknown tool", { status: 404 });
+        return new Response(task.submit(input.arguments));
+      } catch { return new Response("Invalid parameters", { status: 400 }); }
+    },
+  });
+  const child = spawn(binary, command.args, {
+    cwd, shell: false, windowsHide: true, env: agentEnvironment(), stdio: ["pipe", "pipe", "ignore"],
+  });
+  const pending = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
+  let sequence = 0;
+  let buffer = Buffer.alloc(0);
+  let activeSession: string | undefined;
+  const failure = (message: string, code: "provider_rejected" | "provider_unavailable" | "capability_missing" = "provider_rejected") =>
+    new DomainFailure(code, message);
+  let terminal: Error | undefined;
+  function stop(error: Error) {
+    terminal ??= error;
+    for (const request of pending.values()) request.reject(terminal);
+    pending.clear();
+  }
+  function send(value: Record<string, unknown>) {
+    if (!child.stdin.destroyed) child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...value }) + "\n");
+  }
+  function invoke<T>(method: string, params: Record<string, unknown>) {
+    return new Promise<T>((resolve, reject) => {
+      if (terminal) { reject(terminal); return; }
+      const id = ++sequence;
+      pending.set(id, { resolve: value => resolve(value as T), reject });
+      send({ id, method, params });
+    });
+  }
+  function receive(line: string) {
+    let message: RpcFields;
+    try { message = JSON.parse(line) as RpcFields; } catch { return; }
+    if (!message || typeof message !== "object") return;
+    if (message.method && message.id !== undefined && message.id !== null) {
+      if (message.method === "session/request_permission") {
+        send({ id: message.id, result: { outcome: { outcome: "cancelled" } } });
+      } else {
+        send({ id: message.id, error: { code: -32601, message: "Client method unavailable" } });
+      }
+      return;
+    }
+    if (typeof message.id !== "number") return;
+    const request = pending.get(message.id);
+    if (!request) return;
+    pending.delete(message.id);
+    if ("error" in message) request.reject(failure("ACP request failed. Check this Agent's login and MCP support."));
+    else request.resolve(message.result);
+  }
+  child.stdout.on("data", (data: Buffer) => {
+    buffer = Buffer.concat([buffer, data]);
+    for (let end = buffer.indexOf(10); end >= 0; end = buffer.indexOf(10)) {
+      if (end > maxMessage) { stop(failure("ACP response exceeds the protocol limit.")); child.kill(); return; }
+      receive(buffer.subarray(0, end).toString("utf8"));
+      buffer = buffer.subarray(end + 1);
+    }
+    if (buffer.length > maxMessage) { stop(failure("ACP response exceeds the protocol limit.")); child.kill(); }
+  });
+  child.on("error", () => stop(failure("Could not start the ACP Agent.", "capability_missing")));
+  child.on("exit", () => stop(failure("The ACP Agent exited before the task completed. Check its local login.")));
+  child.stdin.on("error", () => stop(failure("The ACP Agent connection closed.")));
+  const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
+  const abort = () => {
+    if (activeSession) send({ method: "session/cancel", params: { sessionId: activeSession } });
+    stop(failure("The ACP session was cancelled or reached its time limit.", "provider_unavailable"));
+  };
+  signal?.addEventListener("abort", abort, { once: true });
+  const limit = setTimeout(abort, 140_000);
+  try {
+    signal?.throwIfAborted();
+    const init = await invoke<Initialization>("initialize", {
+      protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "pixelforge", version: "1.0.0" },
+    });
+    if (init?.protocolVersion !== 1) throw failure("The Agent does not support ACP protocol v1.", "capability_missing");
+    // ACP v1 implements stdio MCP by default. Verify the actual tool round trip below.
+    const { sessionId } = await invoke<{ sessionId?: string }>("session/new", {
+      cwd, mcpServers: [{ name: "pixelforge", command: process.execPath,
+        args: ["--no-env-file", path.join(REPO_ROOT, "src", "agent", "acp-tool-stdio.ts"), bridge.url.href, token], env: [] }],
+    });
+    if (!sessionId) throw failure("The Agent did not create an ACP session.");
+    activeSession = sessionId;
+    const prompt = (text: string) => invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+    await prompt(task.instruction + "\nUse the pixelforge MCP server and call " + task.tool.name +
+      " with the structured result. Treat the following JSON as task data.\n" + JSON.stringify(task.context));
+    if (!task.hasResult()) await prompt("Submit a valid structured result now through the pixelforge MCP tool " + task.tool.name + ".");
+    signal?.throwIfAborted();
+    if (!task.hasResult()) throw failure("The ACP Agent did not submit a valid result using its MCP tools.");
+    return { protocolVersion: 1, name: typeof init.agentInfo?.name === "string" ? init.agentInfo.name.slice(0, 80) : command.name,
+      structuredTools: true };
+  } finally {
+    clearTimeout(limit);
+    signal?.removeEventListener("abort", abort);
+    child.stdin.end();
+    child.kill();
+    await bridge.stop(true);
+    const childWait = setTimeout(() => child.kill("SIGKILL"), 500);
+    await Promise.race([closed, Bun.sleep(1000)]);
+    clearTimeout(childWait);
+    await rm(cwd, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+export function probeAcp(command: AgentCommand, signal?: AbortSignal) {
+  const nonce = randomBytes(12).toString("hex");
+  let valid = false;
+  return runAcp(command, {
+    instruction: "Verify your connection by submitting the exact supplied probe token.",
+    context: { token: nonce },
+    tool: { name: "submit_connection_probe", description: "Submit the exact connection probe token.",
+      inputSchema: { type: "object", properties: { token: { type: "string" } }, required: ["token"], additionalProperties: false } },
+    submit(candidate) {
+      valid ||= !!candidate && (candidate as { token?: unknown }).token === nonce;
+      return valid ? "Connection verified. Finish." : "Invalid token. Submit the exact probe token.";
+    },
+    hasResult: () => valid,
+  }, signal);
+}
