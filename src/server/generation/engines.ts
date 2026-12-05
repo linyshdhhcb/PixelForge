@@ -1,6 +1,7 @@
 import { PIXELBOLT_ENGINE, renderSpritePlan, type Graphic } from "./pixelbolt";
 import { planSprite } from "./pi-planner";
 import { planArt, planChest, renderArt, renderChest } from "./pixelbolt-art";
+import { planAgentAutotile, renderAgentAutotile } from "./agent-autotile";
 import { planMaterial, renderCollection, supportsGlyphs } from "./pixelbolt-collections";
 import type { AssetSpec, EffectStage, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
@@ -82,7 +83,6 @@ const pixelboltArt: AssetEngine = {
 const collectionCapabilities: Capability[] = [
   { profile: "ui", form: "still", production: "button", sizes: [16, 32, 64] },
   { profile: "ui", form: "still", production: "glyphs", sizes: [16, 32, 64] },
-  { profile: "tile", form: "tile", production: "autotile", sizes: [16, 32, 64] },
   { profile: "tile", form: "tile", production: "fence", sizes: [16, 32, 64] },
   { profile: "environment", form: "still", production: "background", sizes: [16, 32, 64] },
   { profile: "environment", form: "clip", production: "water-loop", sizes: [16, 32, 64] },
@@ -115,7 +115,13 @@ const farmShore: AssetEngine = {
   },
 };
 
-const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
+const autotileCapability: Capability = { profile: "tile", form: "tile", production: "autotile", sizes: [16, 32, 64] };
+const agentAutotile: AssetEngine = { id: "pixelbolt", version: `${PIXELBOLT_ENGINE}+agent-autotile.2`, capabilities: () => [autotileCapability],
+    supports: spec => spec.profile === autotileCapability.profile && spec.form === autotileCapability.form &&
+      spec.production === autotileCapability.production && autotileCapability.sizes.includes(spec.size), estimate: () => ({ modelRuns: 1, outputBytes: 96 * 1024 }),
+    prepare: planAgentAutotile, generate: renderAgentAutotile, inspect: pixelbolt.inspect };
+
+const engines: readonly AssetEngine[] = [agentAutotile, pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
   pixelfxEngine, farmShore, ppaeMapObjects, farmMapEngine];
 
 export function engineCapabilities() {
