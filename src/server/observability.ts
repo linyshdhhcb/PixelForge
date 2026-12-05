@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
 import { ErrorCode, JobKind, JobStage, JobState } from "@/contracts/job";
 import { tracePattern, type Diagnostics, type EventFields, type LogFilter, type Observation, type ObservationPage, type TimingSummary } from "@/contracts/observability";
 import type { Db, Params } from "./db/connection";
@@ -69,34 +71,48 @@ type Row = {
   worker_id: string | null; slot_id: string | null; duration_ms: number | null; attributes_json: string;
 };
 
+type ProcessLog = {
+  directory: string;
+  service: "api" | "worker";
+  dailyFile?: { date: string; path: string };
+};
+type LogSink = "file" | "sqlite";
+
+function localDate(now: Date): string {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return [now.getFullYear(), month, day].join("-");
+}
+
 export class Telemetry {
-  private stdout = false;
+  private processLog?: ProcessLog;
   private lastMaintenance = -Infinity;
-  private sinkFailureAt = -Infinity;
+  private sinkFailureAt: Partial<Record<LogSink, number>> = {};
 
   constructor(private readonly db: Db, private readonly clock: Clock,
     readonly retention = { days: 14, maxEvents: 50_000 }) {}
 
-  enableStdout() { this.stdout = true; }
+  enableProcessLogging(directory: string, service: ProcessLog["service"]) {
+    this.processLog = { directory, service };
+  }
 
-  private unavailable() {
+  private unavailable(sink: LogSink) {
     const time = Date.now();
-    if (this.stdout && time - this.sinkFailureAt >= 60_000) {
-      this.sinkFailureAt = time;
+    if (this.processLog && time - (this.sinkFailureAt[sink] ?? -Infinity) >= 60_000) {
+      this.sinkFailureAt[sink] = time;
       try {
-        console.error(JSON.stringify({ version: 1, occurredAt: iso(this.clock.now()), source: "system", level: "error", name: "ops.sink_unavailable" }));
+        console.error(JSON.stringify({ version: 1, occurredAt: iso(this.clock.now()), source: "system",
+          level: "error", name: "ops.sink_unavailable", attributes: { sink } }));
       } catch {}
     }
   }
 
   write(source: Source, name: EventName, fields: EventFields, attrs: Attributes = {}, level: Level = "info", durationMs?: number) {
     if (!allowedNames.has(name)) return;
-    const event: Observation = { ...fields, version: 1, occurredAt: iso(this.clock.now()),
+    const now = this.clock.now();
+    const event: Observation = { ...fields, version: 1, occurredAt: iso(now),
       source, name, level, durationMs, attributes: sanitize(attrs) };
-    // The same allowed fields go to both sinks. Neither sink changes the outcome of an operation.
-    try {
-      if (this.stdout) console.log(JSON.stringify(event));
-    } catch {}
+    if (this.processLog) this.writeProcessLog(this.processLog, JSON.stringify(event), now);
     try {
       this.db.run(`INSERT INTO observability_events
         (occurred_at, level, name, source, trace_id, request_id, project_id, plan_id, job_id, attempt_id, worker_id, slot_id, duration_ms, attributes_json)
@@ -105,7 +121,23 @@ export class Telemetry {
         project: event.projectId ?? null, plan: event.planId ?? null, job: event.jobId ?? null, attempt: event.attemptId ?? null,
         worker: event.workerId ?? null, slot: event.slotId ?? null, duration: durationMs ?? null, attributes: JSON.stringify(event.attributes),
       });
-    } catch { this.unavailable(); }
+    } catch { this.unavailable("sqlite"); }
+  }
+
+  private writeProcessLog(log: ProcessLog, line: string, now: Date) {
+    try { console.log(line); } catch {}
+    try {
+      const date = localDate(now);
+      if (log.dailyFile?.date !== date) {
+        const directory = path.join(log.directory, date);
+        mkdirSync(directory, { recursive: true, mode: 0o750 });
+        log.dailyFile = { date, path: path.join(directory, log.service + ".jsonl") };
+      }
+      appendFileSync(log.dailyFile.path, line + "\n", { mode: 0o640 });
+    } catch {
+      log.dailyFile = undefined;
+      this.unavailable("file");
+    }
   }
 
   maintain(force = false) {
@@ -123,7 +155,7 @@ export class Telemetry {
       )`, { cutoff, keep: this.retention.maxEvents - 1 }).changes;
       if (removed === 1000) this.lastMaintenance = -Infinity;
       return removed;
-    } catch { this.unavailable(); return 0; }
+    } catch { this.unavailable("sqlite"); return 0; }
   }
 
   list(filter: LogFilter, projectId?: string): ObservationPage {

@@ -17,6 +17,7 @@ export interface StudioPaths {
 
 export interface StudioConfig {
   paths: StudioPaths;
+  logDirectory: string;
   /** Reserva mínima de disco antes de gravar staging/blobs. */
   minFreeBytes: number;
   /** Prazo da reserva de um job; o worker renova a cada terço. */
@@ -45,6 +46,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): StudioConfig {
   const dataDir = env.PIXELFORGE_DATA_DIR ?? path.join(REPO_ROOT, "data");
   return {
     paths: resolvePaths(dataDir),
+    logDirectory: path.resolve(REPO_ROOT, env.PIXELFORGE_LOG_DIR?.trim() || "./logs"),
     minFreeBytes: Number(env.PIXELFORGE_MIN_FREE_BYTES ?? 256 * 1024 * 1024),
     leaseMs: Number(env.PIXELFORGE_LEASE_MS ?? 30_000),
     maxActiveJobs: trialLimit(env.PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS, "PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS"),

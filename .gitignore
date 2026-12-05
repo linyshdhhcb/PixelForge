@@ -61,6 +61,7 @@ __pycache__/
 *.iml
 .claude/
 /.taste-skill/
+/logs/
 *.log
 
 # 操作系统生成的文件

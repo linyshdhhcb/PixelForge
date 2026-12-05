@@ -1,12 +1,70 @@
 import { expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import type { Diagnostics, ObservationPage } from "@/contracts/observability";
 import { buildApi } from "./api";
 import { createProject } from "./catalog/catalog";
+import { loadConfig, REPO_ROOT } from "./config";
 import { Db } from "./db/connection";
 import { loadMigrations, migrate } from "./db/migrate";
 import { Telemetry, newTraceId } from "./observability";
 import { makeTestStudio } from "./testing";
-import { iso } from "./util";
+import { iso, ManualClock } from "./util";
+
+test("defaults to the repository logs directory and resolves configured paths", () => {
+  expect(loadConfig({}).logDirectory).toBe(path.join(REPO_ROOT, "logs"));
+  expect(loadConfig({ PIXELFORGE_LOG_DIR: "./custom/daily" }).logDirectory).toBe(path.join(REPO_ROOT, "custom", "daily"));
+  const absolute = path.resolve(REPO_ROOT, "..", "deployment logs");
+  expect(loadConfig({ PIXELFORGE_LOG_DIR: absolute }).logDirectory).toBe(absolute);
+});
+
+test("appends sanitized API and Worker logs and rotates at local midnight", () => {
+  const studio = makeTestStudio();
+  try {
+    const clock = new ManualClock(new Date(2026, 11, 5, 23, 59, 59));
+    const api = new Telemetry(studio.db, clock);
+    const worker = new Telemetry(studio.db, clock);
+    const directory = studio.config.logDirectory;
+    api.enableProcessLogging(directory, "api");
+    worker.enableProcessLogging(directory, "worker");
+    const fields = { traceId: newTraceId() };
+    api.write("system", "api.started", fields, { apiKey: "private-fixture", port: 3000 });
+    api.write("api", "api.request", fields, { httpStatus: 200 });
+    worker.write("agent", "model.session", fields, { inputTokens: 20 });
+    clock.advance(1000);
+    api.write("system", "api.stopped", fields);
+    worker.write("worker", "worker.stopped", fields);
+
+    const lines = (date: string, name: string) => readFileSync(path.join(directory, date, name), "utf8")
+      .trimEnd().split("\n").map(line => JSON.parse(line));
+    expect(lines("2026-12-05", "api.jsonl")).toMatchObject([
+      { name: "api.started", traceId: fields.traceId, attributes: { port: 3000 } },
+      { name: "api.request" },
+    ]);
+    expect(readFileSync(path.join(directory, "2026-12-05", "api.jsonl"), "utf8")).not.toContain("private-fixture");
+    expect(lines("2026-12-05", "worker.jsonl")).toMatchObject([{ name: "model.session", source: "agent" }]);
+    expect(lines("2026-12-06", "api.jsonl")).toMatchObject([{ name: "api.stopped", occurredAt: iso(clock.now()) }]);
+    expect(lines("2026-12-06", "worker.jsonl")).toMatchObject([{ name: "worker.stopped" }]);
+  } finally {
+    studio.cleanup();
+  }
+});
+
+test("keeps API operations and SQLite logs available when the configured directory is blocked", async () => {
+  const studio = makeTestStudio();
+  writeFileSync(studio.config.logDirectory, "Existing file");
+  const app = buildApi(studio, { logger: true });
+  try {
+    const response = await app.inject({ method: "POST", url: "/api/v1/projects", payload: { name: "Blocked file sink" } });
+    expect(response.statusCode).toBe(201);
+    const entries = studio.telemetry.list({ limit: 10 }, response.json().project.id).entries;
+    expect(entries).toMatchObject([{ name: "api.request", attributes: { httpStatus: 201 } }]);
+    expect(readFileSync(studio.config.logDirectory, "utf8")).toBe("Existing file");
+  } finally {
+    await app.close();
+    studio.cleanup();
+  }
+});
 
 test("isolates projects, rejects public diagnostics, and paginates while new events are written", async () => {
   const studio = makeTestStudio();

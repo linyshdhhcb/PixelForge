@@ -16,7 +16,7 @@ import { registerRuntimeSettingsRoutes } from "./api/routes/runtime-settings";
 
 export function buildApi(studio: Studio, { logger = false }: { logger?: boolean } = {}) {
   const app = Fastify({ bodyLimit: MAX_JSON_BYTES, logger: false });
-  if (logger) studio.telemetry.enableStdout();
+  if (logger) studio.telemetry.enableProcessLogging(studio.config.logDirectory, "api");
   observeHttp(app, studio);
   configureHttp(app);
 

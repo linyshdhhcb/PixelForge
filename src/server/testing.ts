@@ -15,7 +15,9 @@ export interface TestStudio extends Studio {
 
 export function makeTestStudio(): TestStudio {
   const dir = mkdtempSync(path.join(os.tmpdir(), "pixel-forge-test-"));
-  const config = loadConfig({ PIXELFORGE_DATA_DIR: dir, PIXELFORGE_MIN_FREE_BYTES: "0", NODE_ENV: "test" });
+  const config = loadConfig({
+    PIXELFORGE_DATA_DIR: dir, PIXELFORGE_LOG_DIR: path.join(dir, "logs"), PIXELFORGE_MIN_FREE_BYTES: "0", NODE_ENV: "test",
+  });
   const clock = new ManualClock();
   const studio = openStudio({ config, clock, skipMigrationCheck: true, queue: { leaseMs: 30_000, backoffBaseMs: 1_000 } });
   migrate(studio.db);

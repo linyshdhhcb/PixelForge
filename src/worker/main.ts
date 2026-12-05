@@ -6,7 +6,7 @@ import { iso } from "@/server/util";
 
 const studio = openStudio();
 const { telemetry } = studio;
-telemetry.enableStdout();
+telemetry.enableProcessLogging(studio.config.logDirectory, "worker");
 const workerId = "worker-" + randomUUID();
 const fields = { traceId: newTraceId(), workerId };
 const runner = new JobRunner(studio, { workerId, heartbeatMs: Math.floor(studio.queue.options.leaseMs / 3) });
