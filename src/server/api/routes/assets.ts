@@ -4,7 +4,8 @@ import { AssetFamily, Id } from "@/contracts";
 import {
   assetLineage, createAsset, getAsset, listAssets, listRevisions, resolveMedia, reviewRevision,
 } from "../../catalog/catalog";
-import { readJson } from "../../http";
+import { encodeImage, imageMime, ImageDownload } from "../../export/image";
+import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
 import type { Studio } from "../../studio";
 import type { AssetListRoute, AssetRoute, MediaRoute, ProjectRoute } from "./types";
@@ -56,5 +57,22 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     });
     if (req.headers["if-none-match"] === etag) return reply.code(304).send();
     return reply.send(studio.blobs.stream(media.sha256));
+  });
+
+  app.get<MediaRoute>(`${project}/media/:fileId/download`, async (req, reply) => {
+    const query = ImageDownload.safeParse(req.query);
+    if (!query.success) throw new HttpError(400, "invalid_image_format", "Invalid image export options");
+    const { format, name, background } = query.data;
+    const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, "default");
+    if (media.mime !== "image/png") throw new HttpError(415, "unsupported_image", "Image export requires a PNG source");
+    const data = format === "png" ? studio.blobs.stream(media.sha256)
+      : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
+    return reply.headers({
+      "content-type": imageMime[format],
+      "content-disposition": `attachment; filename="${name}.${format === "jpeg" ? "jpg" : format}"`,
+      "content-security-policy": "default-src 'none'",
+      "x-content-type-options": "nosniff",
+      "cache-control": "private, no-store",
+    }).send(data);
   });
 }

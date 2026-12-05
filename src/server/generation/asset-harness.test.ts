@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import { readPngInfo } from "@/lib/media/png";
 import { buildApi } from "../api";
@@ -33,6 +34,10 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     const planned = await create(brief);
     expect(planned.statusCode).toBe(201);
     const { planId, plan } = planned.json();
+    expect((await app.inject(`${route}/workspace`)).json()).toMatchObject({
+      project: { id: project.id }, plan: { planId, prompt: brief.prompt }, runs: [],
+    });
+    expect((await app.inject(`${foreign}/generation/workspace`)).json()).toMatchObject({ plan: null, runs: [] });
     expect((await create({ ...brief, previousPlanId: "apn_missing" })).statusCode).toBe(404);
     expect((await app.inject(`${foreign}/generation/asset-plans/${planId}`)).statusCode).toBe(404);
     const submit = (key: string, slotIds: string[], modelRuns = 4, prefix = base, digest = plan.digest) => app.inject({
@@ -89,6 +94,10 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     expect((await app.inject(`${statusUrl}?after=${after}`)).json().events.map((event: { kind: string }) => event.kind))
       .toEqual(["slot.published", "run.completed"]);
     expect(listAssets(studio.db, project.id)).toHaveLength(2);
+    expect((await app.inject(`${route}/workspace`)).json().runs).toMatchObject([{ id: jobId, planId, state: "succeeded", statusUrl }]);
+    const summaries = (await app.inject("/api/v1/projects")).json().projects;
+    expect(summaries[0]).toMatchObject({ id: project.id, assetCount: 2 });
+    expect(complete.slots.map((slot: { artifact: { fileId: string } }) => slot.artifact.fileId)).toContain(summaries[0].coverFileId);
     for (const { artifact } of complete.slots) {
       expect((await app.inject(`${foreign}/media/${artifact.fileId}`)).statusCode).toBe(404);
       const png = await app.inject(`${base}/media/${artifact.fileId}`);
@@ -97,6 +106,20 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
       const provenance = studio.db.get("SELECT job_attempt_id FROM asset_revisions WHERE id = :id", { id: artifact.revisionId });
       expect(provenance).toMatchObject({ job_attempt_id: expect.any(String) });
     }
+    const exportPath = `/media/${published.fileId}/download`;
+    const original = (await app.inject(`${base}/media/${published.fileId}`)).rawPayload;
+    const rgba = await sharp(original).ensureAlpha().raw().toBuffer();
+    expect((await app.inject(`${base}${exportPath}?format=png`)).rawPayload).toEqual(original);
+    for (const [format, mime] of [["webp", "image/webp"], ["jpeg", "image/jpeg"], ["svg", "image/svg+xml"]]) {
+      const download = await app.inject(`${base}${exportPath}?format=${format}&name=potion&background=ffffff`);
+      expect(download.statusCode).toBe(200);
+      expect(download.headers["content-type"]).toBe(mime);
+      expect(download.headers["content-disposition"]).toBe(`attachment; filename="potion.${format === "jpeg" ? "jpg" : format}"`);
+      expect(await sharp(download.rawPayload).metadata()).toMatchObject({ width: 32, height: 32, hasAlpha: format !== "jpeg" });
+      if (format !== "jpeg") expect(await sharp(download.rawPayload).ensureAlpha().raw().toBuffer()).toEqual(rgba);
+    }
+    expect((await app.inject(`${foreign}${exportPath}?format=svg`)).statusCode).toBe(404);
+    expect((await app.inject(`${base}${exportPath}?format=unsupported`)).statusCode).toBe(400);
     const cached = await submit("cache", selection, 0);
     expect(cached.statusCode).toBe(202);
     expect(await studio.runner().runOnce()).toBe(true);
