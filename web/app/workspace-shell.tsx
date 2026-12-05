@@ -18,18 +18,18 @@ export function useWorkspace() {
 const copy = {
   "zh-CN": {
     product: "AI 游戏资产工厂", home: "首页", factory: "资产工厂", pipeline: "生产流水线",
-    quality: "质量检测", mcp: "MCP 接入", planned: "规划中", exports: "导出中心", search: "搜索项目或模板…",
+    quality: "质量检测", mcp: "MCP 接入", library: "资产库", exports: "导出中心", search: "搜索项目或模板…",
     language: "切换语言", workspace: "本地工作区", menu: "菜单",
   },
   en: {
     product: "AI Game Asset Studio", home: "Home", factory: "Asset Studio", pipeline: "Pipeline",
-    quality: "Quality checks", mcp: "MCP Integration", planned: "Planned", exports: "Exports", search: "Search projects or templates…",
+    quality: "Quality checks", mcp: "MCP Integration", library: "Asset library", exports: "Exports", search: "Search projects or templates…",
     language: "Switch language", workspace: "Local workspace", menu: "Menu",
   },
 } as const;
 const studioLinks = [
   ["factory", "layers", "#plan"], ["pipeline", "pipeline", "#run-history"], ["quality", "shield", "#quality"],
-  ["mcp", "link", null], ["exports", "download", "#download"],
+  ["exports", "download", "#download"],
 ] as const;
 const languageKey = "pixelforge.language";
 
@@ -125,7 +125,6 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             {studioLinks.map(([label, icon, anchor]) => {
               const content = <><Icon name={icon} /><span>{t[label]}</span></>;
               const active = current === label ? label === "factory" ? "page" : "location" : undefined;
-              if (!anchor) return <span key={label} className="pf-nav-planned" aria-disabled="true"><Icon name={icon} /><span>{t[label]}<small>{t.planned}</small></span></span>;
               return <Link key={label} href={studio ? anchor : `/studio${anchor}`} aria-current={active}
                 onNavigate={event => {
                   setMenuOpen(false);
@@ -135,6 +134,13 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                   else window.location.hash = anchor;
                 }}>{content}</Link>;
             })}
+            <Link href="/library" onNavigate={() => setMenuOpen(false)}
+              aria-current={pathname === "/library" ? "page" : pathname.startsWith("/library/") ? "location" : undefined}>
+              <Icon name="grid" /><span>{t.library}</span>
+            </Link>
+            <Link href="/integrations" onNavigate={() => setMenuOpen(false)} aria-current={pathname === "/integrations" ? "page" : undefined}>
+              <Icon name="link" /><span>{t.mcp}</span>
+            </Link>
           </nav>
           <div className="pf-sidebar-art" aria-hidden="true" />
         </aside>

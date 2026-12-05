@@ -11,6 +11,7 @@ import { StudioRunPanel, RunPicker, legacyArtifact, type RunSummary, type Job, t
 import { StudioDelivery } from "./studio-delivery";
 import type { JobRef, Project } from "./studio-session";
 import { api, post } from "./workspace-api";
+import { RunQualityPanel } from "./run-quality-panel";
 import { useWorkspace } from "./workspace-shell";
 
 type Prepared = { planId: string; plan: PlanIR; model: string | null; changes: { affected: string[]; removed: string[] } | null };
@@ -196,6 +197,7 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
         <p className="pf-studio-project">
           <StudioIcon name="folder" /><span>{ui.project}</span><strong>{projectInfo?.name ?? "…"}</strong>
           <Link className="pf-studio-switch" href="/studio#plan">{ui.switchProject}</Link>
+          <Link className="pf-studio-switch" href={`/library?project=${encodeURIComponent(projectId)}`}>{locale === "zh-CN" ? "资产库" : "Asset library"}</Link>
         </p>
       </header>
       <StudioSteps t={ui} current={stage} reachable={reachable} completed={completed} />
@@ -218,6 +220,12 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
         )}
         {stage === "run" && <StudioRunPanel job={job} slots={slots} events={events} offline={offline} active={active} busy={Boolean(busy)} restoring={restoring}
           hasOutput={hasOutput} onAction={jobAction} picker={picker} t={t} ui={ui} />}
+        {stage === "run" && jobRef?.statusUrl.includes("/generation/asset-runs/") && job && !active &&
+          <RunQualityPanel key={job.id} url={jobRef.statusUrl} onRepair={(run, planId) => {
+            setRuns(items => [{ id: run.jobId, planId, statusUrl: run.statusUrl, state: "queued", createdAt: new Date().toISOString() },
+              ...items.filter(item => item.id !== run.jobId)]);
+            openRun({ projectId, statusUrl: run.statusUrl }, planId);
+          }} />}
         {stage === "delivery" && <StudioDelivery projectId={jobRef?.projectId} job={job} slots={slots} previewId={previewId} select={setPreviewId}
           hasRun={Boolean(jobRef)} loading={restoring || Boolean(jobRef && !job)} picker={picker} t={t} ui={ui} />}
       </div>

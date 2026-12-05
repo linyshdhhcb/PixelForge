@@ -25,7 +25,7 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
   const result = selected ?? (legacy && { fileId: legacy.fileId, width: legacy.spec.size, height: legacy.spec.size,
     title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
   const mediaBase = `/api/v1/projects/${projectId}/media`;
-  const layers = selected?.auxiliary?.find(file => file.key === "layers");
+  const layers = selected?.preview?.kind === "layers" ? selected.auxiliary?.find(file => file.key === "layers") : undefined;
   const effectCell = selected?.effectStage ? selected.preview?.frames[0]?.rect : undefined;
   const fileName = `pixelforge-${selected?.slotId.replaceAll(":", "-") ?? "prop"}`;
 
@@ -59,9 +59,10 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
             {selected?.preview && <p>{ui.downloadHint}</p>}
             <ImageDownloads key={result.fileId} media={`${mediaBase}/${result.fileId}`} name={fileName} t={ui} />
             <div className="downloads">
-              {selected?.metadataFileId && <a className="outline" href={`${mediaBase}/${selected.metadataFileId}`} download={`${fileName}.json`}>{t.metadata}</a>}
-              {selected?.auxiliary?.map(file => <a key={file.fileId} className="outline" href={`${mediaBase}/${file.fileId}`}
-                download={`${fileName}-${file.key}.png`}>{file.key === "atlas" ? t.mapAtlas : t.mapLayers}</a>)}
+              {selected?.metadataFileId && <a className="outline"
+                href={`${mediaBase}/${selected.metadataFileId}/download?format=json&name=${fileName}`}>{t.metadata}</a>}
+              {selected?.auxiliary?.map(file => <a key={file.fileId} className="outline"
+                href={`${mediaBase}/${file.fileId}/download?format=png&name=${fileName}-${file.key}`}>{file.key === "atlas" ? t.mapAtlas : t.mapLayers}</a>)}
             </div>
           </div>
         </div>

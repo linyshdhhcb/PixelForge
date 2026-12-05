@@ -1,3 +1,5 @@
+import { MAX_RIG_SOURCE_BYTES } from "../../../../../src/contracts/rig-import";
+
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
 const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match"];
 const responseHeaders = [
@@ -8,13 +10,16 @@ const responseHeaders = [
 async function forward(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const host = request.headers.get("host");
   const readOnly = request.method === "GET" || request.method === "HEAD";
-  if (!host || !localHost.test(host)) {
+  const configuredOrigin = process.env.PIXELFORGE_WEB_ORIGIN;
+  const permittedOrigin = configuredOrigin?.startsWith("https://") && configuredOrigin === `https://${host}`
+    ? configuredOrigin : host && localHost.test(host) && !configuredOrigin ? `http://${host}` : null;
+  if (!permittedOrigin) {
     return Response.json({ code: "forbidden_host" }, { status: 403 });
   }
   if (!readOnly) {
     const origin = request.headers.get("origin");
     const site = request.headers.get("sec-fetch-site");
-    if ((origin && origin !== `http://${host}`) || (site && site !== "same-origin" && site !== "none")) {
+    if ((origin && origin !== permittedOrigin) || (site && site !== "same-origin" && site !== "none")) {
       return Response.json({ code: "forbidden_origin" }, { status: 403 });
     }
   }
@@ -30,9 +35,13 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  const accessToken = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN;
+  if (accessToken) headers.set("authorization", `Bearer ${accessToken}`);
   let body: Uint8Array<ArrayBuffer> | undefined;
   if (!readOnly && request.body) {
-    const limit = 1024 * 1024;
+    const isRigUpload = request.method === "POST" && path.length === 3 && path[0] === "projects" && path[2] === "rig-sources" &&
+      headers.get("content-type") === "application/octet-stream";
+    const limit = isRigUpload ? MAX_RIG_SOURCE_BYTES : 1024 * 1024;
     const reader = request.body.getReader();
     const chunks: Uint8Array[] = [];
     let length = 0;

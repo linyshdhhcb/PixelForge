@@ -1,0 +1,17 @@
+.pf-library { display: grid; gap: 16px; }
+.pf-library .pf-stage-heading > label { width: min(100%, 270px); }
+.pf-library label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: var(--pf-type-small); }
+.pf-library input { width: 100%; min-height: 40px; min-width: 0; padding: 7px 10px; border: 1px solid var(--control); border-radius: 6px; background: var(--ground); color: var(--text); }
+.pf-library-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 12px; align-items: end; }
+.pf-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+.pf-library-grid a { display: grid; gap: 7px; padding: 12px; height: 100%; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow-wrap: anywhere; }
+.pf-library-grid a:hover { border-color: var(--accent); }
+.pf-library-grid img { width: 100%; height: 112px; object-fit: contain; image-rendering: pixelated; background: url("/icons/studio-checker.svg") center; }
+.pf-library-grid small { color: var(--muted); }
+.pf-library-pages, .pf-library-tag-form { display: flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+.pf-library-detail, .pf-library-revision { min-width: 0; display: grid; gap: 12px; }
+.pf-library-detail pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pf-library-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pf-library-tags:empty, .pf-library-pages:empty { display: none; }
+.pf-library-revisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+@media (max-width: 700px) { .pf-library input { min-height: 44px; } }

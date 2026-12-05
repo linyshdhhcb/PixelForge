@@ -58,3 +58,29 @@ Linux 和 macOS 可用 `python3.12 -m venv data/engines/spritekiln` 和 `./data/
 | PF-05-D | 回归测试将东向挥手从每帧 100 ms 改为 140 ms。只有这一槽发布新修订，11 槽复用原修订。保留像素摘要，事件时间随帧时长更新。 |
 
 验收样例存放在项目根目录的 `artifacts/qa/batch-05/PixelForge-Batch-05-Animation-QA.zip`。包含 20 组 PNG 与 JSON、浏览器记录、SpriteKiln 原始帧样例和运行环境版本。
+
+## 2026-12-05 更新
+
+OpenBone 发条侦察兵使用两骨权重驱动手肘覆盖层。角色基础视图、装备 Rig、关节姿态 Motion 分别发布目录修订，Clip 引用实际的 Rig 和 Motion。单帧可调整时长，并在受控范围内微调挥手位置。回归比较修订前后的每帧像素和时长，仅目标帧发生变化。
+
+质检按同一角色、动作和服装比较多方向的前景面积与接地位置。异常是带数值的提示。SpriteKiln 的临时渲染目录兼容 Windows 长路径。
+
+## 导入第三方骨骼模型
+
+在资产库选择「导入骨骼模型」，选定项目后上传 GLB 或资源内嵌的 glTF 2.0 文件。确认素材许可，再选择源动画、朝向、尺寸、采样帧率和循环方式。原始文件按 SHA-256 保存在项目存储，处理通过同一任务队列运行。刷新任务页面可以恢复预览。交付提供 PNG、WebP、JPEG、SVG 和动画 JSON。JSON 含图集文件名、每帧矩形与时长、来源信用信息和规范化关节姿态。
+
+导入器使用 MIT 许可的 glTF Transform 4.5.1 解析源文件，gl-matrix 3.4.4 计算骨骼矩阵。渲染在 Worker 的 CPU 中运行。支持三角网格、4 或 8 路蒙皮权重、位置形变、关节或节点的平移／旋转／缩放、线性／阶跃／三次样条采样、基础色、PNG／JPEG 纹理和顶点颜色。透明材质按覆盖阈值进行像素化。导入范围覆盖核心 glTF 所需数据和嵌入资源。需要外部资源或压缩扩展的模型需重新导出。
+
+每个源文件上限 16 MB，最多 255 个源关节。可选择 32、64、128 像素及 8、12、16 FPS，每段最多采样 64 帧，超过时自动降低有效采样帧率并保留原始播放时长。源骨骼和姿态导出为 Clip 的关联 Base、Rig、Motion 修订，素材库显示来源与完整修订链。
+
+HTTP 客户端向 `POST /api/v1/projects/:projectId/rig-sources` 发送 `application/octet-stream` 原始字节。查询参数包含带扩展名的 `name`、`license` 和可选 `credit`。TypeScript 客户端可调用 `uploadRig()`。MCP、CLI 和 SDK 使用 `rig.sources`、`rig.inspect` 和 `rig.bake` 查询源、确认设置并创建任务。
+
+真实验收样例来自 Khronos glTF Sample Assets。Fox 的模型由 PixelMannen 提供，骨骼与动画为 tomkranis，glTF 转换为 AsoboStudio 和 scurest。Rigged Figure 由 Cesium 提供。原素材和归档结果保留作者与许可。[Fox 来源与许可](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox) · [Rigged Figure 来源与许可](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/RiggedFigure)
+
+| 真实源文件 | 验收路径 | 实测结果 |
+| --- | --- | --- |
+| Fox.glb | 桌面 Chromium 上传、播放 Walk、下载 PNG 与 JSON、打开资产修订 | 24 个源关节，8 帧有不同像素，图集 512 × 64 |
+| Fox.glb | 移动 WebKit 上传、播放 Run、下载 PNG 与 JSON、打开资产修订 | 14 帧有不同像素，图集 896 × 64 |
+| RiggedFigure.glb | TypeScript SDK 上传、Worker 烘焙、下载并独立解码 | 19 个源关节，15 帧有不同像素，图集 960 × 64 |
+
+Walk 图集的 PNG、WebP、JPEG、SVG 均通过独立解码并核对尺寸，PNG 摘要与任务结果一致。验收截图、原文件、下载图集与元数据保存在 `artifacts/qa/rig-import/`。在隔离的 API 与 Worker 启动后，将 `PIXELFORGE_RIG_PROOF` 指向本地 `Fox.glb`，并把 `PIXELFORGE_API_ORIGIN` 指向该测试 API。执行 `bun run --cwd web test:e2e` 即可复跑浏览器真实样本。

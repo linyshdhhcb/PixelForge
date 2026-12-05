@@ -1,0 +1,15 @@
+.pf-rig-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+.pf-rig-panel, .pf-rig-controls, .pf-rig-panel form { display: grid; min-width: 0; gap: 12px; align-content: start; }
+.pf-rig-panel :is(h2, h3, p) { margin: 0; overflow-wrap: anywhere; }
+.pf-rig-panel p { color: var(--muted); }
+.pf-rig-panel form > .primary { justify-self: start; }
+.pf-rig-file { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 6px 9px;
+  border: 1px solid var(--control); border-radius: 6px; background: var(--ground); color: var(--text); }
+.pf-rig-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-rig-file > span:first-child { flex: none; background: var(--surface); border-radius: 4px; padding: 5px 8px; }
+.pf-rig-file > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-rig-file input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; height: 100%; }
+.pf-rig-import select { appearance: none; padding-inline-end: 34px; background: #111726 url("/icons/select-chevron.svg") right 10px center / 16px 16px no-repeat; }
+.pf-rig-panel .downloads { display: flex; flex-wrap: wrap; gap: 8px; }
+.pf-rig-panel .canvas { min-width: 0; }
+@media (max-width: 820px) { .pf-rig-grid { grid-template-columns: minmax(0, 1fr); } }
