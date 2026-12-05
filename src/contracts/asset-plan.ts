@@ -12,6 +12,7 @@ export const ProductionState = z.enum(["open", "closed", "normal", "hover", "dis
 export const Season = z.enum(["spring", "summer", "autumn", "winter"]);
 export const GrowthStage = z.enum(["seed", "sprout", "growing", "mature", "withered"]);
 export const PortraitExpression = z.enum(["neutral", "happy", "surprised"]);
+export const Outfit = z.enum(["cloth_tunic", "leather_vest", "iron_plate"]);
 export const PlanDirection = z.enum(["N", "E", "S", "W", "NE", "SE", "SW", "NW"]);
 export const EffectStage = z.enum(["charge", "release", "sustain", "impact", "dissipate"]);
 export type EffectStage = z.infer<typeof EffectStage>;
@@ -23,6 +24,11 @@ export const EffectLook = z.strictObject({
 export type EffectLook = z.infer<typeof EffectLook>;
 const Key = Slug.max(32);
 const Subset = z.array(HexColor).min(2).max(12);
+const FrameEdit = z.strictObject({
+  index: z.int().min(0).max(6),
+  durationMs: z.int().min(40).max(600),
+  handOffset: z.tuple([z.int().min(-2).max(2), z.int().min(-2).max(2)]).optional(),
+});
 const Variant = z.strictObject({
   key: Key,
   label: z.string().trim().min(1).max(60),
@@ -31,9 +37,11 @@ const Variant = z.strictObject({
   season: Season.optional(),
   growth: GrowthStage.optional(),
   expression: PortraitExpression.optional(),
+  outfit: Outfit.optional(),
   direction: PlanDirection.optional(),
   action: Key.optional(),
   frameDurationMs: z.number().int().min(40).max(600).optional(),
+  frameEdit: FrameEdit.optional(),
   effectStage: EffectStage.optional(),
   stageDurationMs: z.number().int().min(120).max(4800).optional(),
   requirement: z.enum(["required", "optional", "excluded"]).default("required"),
@@ -102,7 +110,8 @@ export interface AssetSpec {
   palette: { policy: "guided" | "strict"; colors: string[] };
   variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
     season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression>;
-    frameDurationMs?: number; effectStage?: EffectStage | "sequence"; stageDurationMs?: number };
+    outfit?: z.infer<typeof Outfit>; frameDurationMs?: number; frameEdit?: z.infer<typeof FrameEdit>;
+    effectStage?: EffectStage | "sequence"; stageDurationMs?: number };
 }
 export interface EngineChoice {
   id: string;
@@ -117,6 +126,7 @@ export interface PlanSlot {
   requirement: "required" | "optional" | "excluded";
   dependencies: string[];
   engine: EngineChoice | null;
+  engineCandidates?: EngineChoice[];
   blockedBy: PlanBlocker[];
   digest: string;
 }
@@ -125,6 +135,7 @@ export interface PlanIR {
   compilerVersion: string;
   styleRevisionId: string;
   styleDigest: string;
+  planningSkills?: readonly { id: string; version: number }[];
   budget: ProductionBudget;
   intent: AssetIntent;
   slots: PlanSlot[];

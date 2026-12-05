@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
@@ -13,6 +14,15 @@ from spritekiln.anim import frames_of
 from spritekiln.pipeline import get_spec, render_frame
 from spritekiln.render import Camera
 from spritekiln.spec import DIRECTIONS8
+
+
+def scratch_root():
+    root = str(Path.cwd())
+    if os.name != "nt" or root.startswith("\\\\?\\"):
+        return root
+    if root.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + root[2:]
+    return "\\\\?\\" + root
 
 
 def render(request):
@@ -40,7 +50,7 @@ def render(request):
         "sockets": {"main_hand": {"bone": "wrist_R"}, "back": {"bone": "pelvis", "pos": [0.05, 0.33, -0.25]}},
     }
     yaw = yaws[direction]
-    with tempfile.TemporaryDirectory(prefix="spritekiln-", dir=Path.cwd()) as temp:
+    with tempfile.TemporaryDirectory(prefix="spritekiln-", dir=scratch_root()) as temp:
         path = Path(temp) / "explorer.yaml"
         path.write_text(json.dumps(model), encoding="utf-8")
         spec = get_spec(str(path), draft=True)

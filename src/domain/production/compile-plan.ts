@@ -40,7 +40,7 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
       const override = asset.variants.find(variant => variant.key === key);
       return {
         variant: { key, label: override?.label ?? `${direction} / ${action}`, direction, action,
-          color: override?.color ?? fixedColor, frameDurationMs: override?.frameDurationMs },
+          color: override?.color ?? fixedColor, outfit: override?.outfit, frameDurationMs: override?.frameDurationMs, frameEdit: override?.frameEdit },
         requirement: override?.requirement ?? "required" as const,
       };
     });
@@ -90,10 +90,12 @@ function resolvedPalette(project: Palette, pack?: string[], asset?: string[]) {
 export function compilePlan(input: {
   intent: AssetIntent;
   style: { id: string; digest: string; palette: Palette };
+  planningSkills?: PlanIR["planningSkills"];
   palette?: string[];
   locale?: Locale;
   budget: ProductionBudget;
   route: Route;
+  candidates?: (spec: AssetSpec) => EngineChoice[];
 }): PlanIR {
   const { style, budget, route } = input;
   const intent = farmAssets(input.intent, input.locale === "zh-CN");
@@ -140,7 +142,8 @@ export function compilePlan(input: {
       if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
       const dimensionsUnsupported = asset.profile === "character" ? !variant.direction && !(asset.production === "npc" && variant.expression)
         : asset.directions.length > (effect === "hit-effect" ? 1 : 0) || asset.actions.length > 0;
-      if (dimensionsUnsupported) blockedBy.push("unsupported_dimensions");
+      if (dimensionsUnsupported || (variant.frameEdit && asset.production !== "openbone") ||
+          (variant.outfit && asset.production !== "npc")) blockedBy.push("unsupported_dimensions");
       if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {
         blockedBy.push("style_conflict");
       }
@@ -156,7 +159,9 @@ export function compilePlan(input: {
         compiler: PROFILE_VERSION, spec, styleId: style.id, styleDigest: style.digest,
         engine, dependencies: slotDependencies.map(slot => slot.digest),
       });
-      rows.push({ id: `${key}:${variant.key}`, spec, requirement, dependencies: slotDependencies.map(slot => slot.id), engine, blockedBy, digest });
+      const engineCandidates = engine && input.candidates?.(spec);
+      rows.push({ id: `${key}:${variant.key}`, spec, requirement, dependencies: slotDependencies.map(slot => slot.id), engine, blockedBy, digest,
+        ...(engineCandidates && { engineCandidates }) });
     }
     slots.push(...rows);
     if (slots.length > 128) throw new PlanProblem("too_many_slots");
@@ -166,7 +171,8 @@ export function compilePlan(input: {
   }
 
   for (const asset of intent.assets) compileAsset(asset.key);
-  const body = { version: 1 as const, compilerVersion: PROFILE_VERSION, styleRevisionId: style.id, styleDigest: style.digest, budget, intent, slots };
+  const body = { version: 1 as const, compilerVersion: PROFILE_VERSION, styleRevisionId: style.id, styleDigest: style.digest, budget, intent, slots,
+    ...(input.planningSkills && { planningSkills: input.planningSkills }) };
   return { ...body, digest: canonicalDigest(body) };
 }
 

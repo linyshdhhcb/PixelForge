@@ -122,12 +122,16 @@ export function engineCapabilities() {
   return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));
 }
 
-export function routeEngine(spec: AssetSpec): EngineChoice | null {
+export function engineCandidates(spec: AssetSpec): EngineChoice[] {
   const candidates = engines.filter(engine => engine.supports(spec)).map(engine => ({
     id: engine.id, version: engine.version, reason: "validated_profile_and_size", ...engine.estimate(spec),
   }));
   candidates.sort((a, b) => a.modelRuns - b.modelRuns || a.outputBytes - b.outputBytes || a.id.localeCompare(b.id));
-  return candidates[0] ?? null;
+  return candidates;
+}
+
+export function routeEngine(spec: AssetSpec): EngineChoice | null {
+  return engineCandidates(spec)[0] ?? null;
 }
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {

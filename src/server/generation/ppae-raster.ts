@@ -59,7 +59,7 @@ export function withPalette(pixels: Uint8Array, palette: AssetSpec["palette"]) {
   return pixels;
 }
 
-export function ppaeStrip(frames: readonly ImageFrame[], size: number, names: readonly string[], durationMs?: number) {
+export function ppaeStrip(frames: readonly ImageFrame[], size: number, names: readonly string[], durationMs?: number, minColors = 2) {
   const width = size * frames.length;
   const pixels = new Uint8Array(width * size * 4);
   const rects: PreviewFrame[] = frames.map((frame, index) => {
@@ -69,5 +69,5 @@ export function ppaeStrip(frames: readonly ImageFrame[], size: number, names: re
     }
     return { name: names[index]!, rect: [index * size, 0, size, size], durationMs };
   });
-  return { graphic: rasterImage(pixels, width, size, { allowOpaque: true }), rects };
+  return { graphic: rasterImage(pixels, width, size, { allowOpaque: true, minColors }), rects };
 }

@@ -5,13 +5,14 @@ import {
   TERRAIN_MATERIALS, type ArtStyleProfile, type CreatureSpeciesId, type CropSpeciesId, type NpcProfessionArchetypeId,
   type FurnitureKind, type TerrainMaterialId, type TreeSpeciesId,
 } from "@pixelproject/ppae";
-import { PlanDirection, type AssetSpec, type SlotOutput } from "@/contracts/asset-plan";
+import { Outfit, PlanDirection, type AssetSpec, type SlotOutput } from "@/contracts/asset-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import type { AssetEngine } from "./engines";
 import { rasterImage, type Graphic } from "./pixelbolt";
 import { normalizedFrames, ppaeIssue, ppaeStrip, withPalette, type Point, type Source } from "./ppae-raster";
+import { catFrame, wolfGait } from "./creature-frames";
 
-export const PPAE_VERSION = "0.2.0-alpha.1+ed98da220d9a";
+export const PPAE_VERSION = "0.2.0-alpha.1+ed98da220d9a.pf2";
 
 const npcKinds = ["villager_farmer", "blacksmith_artisan", "town_guard", "wandering_mage", "forest_ranger",
   "merchant_trader", "elder_scholar", "miner_prospector"] as const satisfies readonly NpcProfessionArchetypeId[];
@@ -25,6 +26,7 @@ const terrainKinds = ["meadow_grass", "rock_cliff", "snow_frost", "sand_beach"] 
 
 const sizes = [32, 64];
 const directions = PlanDirection.options;
+const catDirections = ["N", "E", "S", "W"];
 const actions = ["idle", "walk"];
 const capabilities: ReturnType<AssetEngine["capabilities"]> = [
   { profile: "character", form: "still", production: "npc", sizes, archetypes: npcKinds, directions, actions: ["idle"], expressions: ["neutral", "happy", "surprised"] },
@@ -33,7 +35,9 @@ const capabilities: ReturnType<AssetEngine["capabilities"]> = [
   { profile: "character", form: "clip", production: "creature", sizes,
     archetypes: creatureKinds.filter(kind => kind !== "timber_wolf"), directions, actions: ["walk"] },
   { profile: "character", form: "clip", production: "creature", sizes, archetypes: ["timber_wolf"],
-    directions: directions.filter(direction => direction !== "N" && direction !== "S"), actions: ["walk"] },
+    directions, actions: ["walk"] },
+  { profile: "character", form: "still", production: "creature", sizes, archetypes: ["cat"], directions: catDirections, actions: ["idle"] },
+  { profile: "character", form: "clip", production: "creature", sizes, archetypes: ["cat"], directions: catDirections, actions: ["walk"] },
   { profile: "environment", form: "still", production: "tree", sizes, archetypes: treeKinds.filter(kind => kind !== "pine"),
     seasons: ["spring", "summer", "autumn", "winter"] },
   { profile: "environment", form: "still", production: "tree", sizes, archetypes: ["pine"], seasons: ["summer", "winter"] },
@@ -45,6 +49,7 @@ const capabilities: ReturnType<AssetEngine["capabilities"]> = [
 ];
 
 function supports(spec: AssetSpec) {
+  if (spec.variant.outfit && (spec.production !== "npc" || spec.variant.expression)) return false;
   if (!capabilities.some(cap => cap.profile === spec.profile && cap.form === spec.form && cap.production === spec.production &&
         cap.sizes.includes(spec.size) && spec.archetype && cap.archetypes?.includes(spec.archetype) &&
         (!cap.directions || !spec.variant.direction || cap.directions.includes(spec.variant.direction)) &&
@@ -67,7 +72,7 @@ export function preparePpae(spec: AssetSpec) {
   if (!supports(spec)) throw ppaeIssue("unsupported_profile");
   const seed = spec.seed ?? parseInt(canonicalDigest({ key: spec.key, archetype: spec.archetype }).slice(0, 8), 16);
   return { format: "ppae/1", upstream: PPAE_VERSION, production: spec.production, archetype: spec.archetype, seed,
-    appearance: spec.color?.toLowerCase() ?? spec.variant.color?.toLowerCase(), variant: spec.variant };
+    appearance: spec.variant.color?.toLowerCase() ?? spec.color?.toLowerCase(), variant: spec.variant };
 }
 
 function nativeProfile(size: number): ArtStyleProfile {
@@ -84,22 +89,42 @@ function renderCharacter(spec: AssetSpec, recipe: EnvironmentRecipe,
   const identity = canonicalDigest({ asset: spec.key, archetype: recipe.archetype, seed: recipe.seed, appearance: recipe.appearance });
   let sources: Source[];
   let parts: Record<string, unknown>;
+  let wardrobe: ReturnType<typeof outfitLayers> | undefined;
   if (spec.production === "npc") {
     const avatar = new CharacterAvatarGenerator();
     const npc = new CharacterCustomizationService().generateNpcPreset(recipe.archetype as NpcProfessionArchetypeId, recipe.seed);
     const appearance = { ...npc.appearance, expression: spec.variant.expression ?? "neutral" };
-    const equipment = { ...npc.equipment, armorPrimaryHex: recipe.appearance ?? npc.equipment.armorPrimaryHex };
+    const equipment = { ...npc.equipment, armor: spec.variant.outfit ?? npc.equipment.armor,
+      armorPrimaryHex: recipe.appearance ?? npc.equipment.armorPrimaryHex };
     parts = { hair: appearance.hairStyle, headwear: equipment.helmet, outfit: equipment.armor, mainHand: equipment.mainHand };
     sources = Array.from({ length: count }, (_, index) =>
       avatar.renderCharacterFrame(appearance, equipment, action, direction, index, count, profile));
+    if (spec.variant.outfit) {
+      const outfits = Outfit.options.map(armor => ({
+        armor,
+        frames: normalizedFrames(Array.from({ length: count }, (_, index) =>
+          avatar.renderCharacterFrame(appearance, { ...equipment, armor }, action, direction, index, count, profile)), size, spec.palette),
+      }));
+      wardrobe = outfitLayers(outfits, size);
+    }
+  } else if (recipe.archetype === "cat") {
+    parts = { species: "cat", source: "PixelForge procedural feline" };
+    sources = Array.from({ length: count }, (_, index) =>
+      catFrame(size, direction, action === "walk" ? index : null, recipe.appearance));
   } else {
     const creatures = new CreatureGenerator();
     parts = { species: recipe.archetype };
     sources = Array.from({ length: count }, (_, index) =>
       creatures.renderCreatureFrame(recipe.archetype as CreatureSpeciesId, action === "walk" ? "move" : "idle",
         direction, index, count, profile, recipe.seed));
+    if (recipe.archetype === "timber_wolf" && action === "walk" && (direction === "N" || direction === "S")) {
+      sources = sources.map((source, index) => wolfGait(source, index));
+      parts.gait = "PixelForge directional paw cycle";
+    }
   }
-  const metadata = { identity, archetype: spec.archetype, seed: recipe.seed, parts, direction, action, cell: [size, size] };
+  const metadata = { identity, archetype: spec.archetype, seed: recipe.seed, parts, direction, action, cell: [size, size],
+    ...(wardrobe && { outfit: { active: spec.variant.outfit, frames: wardrobe.rects } }) };
+  const auxiliary = wardrobe && [{ key: "layers" as const, ...wardrobe.graphic }];
   if (spec.variant.expression) {
     const base = dependencies.find(dependency => dependency.slotId.startsWith(`${spec.key}:`));
     if (!base) throw ppaeIssue("portrait_base_missing");
@@ -129,7 +154,7 @@ function renderCharacter(spec: AssetSpec, recipe: EnvironmentRecipe,
   const first = frames[0]!;
   const pivot = first.pivot;
   if (count === 1) return {
-    ...rasterImage(first.pixels, size, size), pivot, metadata: { ...metadata, anchorPoints: first.anchors },
+    ...rasterImage(first.pixels, size, size), pivot, auxiliary, metadata: { ...metadata, anchorPoints: first.anchors },
     catalog: { family: "character", kind: "base", payload: { logicalSize: [size, size], groundOrigin: pivot, state: "default",
       predecessorRevisionId: null, views: [{ direction, fileId: "prop", rect: [0, 0, size, size], sourceOffset: [0, 0] }] } },
   };
@@ -138,7 +163,7 @@ function renderCharacter(spec: AssetSpec, recipe: EnvironmentRecipe,
   }
   const durationMs = spec.variant.frameDurationMs ?? 115;
   const { graphic, rects } = ppaeStrip(frames, size, frames.map((_, index) => `f${index + 1}`), durationMs);
-  return { ...graphic, pivot, preview: { kind: "animation", frames: rects, playback: "loop" },
+  return { ...graphic, pivot, auxiliary, preview: { kind: "animation", frames: rects, playback: "loop" },
     metadata: { ...metadata, pivot, frames: rects, playback: "loop", totalDurationMs: count * durationMs,
       anchorPoints: frames.map(frame => frame.anchors) },
     catalog: { family: "character", kind: "clip", payload: { rigRevisionId: null, motionRevisionId: null, action,
@@ -148,6 +173,24 @@ function renderCharacter(spec: AssetSpec, recipe: EnvironmentRecipe,
         sockets: Object.entries(frames[index]!.anchors).filter(([key]) => key === "main_hand" || key === "off_hand")
           .map(([socketId, at]) => ({ socketId, at, hidden: false })), rootOffset: [0, 0],
       })) } } };
+}
+
+function outfitLayers(outfits: { armor: string; frames: ReturnType<typeof normalizedFrames> }[], size: number) {
+  const base = outfits[0]!.frames;
+  const layers = base.flatMap((item, frame) => {
+    const skins = outfits.map(outfit => outfit.frames[frame]!);
+    const common = new Uint8Array(item.pixels.length);
+    const overlays = skins.map(() => new Uint8Array(item.pixels.length));
+    for (let pixel = 0; pixel < item.pixels.length; pixel += 4) {
+      const rgba = item.pixels.subarray(pixel, pixel + 4);
+      const same = skins.every(skin => rgba.every((value, channel) => value === skin.pixels[pixel + channel]));
+      if (same) common.set(rgba, pixel);
+      else overlays.forEach((layer, index) => layer.set(skins[index]!.pixels.subarray(pixel, pixel + 4), pixel));
+    }
+    return [{ ...item, name: `f${frame + 1}-body`, pixels: common },
+      ...outfits.map((outfit, index) => ({ ...item, name: `f${frame + 1}-${outfit.armor}`, pixels: overlays[index]! }))];
+  });
+  return ppaeStrip(layers, size, layers.map(layer => layer.name));
 }
 
 const environments = { spring: "blossom", summer: "normal", autumn: "autumn", winter: "snowy" } as const;

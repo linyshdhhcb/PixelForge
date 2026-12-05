@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { AssetIntent, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
+import { AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
 import { directAssetPlan } from "@/agent/asset-director";
+import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import { activePlannerModel } from "@/agent/pi-session";
 import { changedSlots, compilePlan, PlanProblem } from "@/domain/production/compile-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -13,7 +14,7 @@ import { DomainFailure } from "../errors";
 import { jobView } from "../services";
 import type { Studio } from "../studio";
 import { iso, newId, parseJson } from "../util";
-import { routeEngine } from "./engines";
+import { engineCandidates, routeEngine } from "./engines";
 
 export const AssetRunRequest = z.strictObject({
   type: z.literal("asset-plan/1"), planId: Id, digest: z.string().length(64), slots: z.array(Id).min(1).max(24),
@@ -42,12 +43,13 @@ export async function createAssetPlan(studio: Studio, projectId: string, brief: 
   const style = getStyleRevision(studio.db, projectId, project.activeStyleRevisionId);
   const previous = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId).plan : undefined;
   const planned = intentInput === undefined
-    ? await directAssetPlan(brief, style.payload.palette, studio.config.paths.dataDir, previous?.intent)
+    ? await directAssetPlan(brief, style.payload, studio.config.paths.dataDir, previous?.intent)
     : { value: AssetIntent.parse(intentInput), model: null };
   let plan: PlanIR;
   try {
     plan = compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
-      palette: brief.palette, locale: brief.locale, budget: brief.budget, route: routeEngine });
+      palette: brief.palette, locale: brief.locale, budget: brief.budget, route: routeEngine, candidates: engineCandidates,
+      planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined });
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
     throw new DomainFailure("validation_failed", tx("O plano tem dependências ou variantes inválidas", "Plan contains invalid dependencies or variants"),
@@ -109,7 +111,7 @@ export function artifactBytes(artifact: SlotOutput) {
   return artifact.bytes + (artifact.metadataBytes ?? 0) + (artifact.auxiliary?.reduce((total, file) => total + file.bytes, 0) ?? 0);
 }
 
-export function precedingMapOutput(db: Db, projectId: string, previousPlan: string | null, slotId: string): SlotOutput | null {
+export function precedingSlotOutput(db: Db, projectId: string, previousPlan: string | null, slotId: string): SlotOutput | null {
   const visited = new Set<string>();
   for (let planId = previousPlan; planId && visited.size < 20 && !visited.has(planId);) {
     visited.add(planId);
@@ -183,7 +185,7 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
   });
 }
 
-export type SlotCheckpoint = { output?: SlotOutput; recipe?: unknown };
+export type SlotCheckpoint = { output?: SlotOutput; recipe?: unknown; engine?: EngineChoice };
 export type RunEvent = { seq: number; kind: string; slotId: string | null; details: unknown; createdAt: string };
 
 export function readRun(studio: Studio, projectId: string, jobId: string, after?: number) {

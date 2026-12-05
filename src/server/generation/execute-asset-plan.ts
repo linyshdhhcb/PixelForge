@@ -1,13 +1,15 @@
 import { activePlannerModel } from "@/agent/pi-session";
 import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
+import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../errors";
 import type { HandlerContext } from "../jobs/context";
 import type { PartRow } from "../jobs/queue";
 import { iso, parseJson } from "../util";
-import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, precedingMapOutput, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
+import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, precedingSlotOutput, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
 import { lockedEngine, type RenderContext } from "./engines";
 import { recordGeneratedProp, stageProp } from "./publish-prop";
+import { publishRiggedMotion } from "./publish-rigged-motion";
 
 export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
@@ -44,10 +46,21 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     outputBytes += artifactBytes(artifact);
   }
 
-  for (const slot of slots) {
+  for (const plannedSlot of slots) {
     ctx.checkpoint();
-    let part = parts.get(slot.id)!;
+    let part = parts.get(plannedSlot.id)!;
     let checkpoint = parseJson<SlotCheckpoint>(part.processed_json);
+    const planned = plannedSlot.engine;
+    const primaryAvailable = planned && lockedEngine(planned, plannedSlot.spec);
+    const fallback = !checkpoint?.recipe && !primaryAvailable && planned
+      ? plannedSlot.engineCandidates?.find(candidate =>
+        candidate.modelRuns <= planned.modelRuns && candidate.outputBytes <= planned.outputBytes &&
+        lockedEngine(candidate, plannedSlot.spec))
+      : undefined;
+    const choice = checkpoint?.engine ?? fallback ?? planned;
+    const slot = choice && (choice.id !== planned?.id || choice.version !== planned.version)
+      ? { ...plannedSlot, engine: choice, digest: canonicalDigest({ digest: plannedSlot.digest, fallback: choice }) }
+      : plannedSlot;
     if (checkpoint?.output) {
       canFit(checkpoint.output);
       useOutput(slot, checkpoint.output);
@@ -69,15 +82,16 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       return { ...item, slotId };
     });
     const isFarm = slot.spec.production === "farm-map";
-    const base = isFarm && slot.spec.layout?.repair ? precedingMapOutput(ctx.db, projectId, previousPlanId, slot.id) : null;
+    const previous = precedingSlotOutput(ctx.db, projectId, previousPlanId, slot.id);
+    const base = isFarm && slot.spec.layout?.repair ? previous : null;
     const linkedRevisions = (slot.spec.production === "npc" && slot.spec.variant.expression) || slot.spec.variant.effectStage === "sequence" || isFarm
       ? dependencies.map(item => item.revisionId) : undefined;
     if (base) linkedRevisions?.push(base.revisionId);
     const cacheKey = slotCacheKey(slot, input, linkedRevisions);
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
-    if (cached && await ctx.blobs.exists(cached.sha256) &&
-        (!cached.metadataSha256 || await ctx.blobs.exists(cached.metadataSha256)) &&
-        (!cached.auxiliary || (await Promise.all(cached.auxiliary.map(file => ctx.blobs.exists(file.sha256)))).every(Boolean))) {
+    if (cached && await ctx.blobs.verify(cached.sha256) &&
+        (!cached.metadataSha256 || await ctx.blobs.verify(cached.metadataSha256)) &&
+        (!cached.auxiliary || (await Promise.all(cached.auxiliary.map(file => ctx.blobs.verify(file.sha256)))).every(Boolean))) {
       ctx.checkpoint();
       canFit(cached);
       change(part, { processed_json: JSON.stringify({ output: cached }), remote_state: "completed", error_json: null }, "slot.reused");
@@ -92,7 +106,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     const recipeKey = sharedRecipeKey(slot, plan, input);
     const savedRecipe = getSharedRecipe(ctx.db, projectId, recipeKey);
     if (!checkpoint?.recipe && savedRecipe) {
-      checkpoint = { recipe: savedRecipe };
+      checkpoint = { recipe: savedRecipe, ...(choice && { engine: choice }) };
       part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_reused");
     }
     if (!checkpoint?.recipe) {
@@ -104,15 +118,16 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         throw new DomainFailure("revision_conflict", tx("O modelo mudou desde a confirmação", "Model configuration changed since confirmation"));
       }
       ctx.queue.setStage(ctx.attempt, modelRuns > 0 ? "submit" : "process");
-      part = change(part, { remote_state: modelRuns > 0 ? "sending" : "not_sent", error_json: null },
-        "slot.started", { engine: engine.version, modelRuns }, modelRuns > 0);
+      part = change(part, { remote_state: modelRuns > 0 ? "sending" : "not_sent", error_json: null,
+        processed_json: JSON.stringify({ ...(choice && { engine: choice }) }) },
+        "slot.started", { engine: engine.version, modelRuns, fallback: slot !== plannedSlot }, modelRuns > 0);
       spent += modelRuns;
       try {
         const recipe = await engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, locale: input.locale, signal: ctx.signal,
           dependencies,
         });
-        checkpoint = { recipe };
+        checkpoint = { recipe, ...(choice && { engine: choice }) };
         part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_saved");
       } catch (error) {
         ctx.checkpoint();
@@ -177,17 +192,20 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
       size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,
+      ...(image.auxiliary?.some(extra => extra.key === "layers") && { layersFile: `pixelforge-${slot.id.replaceAll(":", "-")}-layers.png` }),
       ...(isFarm && { styleRevisionId: plan.styleRevisionId, previousMapRevisionId: base?.revisionId,
         atlasFile: `pixelforge-${slot.id.replaceAll(":", "-")}-atlas.png`,
         layersFile: `pixelforge-${slot.id.replaceAll(":", "-")}-layers.png` }),
       ...(image.preview ? { preview: image.preview } : { pivot: image.pivot }), ...image.metadata,
     }));
     const extraBytes = image.auxiliary?.reduce((total, raster) => total + raster.png.byteLength, 0) ?? 0;
-    if (outputBytes + image.png.byteLength + extraBytes + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
+    const baseBytes = image.riggedMotion?.base.png.byteLength ?? 0;
+    if (outputBytes + image.png.byteLength + extraBytes + baseBytes + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
       throw new DomainFailure("budget_exceeded", tx("Limite de arquivos excedido", "Output byte budget exceeded"), { slotId: slot.id });
     }
     const blob = await stageProp(ctx, image.png, slot.digest);
     const metadata = metadataBytes && await ctx.blobs.putBytes(metadataBytes);
+    const baseImage = image.riggedMotion && await ctx.blobs.putBytes(image.riggedMotion.base.png);
     const auxiliary = await Promise.all((image.auxiliary ?? []).map(async ({ key, png, width, height }) => ({
       key, width, height, stored: await ctx.blobs.putBytes(png),
     })));
@@ -197,12 +215,15 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       const existing = candidate && (candidate.revisionId !== cached?.revisionId ||
         (candidate.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256 &&
           auxiliary.every(file => candidate.auxiliary?.some(saved => saved.key === file.key && saved.sha256 === file.stored.sha256)))) ? candidate : null;
+      if (!existing && baseImage && image.riggedMotion && image.catalog) {
+        image.catalog.payload = publishRiggedMotion(ctx, plan.styleRevisionId, image.riggedMotion, baseImage, image.catalog.payload).payload;
+      }
       const result = existing ?? recordGeneratedProp(ctx, {
         name: (slot.spec.variant.key === "default" ? slot.spec.name : `${slot.spec.name} · ${slot.spec.variant.label}`).slice(0, 120),
         kind: slot.spec.production === "equipment" ? "gear" : "misc",
         itemKey: `prop-${(recipeKey ?? slot.digest).slice(0, 16)}`, size: slot.spec.size,
         role: slot.spec.production === "icon" ? "icon" : "world", state: slot.spec.variant.state ?? slot.spec.variant.key,
-        styleRevisionId: plan.styleRevisionId, image,
+        styleRevisionId: plan.styleRevisionId, image, previous: cached ?? previous,
         provenance: { planId: input.planId, slotId: slot.id, slotDigest: slot.digest, model: input.planner.id,
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
           dependencies: dependencies.map(item => item.revisionId), qa: { ...engine.inspect(image), ...image.metadata } },

@@ -16,8 +16,8 @@ export function characterSourceDigest(spec: AssetSpec, version: string, color: s
 }
 
 export function animationGraphic(spec: AssetSpec, frames: MotionFrame[], playback: "loop" | "once",
-  metadata: Record<string, unknown>): Graphic {
-  const { size, variant: { action, direction, frameDurationMs } } = spec;
+  metadata: Record<string, unknown>, { allowIdenticalPixels = false, minColors = 2 } = {}): Graphic {
+  const { size, variant: { action, direction, frameDurationMs, frameEdit } } = spec;
   const first = frames[0];
   if (!first || frames.length < 2 || !action || !direction) throw animationIssue("missing_frames");
   const pivot = first.pivot;
@@ -29,11 +29,12 @@ export function animationGraphic(spec: AssetSpec, frames: MotionFrame[], playbac
     for (let i = 3; i < pixels.length; i += 4) foreground += Number(pixels[i]! > 0);
     return foreground < 16 || foreground >= size * size;
   });
-  if (invalid || frames.every(frame => frame.pixels.every((value, index) => value === first.pixels[index]))) {
+  if (invalid || (!allowIdenticalPixels && frames.every(frame => frame.pixels.every((value, index) => value === first.pixels[index])))) {
     throw animationIssue(invalid ? "invalid_frame_geometry" : "identical_animation_frames");
   }
-  const { graphic, rects } = ppaeStrip(frames, size, frames.map((_, i) => `f${i + 1}`));
-  const timed = rects.map((frame, i) => ({ ...frame, durationMs: frameDurationMs ?? frames[i]!.durationMs }));
+  const { graphic, rects } = ppaeStrip(frames, size, frames.map((_, i) => `f${i + 1}`), undefined, minColors);
+  const timed = rects.map((frame, i) => ({ ...frame, durationMs: i === frameEdit?.index
+    ? frameEdit.durationMs : frameDurationMs ?? frames[i]!.durationMs }));
   let totalDurationMs = 0;
   const markers = timed.flatMap((frame, index) => {
     const atMs = totalDurationMs;
