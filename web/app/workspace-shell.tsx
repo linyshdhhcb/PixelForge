@@ -1,0 +1,161 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { WorkspaceIcon as Icon } from "./workspace-icon";
+
+type Locale = "zh-CN" | "en";
+type WorkspaceState = { locale: Locale; hash: string; query: string; searchRequested: boolean; finishSearch: () => void };
+const WorkspaceContext = createContext<WorkspaceState | null>(null);
+
+export function useWorkspace() {
+  const workspace = useContext(WorkspaceContext);
+  if (!workspace) throw new Error("Workspace layout is missing");
+  return workspace;
+}
+
+const copy = {
+  "zh-CN": {
+    product: "AI 游戏资产工厂", home: "首页", factory: "资产工厂", pipeline: "生产流水线",
+    quality: "质量检测", mcp: "MCP 接入", planned: "规划中", exports: "导出中心", search: "搜索项目或模板…",
+    language: "切换语言", workspace: "本地工作区", menu: "菜单",
+  },
+  en: {
+    product: "AI Game Asset Studio", home: "Home", factory: "Asset Studio", pipeline: "Pipeline",
+    quality: "Quality checks", mcp: "MCP Integration", planned: "Planned", exports: "Exports", search: "Search projects or templates…",
+    language: "Switch language", workspace: "Local workspace", menu: "Menu",
+  },
+} as const;
+const studioLinks = [
+  ["factory", "layers", "#plan"], ["pipeline", "pipeline", "#run-history"], ["quality", "shield", "#quality"],
+  ["mcp", "link", null], ["exports", "download", "#download"],
+] as const;
+const languageKey = "pixelforge.language";
+
+function watchHash(update: () => void) {
+  window.addEventListener("hashchange", update);
+  window.addEventListener("popstate", update);
+  return () => {
+    window.removeEventListener("hashchange", update);
+    window.removeEventListener("popstate", update);
+  };
+}
+
+export function WorkspaceShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [locale, setLocale] = useState<Locale>("zh-CN");
+  const [query, setQuery] = useState("");
+  const [searchRequested, setSearchRequested] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const hash = useSyncExternalStore(watchHash, () => window.location.hash, () => "");
+  const t = copy[locale];
+  const studio = pathname === "/studio";
+  const current = studio
+    ? studioLinks.find(([, , anchor]) => anchor === hash)?.[0] ?? "factory"
+    : pathname === "/" ? "home" : null;
+
+  useEffect(() => {
+    let preferred: Locale = navigator.language.startsWith("zh") ? "zh-CN" : "en";
+    try {
+      const saved = localStorage.getItem(languageKey);
+      if (saved === "zh-CN" || saved === "en") preferred = saved;
+    } catch {}
+    setLocale(preferred);
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setMenuOpen(false);
+        search.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
+  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !sidebar.current?.contains(event.target)) setMenuOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      if (sidebar.current?.contains(document.activeElement)) menuButton.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menuOpen]);
+
+  function changeLocale(next: Locale) {
+    setLocale(next);
+    try { localStorage.setItem(languageKey, next); } catch {}
+  }
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSearchRequested(true);
+    if (pathname !== "/") router.push("/");
+  }
+
+  return (
+    <WorkspaceContext.Provider value={{ locale, hash, query, searchRequested, finishSearch: () => setSearchRequested(false) }}>
+      <div className="pf-shell">
+        <aside className="pf-sidebar" ref={sidebar}>
+          <Link className="pf-brand" href="/" onNavigate={() => setMenuOpen(false)}>
+            <img width={48} height={48} src="/home/mark.svg" alt="" />
+            <span><strong>PixelForge<Icon name="sparkle" /></strong><small>{t.product}</small></span>
+          </Link>
+          <button ref={menuButton} type="button" className="pf-mobile-menu" aria-controls="workspace-navigation"
+            aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}>
+            <Icon name={menuOpen ? "close" : "menu"} />{t.menu}
+          </button>
+          <nav id="workspace-navigation" className="pf-navigation" data-open={menuOpen} aria-label={t.workspace}>
+            <Link href="/" onNavigate={() => setMenuOpen(false)} aria-current={current === "home" ? "page" : undefined}><Icon name="home" /><span>{t.home}</span></Link>
+            {studioLinks.map(([label, icon, anchor]) => {
+              const content = <><Icon name={icon} /><span>{t[label]}</span></>;
+              const active = current === label ? label === "factory" ? "page" : "location" : undefined;
+              if (!anchor) return <span key={label} className="pf-nav-planned" aria-disabled="true"><Icon name={icon} /><span>{t[label]}<small>{t.planned}</small></span></span>;
+              return <Link key={label} href={studio ? anchor : `/studio${anchor}`} aria-current={active}
+                onNavigate={event => {
+                  setMenuOpen(false);
+                  if (!studio) return;
+                  event.preventDefault();
+                  if (hash === anchor) document.getElementById(anchor.slice(1))?.scrollIntoView();
+                  else window.location.hash = anchor;
+                }}>{content}</Link>;
+            })}
+          </nav>
+          <div className="pf-sidebar-art" aria-hidden="true" />
+        </aside>
+        <div className="pf-page">
+          <header className="pf-toolbar">
+            <form className="pf-search" onSubmit={submitSearch} role="search">
+              <Icon name="search" />
+              <input ref={search} type="search" aria-label={t.search} value={query} onChange={event => setQuery(event.target.value)} placeholder={t.search} />
+              <kbd aria-hidden="true">Ctrl K</kbd>
+            </form>
+            <div className="pf-toolbar-end">
+              <span className="pf-workspace"><Icon name="folder" />{t.workspace}</span>
+              <div className="pf-languages" role="group" aria-label={t.language}>
+                <button type="button" lang="zh-CN" aria-pressed={locale === "zh-CN"} onClick={() => changeLocale("zh-CN")}>中文</button>
+                <button type="button" lang="en" aria-label="English" aria-pressed={locale === "en"} onClick={() => changeLocale("en")}>EN</button>
+              </div>
+            </div>
+          </header>
+          {children}
+        </div>
+      </div>
+    </WorkspaceContext.Provider>
+  );
+}
