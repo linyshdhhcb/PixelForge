@@ -22,10 +22,17 @@
   align-items: start;
 }
 .pf-main { min-width: 0; container-type: inline-size; }
-.pf-hero { position: relative; isolation: isolate; padding: 0 5px 1px; }
+.pf-hero {
+  --pf-hero-gutter: 5px;
+  --pf-hero-art-end: -8px;
+  position: relative;
+  isolation: isolate;
+  padding: 0 var(--pf-hero-gutter) 1px;
+}
 .pf-hero-art {
   position: absolute;
-  inset: -25px -8px auto 25%;
+  inset-block-start: -25px;
+  inset-inline: 25% var(--pf-hero-art-end);
   height: 184px;
   z-index: -1;
   overflow: hidden;
@@ -51,6 +58,7 @@
 .pf-brief {
   display: grid;
   position: relative;
+  margin-inline-end: calc(var(--pf-hero-art-end) - var(--pf-hero-gutter));
   min-height: 140px;
   padding: 11px 11px 10px clamp(43px, 4.15vw, 72px);
   border: 2px solid transparent;
@@ -230,7 +238,7 @@
 @media (max-width: 1130px) {
   .pf-dashboard { grid-template-columns: minmax(0, 1fr); padding-inline: 20px; }
   .pf-features { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 15px; }
-  .pf-hero-art { inset-inline-end: 0; }
+  .pf-hero { --pf-hero-art-end: 0px; }
 }
 @media (max-width: 850px) {
   .pf-dashboard { padding-inline: 16px; padding-top: 21px; }
