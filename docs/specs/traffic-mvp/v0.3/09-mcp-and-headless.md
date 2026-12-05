@@ -29,3 +29,17 @@ Codex、Claude Code 等外部 Agent 可以查询项目能力、提交文字需�
 | PF-09-D | 跨项目、路径越界和越权调用被工具端拒绝。验证配置复制出的示例启动方式与接入中心显示一致。 |
 
 归档客户端实际记录、可复制的无密钥示例和产物文件。远程 MCP 按届时部署权限与互操作需求单独评估。
+
+## 2026-12-05 实现与验证记录
+
+MCP 接入页生成项目专用的 Codex TOML 和 Claude Code JSON。启动方通过 `PIXELFORGE_MCP_PROJECT_ID` 设定单一项目，默认 API 地址为 `http://127.0.0.1:3000`。CLI 与 TypeScript SDK 使用同一 API。设置 `PIXELFORGE_LOCAL_ACCESS_TOKEN` 的受控实例要求客户端进程获得同一访问令牌。
+
+```text
+bun run cli prj_PROJECT project.describe
+bun run cli prj_PROJECT asset.search '{"family":"character","status":"approved"}'
+bun run cli prj_PROJECT asset.download '{"fileId":"fil_FILE","format":"png"}' --output cat.png
+```
+
+仓库内 TypeScript 可使用 `src/client/index.ts` 的 `PixelForgeClient`。规划通过 `asset.plan` 接收文本和预算，确认通过 `asset.generate` 返回任务 ID。随后查询 `job.events`、`asset.validate` 和 `asset.download`。下载文件可通过 SDK、CLI 或获得授权的 HTTP 客户端读取。CLI 的 `--output` 要求使用新文件路径。
+
+Claude Code 2.1.292 在纯 MCP 流程中提交中文需求，PixelForge 使用 DeepSeek 规划、PPAE 生成 4 帧 32 px 南向行走小猫，质检通过，下载 PNG 的 SHA-256 与产物记录一致。证据保存在 `artifacts/qa/batch-09/live-headless/`。自动化回归另外核对了 CLI、MCP、SDK 查询的一致性、同键重放、项目隔离和路径越界拒绝。

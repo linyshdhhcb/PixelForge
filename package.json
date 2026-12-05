@@ -19,7 +19,9 @@
     "db:migrate": "bun scripts/migrate.ts",
     "web:dev": "bun run --cwd web dev",
     "web:build": "bun run --cwd web build",
-    "web:start": "bun run --cwd web start"
+    "web:start": "bun run --cwd web start",
+    "mcp": "bun src/client/mcp.ts",
+    "cli": "bun src/client/cli.ts"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0",
