@@ -31,6 +31,7 @@
         "react-dom": "19.3.1",
       },
       "devDependencies": {
+        "@playwright/test": "1.65.2",
         "@types/node": "26.6.6",
         "@types/react": "19.3.0",
         "@types/react-dom": "19.3.0",
@@ -198,6 +199,8 @@
     "@pixelforge/web": ["@pixelforge/web@workspace:web"],
 
     "@pixelproject/ppae": ["@pixelproject/ppae@vendor/ppae/pixelproject-ppae-0.2.0-alpha.1.tgz", {}, "sha512-b9Lnmp8083p1u+N20Tv1u2A3dRc123tyT5AqS96NVhrVipKTGtYLpiJYkkQ9vuAVxgP4lmHr+XWkXqwRKYxGnQ=="],
+
+    "@playwright/test": ["@playwright/test@1.65.2", "", { "dependencies": { "playwright": "1.65.2" }, "bin": { "playwright": "cli.js" } }, "sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
@@ -428,6 +431,10 @@
     "pino-std-serializers": ["pino-std-serializers@7.1.0", "", {}, "sha512-BndPH67/JxGExRgiX1dX0w1FvZck5Wa4aal9198SrRhZjH3GxKQUKIBnYJTdj2HDN3UQAS06HlfcSbQj2OHmaw=="],
 
     "pixelbolt": ["pixelbolt@0.23.0", "", { "bin": { "pixelbolt": "bin/pixelbolt.js", "pixelforge": "bin/pixelforge.js" } }, "sha512-uozk4e8X2ZilkNLy05XcmeMbEoe7u/ruGFEReSzJPx+HQq+71w5zgvLd6VkCmZ/zRdqm7UKQSQ3UN7rYiCpS2A=="],
+
+    "playwright": ["playwright@1.65.2", "", { "dependencies": { "playwright-core": "1.65.2" }, "bin": { "playwright": "cli.js" } }, "sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w=="],
+
+    "playwright-core": ["playwright-core@1.65.2", "", { "bin": { "playwright-core": "cli.js" } }, "sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA=="],
 
     "postcss": ["postcss@8.5.23", "", { "dependencies": { "nanoid": "^3.3.16", "picocolors": "^1.1.1", "source-map-js": "^1.2.1" } }, "sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg=="],
 

@@ -43,7 +43,17 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 ## 前端开发必用技能
 
 - 任何涉及 `web/` 前端的开发任务都必须先读取并使用 `gemini-frontend-design`，包括页面、组件、样式、交互和布局的新增、修改及修复。本机技能文件为 `C:/Users/a1830/.agents/skills/gemini-frontend-design/SKILL.md`。其他环境按技能名定位其 `SKILL.md`。
-- 按任务范围应用技能，遵循用户已确认的原型和现有设计约定。涉及可见界面的变更，交付前按技能要求在浏览器中检查桌面和移动端的实际效果。
+- React / Next.js 页面、组件或取数逻辑改动必须应用 [`vercel-react-best-practices`](https://skills.sh/vercel-labs/agent-skills/vercel-react-best-practices)。
+- 界面改动必须用 [`web-design-guidelines`](https://skills.sh/vercel-labs/agent-skills/web-design-guidelines) 检查布局、可访问性、键盘操作和组件状态。
+- 改动动效、悬停、按压、拖拽、弹窗等交互时，必须应用 [`emil-design-eng`](https://github.com/emilkowalski/skills/tree/main/skills/emil-design-eng)。
+- 浏览器验证使用 Microsoft 官方 [`playwright-cli`](https://playwright.dev/agent-cli/skills) 技能和仓库的 Playwright Test 套件。优先读取环境中的 `SKILL.md`，也可读取上述上游来源。
+
+## 前端验收
+
+- 每次前端改动交付前，必须运行 `bun run --cwd web test:e2e`，通过桌面 Chromium 和 390 × 844 移动 WebKit 两组测试。首次安装浏览器运行 `bun run --cwd web playwright install chromium webkit`。
+- 在两种视口检查受影响页面。检查横向溢出、文字截断、导航、表单和触控行为。涉及可见变化时检查实际截图，覆盖桌面首屏、滚动状态及移动端。对本次改动涉及的关键交互验证正常路径和相关边界状态。
+- 自动化用例位于 `web/e2e/`，覆盖首页到资产工厂的导航和项目流程，包括规划、提交生成、质检、预览和下载。用例使用隔离的 API 样例数据，无需模型密钥。修改相关流程时同步更新对应断言。模型和素材质量按项目生产流程独立验收。
+- 前端交付前须报告两个视口和受影响交互的本地验证结果。
 
 ## 启动与验收
 

@@ -6,6 +6,7 @@
 # 前端与后端的依赖、构建结果和编译缓存
 node_modules/
 .next/
+/web/.next-e2e/
 next-env.d.ts
 /out/
 /dist/
