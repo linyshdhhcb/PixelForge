@@ -35,6 +35,6 @@ for await (const line of createInterface({ input: process.stdin })) {
       const answer = await client.callTool({ name: tools[0]!.name, arguments: { token } });
       if (answer.isError) throw Error("Probe failed");
     } finally { await client.close(); }
-    reply({ id: rpc.id, result: { stopReason: "end_turn" } });
+    if (!process.argv.includes("--hang-after-result")) reply({ id: rpc.id, result: { stopReason: "end_turn" } });
   }
 }

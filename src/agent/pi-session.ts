@@ -8,7 +8,7 @@ import { z } from "zod";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
-import { measure } from "@/server/observability";
+import { elapsedMs, measure } from "@/server/observability";
 import { reservePlannerSession } from "@/server/trial-quota";
 
 import type { Provider } from "@/contracts/runtime-settings";
@@ -87,9 +87,11 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     return `${review.feedback}\nSubmit one revised drawing using ${input.toolName}. Keep the brief's identity and the strong parts of the first draft.`;
   }
   if (input.execution?.agent.mode === "local") {
+    const started = performance.now();
     await runAcp(input.execution.agent.command, { instruction: input.instruction, context: input.context,
       tool: { name: input.toolName, description: input.description, inputSchema: parameters }, submit,
-      hasResult: () => !!selection.best }, input.signal);
+      hasResult: () => !!selection.best, isComplete: () => Boolean(finished()),
+      onAccepted: () => { attributes.resultAcceptedMs = elapsedMs(started); } }, input.signal);
     return { value: selection.best!.value, model: identity, draftsReviewed: selection.draftsReviewed };
   }
   const configuredProvider: Provider | undefined = input.execution?.chat;

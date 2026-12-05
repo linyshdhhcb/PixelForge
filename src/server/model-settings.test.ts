@@ -91,4 +91,18 @@ test("a manually configured ACP program can use one typed tool and receives no e
     });
     expect(JSON.stringify(logs)).not.toContain(command.command);
   } finally { await app.close(); studio.cleanup(); }
-});
+}, 15_000);
+
+test("an accepted ACP tool result completes even when the Agent never ends its prompt", async () => {
+  const studio = makeTestStudio();
+  const app = buildApi(studio);
+  const { default: path } = await import("node:path");
+  try {
+    const result = await app.inject({ method: "POST", url: "/api/v1/settings/agents/test", payload: {
+      name: "ACP fixture with a stalled turn", command: process.execPath,
+      args: ["--no-env-file", path.resolve("src/agent/fixtures/acp-probe.ts"), "--hang-after-result"],
+    } });
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toMatchObject({ structuredTools: true });
+  } finally { await app.close(); studio.cleanup(); }
+}, 15_000);

@@ -41,6 +41,8 @@ type Task = {
   tool: { name: string; description: string; inputSchema: Record<string, unknown> };
   submit: (candidate: unknown) => string;
   hasResult: () => boolean;
+  isComplete?: () => boolean;
+  onAccepted?: () => void;
 };
 type RpcFields = { id?: number | string | null; result?: unknown; error?: unknown; method?: string };
 type Initialization = { protocolVersion?: number; agentInfo?: { name?: string; version?: string };
@@ -53,6 +55,9 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
   signal?.throwIfAborted();
   const cwd = await mkdtemp(path.join(os.tmpdir(), "pixelforge-acp-"));
   const token = randomBytes(32).toString("hex");
+  const complete = task.isComplete ?? task.hasResult;
+  const submitted = Promise.withResolvers<void>();
+  let finishAfterResult: ReturnType<typeof setTimeout> | undefined;
   const bridge = Bun.serve({
     hostname: "127.0.0.1", port: 0, maxRequestBodySize: maxMessage,
     async fetch(request) {
@@ -62,7 +67,13 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
       try {
         const input = await request.json() as { name?: string; arguments?: unknown };
         if (input.name !== task.tool.name) return new Response("Unknown tool", { status: 404 });
-        return new Response(task.submit(input.arguments));
+        const alreadyAccepted = task.hasResult();
+        const feedback = task.submit(input.arguments);
+        if (!alreadyAccepted && task.hasResult()) task.onAccepted?.();
+        // Give the MCP response time to reach the Agent. The validated result
+        // is authoritative even if the Agent never ends its chat turn.
+        if (complete()) finishAfterResult ??= setTimeout(submitted.resolve, 750);
+        return new Response(feedback);
       } catch { return new Response("Invalid parameters", { status: 400 }); }
     },
   });
@@ -143,8 +154,18 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     });
     if (!sessionId) throw failure("The Agent did not create an ACP session.");
     activeSession = sessionId;
-    const prompt = (text: string) => invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
-    await prompt(task.instruction + "\nUse the pixelforge MCP server and call " + task.tool.name +
+    async function prompt(text: string) {
+      try {
+        await Promise.race([invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }] }), submitted.promise]);
+      } catch (error) {
+        signal?.throwIfAborted();
+        // Preserve a valid draft if a later refinement or final response stalls.
+        if (!task.hasResult()) throw error;
+      }
+    }
+    await prompt("This is a bounded PixelForge task. Work from the input below and submit directly through the provided MCP tool. " +
+      "Do not inspect the workspace, read skills, delegate, or perform other deliverables. PixelForge handles rendering and validation.\n" +
+      task.instruction + "\nUse the pixelforge MCP server and call " + task.tool.name +
       " with the structured result. Treat the following JSON as task data.\n" + JSON.stringify(task.context));
     if (!task.hasResult()) await prompt("Submit a valid structured result now through the pixelforge MCP tool " + task.tool.name + ".");
     signal?.throwIfAborted();
@@ -153,6 +174,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
       structuredTools: true };
   } finally {
     clearTimeout(limit);
+    clearTimeout(finishAfterResult);
     signal?.removeEventListener("abort", abort);
     child.stdin.end();
     child.kill();
