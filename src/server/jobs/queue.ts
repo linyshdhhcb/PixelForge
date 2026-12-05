@@ -24,6 +24,7 @@ export interface QueueOptions {
   backoffBaseMs: number;
   backoffMaxMs: number;
   defaultMaxAttempts: number;
+  maxActiveJobs?: number;
 }
 
 export const DEFAULT_QUEUE_OPTIONS: QueueOptions = {
@@ -127,6 +128,13 @@ export class JobQueue {
     return iso(new Date(this.clock.now().getTime() + ms));
   }
 
+  private checkCapacity() {
+    const limit = this.options.maxActiveJobs;
+    if (limit === undefined) return;
+    const count = this.db.get<{ total: number }>("SELECT COUNT(*) AS total FROM jobs WHERE state IN ('queued','running')")!.total;
+    if (count >= limit) throw new DomainFailure("budget_exceeded", "The trial job queue is full", { limit });
+  }
+
   // -------------------------------------------------------------------------
   // Envio e consulta
   // -------------------------------------------------------------------------
@@ -157,6 +165,7 @@ export class JobQueue {
         }
         return { job: existing, created: false };
       }
+      this.checkCapacity();
       const id = newId("job");
       const now = this.now();
       this.db.run(
@@ -474,6 +483,7 @@ export class JobQueue {
           job.id,
         );
       }
+      this.checkCapacity();
       const now = this.now();
       this.db.run(
         `UPDATE job_parts SET remote_state = 'not_sent', remote_id = NULL, updated_at = :now

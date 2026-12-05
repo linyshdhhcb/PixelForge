@@ -40,7 +40,7 @@ export function openStudio(opts: { config?: StudioConfig; clock?: Clock; queue?:
     db,
     clock,
     blobs: new BlobStore(config.paths.blobs, path.join(config.paths.staging, "tmp"), config.minFreeBytes),
-    queue: new JobQueue(db, clock, { leaseMs: config.leaseMs, ...opts.queue }),
+    queue: new JobQueue(db, clock, { leaseMs: config.leaseMs, maxActiveJobs: config.maxActiveJobs, ...opts.queue }),
   };
 }
 

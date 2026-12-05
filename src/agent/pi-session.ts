@@ -8,6 +8,7 @@ import { z } from "zod";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
+import { reservePlannerSession } from "@/server/trial-quota";
 
 const providerId = "pixelforge";
 
@@ -44,6 +45,7 @@ export async function runPlanner<T>(input: {
 }): Promise<{ value: T; model: ReturnType<typeof activePlannerModel> }> {
   const config = configuration();
   input.signal?.throwIfAborted();
+  reservePlannerSession(input.dataDir);
   const agentDir = path.join(input.dataDir, "agent");
   const runtime = await ModelRuntime.create({
     authPath: path.join(agentDir, "auth.json"), modelsPath: null, refreshOnCreate: false,

@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { type Locale, type LocalizedText, LOCALE_COOKIE, cookieValue, isLocalized, negotiateLocale, tx } from "@/i18n/locales";
 import type { z } from "zod";
@@ -77,7 +78,16 @@ function localeOf(req: FastifyRequest): Locale {
 }
 
 export function configureHttp(app: FastifyInstance): void {
-  app.addHook("onRequest", async (req) => checkRequestOrigin(req));
+  const token = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN;
+  if (token !== undefined && !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error("Invalid PixelForge API access token");
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  const expected = token && digest(`Bearer ${token}`);
+  app.addHook("onRequest", async (req) => {
+    checkRequestOrigin(req);
+    if (expected && !timingSafeEqual(expected, digest(req.headers.authorization ?? ""))) {
+      throw new HttpError(401, "authentication_required", "A valid PixelForge API access token is required");
+    }
+  });
 
   // Os clientes anteriores podiam enviar JSON sem declarar Content-Type.
   const parseJson = app.getDefaultJsonParser("error", "error");

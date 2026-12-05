@@ -40,3 +40,50 @@
 | PF-10-F | 完成中文、英文、桌面、移动和键盘路径复核，检查 UI 图标的实际资源路径。至少一个真实外部 Agent 在无 Web 参与时完成交付。 |
 
 目标值以上架实测为准。归档模型、Skills、Profile、引擎与代码版本、计划、任务序列、质量报告、素材许可、文件摘要、故障演练和实测指标。发现阻断问题时记录修复并复跑受影响的链路。
+
+## 受控试用部署
+
+每位参与者使用独立的 HTTPS 主机名、Web 端口、API 端口、数据目录和 API 令牌。该目录包含独立 SQLite、CAS、暂存和导出文件。API、Worker 使用同一目录。Next.js 通过同源代理访问该参与者的 API，Fastify 只监听回环地址。
+
+| 环节 | 配置 |
+| --- | --- |
+| API、Worker | 设置 `PIXELFORGE_DATA_DIR`、`PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS`、`PIXELFORGE_TRIAL_MAX_PLANNER_SESSIONS`，执行 `bun run db:migrate`，再启动服务 |
+| 浏览器同源入口 | Web 设置参与者专用 `PIXELFORGE_API_ORIGIN`、`PIXELFORGE_WEB_ORIGIN`，并设置与 API 相同的 `PIXELFORGE_LOCAL_ACCESS_TOKEN` |
+| 客户端、MCP | 启动进程携带对应访问令牌和项目 ID，服务按目录和项目归属解析资源 |
+| HTTPS 网关 | 为每个主机单独启用访问认证。限制对外入口为 HTTPS，网关后端只使用回环端口 |
+| 费用与资源 | 按参与者限制规划会话和排队任务，按部署合计设置模型服务商额度、磁盘配额和一个 Worker 的并发。规划会话上限包含 API 与 Worker 的消耗 |
+
+例如用 Caddy 2.8 以上版本为单个试用会话配置认证和代理。实际主机名、口令散列和端口由部署者配置。启动 Next.js 时使用与代理一致的独立端口。[Caddy 认证](https://caddyserver.com/docs/caddyfile/directives/basic_auth) · [Caddy 代理](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+
+```caddy
+trial-01.example.test {
+    basic_auth {
+        participant {$PIXELFORGE_TRIAL_01_PASSWORD_HASH}
+    }
+    reverse_proxy 127.0.0.1:3111 {
+        header_up -Authorization
+    }
+}
+```
+
+在部署完成后，分别以两个不同参与者登录，交叉请求资产、任务、JSON 和导出链接，核对各自数据库与存储路径。试用结束导出匿名观察记录，再按约定删除整个独立会话目录。
+
+## 汇总实测
+
+`bun run pilot:report <evidence.json> <独立数据目录> [其他目录...]` 从技术样本数据库核对真实模型计划、任务状态、发布事件与首张预览时点。记录规划耗时、排队与执行时间、独立下载时间和已知费用。缺少实测费用的条目记录 `null`。P90 从本次实际样本计算。
+
+每个参与者记录匿名 ID、语言、是否独立完成、用时和停下步骤。外部参与者记录与本地模型回归分别归档。发布前仍需要落实受控主机和 5 位真实首次用户试用。
+
+## 2026-12-05 本地验收
+
+修复地图图层质检范围和 Windows 下 SpriteKiln 的长路径后，重新并行提交 20 条中英文真实请求。首轮 19 项通过。蓝色水晶药水瓶一次绘制调用返回状态不明，经确认后沿原任务恢复。重试后全部 20 项均有可下载产物与通过的阻断质检。三份静态素材的 PNG、WebP、JPEG、SVG 共 12 份通过独立解码。动画、特效和地图 JSON 通过独立解析。
+
+| 技术指标 | 本次实测 |
+| --- | --- |
+| 静态道具首张可预览 P90 | 18.35 秒，2 项首轮合格样本 |
+| 角色动画首张可预览 P90 | 15.09 秒，8 项首轮合格样本 |
+| 浏览器与外部 Agent | 14 项桌面 Chromium、移动 WebKit 测试通过。Claude Code 纯 MCP 完成交付 |
+| 模型费用 | 本次记录按未知保留，未获得逐请求账单 |
+| 真实首次用户 | 尚未安排，发布验收待完成 |
+
+数据保存在 `artifacts/qa/batch-10/local-1796457415596/`，包含首轮汇总、20 个用例的任务及产物摘要、失败样本复验和实际下载文件。P90 采用本轮首批合格样本的首个产物时间，去除用户确认等待。

@@ -21,6 +21,7 @@ export interface StudioConfig {
   minFreeBytes: number;
   /** Prazo da reserva de um job; o worker renova a cada terço. */
   leaseMs: number;
+  maxActiveJobs?: number;
 }
 
 /** Os comandos do Bun são executados na raiz do repositório. */
@@ -45,6 +46,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): StudioConfig {
     paths: resolvePaths(dataDir),
     minFreeBytes: Number(env.PIXELFORGE_MIN_FREE_BYTES ?? 256 * 1024 * 1024),
     leaseMs: Number(env.PIXELFORGE_LEASE_MS ?? 30_000),
+    maxActiveJobs: trialLimit(env.PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS, "PIXELFORGE_TRIAL_MAX_ACTIVE_JOBS"),
   };
+}
+
+export function trialLimit(value: string | undefined, name: string) {
+  if (value === undefined) return undefined;
+  const count = Number(value);
+  if (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(count)) throw new Error(`Invalid ${name}`);
+  return count;
 }
 

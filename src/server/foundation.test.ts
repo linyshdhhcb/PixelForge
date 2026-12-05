@@ -4,6 +4,9 @@ import { readZip } from "@/lib/zip";
 import { buildApi } from "./api";
 import { createAsset, getRevision, publishRevision, reviewRevision } from "./catalog/catalog";
 import { makeTestStudio } from "./testing";
+import { reservePlannerSession } from "./trial-quota";
+import { JobQueue } from "./jobs/queue";
+import { createProject } from "./catalog/projects";
 
 test.each(["portable-v1", "godot-v1"] as const)("queues and downloads a sprite and clip as %s", async (profile) => {
   const studio = makeTestStudio();
@@ -102,6 +105,39 @@ test("rejects invalid hosts, cross-origin mutations and invalid request bodies",
     expect(emptyRetry.statusCode).toBe(404);
     expect(emptyRetry.json().code).toBe("not_found");
   } finally {
+    await api.close();
+    studio.cleanup();
+  }
+});
+
+test("enforces optional API credentials and shared trial limits without charging an idempotent replay", async () => {
+  const studio = makeTestStudio();
+  const priorToken = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN;
+  const priorLimit = process.env.PIXELFORGE_TRIAL_MAX_PLANNER_SESSIONS;
+  const token = "local-trial-test-non-secret-token-42";
+  process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN = token;
+  process.env.PIXELFORGE_TRIAL_MAX_PLANNER_SESSIONS = "1";
+  const api = buildApi(studio);
+  try {
+    const url = "/api/v1/projects";
+    expect((await api.inject(url)).statusCode).toBe(401);
+    expect((await api.inject({ url, headers: { authorization: "Bearer bad" } })).statusCode).toBe(401);
+    expect((await api.inject({ url, headers: { authorization: `Bearer ${token}` } })).statusCode).toBe(200);
+    reservePlannerSession(studio.config.paths.dataDir);
+    expect(() => reservePlannerSession(studio.config.paths.dataDir)).toThrow(/limit is exhausted/);
+    const project = createProject(studio.db, studio.clock, { name: "Trial quotas" });
+    const queue = new JobQueue(studio.db, studio.clock, { maxActiveJobs: 1 });
+    const request = { projectId: project.id, kind: "generation", request: {}, idempotencyKey: "trial-a" } as const;
+    const first = queue.enqueue(request);
+    expect(queue.enqueue(request)).toMatchObject({ job: { id: first.job.id }, created: false });
+    expect(() => queue.enqueue({ ...request, idempotencyKey: "trial-b" })).toThrow(/queue is full/);
+    queue.requestCancel(project.id, first.job.id);
+    expect(queue.enqueue({ ...request, idempotencyKey: "trial-b" }).created).toBe(true);
+  } finally {
+    if (priorToken === undefined) delete process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN;
+    else process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN = priorToken;
+    if (priorLimit === undefined) delete process.env.PIXELFORGE_TRIAL_MAX_PLANNER_SESSIONS;
+    else process.env.PIXELFORGE_TRIAL_MAX_PLANNER_SESSIONS = priorLimit;
     await api.close();
     studio.cleanup();
   }
