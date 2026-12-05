@@ -142,6 +142,7 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }, 
   await page.getByRole("button", { name: /铜边宝箱 · 打开状态/ }).click();
   const image = page.getByRole("img", { name: "铜边宝箱 · 打开状态" });
   await expect(image).toBeVisible();
+  await expect(page.getByRole("button", { name: "下载 GIF 动画" })).toHaveCount(0);
   await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(16);
   await expectNoHorizontalOverflow(page);
 
@@ -154,6 +155,52 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }, 
   await page.getByRole("button", { name: "下载图片" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe("pixelforge-chest-open.svg");
+  expect(await file.failure()).toBeNull();
+});
+
+test("动画详情区分 GIF 播放文件、精灵图集和动画数据", async ({ page, isMobile }, testInfo) => {
+  const project = recentProject.id;
+  const statusUrl = `/api/v1/projects/${project}/generation/asset-runs/job_animation`;
+  await page.route(`**/api/v1/projects/${project}/generation/workspace`, route => route.fulfill({ json: {
+    project: recentProject, plan: null, runs: [{ id: "job_animation", planId: null, statusUrl, state: "succeeded" }],
+  } }));
+  await page.route("**" + statusUrl, route => route.fulfill({ json: {
+    job: { id: "job_animation", state: "succeeded", actions: {} }, slots: [{ id: "circle:sequence",
+      name: "修复法阵", label: "完整序列", profile: "effect", effectStage: "sequence", artifact: {
+        fileId: "fil_animation", title: "修复法阵 · 完整序列", width: 32, height: 16,
+        metadataFileId: "fil_timing", preview: { kind: "animation", playback: "once", frames: [
+          { name: "first", rect: [0, 0, 16, 16], durationMs: 40 },
+          { name: "second", rect: [16, 0, 16, 16], durationMs: 60 },
+        ] },
+      },
+    }],
+  } }));
+  await page.route("**" + statusUrl + "/qa", route => route.fulfill({ json: { slots: [], findings: [] } }));
+  await page.route("**/media/fil_animation", route => route.fulfill({
+    contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+  }));
+  await page.route("**/media/fil_animation/download?*", route => {
+    expect(new URL(route.request().url()).searchParams.get("format")).toBe("gif");
+    return route.fulfill({ contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64") });
+  });
+  await page.goto(`/studio?project=${project}#results`);
+  const detail = page.getByRole("region", { name: "素材详情" });
+  await expect(detail).toContainText("单帧尺寸");
+  await expect(detail).toContainText("精灵图集尺寸");
+  await expect(detail).toContainText("总时长");
+  await expect(detail).toContainText("100 ms");
+  await expect(detail.getByRole("group", { name: "精灵图集格式" })).toBeVisible();
+  await expect(detail.getByRole("button", { name: "下载精灵图集" })).toBeVisible();
+  await expect(detail.getByRole("link", { name: "下载动画数据（JSON）" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await detail.scrollIntoViewIfNeeded();
+  await testInfo.attach("动画素材下载", { body: await page.screenshot(), contentType: "image/png" });
+  const downloadEvent = page.waitForEvent("download");
+  const gif = detail.getByRole("button", { name: "下载 GIF 动画" });
+  if (isMobile) await gif.tap();
+  else await gif.click();
+  const file = await downloadEvent;
+  expect(file.suggestedFilename()).toBe("pixelforge-circle-sequence.gif");
   expect(await file.failure()).toBeNull();
 });
 

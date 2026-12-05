@@ -31,7 +31,9 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
     title: "title" in legacy.spec ? legacy.spec.title : t.templates[legacy.spec.template] });
   const mediaBase = `/api/v1/projects/${projectId}/media`;
   const layers = selected?.preview?.kind === "layers" ? selected.auxiliary?.find(file => file.key === "layers") : undefined;
-  const frames = selected?.preview?.kind === "animation" ? selected.preview.frames : [];
+  const animation = selected?.preview?.kind === "animation" ? selected.preview : null;
+  const frames = animation?.frames ?? [];
+  const duration = frames.reduce((sum, item) => sum + (item.durationMs ?? 100), 0);
   const frame = frames[0]?.rect;
   const frameSize = frame && frames.every(item => item.rect[2] === frame[2] && item.rect[3] === frame[3]) ? frame : undefined;
   const fileName = `pixelforge-${selected?.slotId.replaceAll(":", "-") ?? "prop"}`;
@@ -76,13 +78,20 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
           <div><h3>{selected?.name || result.title}</h3>{selected?.label && <p>{selected.label}</p>}</div>
         </div>
         <dl className="pf-detail-facts">
-          {selected?.profile && <div><dt>{t.scope}</dt><dd>{t.profiles[selected.profile]}</dd></div>}
-          <div><dt>{ui.canvasSize}</dt><dd>{frameSize?.[2] ?? result.width} × {frameSize?.[3] ?? result.height} px</dd></div>
+          {selected?.profile && <div><dt>{ui.assetType}</dt><dd>{t.profiles[selected.profile]}</dd></div>}
+          <div><dt>{frameSize ? ui.frameSize : ui.canvasSize}</dt><dd>{frameSize?.[2] ?? result.width} × {frameSize?.[3] ?? result.height} px</dd></div>
           {frameSize && (frameSize[2] !== result.width || frameSize[3] !== result.height) &&
-            <div><dt>{t.atlas}</dt><dd>{result.width} × {result.height} px</dd></div>}
+            <div><dt>{ui.atlasSize}</dt><dd>{result.width} × {result.height} px</dd></div>}
           {pickedAction && <div><dt>{t.action}</dt><dd>{t.actions[pickedAction as keyof typeof t.actions] ?? pickedAction}</dd></div>}
           {pickedDirection && <div><dt>{t.direction}</dt><dd>{t.directions[pickedDirection as keyof typeof t.directions] ?? pickedDirection}</dd></div>}
-          {selected?.preview && <div><dt>{t.frame}</dt><dd>{selected.preview.frames.length}</dd></div>}
+          {animation && <>
+            <div><dt>{ui.frameCount}</dt><dd>{frames.length}</dd></div>
+            <div><dt>{ui.duration}</dt><dd>{new Intl.NumberFormat(ui.locale).format(duration)} ms</dd></div>
+            <div><dt>{ui.playback}</dt><dd>{animation.playback === "once" ? t.once : t.loop}</dd></div>
+          </>}
+          {!animation && selected?.preview && <div>
+            <dt>{selected.preview.kind === "tiles" ? t.tile : t.layer}</dt><dd>{selected.preview.frames.length}</dd>
+          </div>}
         </dl>
         <div className="pf-detail-divider"><h3><StudioIcon name="shield" />{ui.quality}</h3>
           <p data-tone={report?.state === "passed" && !warnings ? "good" : warnings ? "warning" : "neutral"}>
@@ -90,10 +99,12 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
           </p>
         </div>
         <div className="pf-detail-divider" id="download">
-          <ImageDownloads key={result.fileId} media={`${mediaBase}/${result.fileId}`} name={fileName} t={ui} segmented />
+          <ImageDownloads key={result.fileId} media={`${mediaBase}/${result.fileId}`} name={fileName} t={ui} segmented
+            atlas={Boolean(animation)} animatedGif={frames.length > 1 && Boolean(selected?.metadataFileId)} />
           <div className="downloads">
             {selected?.metadataFileId && <a className="outline"
-              href={`${mediaBase}/${selected.metadataFileId}/download?format=json&name=${fileName}`}>{t.metadata}</a>}
+              href={`${mediaBase}/${selected.metadataFileId}/download?format=json&name=${fileName}`}>
+              {animation ? ui.downloadAnimationData : t.metadata}</a>}
             {selected?.auxiliary?.map(file => <a key={file.fileId} className="outline"
               href={`${mediaBase}/${file.fileId}/download?format=png&name=${fileName}-${file.key}`}>{file.key === "atlas" ? t.mapAtlas : t.mapLayers}</a>)}
           </div>
