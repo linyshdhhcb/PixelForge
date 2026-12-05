@@ -40,12 +40,17 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 
-# 本地验收截图和压缩包，保留说明文档与正式发布素材
+# 本地验收截图、下载结果和运行数据，保留验收输入与说明文档
 /artifacts/qa/**/*.png
 /artifacts/qa/**/*.jpg
 /artifacts/qa/**/*.jpeg
 /artifacts/qa/**/*.webp
 /artifacts/qa/**/*.zip
+/artifacts/qa/**/*.json
+/artifacts/qa/**/*.svg
+/artifacts/qa/**/*.obone
+/artifacts/qa/**/session/
+/artifacts/qa/**/local-data/
 
 # 内部规划草稿与本地评估报告
 /plan/
