@@ -9,12 +9,18 @@ import { iso, parseJson } from "../util";
 import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, precedingSlotOutput, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
 import { lockedEngine, type RenderContext } from "./engines";
 import { recordGeneratedProp, stageProp } from "./publish-prop";
+import { executionById } from "../runtime-settings";
+import { imageIdentity } from "./image-engine";
 import { publishRiggedMotion } from "./publish-rigged-motion";
 
 export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
   const projectId = ctx.job.project_id;
-  const { plan, previousPlanId } = lookupAssetPlan(ctx.db, projectId, input.planId);
+  const { plan, previousPlanId, executionId } = lookupAssetPlan(ctx.db, projectId, input.planId);
+  if (input.executionId && input.executionId !== executionId) {
+    throw new DomainFailure("revision_conflict", "The queued executor does not match the asset plan.");
+  }
+  const execution = input.executionId ? executionById(ctx, input.executionId) : undefined;
   if (plan.digest !== input.digest) {
     throw new DomainFailure("revision_conflict", tx("Versão do plano mudou", "Plan revision changed"));
   }
@@ -122,7 +128,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       if (spent + modelRuns > input.modelRuns) {
         throw new DomainFailure("budget_exceeded", tx("Limite de chamadas do modelo atingido", "Model run budget exhausted"), { slotId: slot.id, spent });
       }
-      if (modelRuns > 0 && activePlannerModel().fingerprint !== input.planner.fingerprint) {
+      if (modelRuns > 0 && (execution?.production === "image" ? imageIdentity(execution) : activePlannerModel(execution)).fingerprint !== input.planner.fingerprint) {
         throw new DomainFailure("revision_conflict", tx("O modelo mudou desde a confirmação", "Model configuration changed since confirmation"));
       }
       ctx.queue.setStage(ctx.attempt, modelRuns > 0 ? "submit" : "process");
@@ -132,7 +138,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       spent += modelRuns;
       try {
         const recipe = await engine.prepare(slot.spec, {
-          dataDir: ctx.config.paths.dataDir, locale: input.locale, signal: ctx.signal,
+          dataDir: ctx.config.paths.dataDir, execution, locale: input.locale, signal: ctx.signal,
           dependencies,
           ...(previousMetadata && { readPreviousMetadata: async () => JSON.parse(new TextDecoder().decode(await previousMetadata())) }),
           async readDependencyMetadata(slotId) {

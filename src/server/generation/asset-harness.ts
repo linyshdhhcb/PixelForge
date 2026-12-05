@@ -15,6 +15,8 @@ import { jobView } from "../services";
 import type { Studio } from "../studio";
 import { iso, newId, parseJson } from "../util";
 import { engineCandidates, lockedEngine, routeEngine } from "./engines";
+import { executionById, freezeExecution } from "../runtime-settings";
+import { imageIdentity, imageRoute } from "./image-engine";
 
 export const AssetRunRequest = z.strictObject({
   type: z.literal("asset-plan/1"), planId: Id, digest: z.string().length(64), slots: z.array(Id).min(1).max(24),
@@ -22,33 +24,42 @@ export const AssetRunRequest = z.strictObject({
   outputBytes: z.number().int().min(1024).max(16 * 1024 * 1024),
   locale: z.enum(PROP_LOCALES),
   planner: z.strictObject({ id: z.string(), fingerprint: z.string().length(64) }),
+  executionId: z.string().length(64).optional(),
 });
 export type AssetRunRequest = z.infer<typeof AssetRunRequest>;
 
 export function lookupAssetPlan(db: Db, projectId: string, planId: string) {
-  const row = db.get<{ plan_json: string; previous_id: string | null; locale: PlanBrief["locale"]; model_id: string | null; model_fingerprint: string | null }>(
-    "SELECT plan_json, previous_id, locale, model_id, model_fingerprint FROM asset_plans WHERE id = :id AND project_id = :project",
+  const row = db.get<{ plan_json: string; previous_id: string | null; locale: PlanBrief["locale"]; model_id: string | null; model_fingerprint: string | null; execution_id: string | null }>(
+    "SELECT plan_json, previous_id, locale, model_id, model_fingerprint, execution_id FROM asset_plans WHERE id = :id AND project_id = :project",
     { id: planId, project: projectId },
   );
   if (!row) throw new DomainFailure("not_found", tx("Plano não encontrado neste projeto", "Asset plan not found in this project"));
   return {
     plan: JSON.parse(row.plan_json) as PlanIR, previousPlanId: row.previous_id, locale: row.locale,
+    executionId: row.execution_id,
     planner: row.model_id && row.model_fingerprint ? { id: row.model_id, fingerprint: row.model_fingerprint } : null,
   };
 }
 
-export async function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown) {
+export async function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false) {
   const project = getProject(studio.db, projectId);
   if (!project.activeStyleRevisionId) throw new DomainFailure("validation_failed", tx("O projeto precisa de um estilo ativo", "The project needs an active style"));
   const style = getStyleRevision(studio.db, projectId, project.activeStyleRevisionId);
-  const previous = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId).plan : undefined;
+  const preceding = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId) : undefined;
+  const previous = preceding?.plan;
+  const production = brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
+  const frozen = freezeExecution(studio, production, publicProxy);
+  if (production === "image") imageIdentity(frozen.execution);
+  const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
+    Boolean(frozen.execution.chat?.modelId) || production === "image";
   const planned = intentInput === undefined
-    ? await directAssetPlan(brief, style.payload, studio.config.paths.dataDir, previous?.intent)
+    ? await directAssetPlan(brief, style.payload, studio.config.paths.dataDir, previous?.intent, frozen.execution)
     : { value: AssetIntent.parse(intentInput), model: null };
   let plan: PlanIR;
   try {
     plan = compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
-      palette: brief.palette, locale: brief.locale, budget: brief.budget, route: routeEngine, candidates: engineCandidates,
+      palette: brief.palette, locale: brief.locale, budget: brief.budget, route: production === "image" ? imageRoute : routeEngine,
+      candidates: production === "image" ? undefined : engineCandidates,
       planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined });
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
@@ -56,11 +67,11 @@ export async function createAssetPlan(studio: Studio, projectId: string, brief: 
       { reason: error.reason, key: error.key });
   }
   const planId = newId("apn");
-  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt)
-    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt)`,
+  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt, execution_id)
+    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt, :execution)`,
     { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
       locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
-      plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt });
+      plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null });
   return { planId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
 }
 
@@ -140,7 +151,7 @@ export function addRunEvent(db: Db, jobId: string, now: string, kind: string, sl
     { job: jobId, kind, slot: slotId ?? null, details: details === undefined ? null : JSON.stringify(details), now });
 }
 
-export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string) {
+export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string, publicProxy = false) {
   const view = lookupAssetPlan(studio.db, projectId, input.planId);
   const { plan } = view;
   if (plan.digest !== input.digest) throw new DomainFailure("revision_conflict", tx("Confirme a versão atual do plano", "Confirm the current plan revision"));
@@ -163,12 +174,13 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
   input.slotIds.forEach(include);
   const slots = plan.slots.filter(slot => selected.has(slot.id));
   const modelRuns = input.modelRuns ?? plan.budget.maxModelRuns;
-  const planner = activePlannerModel();
-  if (view.planner && view.planner.fingerprint !== planner.fingerprint) {
+  const execution = view.executionId ? executionById(studio, view.executionId, publicProxy) : undefined;
+  const planner = execution?.production === "image" ? imageIdentity(execution) : activePlannerModel(execution);
+  if (!execution && view.planner && view.planner.fingerprint !== planner.fingerprint) {
     throw new DomainFailure("revision_conflict", tx("O modelo mudou desde o planejamento", "The model changed after this plan was created"));
   }
   const request: AssetRunRequest = { type: "asset-plan/1", planId: input.planId, digest: plan.digest,
-    slots: slots.map(slot => slot.id), modelRuns, outputBytes: plan.budget.maxOutputBytes, locale: view.locale, planner };
+    slots: slots.map(slot => slot.id), modelRuns, outputBytes: plan.budget.maxOutputBytes, locale: view.locale, planner, ...(view.executionId && { executionId: view.executionId }) };
 
   return studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey,
     apply: jobId => {

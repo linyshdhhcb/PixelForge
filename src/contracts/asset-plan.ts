@@ -78,6 +78,7 @@ export const PlanBrief = z.strictObject({
   budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
   palette: Subset.optional(),
   previousPlanId: Id.optional(),
+  productionMode: z.enum(["agent", "image"]).optional(),
 });
 export const PlanSubmission = z.strictObject({
   planId: Id, digest: Sha256Hex, slotIds: z.array(Id).min(1).max(24),

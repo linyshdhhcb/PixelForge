@@ -29,14 +29,14 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
   app.get(`${base}/capabilities`, () => ({ engines: engineCapabilities() }));
   app.post<ProjectRoute>(`${base}/asset-plans`, async (req, reply) => {
     const { intent, ...brief } = readJson(req, AssetPlanInput);
-    const view = await createAssetPlan(studio, req.params.projectId, brief, intent);
+    const view = await createAssetPlan(studio, req.params.projectId, brief, intent, req.headers["x-pixelforge-public-proxy"] === "1");
     return reply.code(201).send(view);
   });
   app.get<PlanRoute>(`${base}/asset-plans/:planId`, req => lookupAssetPlan(studio.db, req.params.projectId, req.params.planId));
   app.post<ProjectRoute>(`${base}/asset-runs`, (req, reply) => {
     const { projectId } = req.params;
     const key = idempotencyKey(req.headers["idempotency-key"]);
-    const { job, created } = requestPlanRun(studio, projectId, readJson(req, PlanSubmission), key);
+    const { job, created } = requestPlanRun(studio, projectId, readJson(req, PlanSubmission), key, req.headers["x-pixelforge-public-proxy"] === "1");
     const statusUrl = `/api/v1/projects/${projectId}/generation/asset-runs/${job.id}`;
     return reply.code(202).header("location", statusUrl).send({ jobId: job.id, statusUrl, created });
   });
@@ -50,7 +50,7 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     prepareRepair(studio, req.params.projectId, req.params.jobId, readJson(req, RepairInput)));
   app.post<RunRoute>(`${base}/asset-runs/:jobId/repairs`, async (req, reply) => {
     const { projectId, jobId } = req.params;
-    const { job, created } = await confirmRepair(studio, projectId, jobId, readJson(req, RepairInput), idempotencyKey(req.headers["idempotency-key"]));
+    const { job, created } = await confirmRepair(studio, projectId, jobId, readJson(req, RepairInput), idempotencyKey(req.headers["idempotency-key"]), req.headers["x-pixelforge-public-proxy"] === "1");
     const statusUrl = `${base.replace(":projectId", projectId)}/asset-runs/${job.id}`;
     return reply.code(202).header("location", statusUrl).send({ jobId: job.id, statusUrl, created });
   });

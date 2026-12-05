@@ -8,7 +8,7 @@ import { DomainFailure } from "../errors";
 import { rasterImage, renderPixelFrames, spriteImage } from "./pixelbolt";
 import { reviewPixelDraft } from "./pixel-art-review";
 
-export type ArtContext = { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal };
+export type ArtContext = { execution?: import("@/server/runtime-settings").Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal };
 
 export function drawingIssue(message: string) {
   return new DomainFailure("validation_failed", tx("O desenho não passou na validação", "The pixel drawing failed validation"), { reason: message });

@@ -3,6 +3,7 @@ import { assetProfiles } from "@/domain/production/asset-profiles";
 import type { StylePayload } from "@/contracts/style";
 import { runPlanner } from "./pi-session";
 import { assetPlanningSkills } from "./asset-planning-skills";
+import type { Execution } from "@/server/runtime-settings";
 import { engineCapabilities } from "@/server/generation/engines";
 
 const instruction = [
@@ -23,12 +24,12 @@ const planningInstructions = [
   ...assetPlanningSkills.flatMap(({ id, version, instructions }) => [`Skill: ${id}@${version}`, ...instructions]),
 ].join("\n");
 
-export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: string, previousIntent?: AssetIntent) {
+export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: string, previousIntent?: AssetIntent, execution?: Execution) {
   return runPlanner({
-    dataDir, instruction: planningInstructions, schema: AssetIntent, toolName: "submit_asset_intent",
+    dataDir, execution, instruction: planningInstructions, schema: AssetIntent, toolName: "submit_asset_intent",
     maxOutputTokens: 6000,
     description: "Submit the requested asset inventory, explicit variants, dependencies and questions.",
-    context: { prompt: brief.prompt, locale: brief.locale, style, capabilities: engineCapabilities(),
+    context: { prompt: brief.prompt, locale: brief.locale, style, capabilities: engineCapabilities(execution?.production),
       previousIntent, profiles: Object.entries(assetProfiles).map(([id, profile]) => ({ id, ...profile })) },
   });
 }

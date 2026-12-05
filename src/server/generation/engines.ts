@@ -9,8 +9,10 @@ import { planAgentStates, renderAgentState } from "./agent-states";
 import { drawingIssue, planArt, renderArt } from "./pixelbolt-art";
 import { PIXELBOLT_ENGINE, type Graphic } from "./pixelbolt";
 import { assembleEffect } from "./pixelfx";
+import type { Execution } from "../runtime-settings";
+import { imageAssetEngine } from "./image-engine";
 
-export type PrepareContext = { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
+export type PrepareContext = { execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
   readDependencyMetadata?: (slotId: string) => Promise<unknown>; readPreviousMetadata?: () => Promise<unknown> };
 export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
   readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array>;
@@ -99,8 +101,9 @@ const additionalEngines: AssetEngine[] = [
 ];
 const engines = [...additionalEngines, agentArtEngine];
 
-export function engineCapabilities() {
-  return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));
+export function engineCapabilities(production: "agent" | "image" = "agent") {
+  const selected = production === "image" ? [imageAssetEngine] : engines;
+  return selected.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));
 }
 
 export function routeEngine(spec: AssetSpec): EngineChoice | null {
@@ -114,5 +117,6 @@ export function engineCandidates(spec: AssetSpec): EngineChoice[] {
 }
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {
-  return engines.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
+  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine] : engines;
+  return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
 }

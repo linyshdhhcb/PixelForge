@@ -128,7 +128,14 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     expect(reused.events.map((event: { kind: string }) => event.kind))
       .toEqual(["plan.confirmed", "slot.reused", "slot.reused", "run.completed"]);
     process.env.OPENAI_MODEL = "different-model";
-    expect((await submit("new-model", selection, 0)).json().code).toBe("budget_exceeded");
+    const frozen = await submit("changed-default", selection, 0);
+    expect(frozen.statusCode).toBe(202);
+    expect(await studio.runner().runOnce()).toBe(true);
+    expect((await app.inject(frozen.json().statusUrl)).json().job).toMatchObject({ state: "succeeded", result: { modelRuns: 0 } });
+    const next = (await create(brief)).json();
+    const newModel = await app.inject({ method: "POST", url: route + "/asset-runs",
+      headers: { "idempotency-key": "new-model" }, payload: { planId: next.planId, digest: next.plan.digest, slotIds: selection, modelRuns: 0 } });
+    expect(newModel.json().code).toBe("budget_exceeded");
   } finally {
     if (initialModel === undefined) delete process.env.OPENAI_MODEL;
     else process.env.OPENAI_MODEL = initialModel;

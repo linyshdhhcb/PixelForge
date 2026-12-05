@@ -147,10 +147,10 @@ export async function prepareRepair(studio: Studio, projectId: string, jobId: st
   };
 }
 
-export async function confirmRepair(studio: Studio, projectId: string, jobId: string, input: z.infer<typeof RepairInput>, key: string) {
+export async function confirmRepair(studio: Studio, projectId: string, jobId: string, input: z.infer<typeof RepairInput>, key: string, publicProxy = false) {
   const draft = await prepareRepair(studio, projectId, jobId, input);
   if (draft.requiresChargeConfirmation && !input.acknowledgePossibleCharge) {
     throw new DomainFailure("validation_failed", "Confirm that a previous model call may have been charged");
   }
-  return requestPlanRun(studio, projectId, draft.submission, key);
+  return requestPlanRun(studio, projectId, draft.submission, key, publicProxy);
 }
