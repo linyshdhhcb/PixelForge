@@ -1,0 +1,36 @@
+export const studioCopy = {
+  "zh-CN": {
+    title: "资产工厂", project: "当前项目", chooseProject: "选择项目", switchProject: "切换项目",
+    stepsLabel: "生产步骤", steps: ["确认资产与变体", "生成与质检", "预览与下载"],
+    shortSteps: ["确认", "生产", "交付"], restoring: "正在恢复项目…",
+    projectsLoading: "正在读取项目…", noProjects: "当前没有项目。请在首页提交素材需求，开始创建。",
+    createAtHome: "去首页创建项目", assetCount: "个资产",
+    restoreFailed: "无法打开此项目，请确认项目存在且本地服务已启动。", tryAgain: "重新加载",
+    previewPending: "本次执行暂无可交付素材。", activity: "生产记录", noRuns: "确认资产与变体后，就可以开始生成。",
+    editBrief: "在首页修改需求", viewPlan: "查看资产计划", viewRun: "查看生产记录", viewResults: "查看产物",
+    runNotStarted: "未执行", noPlan: "该项目暂无资产计划。可以回首页补充需求，或查看已有产物。",
+    planDetails: "模型、调色板与预算", planScope: "勾选本次要生成的资产变体。所需依赖会一并选中。",
+    quality: "质量检测", qualityPassed: "质检通过", qualityFailed: "未交付", qualityPending: "等待结果",
+    downloads: "图片下载", downloadHint: "下载完整素材或图集。", format: "图片格式", background: "JPEG 背景", previewAsset: "选择素材",
+    download: "下载图片", downloading: "正在准备下载…", downloadError: "下载失败，请重试或选择其他格式。",
+    run: "选择执行记录", engine: "生成引擎", noQuality: "通过质检的素材可预览与下载。",
+  },
+  en: {
+    title: "Asset Studio", project: "Current project", chooseProject: "Choose a project", switchProject: "Switch project",
+    stepsLabel: "Production steps", steps: ["Review assets and variants", "Generate and check", "Preview and download"],
+    shortSteps: ["Review", "Generate", "Delivery"], restoring: "Restoring project…",
+    projectsLoading: "Loading projects…", noProjects: "There are no projects yet. Start with a brief on Home.",
+    createAtHome: "Create a project on Home", assetCount: "assets",
+    restoreFailed: "Could not open this project. Check that it exists and the local service is running.", tryAgain: "Reload project",
+    previewPending: "This run has no deliverable assets yet.", activity: "Production history", noRuns: "Review the assets and variants to start generation.",
+    editBrief: "Edit brief on Home", viewPlan: "Review asset plan", viewRun: "View production history", viewResults: "View results",
+    runNotStarted: "Not started", noPlan: "This project has no saved plan. Add a brief on Home or view its existing results.",
+    planDetails: "Model, palette, and budget", planScope: "Select the variants to generate. Required dependencies are selected with them.",
+    quality: "Quality checks", qualityPassed: "Passed", qualityFailed: "Not delivered", qualityPending: "Pending",
+    downloads: "Image downloads", downloadHint: "Download the full asset or sprite atlas.", format: "Image format", background: "JPEG background", previewAsset: "Select an asset",
+    download: "Download image", downloading: "Preparing download…", downloadError: "Download failed. Try again or choose another format.",
+    run: "Choose a run", engine: "Engine", noQuality: "Assets become available to preview and download after quality checks.",
+  },
+} as const;
+
+export type StudioCopy = (typeof studioCopy)[keyof typeof studioCopy];
