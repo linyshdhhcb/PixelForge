@@ -112,6 +112,7 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
   return {
     version: 1, jobId, planId: run.planId, digest: plan.digest, state: run.job.state,
     slots: report.map(({ slot, state }) => ({ id: slot.id, profile: slot.spec.profile, label: slot.spec.variant.label,
+      assetKey: slot.spec.key, assetName: slot.spec.name,
       requirement: slot.requirement, dependencies: slot.dependencies, state })),
     findings: [...report.flatMap(item => item.findings), ...warnings],
   };

@@ -38,7 +38,7 @@ export function StudioSteps({ t, current, reachable, completed }: {
         {steps.map(([key, icon, anchor], index) => {
           const label = t.steps[index];
           const selected = current === key;
-          const content = <><StudioIcon name={icon} /><span className="pf-step-long">{label}</span><span className="pf-step-short">{t.shortSteps[index]}</span></>;
+          const content = <><StudioIcon name={index < completed && !selected ? "check-round" : icon} /><span className="pf-step-long">{label}</span><span className="pf-step-short">{t.shortSteps[index]}</span></>;
           return <li key={key} data-complete={index < completed ? "" : undefined}>
             {index <= reachable || selected
               ? <a href={anchor} onClick={event => stageLink(event, key)} aria-label={label} aria-current={selected ? "step" : undefined}>{content}</a>

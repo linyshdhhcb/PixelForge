@@ -122,20 +122,83 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }) 
   await expect(page.locator("#quality").locator("[data-state='passed']")).toHaveText("2");
   await page.getByRole("link", { name: "查看产物" }).click();
   await expect(page).toHaveURL(/#results$/);
-  await page.getByRole("combobox", { name: "选择素材" }).selectOption("file_open");
+  await page.getByRole("button", { name: /铜边宝箱 · 打开状态/ }).click();
   const image = page.getByRole("img", { name: "铜边宝箱 · 打开状态" });
   await expect(image).toBeVisible();
   await expect.poll(() => image.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBe(16);
   await expectNoHorizontalOverflow(page);
 
-  const format = page.getByRole("combobox", { name: "图片格式" });
-  await format.selectOption("jpeg");
+  const format = page.getByRole("group", { name: "图片格式" });
+  await format.getByRole("radio", { name: "JPEG" }).check();
   await expect(page.getByLabel("JPEG 背景")).toBeVisible();
-  await format.selectOption("svg");
+  await format.getByRole("radio", { name: "SVG" }).check();
   await expect(page.getByLabel("JPEG 背景")).toHaveCount(0);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "下载图片" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe("pixelforge-chest-open.svg");
   expect(await file.failure()).toBeNull();
+});
+
+test("质检可筛选真实响应中的问题，并确认只修复该变体", async ({ page }) => {
+  const status = "**/generation/asset-runs/job_browserchest";
+  const repairUrl = "/api/v1/projects/" + createdProjectId + "/generation/asset-runs/job_repair";
+  await page.route(status + "/qa", route => route.fulfill({ json: {
+    state: "failed",
+    slots: [],
+    findings: [{ version: 1, code: "generation_failed", severity: "blocking", slotId: "chest:open",
+      profile: "prop", evidence: { details: { reason: "horizontal_autotile_seam" } } }],
+  } }));
+  await page.route(status + "/repair-plan", route => {
+    expect(route.request().postDataJSON()).toEqual({ slotIds: ["chest:open"] });
+    return route.fulfill({ json: {
+      submission: { ...expectedSubmission, slotIds: ["chest:open"] }, affected: ["chest:open"],
+      budget: { maxModelRuns: 2, maxVariants: 3, maxOutputBytes: 1024 }, requiresChargeConfirmation: false,
+    } });
+  });
+  await page.route(status + "/repairs", route => {
+    expect(route.request().headers()["idempotency-key"]).toBeTruthy();
+    expect(route.request().postDataJSON()).toEqual({ slotIds: ["chest:open"], acknowledgePossibleCharge: false });
+    return route.fulfill({ status: 202, json: { jobId: "job_repair", statusUrl: repairUrl } });
+  });
+  await page.route("**" + repairUrl, route => route.fulfill({ json: { planId: expectedSubmission.planId, slots: [], job: {
+    id: "job_repair", state: "running", stage: "process", actions: { canRetry: false, canCancel: true },
+  } } }));
+  await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(brief);
+  await page.getByRole("button", { name: "创建项目" }).click();
+  await page.getByRole("checkbox", { name: variants[1].label, exact: true }).check();
+  await page.getByRole("button", { name: "生成所选变体" }).click();
+  await page.getByRole("button", { name: "待修复", exact: true }).click();
+  const details = page.getByRole("region", { name: "质量详情" });
+  await expect(details.getByText("瓦片接缝不连续")).toBeVisible();
+  await details.getByRole("button", { name: "修复此变体" }).click();
+  await expect(details.getByText("将更新的变体 1")).toBeVisible();
+  await details.getByRole("button", { name: "确认并开始修复" }).click();
+  await expect(page.getByRole("button", { name: "取消任务" })).toBeEnabled();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("英文生成需求保留在编辑页，项目页头显示本地化摘要", async ({ page, isMobile }) => {
+  const englishBrief = "Create one editable OpenBone character rig with an east-facing wave.";
+  const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  await prompt.fill(englishBrief);
+  await page.getByRole("button", { name: "创建项目" }).click();
+  const summary = page.locator(".pf-detail-hero");
+  await expect(summary).toContainText("1 项资产 · 2 个变体");
+  await expect(summary).not.toContainText(englishBrief);
+  const alignment = await summary.evaluate(hero => {
+    const bounds = hero.getBoundingClientRect();
+    return {
+      textTop: hero.querySelector(".pf-detail-hero-content")!.getBoundingClientRect().top - bounds.top,
+      actionsBottom: bounds.bottom - hero.querySelector(".pf-detail-hero-actions")!.getBoundingClientRect().bottom,
+    };
+  });
+  expect(alignment.textTop).toBeLessThanOrEqual(24);
+  if (!isMobile) expect(alignment.actionsBottom).toBeLessThanOrEqual(24);
+
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(summary).toContainText("1 asset · 2 variants");
+  await page.getByRole("button", { name: "中文" }).click();
+  await summary.getByRole("link", { name: "在首页修改需求" }).click();
+  await expect(prompt).toHaveValue(englishBrief);
 });

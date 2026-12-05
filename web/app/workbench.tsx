@@ -6,12 +6,13 @@ import type { PlanIR } from "../../src/contracts/asset-plan";
 import { AssetPlanPanel, isRunnable } from "./asset-plan-panel";
 import { copy } from "./prop-copy";
 import { studioCopy } from "./studio-copy";
-import { StudioIcon, StudioSteps, goToStage, stageFromHash } from "./studio-shell";
+import { StudioIcon, StudioSteps, goToStage, stageFromHash, stageLink } from "./studio-shell";
 import { StudioRunPanel, RunPicker, legacyArtifact, type RunSummary, type Job, type Slot, type RunEvent } from "./studio-runs";
 import { StudioDelivery } from "./studio-delivery";
 import type { JobRef, Project } from "./studio-session";
 import { api, post } from "./workspace-api";
-import { RunQualityPanel } from "./run-quality-panel";
+import type { Inspection, RunRef } from "./studio-detail";
+import type { QualityReport } from "../../src/contracts/library-view";
 import { useWorkspace } from "./workspace-shell";
 
 type Prepared = { planId: string; plan: PlanIR; model: string | null; changes: { affected: string[]; removed: string[] } | null };
@@ -51,6 +52,9 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState<"submit" | "job" | null>(null);
   const [error, setError] = useState<ErrorCopy | null>(null);
   const [offline, setOffline] = useState(false);
+  const [focusedAsset, setFocusedAsset] = useState<string | null>(null);
+  const [qualityResult, setQualityResult] = useState<{ jobId: string; value: Inspection } | null>(null);
+  const [qualityAttempt, setQualityAttempt] = useState(0);
   const submission = useRef<{ selection: string; key: string } | null>(null);
   const panelStart = useRef<HTMLDivElement>(null);
   const t = copy[locale];
@@ -143,6 +147,7 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
     setSlots([]);
     setEvents([]);
     setPreviewId(null);
+    setQualityResult(null);
     setOffline(false);
     setRunPlanId(planId);
     setJobRef(reference);
@@ -158,6 +163,7 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
       const current = await post<{ job: Job }>(`/api/v1/projects/${jobRef.projectId}/jobs/${job.id}/${action}`,
         action === "retry" ? { acknowledgePossibleCharge } : {});
       setJob(current.job);
+      setQualityResult(null);
       setJobRef({ ...jobRef });
     } catch { setError("requestError"); }
     finally { setBusy(null); }
@@ -169,6 +175,21 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
   const completed = jobRef && (!prepared || prepared.planId === runPlanId) ? hasOutput && !active ? 2 : 1 : 0;
   const stage = stageFromHash(hash) ?? (active ? "run" : prepared && prepared.planId !== runPlanId ? "review"
     : hasOutput ? "delivery" : jobRef ? "run" : "review");
+  const qualityUrl = jobRef?.statusUrl.includes("/generation/asset-runs/") ? jobRef.statusUrl : undefined;
+  const inspectJobId = job?.id;
+  const inspectState = job?.state;
+
+  useEffect(() => {
+    if (!qualityUrl || !inspectJobId || inspectState === "queued" || inspectState === "running") return;
+    const controller = new AbortController();
+    void api<QualityReport>(`${qualityUrl}/qa`, { signal: controller.signal }).then(report => {
+      if (!controller.signal.aborted) setQualityResult({ jobId: inspectJobId, value: { report } });
+    }, () => {
+      if (!controller.signal.aborted) setQualityResult({ jobId: inspectJobId, value: { failed: true } });
+    });
+    return () => controller.abort();
+  }, [qualityUrl, inspectJobId, inspectState, qualityAttempt]);
+
   const editBriefUrl = `/?project=${encodeURIComponent(projectId)}#create`;
   const currentRunState = job?.state ?? runs.find(run => run.statusUrl === jobRef?.statusUrl)?.state;
   const picker = <RunPicker runs={runs} value={jobRef?.statusUrl}
@@ -181,7 +202,7 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
   useEffect(() => {
     const pane = panelStart.current;
     if (!pane) return;
-    const heading = pane.querySelector<HTMLElement>("h2");
+    const heading = pane.querySelector<HTMLElement>("#spec-title, #history-title, #preview-title");
     const focused = document.activeElement;
     if (!focused || focused === document.body || pane.closest("main")?.contains(focused)) {
       heading?.setAttribute("tabindex", "-1");
@@ -190,25 +211,67 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
     pane.closest("main")?.scrollIntoView({ block: "start" });
   }, [stage]);
 
+  const currentRun = runs.find(run => run.statusUrl === jobRef?.statusUrl);
+  const coverage = qualityResult?.jobId === job?.id ? qualityResult?.value ?? {} : {};
+  const blocked = new Set(coverage.report?.findings.filter(item => item.severity === "blocking").map(item => item.slotId));
+  const needsRepair = slots.some(slot => slot.error) || blocked.size > 0;
+  const canDownload = slots.some(slot => slot.artifact && !blocked.has(slot.id)) || Boolean(legacyArtifact(job));
+  const headingStatus = active ? ui.generating : stage === "review" && prepared && prepared.planId !== runPlanId ? ui.awaitingReview
+    : needsRepair ? ui.needsRepair : canDownload ? ui.deliverable : job ? (job.state === "running" ? t.process : t[job.state])
+      : prepared ? ui.awaitingReview : undefined;
+  const tone = active ? "neutral" : needsRepair || headingStatus === ui.awaitingReview || job?.state === "needs_attention" ? "warning"
+    : canDownload ? "good" : "neutral";
+  const registerRepair = (run: RunRef, planId: string) => {
+    setRuns(items => [{ id: run.jobId, planId, statusUrl: run.statusUrl, state: "queued", createdAt: new Date().toISOString() },
+      ...items.filter(item => item.id !== run.jobId)]);
+    openRun({ projectId, statusUrl: run.statusUrl }, planId);
+  };
+
   return (
-    <main className="pf-studio pf-studio-main">
-      <header className="pf-studio-heading">
-        <h1>{ui.title}</h1>
-        <p className="pf-studio-project">
-          <StudioIcon name="folder" /><span>{ui.project}</span><strong>{projectInfo?.name ?? "…"}</strong>
-          <Link className="pf-studio-switch" href="/studio#plan">{ui.switchProject}</Link>
-          <Link className="pf-studio-switch" href={`/library?project=${encodeURIComponent(projectId)}`}>{locale === "zh-CN" ? "资产库" : "Asset library"}</Link>
-        </p>
+    <main className="pf-studio pf-studio-main pf-project-detail">
+      <a className="pf-detail-skip" href="#project-stage" onClick={event => {
+        event.preventDefault();
+        panelStart.current?.focus();
+      }}>{ui.skip}</a>
+      <header className="pf-detail-hero">
+        <div className="pf-detail-hero-content">
+          <div className="pf-detail-breadcrumb">
+            <Link href="/studio"><StudioIcon name="folder" />{ui.title}</Link>
+            <StudioIcon name="chevron-right" />
+            <span>{projectInfo?.name ?? ui.restoring}</span>
+          </div>
+          <div className="pf-detail-heading">
+            <h1>{projectInfo?.name ?? ui.title}</h1>
+            {headingStatus && <span className="pf-detail-status" data-tone={tone}>
+              <StudioIcon name={tone === "good" ? "check-round" : tone === "warning" ? "alert" : "clock"} />{headingStatus}
+            </span>}
+          </div>
+          {prepared && <p>{ui.projectSummary(prepared.plan.intent.assets.length, prepared.plan.slots.length)}</p>}
+        </div>
+        <div className="pf-detail-hero-actions">
+          {stage === "review" ? <>
+            <Link className="outline" href={editBriefUrl}><StudioIcon name="edit" />{ui.editBrief}</Link>
+            {prepared && <button type="button" className="primary" disabled={Boolean(busy || active) || !selection.size} onClick={() => void generate()}>
+              <StudioIcon name="run" />{busy === "submit" ? t.sending : t.generate}
+            </button>}
+          </> : stage === "run" ? <>
+            <a className="outline" href="#plan" onClick={event => stageLink(event, "review")}><StudioIcon name="clipboard" />{ui.viewPlan}</a>
+            {canDownload && <a className="primary" href="#results" onClick={event => stageLink(event, "delivery")}><StudioIcon name="image" />{ui.viewResults}</a>}
+          </> : <>
+            <Link className="outline" href={editBriefUrl}><StudioIcon name="edit" />{ui.editBrief}</Link>
+            {canDownload && <a className="primary" href="#download"><StudioIcon name="download" />{ui.downloadAsset}</a>}
+          </>}
+        </div>
       </header>
       <StudioSteps t={ui} current={stage} reachable={reachable} completed={completed} />
       {restoreFailed && <div className="pf-studio-alert" role="alert">{ui.restoreFailed}
         <button type="button" className="outline" onClick={() => setRestoreAttempt(value => value + 1)}>{ui.tryAgain}</button>
       </div>}
       {error && <p className="pf-studio-alert error" role="alert">{t[error]}</p>}
-      <div ref={panelStart} className="pf-stage">
+      <div ref={panelStart} className="pf-stage" id="project-stage" tabIndex={-1}>
         {stage === "review" && (prepared
           ? <AssetPlanPanel plan={prepared.plan} changes={prepared.changes} selected={selection} disabled={Boolean(busy || active)} t={t} ui={ui}
-            model={prepared.model} editBriefUrl={editBriefUrl} submitting={busy === "submit"} onGenerate={generate}
+            model={prepared.model} focused={focusedAsset} onFocus={setFocusedAsset}
             onSelect={(ids, checked) => setSelection(current => selectSlots(prepared.plan, current, ids, checked))} />
           : <section className="pf-studio-panel" id="plan" aria-labelledby="spec-title">
             <div className="pf-stage-heading"><h2 id="spec-title">{t.confirm}</h2></div>
@@ -218,16 +281,12 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
             </div>
           </section>
         )}
-        {stage === "run" && <StudioRunPanel job={job} slots={slots} events={events} offline={offline} active={active} busy={Boolean(busy)} restoring={restoring}
-          hasOutput={hasOutput} onAction={jobAction} picker={picker} t={t} ui={ui} />}
-        {stage === "run" && jobRef?.statusUrl.includes("/generation/asset-runs/") && job && !active &&
-          <RunQualityPanel key={job.id} url={jobRef.statusUrl} onRepair={(run, planId) => {
-            setRuns(items => [{ id: run.jobId, planId, statusUrl: run.statusUrl, state: "queued", createdAt: new Date().toISOString() },
-              ...items.filter(item => item.id !== run.jobId)]);
-            openRun({ projectId, statusUrl: run.statusUrl }, planId);
-          }} />}
-        {stage === "delivery" && <StudioDelivery projectId={jobRef?.projectId} job={job} slots={slots} previewId={previewId} select={setPreviewId}
-          hasRun={Boolean(jobRef)} loading={restoring || Boolean(jobRef && !job)} picker={picker} t={t} ui={ui} />}
+        {stage === "run" && <StudioRunPanel projectId={projectId} job={job} slots={slots} events={events}
+          offline={offline} active={active} busy={Boolean(busy)} restoring={restoring} currentRun={currentRun}
+          hasOutput={hasOutput} onAction={jobAction} picker={picker} quality={coverage} runUrl={qualityUrl}
+          refreshQuality={() => setQualityAttempt(attempt => attempt + 1)} onRepair={registerRepair} t={t} ui={ui} />}
+        {stage === "delivery" && <StudioDelivery projectId={projectId} job={job} slots={slots} previewId={previewId} select={setPreviewId}
+          hasRun={Boolean(jobRef)} loading={restoring || Boolean(jobRef && !job)} picker={picker} quality={coverage} t={t} ui={ui} />}
       </div>
     </main>
   );

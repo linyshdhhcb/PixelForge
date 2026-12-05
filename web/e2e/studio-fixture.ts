@@ -46,7 +46,7 @@ const previewPng = Buffer.from(encode({
 }));
 const downloadSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#9d6944"/></svg>';
 const outputs: Slot[] = plan.slots.map(slot => ({
-  id: slot.id, name: spec.name, label: slot.spec.variant.label, error: null,
+  id: slot.id, name: spec.name, assetKey: spec.key, profile: spec.profile, label: slot.spec.variant.label, error: null,
   artifact: {
     assetId: "ast_browserchest", revisionId: `rev_${slot.spec.variant.key}`, fileId: `file_${slot.spec.variant.key}`,
     sha256: digest, bytes: previewPng.length, width: spec.size, height: spec.size,
@@ -57,9 +57,10 @@ const outputs: Slot[] = plan.slots.map(slot => ({
 export async function mockStudioApi(page: Page) {
   const projects = [{ ...recentProject }, { ...recentProject, id: "prj_island", name: "海岛航线" }];
   const createdUrl = `/api/v1/projects/${createdProjectId}`;
-  const statusUrl = `${createdUrl}/jobs/${jobId}`;
+  const statusUrl = `${createdUrl}/generation/asset-runs/${jobId}`;
   let runs: RunSummary[] = [];
   let planned = false;
+  let prompt: string | null = null;
   let polls = 0;
 
   await page.route("**/api/v1/**", async (route: Route) => {
@@ -77,6 +78,7 @@ export async function mockStudioApi(page: Page) {
     }
     if (path === `${createdUrl}/generation/asset-plans` && method === "POST") {
       planned = true;
+      prompt = request.postDataJSON().prompt;
       return route.fulfill({ status: 201, json: { planId } });
     }
     if (path.endsWith("/generation/workspace") && method === "GET") {
@@ -85,7 +87,7 @@ export async function mockStudioApi(page: Page) {
         json: {
           project, runs: project.id === createdProjectId ? runs : [],
           plan: project.id === createdProjectId && planned
-            ? { planId, plan, model: "browser-fixture", changes: null }
+            ? { planId, plan, prompt, model: "browser-fixture", changes: null }
             : null,
         },
       });
@@ -103,6 +105,12 @@ export async function mockStudioApi(page: Page) {
       const slots = state === "succeeded" ? outputs : outputs.map(slot => ({ ...slot, artifact: null }));
       return route.fulfill({ json: { job, planId, slots } });
     }
+
+    if (method === "GET" && path === statusUrl + "/qa") return route.fulfill({ json: {
+      version: 1, jobId, planId, digest, state: "succeeded", findings: [],
+      slots: plan.slots.map(slot => ({ id: slot.id, label: slot.spec.variant.label, assetKey: spec.key,
+        assetName: spec.name, profile: spec.profile, requirement: slot.requirement, dependencies: [], state: "passed" })),
+    } });
     if (method === "GET" && outputs.some(slot => path === `${createdUrl}/media/${slot.artifact?.fileId}`)) {
       return route.fulfill({ body: previewPng, contentType: "image/png" });
     }

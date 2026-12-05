@@ -1,91 +1,94 @@
 "use client";
 
-import { useState } from "react";
-import type { QualityReport as Report, RepairPlanView as Draft } from "../../src/contracts/library-view";
-import { api, post } from "./workspace-api";
-import { useWorkspace } from "./workspace-shell";
-
-type RunRef = { jobId: string; statusUrl: string };
+import { useRef, useState } from "react";
+import type { RepairPlanView } from "../../src/contracts/library-view";
+import type { copy } from "./prop-copy";
+import { StudioIcon } from "./studio-shell";
+import type { Inspection, RunRef } from "./studio-detail";
+import type { Slot } from "./studio-runs";
+import type { StudioCopy } from "./studio-copy";
+import { post } from "./workspace-api";
 
 const labels = {
   "zh-CN": {
-    inspect: "查看覆盖质检", clear: "未发现阻断问题", preview: "查看修复范围", confirm: "确认并开始修复",
-    waiting: "处理中…", failure: "无法完成操作，请确认任务和所选槽位仍可修复。",
-    affected: "将更新的槽位", modelRuns: "模型调用上限", charge: "上次模型调用可能已计费。确认继续？",
+    clear: "未发现阻断问题", preview: "修复此变体", confirm: "确认并开始修复",
+    waiting: "处理中…", failure: "无法完成操作，请确认该变体仍可修复。",
+    affected: "将更新的变体", modelRuns: "模型调用上限", charge: "上次模型调用可能已计费。确认继续？",
     missing_variant: "缺少必需变体", blocked_variant: "该变体受到计划或引擎约束", generation_failed: "生成失败",
     revision_not_approved: "修订待审核", missing_or_invalid_files: "产物文件缺失或校验失败",
     broken_revision_reference: "依赖修订缺失", material_license_required: "素材许可待确认",
     frame_outside_canvas: "帧超出画布", invalid_frame_time: "帧时长无效",
-    direction_continuity: "多方向轮廓面积或接地位置偏差较大",
+    direction_continuity: "多方向轮廓面积或接地位置偏差较大", seam: "瓦片接缝不连续",
   },
   en: {
-    inspect: "Inspect coverage", clear: "No blocking findings", preview: "Review repair scope", confirm: "Confirm repair",
-    waiting: "Working…", failure: "Could not complete the action. Check that these variants can be repaired.",
+    clear: "No blocking findings", preview: "Repair this variant", confirm: "Confirm repair",
+    waiting: "Working…", failure: "Could not complete the action. Check that this variant can still be repaired.",
     affected: "Affected variants", modelRuns: "Maximum model calls", charge: "A previous model call may have been billed. Continue?",
     missing_variant: "Required variant is missing", blocked_variant: "Blocked by a plan or engine constraint", generation_failed: "Generation failed",
     revision_not_approved: "Revision requires approval", missing_or_invalid_files: "Missing or invalid output files",
     broken_revision_reference: "Missing dependency revision", material_license_required: "Material license requires approval",
     frame_outside_canvas: "Frame outside canvas", invalid_frame_time: "Invalid frame duration",
-    direction_continuity: "Facing has a large silhouette or ground-anchor deviation",
+    direction_continuity: "Facing has a large silhouette or ground-anchor deviation", seam: "Tile seam does not align",
   },
 } as const;
 
-export function RunQualityPanel({ url, onRepair }: { url: string; onRepair: (run: RunRef, planId: string) => void }) {
-  const { locale } = useWorkspace();
-  const t = labels[locale];
-  const [report, setReport] = useState<Report>();
-  const [selected, setSelected] = useState<string[]>([]);
-  const [draft, setDraft] = useState<Draft>();
-  const [key, setKey] = useState("");
+export function RunQualityDetail({ slot, quality, runUrl, refresh, onRepair, active, t, ui }: {
+  slot: Slot; quality: Inspection; runUrl?: string; refresh: () => void; onRepair: (run: RunRef, planId: string) => void;
+  active: boolean; t: (typeof copy)[keyof typeof copy]; ui: StudioCopy;
+}) {
+  const strings = labels[ui.locale];
+  const [draft, setDraft] = useState<RepairPlanView>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const repaired = new Set(report?.findings.filter(finding => finding.code === "blocked_variant" || finding.code === "material_license_required").map(finding => finding.slotId));
-  const repairable = new Set(report?.findings.filter(finding => finding.severity === "blocking" &&
-    !repaired.has(finding.slotId)).map(finding => finding.slotId));
+  const key = useRef<string>(null);
+  const findings = quality.report?.findings.filter(finding => finding.slotId === slot.id) ?? [];
+  const coverage = quality.report?.slots.find(item => item.id === slot.id);
+  const repairable = !!runUrl && !active && findings.some(item => item.severity === "blocking") &&
+    !findings.some(item => item.code === "blocked_variant" || item.code === "material_license_required");
+  const shortIssue = (error: unknown) => {
+    const reason = (error as { details?: { reason?: string } } | null)?.details?.reason;
+    if (reason === "horizontal_autotile_seam" || reason === "vertical_autotile_seam") return strings.seam;
+    return reason ? t.mapIssues[reason as keyof typeof t.mapIssues] : undefined;
+  };
 
-  async function execute(action: "inspect" | "preview" | "confirm") {
-    if (busy) return;
-    if (action === "confirm" && draft?.requiresChargeConfirmation && !window.confirm(t.charge)) return;
+  async function execute() {
+    if (busy || !runUrl) return;
+    if (draft?.requiresChargeConfirmation && !window.confirm(strings.charge)) return;
     setBusy(true);
     setFailed(false);
     try {
-      if (action === "inspect") {
-        setReport(await api<Report>(`${url}/qa`));
-        setSelected([]);
-        setDraft(undefined);
-      } else if (action === "preview") {
-        setDraft(await post<Draft>(`${url}/repair-plan`, { slotIds: selected }));
-        setKey(crypto.randomUUID());
-      } else if (draft) {
-        const result = await post<RunRef>(`${url}/repairs`,
-          { slotIds: selected, acknowledgePossibleCharge: draft.requiresChargeConfirmation }, key);
+      if (draft) {
+        const result = await post<RunRef>(`${runUrl}/repairs`, {
+          slotIds: [slot.id], acknowledgePossibleCharge: draft.requiresChargeConfirmation,
+        }, key.current ?? undefined);
         onRepair(result, draft.submission.planId);
+      } else {
+        const next = await post<RepairPlanView>(`${runUrl}/repair-plan`, { slotIds: [slot.id] });
+        key.current = crypto.randomUUID();
+        setDraft(next);
       }
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
 
-  return <section className="pf-quality-summary" aria-label={t.inspect}>
-    <div className="pf-stage-actions"><button className="outline" type="button" disabled={busy} onClick={() => void execute("inspect")}>{t.inspect}</button></div>
-    {busy && <p role="status">{t.waiting}</p>}
-    {failed && <p className="error" role="alert">{t.failure}</p>}
-    {report && (report.findings.length ? <ul className="pf-run-slots">{[...new Set(report.findings.map(finding => finding.slotId))].map(id => <li key={id}>
-      <div><strong>{report.slots.find(slot => slot.id === id)?.label ?? id}</strong>
-        {report.findings.filter(item => item.slotId === id).map((item, index) => <small key={index}>
-          {t[item.code as keyof typeof t] ?? item.code} · {item.profile}
-        </small>)}</div>
-      {repairable.has(id) && <input aria-label={id} type="checkbox" checked={selected.includes(id)} disabled={busy} onChange={event => {
-        setSelected(previous => event.target.checked ? [...previous, id] : previous.filter(item => item !== id));
-        setDraft(undefined);
-      }} />}
-    </li>)}</ul> : <p>{t.clear}</p>)}
-    {repairable.size > 0 && <div className="pf-stage-actions">
-      <button className="outline" type="button" disabled={busy || selected.length === 0} onClick={() => void execute("preview")}>{t.preview}</button>
+  return <div className="pf-detail-divider pf-detail-quality">
+    {findings.length > 0 ? <ul className="pf-detail-notes">{findings.map((item, i) =>
+      <li key={item.code + i} data-tone={item.severity === "blocking" ? "warning" : "neutral"}><StudioIcon name="alert" />
+        {shortIssue(item.evidence) ?? strings[item.code as keyof typeof strings] ?? item.code}
+      </li>)}</ul> : slot.error ? <p className="error">{shortIssue(slot.error) ?? t.slotFailed}</p>
+      : coverage?.state === "passed" ? <p data-tone="good"><StudioIcon name="check" />{strings.clear}</p>
+      : <p className="pf-detail-muted">{active ? ui.qualityPending : quality.failed ? ui.qualityUnavailable :
+        runUrl && !quality.report ? ui.checkingQuality : slot.artifact ? ui.availableOutput : ui.runNotStarted}</p>}
+    {quality.failed && <button className="outline" type="button" onClick={refresh}>{ui.tryAgain}</button>}
+    {repairable && <div className="pf-detail-actions">
+      {draft && <div className="pf-detail-repair-scope">
+        <p>{strings.affected} {draft.affected.length}</p><p>{strings.modelRuns} {draft.budget.maxModelRuns}</p>
+      </div>}
+      <button className={draft ? "primary" : "outline"} type="button" disabled={busy} onClick={() => void execute()}>
+        <StudioIcon name="edit" />{busy ? strings.waiting : draft ? strings.confirm : strings.preview}
+      </button>
+      {draft && <button className="outline" type="button" disabled={busy} onClick={() => setDraft(undefined)}>{ui.dismiss}</button>}
     </div>}
-    {draft && <div>
-      <p>{t.affected} {draft.affected.join(" · ")}</p>
-      <p>{t.modelRuns} {draft.budget.maxModelRuns}</p>
-      <button className="primary" type="button" disabled={busy} onClick={() => void execute("confirm")}>{t.confirm}</button>
-    </div>}
-  </section>;
+    {failed && <p className="error" role="alert">{strings.failure}</p>}
+  </div>;
 }

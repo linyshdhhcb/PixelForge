@@ -5,7 +5,7 @@ import { StudioIcon } from "./studio-shell";
 const formats = { png: "PNG", webp: "WebP", jpeg: "JPEG", svg: "SVG" } as const;
 type Format = keyof typeof formats;
 
-export function ImageDownloads({ media, name, t }: { media: string; name: string; t: StudioCopy }) {
+export function ImageDownloads({ media, name, t, segmented = false }: { media: string; name: string; t: StudioCopy; segmented?: boolean }) {
   const [format, setFormat] = useState<Format>("png");
   const [background, setBackground] = useState("#ffffff");
   const [busy, setBusy] = useState(false);
@@ -35,14 +35,20 @@ export function ImageDownloads({ media, name, t }: { media: string; name: string
   }
 
   return (
-    <form className="pf-studio-formats" onSubmit={event => { void save(event); }}>
-      <label>{t.format}
+    <form className={segmented ? "pf-studio-formats pf-detail-formats" : "pf-studio-formats"} onSubmit={event => { void save(event); }}>
+      {segmented ? <fieldset className="pf-detail-format-options" disabled={busy}>
+        <legend><StudioIcon name="download" />{t.format}</legend>
+        <div>{(Object.keys(formats) as Format[]).map(value => <label key={value}>
+          <input type="radio" name="format" checked={format === value} onChange={() => setFormat(value)} />
+          <span>{formats[value]}</span>
+        </label>)}</div>
+      </fieldset> : <label>{t.format}
         <select value={format} disabled={busy} onChange={event => setFormat(event.target.value as Format)}>
           {(Object.keys(formats) as Format[]).map(value => <option key={value} value={value}>{formats[value]}</option>)}
         </select>
-      </label>
+      </label>}
       {format === "jpeg" && <label>{t.background}<input type="color" value={background} disabled={busy} onChange={event => setBackground(event.target.value)} /></label>}
-      <button type="submit" className="primary" disabled={busy}><StudioIcon name="download" />{busy ? t.downloading : t.download}</button>
+      <button type="submit" className={segmented ? "outline" : "primary"} disabled={busy}><StudioIcon name="download" />{busy ? t.downloading : t.download}</button>
       {failed && <p className="error" role="alert">{t.downloadError}</p>}
     </form>
   );

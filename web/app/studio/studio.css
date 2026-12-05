@@ -55,14 +55,8 @@
 .pf-studio .examples > span { color: var(--muted); font-size: var(--pf-type-small); }
 .pf-studio .examples .color-swatch { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--control); border-radius: 3px; }
 .pf-stage-actions { justify-content: flex-end; gap: 10px; }
-.pf-studio-project-list { list-style: none; padding: 0; margin: 12px 0 0; }
-.pf-studio-project-list li + li { border-top: 1px solid var(--border); }
-.pf-studio-project-list a { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 12px; align-items: center; padding: 9px 6px; }
-.pf-studio-project-list a:hover { background: var(--raised); }
-.pf-studio-project-list small { display: block; margin-top: 3px; color: var(--muted); font-size: var(--pf-type-small); }
-.pf-studio-project-list strong { overflow-wrap: anywhere; }
-.pf-project-thumb { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 6px; background: #171e2c url("/icons/studio-checker.svg") repeat; }
-.pf-project-thumb img { object-fit: contain; image-rendering: pixelated; }
+.pf-studio-project-list { list-style: none; padding: 0; margin: 0; }
+.pf-studio-project-list .pf-card { height: 100%; }
 .pf-studio .primary, .pf-studio .outline {
   display: inline-flex;
   align-items: center;
