@@ -1,12 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { Id } from "@/contracts/common";
 import { AssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
 import { RepairInput } from "@/contracts/library";
-import { PropBrief, PROP_COLORS, PROP_SIZES, PROP_TEMPLATES, PropSubmission } from "@/contracts/static-prop";
 import { tx } from "@/i18n/locales";
-import { preparePropSpec, requestStaticProp } from "../../generation/static-props";
-import { prepareAgentProp, requestAgentProp } from "../../generation/agent-props";
+import { legacyGenerationDisabled } from "../../generation/static-props";
 import { createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/asset-harness";
 import { engineCapabilities } from "../../generation/engines";
 import { confirmRepair, inspectRun, prepareRepair } from "../../generation/run-quality";
@@ -21,11 +18,6 @@ function idempotencyKey(value: string | string[] | undefined): string {
   return value;
 }
 
-function jobReference(projectId: string, jobId: string, created: boolean) {
-  return { jobId, statusUrl: `/api/v1/projects/${projectId}/jobs/${jobId}`, created };
-}
-
-const PlanConfirmation = z.strictObject({ planId: Id });
 const AssetPlanInput = PlanBrief.extend({ intent: AssetIntent.optional() });
 const Cursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };
@@ -62,25 +54,5 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     const statusUrl = `${base.replace(":projectId", projectId)}/asset-runs/${job.id}`;
     return reply.code(202).header("location", statusUrl).send({ jobId: job.id, statusUrl, created });
   });
-  app.post<ProjectRoute>(`${base}/specs`, (req) => ({
-    ...preparePropSpec(studio, req.params.projectId, readJson(req, PropBrief)),
-    options: { templates: PROP_TEMPLATES, colors: PROP_COLORS, sizes: PROP_SIZES },
-  }));
-  app.post<ProjectRoute>(`${base}/jobs`, (req, reply) => {
-    const { projectId } = req.params;
-    const key = idempotencyKey(req.headers["idempotency-key"]);
-    const { job, created } = requestStaticProp(studio, projectId, readJson(req, PropSubmission), key);
-    const result = jobReference(projectId, job.id, created);
-    return reply.code(202).header("location", result.statusUrl).send(result);
-  });
-  app.post<ProjectRoute>(`${base}/plans`, (req) =>
-    prepareAgentProp(studio, req.params.projectId, readJson(req, PropBrief)));
-  app.post<ProjectRoute>(`${base}/plan-jobs`, (req, reply) => {
-    const { projectId } = req.params;
-    const key = idempotencyKey(req.headers["idempotency-key"]);
-    const { planId } = readJson(req, PlanConfirmation);
-    const { job, created } = requestAgentProp(studio, projectId, planId, key);
-    const result = jobReference(projectId, job.id, created);
-    return reply.code(202).header("location", result.statusUrl).send(result);
-  });
+  for (const path of ["specs", "jobs", "plans", "plan-jobs"]) app.post<ProjectRoute>(`${base}/${path}`, legacyGenerationDisabled);
 }

@@ -6,13 +6,17 @@ import { makeTestStudio } from "../testing";
 import { createAssetPlan, readRun } from "./asset-harness";
 import { agentArtEngine, engineCandidates, routeEngine } from "./engines";
 
-test("new asset runs and the worker refuse outdated generation engines", async () => {
+test("new runs and the worker refuse preset and outdated generation paths", async () => {
   const studio = makeTestStudio();
   const app = buildApi(studio);
   try {
     const project = createProject(studio.db, studio.clock, { name: "Agent-only" });
     const base = `/api/v1/projects/${project.id}/generation`;
     const headers = { "idempotency-key": "legacy-replay" };
+    for (const path of ["jobs", "specs", "plans", "plan-jobs"]) {
+      const response = await app.inject({ method: "POST", url: `${base}/${path}`, headers, payload: { prompt: "Potion" } });
+      expect(response.json()).toMatchObject({ code: "capability_missing", details: { reason: "agent_geometry_required" } });
+    }
     const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Potion", locale: "en" }), {
       summary: "Potion", assets: [{ key: "bottle", name: "Bottle", profile: "prop", archetype: "potion", description: "A twisted vial", size: 32 }],
     });

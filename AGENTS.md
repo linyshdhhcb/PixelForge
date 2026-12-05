@@ -9,7 +9,7 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 ## 生产主流程
 
 1. 用真实 AI 模型把自然语言转换为可确认的资产规格。结构化入口复用同一份规格合同，关联资产类别、Profile、Style Contract 与交付要求。
-2. 校验模型的像素绘制计划，编译满足约束的变体及依赖，交给程序化或专用引擎。用冻结计划、种子和版本复现像素结果。
+2. 编译变体及依赖，由 Agent 创作具体的几何、图层、状态和关键帧。引擎负责确定性渲染、组装和质检。允许复用同一份 Agent 创作的几何和已验证产物。禁止用预设轮廓、图库条目或固定动画代替模型创作，当前无法原创交付的规格须标记为不可生成。
 3. 后台 Worker 按任务计划运行引擎。引擎直接产出精灵、动画帧等素材以及锚点、帧事件等元数据。
 4. 质检通过后登记不可变修订。预览和图片下载引用同一修订，校验文件格式、内容、尺寸与透明度。
 
@@ -28,7 +28,7 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 | `src/server/main.ts`、`src/server/api.ts` | Fastify 启动入口与路由装配，具体路由位于 `src/server/api/routes/`。 |
 | `scripts/migrate.ts` | 初始化及升级 SQLite。 |
 
-当前 Web 道具路线已通过 Pi SDK 调用模型规划，由 Pixelbolt 绘制并交付透明 PNG。P0 只接通 16×16、32×32 的静态道具，旧模板接口保留供已有调用使用。多格式图片下载和其他素材类别按各批次规格推进。
+Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Pi SDK 调用模型提交绘图结构，Pixelbolt 渲染为交付文件。已发布的旧修订可继续检索和下载，使用旧引擎的生成计划需要重新规划。
 
 ## 工程约定
 
@@ -74,4 +74,4 @@ bun run check
 
 三个终端分别运行 `bun start`、`bun run worker` 和 `bun run web:dev`。前端默认在 `http://127.0.0.1:3001/`，后端健康检查默认在 `http://127.0.0.1:3000/api/v1/health`。首批以真实 AI 规划、生成、预览和打开实际下载的图片为验收，记录模型与引擎版本、种子、任务及产物摘要。
 
-运行 AI 规划前，在本地 `.env` 设置 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY`。P0 已验证 DeepSeek 的 `deepseek-flash`。页面通过 `generation/plans` 获得待确认方案，通过 `generation/plan-jobs` 提交队列，Worker 用同一份方案绘制与质检。
+运行 AI 规划前，在本地 `.env` 设置 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY`。已验证 DeepSeek 的 `deepseek-flash`。页面通过 `generation/asset-plans` 获得待确认方案，通过 `generation/asset-runs` 提交队列，Worker 用同一份方案开展 Agent 绘制与质检。
