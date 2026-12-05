@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlanIR } from "../../src/contracts/asset-plan";
 import { AssetPlanPanel, isRunnable } from "./asset-plan-panel";
 import { copy } from "./prop-copy";
+import { startProjectPlanning, useProjectPlanning } from "./project-planning";
 import { studioCopy } from "./studio-copy";
 import { StudioIcon, StudioSteps, goToStage, stageFromHash, stageLink } from "./studio-shell";
 import { StudioRunPanel, RunPicker, legacyArtifact, type RunSummary, type Job, type Slot, type RunEvent } from "./studio-runs";
@@ -36,6 +37,9 @@ function selectSlots(plan: PlanIR, current: ReadonlySet<string>, ids: string[], 
 
 export function PropWorkbench({ projectId }: { projectId: string }) {
   const { locale, hash, localTools } = useWorkspace();
+  const planning = useProjectPlanning(projectId);
+  const completedPlanId = planning?.state === "completed" ? planning.planId : null;
+  const [restoredFor, setRestoredFor] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [jobRef, setJobRef] = useState<JobRef | null>(null);
@@ -80,10 +84,13 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
     }).catch(() => {
       if (!controller.signal.aborted) setRestoreFailed(true);
     }).finally(() => {
-      if (!controller.signal.aborted) setRestoring(false);
+      if (!controller.signal.aborted) {
+        setRestoredFor(completedPlanId);
+        setRestoring(false);
+      }
     });
     return () => controller.abort();
-  }, [projectId, restoreAttempt]);
+  }, [projectId, restoreAttempt, completedPlanId]);
 
   useEffect(() => {
     if (!jobRef) return;
@@ -170,10 +177,13 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
   }
 
   const active = Boolean(jobRef && (!job || job.state === "queued" || job.state === "running"));
+  const waitingForPlan = planning?.state === "pending" || restoredFor !== completedPlanId;
+  const planFailure = planning?.state === "failed" ? planning : null;
+  const reviewPlan = waitingForPlan || planFailure || (completedPlanId && restoreFailed) ? null : prepared;
   const hasOutput = slots.some(slot => slot.artifact) || Boolean(legacyArtifact(job));
   const reachable = hasOutput ? 2 : jobRef ? 1 : 0;
   const completed = jobRef && (!prepared || prepared.planId === runPlanId) ? hasOutput && !active ? 2 : 1 : 0;
-  const stage = stageFromHash(hash) ?? (active ? "run" : prepared && prepared.planId !== runPlanId ? "review"
+  const stage = stageFromHash(hash) ?? (waitingForPlan || planFailure ? "review" : active ? "run" : prepared && prepared.planId !== runPlanId ? "review"
     : hasOutput ? "delivery" : jobRef ? "run" : "review");
   const qualityUrl = jobRef?.statusUrl.includes("/generation/asset-runs/") ? jobRef.statusUrl : undefined;
   const inspectJobId = job?.id;
@@ -216,7 +226,8 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
   const blocked = new Set(coverage.report?.findings.filter(item => item.severity === "blocking").map(item => item.slotId));
   const needsRepair = slots.some(slot => slot.error) || blocked.size > 0;
   const canDownload = slots.some(slot => slot.artifact && !blocked.has(slot.id)) || Boolean(legacyArtifact(job));
-  const headingStatus = active ? ui.generating : stage === "review" && prepared && prepared.planId !== runPlanId ? ui.awaitingReview
+  const headingStatus = stage === "review" && (waitingForPlan || planFailure) ? undefined : active ? ui.generating
+    : stage === "review" && prepared && prepared.planId !== runPlanId ? ui.awaitingReview
     : needsRepair ? ui.needsRepair : canDownload ? ui.deliverable : job ? (job.state === "running" ? t.process : t[job.state])
       : prepared ? ui.awaitingReview : undefined;
   const tone = active ? "neutral" : needsRepair || headingStatus === ui.awaitingReview || job?.state === "needs_attention" ? "warning"
@@ -246,15 +257,15 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
               <StudioIcon name={tone === "good" ? "check-round" : tone === "warning" ? "alert" : "clock"} />{headingStatus}
             </span>}
           </div>
-          {prepared && <p>{ui.projectSummary(prepared.plan.intent.assets.length, prepared.plan.slots.length)}</p>}
+          {reviewPlan && <p>{ui.projectSummary(reviewPlan.plan.intent.assets.length, reviewPlan.plan.slots.length)}</p>}
         </div>
         <div className="pf-detail-hero-actions">
           {localTools && <Link className="outline" href={"/studio/logs?" + new URLSearchParams({ project: projectId,
             ...(stage === "run" && job && { jobId: job.id }) })}><StudioIcon name="pipeline" />
             {locale === "zh-CN" ? "执行日志" : "Execution logs"}</Link>}
           {stage === "review" ? <>
-            <Link className="outline" href={editBriefUrl}><StudioIcon name="edit" />{ui.editBrief}</Link>
-            {prepared && <button type="button" className="primary" disabled={Boolean(busy || active) || !selection.size} onClick={() => void generate()}>
+            {!waitingForPlan && <Link className="outline" href={editBriefUrl}><StudioIcon name="edit" />{ui.editBrief}</Link>}
+            {reviewPlan && <button type="button" className="primary" disabled={Boolean(busy || active) || !selection.size} onClick={() => void generate()}>
               <StudioIcon name="run" />{busy === "submit" ? t.sending : t.generate}
             </button>}
           </> : stage === "run" ? <>
@@ -267,20 +278,27 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
         </div>
       </header>
       <StudioSteps t={ui} current={stage} reachable={reachable} completed={completed} />
-      {restoreFailed && <div className="pf-studio-alert" role="alert">{ui.restoreFailed}
+      {restoreFailed && !waitingForPlan && !planFailure && <div className="pf-studio-alert" role="alert">{ui.restoreFailed}
         <button type="button" className="outline" onClick={() => setRestoreAttempt(value => value + 1)}>{ui.tryAgain}</button>
       </div>}
       {error && <p className="pf-studio-alert error" role="alert">{t[error]}</p>}
       <div ref={panelStart} className="pf-stage" id="project-stage" tabIndex={-1}>
-        {stage === "review" && (prepared
-          ? <AssetPlanPanel plan={prepared.plan} changes={prepared.changes} selected={selection} disabled={Boolean(busy || active)} t={t} ui={ui}
-            model={prepared.model} focused={focusedAsset} onFocus={setFocusedAsset}
-            onSelect={(ids, checked) => setSelection(current => selectSlots(prepared.plan, current, ids, checked))} />
+        {stage === "review" && (reviewPlan
+          ? <AssetPlanPanel plan={reviewPlan.plan} changes={reviewPlan.changes} selected={selection} disabled={Boolean(busy || active)} t={t} ui={ui}
+            model={reviewPlan.model} focused={focusedAsset} onFocus={setFocusedAsset}
+            onSelect={(ids, checked) => setSelection(current => selectSlots(reviewPlan.plan, current, ids, checked))} />
           : <section className="pf-studio-panel" id="plan" aria-labelledby="spec-title">
             <div className="pf-stage-heading"><h2 id="spec-title">{t.confirm}</h2></div>
             <div className="pf-stage-empty">
-              <p role={restoring ? "status" : undefined}>{restoring ? ui.restoring : ui.noPlan}</p>
-              {!restoring && !restoreFailed && <Link className="primary" href={editBriefUrl}>{ui.editBrief}</Link>}
+              {waitingForPlan ? <p role="status">{ui.planningAssets}</p> : planFailure ? <>
+                <p role="alert">{t[planFailure.error]}</p>
+                {planFailure.error !== "unsupported" && <button className="primary" type="button"
+                  onClick={() => startProjectPlanning(projectId, planFailure.brief)}>{ui.retryPlanning}</button>}
+                {planFailure.error === "modelMissing" && <Link className="outline" href="/settings">{ui.openModelSettings}</Link>}
+              </> : <>
+                {!restoreFailed && <p role={restoring ? "status" : undefined}>{restoring ? ui.restoring : ui.noPlan}</p>}
+                {!restoring && !restoreFailed && <Link className="primary" href={editBriefUrl}>{ui.editBrief}</Link>}
+              </>}
             </div>
           </section>
         )}

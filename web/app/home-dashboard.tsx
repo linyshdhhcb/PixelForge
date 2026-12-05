@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { homeCopy, themes, type Theme } from "./home-copy";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "./studio-session";
 import { ProjectCard } from "./project-card";
+import { startProjectPlanning } from "./project-planning";
 import { copy as propCopy } from "./prop-copy";
 import { api, post } from "./workspace-api";
 import { WorkspaceIcon as Icon } from "./workspace-icon";
@@ -14,7 +15,6 @@ import { useWorkspace } from "./workspace-shell";
 
 type BriefTarget = Project & { previousPlanId?: string };
 type Production = "agent" | "image";
-type BriefError = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
 
 const cards = ["sprout", "castle", "swords", "leaf"] as const;
 const featureIcons = ["layers", "run", "mountains", "shield", "link"] as const;
@@ -35,16 +35,16 @@ export function HomeDashboard() {
   const [briefTarget, setBriefTarget] = useState<BriefTarget | null>(null);
   const [requestedProject, setRequestedProject] = useState<string | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
-  const [planning, setPlanning] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
-  const [briefError, setBriefError] = useState<BriefError | null>(null);
-  const planRequest = useRef<AbortController | null>(null);
+  const [briefError, setBriefError] = useState(false);
+  const createRequest = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const t = homeCopy[locale];
   const preset = genre === null ? "" : typeof genre === "number" ? t.other[genre]?.prompt ?? "" : t.cards[genre].prompt;
   const prompt = customPrompt ?? preset;
-  const briefBusy = planning || briefLoading;
+  const briefBusy = submitting || briefLoading;
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
 
   useEffect(() => {
@@ -63,14 +63,14 @@ export function HomeDashboard() {
         setCustomPrompt(pending ?? plan?.prompt ?? plan?.plan.intent.summary ?? "");
         input.current?.focus({ preventScroll: true });
       }).catch(() => {
-        if (!controller.signal.aborted) setBriefError("requestError");
+        if (!controller.signal.aborted) setBriefError(true);
       }).finally(() => {
         if (!controller.signal.aborted) setBriefLoading(false);
       });
     }
     return () => {
       controller.abort();
-      planRequest.current?.abort();
+      createRequest.current?.abort();
     };
   }, []);
 
@@ -104,7 +104,7 @@ export function HomeDashboard() {
   function stopEditing() {
     setBriefTarget(null);
     setRequestedProject(null);
-    setBriefError(null);
+    setBriefError(false);
     setGenre(null);
     setProduction(undefined);
     setCustomPrompt(null);
@@ -113,15 +113,15 @@ export function HomeDashboard() {
   }
 
   async function create(draftPrompt: string, theme?: Theme) {
-    if (blocked || planRequest.current) return;
+    if (blocked || createRequest.current) return;
     if (!draftPrompt.trim()) {
       input.current?.focus();
       return;
     }
     const controller = new AbortController();
-    planRequest.current = controller;
-    setPlanning(true);
-    setBriefError(null);
+    createRequest.current = controller;
+    setSubmitting(true);
+    setBriefError(false);
     let target = briefTarget;
     try {
       if (!target) {
@@ -129,21 +129,17 @@ export function HomeDashboard() {
         const name = suggested ?? (draftPrompt.trim().split(/[。！？.!?\n]/, 1)[0]?.slice(0, 60) || "PixelForge");
         const { project } = await post<{ project: Project }>("/api/v1/projects", { name }, undefined, controller.signal);
         target = project;
-        setBriefTarget(target);
-        window.history.replaceState(null, "", `/?project=${encodeURIComponent(target.id)}#create`);
       }
-      try { sessionStorage.setItem(projectDraftKey(target.id), draftPrompt); } catch {}
-      await post(`/api/v1/projects/${target.id}/generation/asset-plans`,
-        { prompt: draftPrompt, locale, previousPlanId: target.previousPlanId, productionMode: production }, undefined, controller.signal);
-      try { sessionStorage.removeItem(projectDraftKey(target.id)); } catch {}
-      router.push(`/studio?project=${encodeURIComponent(target.id)}#plan`);
-    } catch (failure) {
       if (controller.signal.aborted) return;
-      const code = failure instanceof Error ? failure.message : "";
-      setBriefError(code === "capability_missing" || code === "provider_auth" ? "modelMissing"
-        : code.startsWith("provider_") ? "modelFailed" : code === "validation_failed" ? "unsupported" : "requestError");
-      setPlanning(false);
-      planRequest.current = null;
+      startProjectPlanning(target.id, {
+        prompt: draftPrompt, locale, previousPlanId: target.previousPlanId, productionMode: production,
+      });
+      router.push(`/studio?project=${encodeURIComponent(target.id)}#plan`);
+    } catch {
+      if (controller.signal.aborted) return;
+      setBriefError(true);
+      setSubmitting(false);
+      createRequest.current = null;
     }
   }
 
@@ -171,10 +167,6 @@ export function HomeDashboard() {
               <div className="pf-hero-art"><Cover theme="farm" /></div>
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
               <p className="pf-lead">{t.lead}</p>
-              {(briefTarget || requestedProject) && <div className="pf-brief-target">
-                {briefTarget && <span><Icon name="folder" />{t.editing} <strong>{briefTarget.name}</strong></span>}
-                <button type="button" disabled={briefBusy} onClick={stopEditing}>{t.stopEditing}</button>
-              </div>}
               <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                 <Icon name="sparkles" className="pf-brief-icon" />
                 <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} maxLength={1200} rows={4} disabled={blocked}
@@ -189,13 +181,12 @@ export function HomeDashboard() {
                     </select>
                   </label>}
                   <span>{prompt.length} / 1,200</span>
-                  <button className="pf-primary" type="submit" disabled={blocked || !prompt.trim()}><Icon name="sparkles" />{planning ? propCopy[locale].reading : briefTarget ? t.updatePlan : t.start}<Icon name="arrow" /></button>
+                  {(briefTarget || requestedProject) && <button className="pf-brief-cancel" type="button" disabled={briefBusy} onClick={stopEditing}>{t.stopEditing}</button>}
+                  <button className="pf-primary" type="submit" disabled={blocked || !prompt.trim()}><Icon name="sparkles" />{briefTarget ? t.updatePlan : t.start}<Icon name="arrow" /></button>
                 </div>
               </form>
-              {briefBusy && <p className="pf-brief-status" role="status">{planning ? t.planning : t.briefLoading}</p>}
-              {briefError && <p className="pf-brief-status" data-error role="alert">{propCopy[locale][briefError]}
-                {briefError === "modelMissing" && <> <Link href="/settings">{locale === "zh-CN" ? "打开模型与 Agent 设置" : "Open model and Agent settings"}</Link></>}
-              </p>}
+              {briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
+              {briefError && <p className="pf-brief-status" data-error role="alert">{propCopy[locale].requestError}</p>}
               <div className="pf-genres" role="group" aria-label={t.genres}>
                 {themes.map((theme, i) => (
                   <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={() => selectGenre(theme)}>

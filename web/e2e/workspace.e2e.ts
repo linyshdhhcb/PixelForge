@@ -96,12 +96,26 @@ test("页面滚动时显示滑块，停止滚动后隐藏", async ({ page }, tes
   await expect.poll(paintedOpacity).toBe(0);
 });
 
-test("需求、变体选择、生成质检、预览和下载", async ({ page }) => {
+test("需求、变体选择、生成质检、预览和下载", async ({ page }, testInfo) => {
+  let finishPlan!: () => void;
+  const delayedPlan = new Promise<void>(resolve => { finishPlan = resolve; });
+  await page.route("**/generation/asset-plans", async route => {
+    await delayedPlan;
+    await route.fallback();
+  });
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(brief);
   const planRequest = page.waitForRequest(request => request.url().endsWith("/generation/asset-plans") && request.method() === "POST");
   await page.getByRole("button", { name: "创建项目" }).click();
   expect((await planRequest).postDataJSON()).toMatchObject({ prompt: brief, locale: "zh-CN" });
-  await expect(page).toHaveURL(new RegExp(`/studio\\?project=${createdProjectId}#plan$`));
+  try {
+    await expect(page).toHaveURL(new RegExp(`/studio\\?project=${createdProjectId}#plan$`));
+    await expect(page.getByRole("status").filter({ hasText: "正在规划资产与变体" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "生成所选变体" })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    await testInfo.attach("项目详情等待规划", { body: await page.screenshot(), contentType: "image/png" });
+  } finally {
+    finishPlan();
+  }
   await expect(page.getByRole("heading", { name: "确认资产计划" })).toBeVisible();
 
   const required = page.getByRole("checkbox", { name: new RegExp(variants[0].label) });
@@ -138,6 +152,34 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }) 
   const file = await download;
   expect(file.suggestedFilename()).toBe("pixelforge-chest-open.svg");
   expect(await file.failure()).toBeNull();
+});
+
+test("更新需求直接进入详情，规划失败可在原项目重试", async ({ page }) => {
+  const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  await prompt.fill(brief);
+  await page.getByRole("button", { name: "创建项目" }).click();
+  await expect(page.getByRole("button", { name: "生成所选变体" })).toBeVisible();
+  await page.getByRole("link", { name: "在首页修改需求", exact: true }).click();
+  await expect(prompt).toHaveValue(brief);
+  await expect(page.getByText(/^正在修改/)).toHaveCount(0);
+  const revision = brief + "，加入两道魔法光纹";
+  await prompt.fill(revision);
+  const submissions: unknown[] = [];
+  await page.route("**/generation/asset-plans", route => {
+    submissions.push(route.request().postDataJSON());
+    return submissions.length === 1
+      ? route.fulfill({ status: 422, json: { code: "provider_rejected" } })
+      : route.fallback();
+  });
+  await page.getByRole("button", { name: "更新资产计划" }).click();
+  await expect(page).toHaveURL(new RegExp(`/studio\\?project=${createdProjectId}#plan$`));
+  await expect(page.getByRole("alert").filter({ hasText: "AI 未能给出可绘制的方案" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "生成所选变体" })).toHaveCount(0);
+  await page.getByRole("button", { name: "重新规划", exact: true }).click();
+  await expect(page.getByRole("button", { name: "生成所选变体" })).toBeEnabled();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]).toMatchObject({ prompt: revision, previousPlanId: expectedSubmission.planId });
+  expect(submissions[1]).toEqual(submissions[0]);
 });
 
 test("质检可筛选真实响应中的问题，并确认只修复该变体", async ({ page }) => {

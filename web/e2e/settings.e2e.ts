@@ -95,7 +95,7 @@ test("home passes the explicit still-image mode when an Image model is configure
       revision: "image", chat: null, image: { modelId: "image-configured" }, agent: { mode: "builtin" },
     } });
     if (path === "/api/v1/projects") return route.fulfill({ json: request.method() === "POST" ?
-      { project: { id: "prj_image_test", name: "Pixel sprite" } } : { projects: [] } });
+      { project: { id: "prj_imagetest", name: "Pixel sprite" } } : { projects: [] } });
     if (path.endsWith("/generation/asset-plans")) {
       selected = request.postDataJSON();
       return route.fulfill({ status: 201, json: { planId: "apn_image" } });
@@ -110,6 +110,6 @@ test("home passes the explicit still-image mode when an Image model is configure
   await brief.fill("孤立于透明背景的像素灯笼");
   await expect(brief).toHaveValue("孤立于透明背景的像素灯笼");
   await page.getByRole("button", { name: "创建项目" }).click();
-  await expect(page).toHaveURL(/\/studio\?project=prj_image_test/);
-  expect(selected).toMatchObject({ productionMode: "image", locale: "zh-CN" });
+  await expect(page).toHaveURL(/\/studio\?project=prj_imagetest/);
+  await expect.poll(() => selected).toMatchObject({ productionMode: "image", locale: "zh-CN" });
 });
