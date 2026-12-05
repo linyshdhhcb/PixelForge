@@ -6,11 +6,13 @@ import { writeFile } from "node:fs/promises";
 import { buildApi } from "@/server/api";
 import { createProject } from "@/server/catalog/catalog";
 import { makeTestStudio } from "@/server/testing";
+import { useLegacyEngineFixtures } from "@/server/generation/legacy-engines.fixture";
 import type { QualityReport, RepairPlanView } from "@/contracts/library-view";
 import { PixelForgeClient, type CommandInput } from "./index";
 
 test("CLI, MCP and SDK share real output, quality checks, repair and project isolation", async () => {
   const studio = makeTestStudio();
+  const restoreEngines = useLegacyEngineFixtures();
   const app = buildApi(studio);
   const project = createProject(studio.db, studio.clock, { name: "Headless delivery" });
   const foreign = createProject(studio.db, studio.clock, { name: "Other session" });
@@ -82,6 +84,7 @@ test("CLI, MCP and SDK share real output, quality checks, repair and project iso
     expect(await studio.blobs.verify(artifact.sha256)).toBe(true);
     expect((await sdk.invoke("asset.validate", { jobId: recovered.jobId })).findings).toEqual([]);
   } finally {
+    restoreEngines();
     await mcp.close();
     await app.close();
     studio.cleanup();

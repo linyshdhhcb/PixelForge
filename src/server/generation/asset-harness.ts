@@ -14,7 +14,7 @@ import { DomainFailure } from "../errors";
 import { jobView } from "../services";
 import type { Studio } from "../studio";
 import { iso, newId, parseJson } from "../util";
-import { engineCandidates, routeEngine } from "./engines";
+import { engineCandidates, lockedEngine, routeEngine } from "./engines";
 
 export const AssetRunRequest = z.strictObject({
   type: z.literal("asset-plan/1"), planId: Id, digest: z.string().length(64), slots: z.array(Id).min(1).max(24),
@@ -152,6 +152,10 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
     const slot = byId.get(id);
     if (!slot || slot.requirement === "excluded" || slot.blockedBy.length || !slot.engine) {
       throw new DomainFailure("capability_missing", tx("Variante indisponível", "Selected variant is unavailable"), { slotId: id, reasons: slot?.blockedBy });
+    }
+    if (!lockedEngine(slot.engine, slot.spec)) {
+      throw new DomainFailure("capability_missing", tx("Crie um novo plano de geração por agente", "Replan with an Agent-authored geometry engine"),
+        { slotId: id, reason: "agent_geometry_required" });
     }
     selected.add(id);
     slot.dependencies.forEach(include);

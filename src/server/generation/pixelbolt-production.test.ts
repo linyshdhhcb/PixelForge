@@ -7,7 +7,10 @@ import { createProject } from "../catalog/catalog";
 import { makeTestStudio } from "../testing";
 import { drawingIssue, renderArt, renderChest } from "./pixelbolt-art";
 import { renderCollection } from "./pixelbolt-collections";
-import { routeEngine } from "./engines";
+import { lockedEngine, routeEngine } from "./engines";
+import { routeEngine as legacyRoute } from "./legacy-engines.fixture";
+import { renderAgentState } from "./agent-states";
+import { reviewPixelDraft } from "./pixel-art-review";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
 
 const material = {
@@ -22,6 +25,14 @@ const chest = {
 };
 const base: AssetSpec = { key: "fixture", name: "Fixture", profile: "prop", form: "still", description: "Review fixture",
   size: 32, palette: { policy: "guided", colors: [] }, variant: { key: "default", label: "Fixture" } };
+const authoredChest = { type: "agent-states/1", draftsReviewed: 1, drawing: { pivot: { x: 16, y: 26 }, common: [
+  { op: "rect", x: 5, y: 17, w: 23, h: 10, color: "#283141" },
+  { op: "rect", x: 6, y: 18, w: 21, h: 7, color: "#826c30" },
+  { op: "rect", x: 14, y: 18, w: 5, h: 5, color: "#ffab2d" },
+], states: [
+  { state: "closed", ops: [{ op: "ellipse", x: 5, y: 13, w: 23, h: 7, color: "#67503f" }] },
+  { state: "open", ops: [{ op: "ellipse", x: 6, y: 4, w: 21, h: 15, color: "#67503f" }] },
+] } };
 
 test("shares a chest body and pivot between visible open and closed states", () => {
   const output = (state: "open" | "closed") => renderChest(chest, { ...base, production: "chest", variant: { ...base.variant, state } });
@@ -31,6 +42,34 @@ test("shares a chest body and pivot between visible open and closed states", () 
   expect(open.pivot).toEqual(closed.pivot);
   expect(open.png).not.toEqual(closed.png);
   expect(open.png).toEqual(output("open").png);
+});
+
+test("rejects a preset chest recipe and publishes distinct model-authored states", () => {
+  const previous = { id: "pixelbolt", version: "pixelbolt/0.23.0+art.2", modelRuns: 1, outputBytes: 8192, reason: "validated_profile_and_size" };
+  const spec = { ...base, production: "chest" as const, variant: { ...base.variant, state: "open" as const } };
+  expect(routeEngine(spec)?.version).toBe("pixelbolt/0.23.0+agent-art.1");
+  expect(lockedEngine(previous, spec)).toBeUndefined();
+  expect(() => renderAgentState(chest, spec)).toThrow(drawingIssue("missing_agent_state_geometry").message);
+  const open = renderAgentState(authoredChest, spec);
+  const closed = renderAgentState(authoredChest, { ...spec, variant: { ...spec.variant, state: "closed" } });
+  expect(open.metadata.sharedGeometry).toBe(true);
+  expect(open.pivot).toEqual(closed.pivot);
+  expect(open.png).not.toEqual(closed.png);
+});
+
+test("reviews the actual raster and penalizes pixels clipped by the canvas", () => {
+  const size = 16;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let y = 3; y < 13; y++) for (let x = 4; x < 12; x++) {
+    const value = x < 8 ? 40 : 160;
+    pixels.set([value, value, value, 255], (y * size + x) * 4);
+  }
+  const clean = reviewPixelDraft(pixels, size);
+  pixels.set([220, 200, 180, 255], 0);
+  const clipped = reviewPixelDraft(pixels, size);
+  expect(clipped.score).toBeLessThan(clean.score);
+  expect(clipped.feedback).toContain("1 border pixels, 1 isolated pixels");
+  expect(clipped.feedback).toContain("2=282828");
 });
 
 test("checks the anchor against rendered foreground", () => {
@@ -56,7 +95,7 @@ test("validates specialized collections and portable references against real Pix
     { ...base, production: "water-loop", profile: "environment", form: "clip" },
   ];
   const outputs = specs.map(spec => {
-    expect(routeEngine(spec)?.id).toBe("pixelbolt");
+    expect(legacyRoute(spec)?.id).toBe("pixelbolt");
     const output = renderCollection(material, spec);
     expect(readPngInfo(output.png)).toMatchObject({ width: output.width, height: output.height });
     if (output.catalog) {
@@ -99,7 +138,7 @@ test("reuses a verified chest recipe on a separate confirmation with zero model 
     const first = run("closed", ["fixture:closed"], 1);
     const { attempt } = studio.queue.claim("interrupted-fixture")!;
     studio.queue.ensureParts(attempt, [{ partKey: "fixture:closed" }]);
-    studio.queue.updatePart(attempt, "fixture:closed", { remote_state: "completed", processed_json: JSON.stringify({ recipe: chest }) },
+    studio.queue.updatePart(attempt, "fixture:closed", { remote_state: "completed", processed_json: JSON.stringify({ recipe: authoredChest }) },
       { countSubmission: true });
     studio.clock.advance(31_000);
     expect(await studio.runner().runOnce()).toBe(true);

@@ -66,6 +66,11 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       useOutput(slot, checkpoint.output);
       continue;
     }
+    const engine = slot.engine && lockedEngine(slot.engine, slot.spec);
+    if (!engine || slot.blockedBy.length || slot.requirement === "excluded") {
+      throw new DomainFailure("capability_missing", tx("Crie um novo plano de geração por agente", "Replan with an Agent-authored geometry engine"),
+        { slotId: slot.id, reason: "agent_geometry_required" });
+    }
     if (part.remote_state === "sending" || part.remote_state === "uncertain") {
       const issue = new DomainFailure("submission_uncertain", tx("A chamada anterior pode ter sido cobrada", "The previous model call may have been charged"),
         { slotId: slot.id });
@@ -106,10 +111,6 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       continue;
     }
 
-    const engine = slot.engine && lockedEngine(slot.engine, slot.spec);
-    if (!engine || slot.blockedBy.length || slot.requirement === "excluded") {
-      throw new DomainFailure("capability_missing", tx("Motor do plano indisponível", "The plan's engine is unavailable"), { slotId: slot.id });
-    }
     const recipeKey = sharedRecipeKey(slot, plan, input);
     const savedRecipe = getSharedRecipe(ctx.db, projectId, recipeKey);
     if (!checkpoint?.recipe && savedRecipe) {

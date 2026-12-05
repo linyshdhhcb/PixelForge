@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { SpritePlan } from "@/contracts/sprite-plan";
+import { ArtRecipe } from "@/contracts/pixelbolt-recipe";
 import { readPngInfo } from "@/lib/media/png";
 import { buildApi } from "../api";
 import { createProject, listAssets } from "../catalog/catalog";
@@ -25,7 +25,7 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
         { key: "bottle", name: "Bottle", profile: "prop", description: "A potion bottle", variants: [
           { key: "gold", label: "Gold" }, { key: "blue", label: "Blue" },
         ] },
-        { key: "cat", name: "Cat", profile: "character", description: "A small cat" },
+        { key: "cat", name: "Cat", profile: "character", production: "spritekiln", description: "A small cat", directions: ["N"], actions: ["idle"] },
       ],
     };
     const brief = { prompt: "Gold and blue bottles and a small cat", locale: "en", intent };
@@ -57,16 +57,16 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     const { jobId, statusUrl } = submitted.json();
     expect((await submit("run", selection)).json()).toMatchObject({ jobId, created: false });
     expect((await app.inject(`${foreign}/generation/asset-runs/${jobId}`)).statusCode).toBe(404);
-    const gold = SpritePlan.parse({ title: "Gold", size: 32, shapes: [
+    const gold = ArtRecipe.parse({ type: "art/1", ops: [
       { op: "rect", x: 13, y: 5, w: 6, h: 7, color: "#d5a84d" },
       { op: "ellipse", x: 7, y: 10, w: 18, h: 16, color: "#87551e" },
       { op: "ellipse", x: 10, y: 12, w: 12, h: 10, color: "#d5a84d" },
     ] });
-    const blue = SpritePlan.parse({ ...gold, title: "Blue", shapes: gold.shapes.map((shape, index) =>
+    const blue = ArtRecipe.parse({ ...gold, ops: gold.ops.map((shape, index) =>
       ({ ...shape, color: index === 1 ? "#16518a" : "#73d5ff" })) });
     const initial = studio.queue.claim("interrupted")!.attempt;
     studio.queue.ensureParts(initial, selection.map(partKey => ({ partKey })));
-    studio.queue.updatePart(initial, selection[0]!, { remote_state: "completed", processed_json: JSON.stringify({ recipe: gold }) }, { countSubmission: true });
+    studio.queue.updatePart(initial, selection[0]!, { remote_state: "completed", processed_json: JSON.stringify({ recipe: { drawing: gold, draftsReviewed: 1 } }) }, { countSubmission: true });
     studio.queue.updatePart(initial, selection[1]!, { remote_state: "sending" }, { countSubmission: true });
     studio.clock.advance(31_000);
     expect(await studio.runner().runOnce()).toBe(true);
@@ -84,7 +84,7 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     expect((await retry(false)).json().code).toBe("submission_uncertain");
     expect((await retry(true)).statusCode).toBe(200);
     const restarted = studio.queue.claim("recipe-saved")!.attempt;
-    studio.queue.updatePart(restarted, selection[1]!, { remote_state: "completed", processed_json: JSON.stringify({ recipe: blue }) }, { countSubmission: true });
+    studio.queue.updatePart(restarted, selection[1]!, { remote_state: "completed", processed_json: JSON.stringify({ recipe: { drawing: blue, draftsReviewed: 1 } }) }, { countSubmission: true });
     studio.clock.advance(31_000);
     expect(await studio.runner().runOnce()).toBe(true);
     const complete = (await app.inject(statusUrl)).json();

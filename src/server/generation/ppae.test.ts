@@ -4,8 +4,9 @@ import { AssetIntent, PlanBrief, type AssetSpec } from "@/contracts/asset-plan";
 import { changedSlots, compilePlan } from "@/domain/production/compile-plan";
 import { createProject } from "../catalog/catalog";
 import { makeTestStudio } from "../testing";
+import { useLegacyEngineFixtures } from "./legacy-engines.fixture";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
-import { routeEngine } from "./engines";
+import { routeEngine } from "./legacy-engines.fixture";
 import { preparePpae, renderPpae } from "./ppae";
 
 const farmer = {
@@ -51,6 +52,7 @@ test("generates only selected PPAE character poses and links portraits to the pu
   process.env.OPENAI_MODEL = "offline-fixture";
   process.env.OPENAI_BASE_URL = "http://localhost:9";
   const studio = makeTestStudio();
+  const restoreEngines = useLegacyEngineFixtures();
   try {
     const project = createProject(studio.db, studio.clock, { name: "PPAE" });
     const brief = PlanBrief.parse({ prompt: "Farmer and cat", locale: "en", budget: { maxModelRuns: 0 } });
@@ -81,6 +83,7 @@ test("generates only selected PPAE character poses and links portraits to the pu
     expect(portraitMetadata.map(metadata => metadata.characterRevisionId)).toEqual([base.revisionId, base.revisionId]);
     expect(new Set(portraitMetadata.map(metadata => metadata.identity)).size).toBe(1);
   } finally {
+    restoreEngines();
     if (previousModel === undefined) delete process.env.OPENAI_MODEL;
     else process.env.OPENAI_MODEL = previousModel;
     if (previousEndpoint === undefined) delete process.env.OPENAI_BASE_URL;

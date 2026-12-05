@@ -133,7 +133,7 @@ export function compilePlan(input: {
     }
     for (const { variant, requirement } of compiledVariants) {
       const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
-        : (asset.production === "npc" || asset.production === "creature") && variant.action !== "walk" ? "still" : profile.form;
+        : (asset.production === "npc" || asset.production === "creature") && (variant.expression || variant.action === "idle") ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
         ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }),
