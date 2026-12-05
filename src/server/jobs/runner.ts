@@ -5,6 +5,7 @@ import type { ErrorCode, JobKind } from "@/contracts";
 import { DomainFailure, toDomainError } from "../errors";
 import { exportHandler } from "../export/exports";
 import { generateStaticProp } from "../generation/static-props";
+import { runRigBake } from "../rig-import/service";
 import { iso, sleep } from "../util";
 import { type HandlerContext, type JobHandler, makeCheckpoint, type WorkerDeps } from "./context";
 import { CancelRequestedError, StaleAttemptError } from "./queue";
@@ -17,6 +18,7 @@ import { CancelRequestedError, StaleAttemptError } from "./queue";
 export const DEFAULT_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
   generation: generateStaticProp,
   export: exportHandler,
+  ingest: runRigBake,
 };
 
 /** Falhas que valem nova tentativa automática (antes da aceitação remota ou locais idempotentes). */

@@ -8,9 +8,10 @@ import { registerExportRoutes } from "./api/routes/exports";
 import { registerGenerationRoutes } from "./api/routes/generation";
 import { registerJobRoutes } from "./api/routes/jobs";
 import { registerProjectRoutes } from "./api/routes/projects";
+import { registerRigImportRoutes } from "./api/routes/rig-import";
 
 export function buildApi(studio: Studio, { logger = false }: { logger?: boolean } = {}) {
-  const app = Fastify({ bodyLimit: MAX_JSON_BYTES, logger });
+  const app = Fastify({ bodyLimit: MAX_JSON_BYTES, logger: logger ? { redact: ["req.headers.authorization"] } : false });
   configureHttp(app);
 
   app.get("/api/v1/health", () => health(studio));
@@ -18,6 +19,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
 
   registerProjectRoutes(app, studio);
   registerAssetRoutes(app, studio);
+  registerRigImportRoutes(app, studio);
   registerGenerationRoutes(app, studio);
   registerJobRoutes(app, studio);
   registerExportRoutes(app, studio);

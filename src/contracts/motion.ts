@@ -53,7 +53,7 @@ export type Pose = z.infer<typeof Pose>;
 export const Skeleton = z
   .strictObject({
     kind: z.enum(["humanoid", "custom"]),
-    joints: z.array(Joint).min(2).max(64),
+    joints: z.array(Joint).min(2).max(256),
   })
   .superRefine((skeleton, ctx) => {
     checkUnique(ctx, skeleton.joints, (j) => j.jointId, "Joint", ["joints"]);
