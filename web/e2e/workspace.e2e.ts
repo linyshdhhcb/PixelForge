@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("link", { name: new RegExp(recentProject.name) })).toBeVisible();
 });
 
-test("工作区导航、项目检索和语言切换", async ({ page, isMobile }) => {
+test("工作区导航、项目检索和语言切换", async ({ page, isMobile }, testInfo) => {
   const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
   const search = page.getByRole("searchbox", { name: "搜索项目或模板…" });
   const menu = page.getByRole("button", { name: "菜单" });
@@ -26,6 +26,7 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile })
   await expect(page.getByRole("textbox", { name: "Describe your game assets" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Describe your game assets" })).toBeVisible();
+  await expect(page.locator("#workspace-navigation a")).toHaveText(["Home", "Projects", "Asset library", "MCP Integration", "Models and Agent"]);
   await page.getByRole("button", { name: "中文" }).click();
   await expect(prompt).toBeVisible();
 
@@ -38,6 +39,8 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile })
     await page.keyboard.press("Control+k");
     await expect(search).toBeFocused();
   }
+  await expect(navigation.getByRole("link")).toHaveText(["首页", "项目", "资产库", "MCP 接入", "模型与 Agent"]);
+  await testInfo.attach("侧边栏菜单", { body: await page.screenshot(), contentType: "image/png" });
   await navigation.getByRole("link", { name: "项目", exact: true }).click();
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();

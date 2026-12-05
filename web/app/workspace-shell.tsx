@@ -17,20 +17,16 @@ export function useWorkspace() {
 
 const copy = {
   "zh-CN": {
-    product: "AI 游戏资产工厂", home: "首页", projects: "项目", pipeline: "生产流水线",
-    quality: "质量检测", mcp: "MCP 接入", library: "资产库", exports: "导出中心", search: "搜索项目或模板…",
+    product: "AI 游戏资产工厂", home: "首页", projects: "项目",
+    mcp: "MCP 接入", library: "资产库", search: "搜索项目或模板…",
     language: "切换语言", workspace: "本地工作区", menu: "菜单", settings: "模型与 Agent",
   },
   en: {
-    product: "AI Game Asset Studio", home: "Home", projects: "Projects", pipeline: "Pipeline",
-    quality: "Quality checks", mcp: "MCP Integration", library: "Asset library", exports: "Exports", search: "Search projects or templates…",
+    product: "AI Game Asset Studio", home: "Home", projects: "Projects",
+    mcp: "MCP Integration", library: "Asset library", search: "Search projects or templates…",
     language: "Switch language", workspace: "Local workspace", menu: "Menu", settings: "Models and Agent",
   },
 } as const;
-const studioLinks = [
-  ["pipeline", "pipeline", "#run-history"], ["quality", "shield", "#quality"],
-  ["exports", "download", "#download"],
-] as const;
 const languageKey = "pixelforge.language";
 
 function watchHash(update: () => void) {
@@ -54,8 +50,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const menuButton = useRef<HTMLButtonElement>(null);
   const hash = useSyncExternalStore(watchHash, () => window.location.hash, () => "");
   const t = copy[locale];
-  const studio = pathname === "/studio";
-  const current = studio ? "projects" : pathname === "/" ? "home" : null;
+  const current = pathname === "/studio" ? "projects" : pathname === "/" ? "home" : null;
 
   useEffect(() => {
     let preferred: Locale = navigator.language.startsWith("zh") ? "zh-CN" : "en";
@@ -123,17 +118,6 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
             <Link href="/studio" onNavigate={() => setMenuOpen(false)} aria-current={current === "projects" ? "page" : undefined}>
               <Icon name="folder" /><span>{t.projects}</span>
             </Link>
-            {studioLinks.map(([label, icon, anchor]) => {
-              const content = <><Icon name={icon} /><span>{t[label]}</span></>;
-              return <Link key={label} href={studio ? anchor : `/studio${anchor}`}
-                onNavigate={event => {
-                  setMenuOpen(false);
-                  if (!studio) return;
-                  event.preventDefault();
-                  if (hash === anchor) document.getElementById(anchor.slice(1))?.scrollIntoView();
-                  else window.location.hash = anchor;
-                }}>{content}</Link>;
-            })}
             <Link href="/library" onNavigate={() => setMenuOpen(false)}
               aria-current={pathname === "/library" ? "page" : pathname.startsWith("/library/") ? "location" : undefined}>
               <Icon name="grid" /><span>{t.library}</span>
