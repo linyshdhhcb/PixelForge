@@ -1,3 +1,4 @@
+import { observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AssetRunRequest } from "../../generation/asset-harness";
@@ -23,12 +24,16 @@ export function registerJobRoutes(app: FastifyInstance, studio: Studio): void {
   }
   app.post<JobRoute>(`${job}/cancel`, ({ params: { projectId, jobId }, headers }) => {
     assertPublicRun(projectId, jobId, headers["x-pixelforge-public-proxy"] === "1");
-    return { job: jobView(studio, studio.queue.requestCancel(projectId, jobId)) };
+    const result = studio.queue.requestCancel(projectId, jobId);
+    observe("job.cancel_requested", { kind: result.kind, state: result.state });
+    return { job: jobView(studio, result) };
   });
   app.post<JobRoute>(`${job}/retry`, (req) => {
     const body = readJson(req, RetryBody);
     const { projectId, jobId } = req.params;
     assertPublicRun(projectId, jobId, req.headers["x-pixelforge-public-proxy"] === "1");
-    return { job: jobView(studio, studio.queue.retry(projectId, jobId, body)) };
+    const result = studio.queue.retry(projectId, jobId, body);
+    observe("job.retry_requested", { kind: result.kind, state: result.state });
+    return { job: jobView(studio, result) };
   });
 }

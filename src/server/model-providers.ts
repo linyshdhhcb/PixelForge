@@ -1,3 +1,5 @@
+import { canonicalDigest } from "@/domain/canonical-json";
+import { measure } from "./observability";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import sharp from "sharp";
@@ -60,7 +62,11 @@ async function json(response: Response, max: number) {
   catch { throw new DomainFailure("provider_rejected", "The provider did not return valid JSON."); }
 }
 
-export async function listProviderModels(provider: Provider, signal?: AbortSignal) {
+export function listProviderModels(provider: Provider, signal?: AbortSignal) {
+  return measure("model.list", () => fetchProviderModels(provider, signal), "agent");
+}
+
+async function fetchProviderModels(provider: Provider, signal?: AbortSignal) {
   const response = await request(providerEndpoint(provider.baseUrl) + "/models", {
     headers: authHeaders(provider), signal: deadline(12_000, signal),
   });
@@ -92,7 +98,12 @@ async function downloadImage(urlString: string, base: string, signal: AbortSigna
   return limitedBody(await request(url.href, { signal }), maxImageBytes);
 }
 
-export async function generateProviderImage(provider: Provider, prompt: string, signal?: AbortSignal) {
+export function generateProviderImage(provider: Provider, prompt: string, signal?: AbortSignal) {
+  return measure("model.request", async () => generateImage(provider, prompt, signal), "agent", { executor: "image",
+    modelFingerprint: canonicalDigest({ baseUrl: provider.baseUrl, model: provider.modelId ?? null }) });
+}
+
+async function generateImage(provider: Provider, prompt: string, signal?: AbortSignal) {
   if (!provider.modelId) throw new DomainFailure("capability_missing", "Configure an Image model ID.");
   const base = providerEndpoint(provider.baseUrl);
   const timeout = deadline(85_000, signal);

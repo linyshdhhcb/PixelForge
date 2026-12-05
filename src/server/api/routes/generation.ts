@@ -1,3 +1,4 @@
+import { measure, observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
@@ -45,12 +46,21 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     if (!cursor.success) throw new HttpError(400, "invalid_cursor", tx("Cursor inválido", "Invalid event cursor"));
     return readRun(studio, req.params.projectId, req.params.jobId, cursor.data);
   });
-  app.get<RunRoute>(`${base}/asset-runs/:jobId/qa`, ({ params }) => inspectRun(studio, params.projectId, params.jobId));
+  app.get<RunRoute>(`${base}/asset-runs/:jobId/qa`, ({ params }) => {
+    const attributes: Record<string, unknown> = {};
+    return measure("qa.inspect", async () => {
+      const report = await inspectRun(studio, params.projectId, params.jobId);
+      attributes.findings = report.findings.length;
+      attributes.slots = report.slots.length;
+      return report;
+    }, "api", attributes);
+  });
   app.post<RunRoute>(`${base}/asset-runs/:jobId/repair-plan`, req =>
-    prepareRepair(studio, req.params.projectId, req.params.jobId, readJson(req, RepairInput)));
+    measure("qa.repair_scope", () => prepareRepair(studio, req.params.projectId, req.params.jobId, readJson(req, RepairInput))));
   app.post<RunRoute>(`${base}/asset-runs/:jobId/repairs`, async (req, reply) => {
     const { projectId, jobId } = req.params;
     const { job, created } = await confirmRepair(studio, projectId, jobId, readJson(req, RepairInput), idempotencyKey(req.headers["idempotency-key"]), req.headers["x-pixelforge-public-proxy"] === "1");
+    observe("qa.repair_queued", { created });
     const statusUrl = `${base.replace(":projectId", projectId)}/asset-runs/${job.id}`;
     return reply.code(202).header("location", statusUrl).send({ jobId: job.id, statusUrl, created });
   });

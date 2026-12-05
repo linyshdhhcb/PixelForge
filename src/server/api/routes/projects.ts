@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { addObservationFields } from "../../observability";
 import { z } from "zod";
 import { Id } from "@/contracts";
 import {
@@ -15,7 +16,9 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
   app.get("/api/v1/projects", () => ({ projects: listProjects(studio.db) }));
   app.post("/api/v1/projects", (req, reply) => {
     const body = readJson(req, ProjectBody);
-    return reply.code(201).send({ project: createProject(studio.db, studio.clock, body) });
+    const project = createProject(studio.db, studio.clock, body);
+    addObservationFields({ projectId: project.id });
+    return reply.code(201).send({ project });
   });
 
   const project = "/api/v1/projects/:projectId";

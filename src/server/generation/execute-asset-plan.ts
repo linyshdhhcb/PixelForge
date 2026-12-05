@@ -5,6 +5,7 @@ import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../errors";
 import type { HandlerContext } from "../jobs/context";
 import type { PartRow } from "../jobs/queue";
+import { type EventName, measure, observe, withObservationFields } from "../observability";
 import { iso, parseJson } from "../util";
 import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, precedingSlotOutput, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "./asset-harness";
 import { lockedEngine, type RenderContext } from "./engines";
@@ -30,10 +31,13 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const output = new Map<string, SlotOutput>();
   let spent = [...parts.values()].reduce((sum, part) => sum + part.submit_count, 0);
   let outputBytes = 0;
-  const event = (kind: string, slot?: string, details?: unknown) =>
-    addRunEvent(ctx.db, ctx.job.id, iso(ctx.clock.now()), kind, slot, details);
+  const event = (kind: EventName, slotId?: string, details?: Record<string, unknown>) => {
+    addRunEvent(ctx.db, ctx.job.id, iso(ctx.clock.now()), kind, slotId, details);
+    const level = kind === "slot.failed" || kind === "slot.qa_failed" ? "error" : kind === "slot.needs_attention" ? "warn" : "info";
+    observe(kind, details, { level, fields: { slotId } });
+  };
 
-  function change(part: PartRow, patch: Parameters<typeof ctx.queue.updatePart>[2], kind: string, details?: unknown, countSubmission = false) {
+  function change(part: PartRow, patch: Parameters<typeof ctx.queue.updatePart>[2], kind: EventName, details?: Record<string, unknown>, countSubmission = false) {
     return ctx.db.transaction(() => {
       const updated = ctx.queue.updatePart(ctx.attempt, part.part_key, patch, { countSubmission });
       event(kind, part.part_key, details);
@@ -69,6 +73,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       : plannedSlot;
     if (checkpoint?.output) {
       canFit(checkpoint.output);
+      observe("slot.reused", { revisionId: checkpoint.output.revisionId, sha256: checkpoint.output.sha256 }, { fields: { slotId: slot.id } });
       useOutput(slot, checkpoint.output);
       continue;
     }
@@ -77,6 +82,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       throw new DomainFailure("capability_missing", tx("Crie um novo plano de geração por agente", "Replan with an Agent-authored geometry engine"),
         { slotId: slot.id, reason: "agent_geometry_required" });
     }
+    const loggedEngine = engine.version.includes("/") ? engine.version : engine.id + "/" + engine.version;
     if (part.remote_state === "sending" || part.remote_state === "uncertain") {
       const issue = new DomainFailure("submission_uncertain", tx("A chamada anterior pode ter sido cobrada", "The previous model call may have been charged"),
         { slotId: slot.id });
@@ -112,7 +118,8 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         (!cached.auxiliary || (await Promise.all(cached.auxiliary.map(file => ctx.blobs.verify(file.sha256)))).every(Boolean))) {
       ctx.checkpoint();
       canFit(cached);
-      change(part, { processed_json: JSON.stringify({ output: cached }), remote_state: "completed", error_json: null }, "slot.reused");
+      change(part, { processed_json: JSON.stringify({ output: cached }), remote_state: "completed", error_json: null },
+        "slot.reused", { revisionId: cached.revisionId, sha256: cached.sha256 });
       useOutput(slot, cached);
       continue;
     }
@@ -134,10 +141,10 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       ctx.queue.setStage(ctx.attempt, modelRuns > 0 ? "submit" : "process");
       part = change(part, { remote_state: modelRuns > 0 ? "sending" : "not_sent", error_json: null,
         processed_json: JSON.stringify({ ...(choice && { engine: choice }) }) },
-        "slot.started", { engine: engine.version, modelRuns, fallback: slot !== plannedSlot }, modelRuns > 0);
+        "slot.started", { engine: loggedEngine, modelRuns, fallback: slot !== plannedSlot }, modelRuns > 0);
       spent += modelRuns;
       try {
-        const recipe = await engine.prepare(slot.spec, {
+        const recipe = await withObservationFields({ slotId: slot.id }, () => measure("slot.prepare", () => engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, execution, locale: input.locale, signal: ctx.signal,
           dependencies,
           ...(previousMetadata && { readPreviousMetadata: async () => JSON.parse(new TextDecoder().decode(await previousMetadata())) }),
@@ -146,7 +153,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
             if (!sha || !await ctx.blobs.verify(sha)) throw new DomainFailure("coverage_incomplete", "Dependency metadata is missing or invalid", { slotId });
             return JSON.parse(new TextDecoder().decode(await ctx.blobs.read(sha)));
           },
-        });
+        }), "worker", { engine: loggedEngine, modelRuns }));
         checkpoint = { recipe, ...(choice && { engine: choice }) };
         part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_saved");
       } catch (error) {
@@ -183,7 +190,9 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       },
     };
     try {
-      image = await engine.generate(recipe, slot.spec, renderContext);
+      const render = () => withObservationFields({ slotId: slot.id }, () =>
+        measure("slot.render", () => engine.generate(recipe, slot.spec, renderContext), "worker", { engine: loggedEngine }));
+      image = await render();
       if (recipeKey && !savedRecipe) {
         const storedRecipe = ctx.queue.fenced(ctx.attempt, () => {
           ctx.db.run(`INSERT INTO pixelbolt_recipes (project_id, digest, recipe_json)
@@ -193,7 +202,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         });
         if (JSON.stringify(recipe) !== JSON.stringify(storedRecipe)) {
           recipe = storedRecipe;
-          image = await engine.generate(recipe, slot.spec, renderContext);
+          image = await render();
         }
       }
     } catch (error) {
@@ -203,6 +212,8 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       throw error;
     }
     ctx.checkpoint();
+    const inspection = await withObservationFields({ slotId: slot.id }, () =>
+      measure("slot.inspect", () => engine.inspect(image), "worker", { engine: loggedEngine }));
     const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
       size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,
@@ -224,7 +235,8 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       key, width, height, stored: await ctx.blobs.putBytes(png),
     })));
     ctx.queue.setStage(ctx.attempt, "publish");
-    const artifact = ctx.queue.fenced(ctx.attempt, () => {
+    const artifact = await withObservationFields({ slotId: slot.id }, () =>
+      measure("slot.publish", () => ctx.queue.fenced(ctx.attempt, () => {
       const candidate = getCachedOutput(ctx.db, projectId, cacheKey);
       const existing = candidate && (candidate.revisionId !== cached?.revisionId ||
         (candidate.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256 &&
@@ -240,7 +252,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         styleRevisionId: plan.styleRevisionId, image, previous: cached ?? previous,
         provenance: { planId: input.planId, slotId: slot.id, slotDigest: slot.digest, model: input.planner.id,
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
-          dependencies: dependencies.map(item => item.revisionId), qa: { ...engine.inspect(image), ...image.metadata } },
+          dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata } },
         result: {},
       }, blob, metadata, auxiliary);
       canFit(result);
@@ -251,7 +263,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
       change(part, { remote_state: "completed", processed_json: JSON.stringify({ output: result }), error_json: null },
         existing ? "slot.reused" : "slot.published", { revisionId: result.revisionId, sha256: result.sha256 });
       return result;
-    });
+    }), "worker", { engine: loggedEngine }));
     useOutput(slot, artifact);
   }
 

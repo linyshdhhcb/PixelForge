@@ -61,6 +61,11 @@ test("keeps provider keys secret and uses a frozen Image configuration through d
     expect(readPngInfo((await app.inject(media)).rawPayload)).toMatchObject({ width: 32, height: 32 });
     expect((await app.inject(media + "/download?format=webp")).headers["content-type"]).toBe("image/webp");
     expect(calls).toEqual(["bitmap-v1", "bitmap-v1"]);
+    const imageLogs = studio.telemetry.list({ limit: 50, source: "agent" }, project.id).entries;
+    expect(imageLogs.find(event => event.name === "model.request")).toMatchObject({ traceId: planned.json().traceId,
+      jobId: submitted.json().jobId, slotId: slot.id, durationMs: expect.any(Number),
+      attributes: { executor: "image", modelFingerprint: expect.stringMatching(/^[0-9a-f]{64}$/), outcome: "ok" } });
+    expect(JSON.stringify(imageLogs)).not.toContain(secret);
   } finally {
     await service.stop(true);
     await app.close();
@@ -80,5 +85,10 @@ test("a manually configured ACP program can use one typed tool and receives no e
     const probe = await app.inject({ method: "POST", url: "/api/v1/settings/agents/test", payload: command });
     expect(probe.statusCode).toBe(200);
     expect(probe.json()).toMatchObject({ protocolVersion: 1, name: "Manual regression adapter", structuredTools: true });
+    const logs = studio.telemetry.list({ limit: 20 }).entries;
+    expect(logs.find(event => event.name === "agent.probe")).toMatchObject({
+      traceId: probe.headers["x-pixelforge-trace-id"], attributes: { executor: "acp", outcome: "ok" },
+    });
+    expect(JSON.stringify(logs)).not.toContain(command.command);
   } finally { await app.close(); studio.cleanup(); }
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import { executable, probeAcp } from "@/agent/acp-session";
+import { measure } from "../../observability";
 import { runPlanner } from "@/agent/pi-session";
 import { AgentCommand, Provider, RuntimeSettingsInput } from "@/contracts/runtime-settings";
 import { installRegistryAgent, installedAgents, listRegistry } from "../../acp-registry";
@@ -64,6 +65,6 @@ export function registerRuntimeSettingsRoutes(app: FastifyInstance, studio: Stud
       const { id, version } = readJson(req, registryInput);
       return { command: await installRegistryAgent(dataDir, id, version) };
     });
-    settings.post(base + "/agents/test", req => probeAcp(readJson(req, AgentCommand)));
+    settings.post(base + "/agents/test", req => measure("agent.probe", () => probeAcp(readJson(req, AgentCommand)), "agent", { executor: "acp" }));
   });
 }

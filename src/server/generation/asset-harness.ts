@@ -11,6 +11,7 @@ import { tx } from "@/i18n/locales";
 import { getProject, getStyleRevision } from "../catalog/catalog";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
+import { addObservationFields, currentObservation, measure, observe, runObserved } from "../observability";
 import { jobView } from "../services";
 import type { Studio } from "../studio";
 import { iso, newId, parseJson } from "../util";
@@ -29,20 +30,31 @@ export const AssetRunRequest = z.strictObject({
 export type AssetRunRequest = z.infer<typeof AssetRunRequest>;
 
 export function lookupAssetPlan(db: Db, projectId: string, planId: string) {
-  const row = db.get<{ plan_json: string; previous_id: string | null; locale: PlanBrief["locale"]; model_id: string | null; model_fingerprint: string | null; execution_id: string | null }>(
-    "SELECT plan_json, previous_id, locale, model_id, model_fingerprint, execution_id FROM asset_plans WHERE id = :id AND project_id = :project",
+  const row = db.get<{ plan_json: string; previous_id: string | null; locale: PlanBrief["locale"]; model_id: string | null; model_fingerprint: string | null; execution_id: string | null; trace_id: string | null }>(
+    "SELECT plan_json, previous_id, locale, model_id, model_fingerprint, execution_id, trace_id FROM asset_plans WHERE id = :id AND project_id = :project",
     { id: planId, project: projectId },
   );
   if (!row) throw new DomainFailure("not_found", tx("Plano não encontrado neste projeto", "Asset plan not found in this project"));
   return {
     plan: JSON.parse(row.plan_json) as PlanIR, previousPlanId: row.previous_id, locale: row.locale,
-    executionId: row.execution_id,
+    executionId: row.execution_id, traceId: row.trace_id,
     planner: row.model_id && row.model_fingerprint ? { id: row.model_id, fingerprint: row.model_fingerprint } : null,
   };
 }
 
-export async function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false) {
+export function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false) {
   const project = getProject(studio.db, projectId);
+  const planId = newId("apn");
+  const run = () => measure("plan.create", () => persistAssetPlan(studio, project, planId, brief, intentInput, publicProxy),
+    "agent", { executor: intentInput === undefined ? undefined : "structured" });
+  if (!currentObservation()) return runObserved(studio.telemetry, "agent", { projectId, planId }, run);
+  addObservationFields({ projectId, planId });
+  return run();
+}
+
+async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getProject>, planId: string,
+    brief: PlanBrief, intentInput: unknown, publicProxy: boolean) {
+  const projectId = project.id;
   if (!project.activeStyleRevisionId) throw new DomainFailure("validation_failed", tx("O projeto precisa de um estilo ativo", "The project needs an active style"));
   const style = getStyleRevision(studio.db, projectId, project.activeStyleRevisionId);
   const preceding = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId) : undefined;
@@ -57,22 +69,22 @@ export async function createAssetPlan(studio: Studio, projectId: string, brief: 
     : { value: AssetIntent.parse(intentInput), model: null };
   let plan: PlanIR;
   try {
-    plan = compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
+    plan = await measure("plan.compile", () => compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
       palette: brief.palette, locale: brief.locale, budget: brief.budget, route: production === "image" ? imageRoute : routeEngine,
       candidates: production === "image" ? undefined : engineCandidates,
-      planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined });
+      planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined }), "agent");
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
     throw new DomainFailure("validation_failed", tx("O plano tem dependências ou variantes inválidas", "Plan contains invalid dependencies or variants"),
       { reason: error.reason, key: error.key });
   }
-  const planId = newId("apn");
-  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt, execution_id)
-    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt, :execution)`,
+  const traceId = currentObservation()!.fields.traceId;
+  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt, execution_id, trace_id)
+    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt, :execution, :trace)`,
     { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
       locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
-      plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null });
-  return { planId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+      plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null, trace: traceId });
+  return { planId, traceId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
 }
 
 export function readProjectWorkspace(db: Db, projectId: string) {
@@ -153,6 +165,7 @@ export function addRunEvent(db: Db, jobId: string, now: string, kind: string, sl
 
 export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string, publicProxy = false) {
   const view = lookupAssetPlan(studio.db, projectId, input.planId);
+  addObservationFields({ projectId, planId: input.planId, ...(view.traceId && { traceId: view.traceId }) });
   const { plan } = view;
   if (plan.digest !== input.digest) throw new DomainFailure("revision_conflict", tx("Confirme a versão atual do plano", "Confirm the current plan revision"));
   const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
@@ -182,7 +195,7 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
   const request: AssetRunRequest = { type: "asset-plan/1", planId: input.planId, digest: plan.digest,
     slots: slots.map(slot => slot.id), modelRuns, outputBytes: plan.budget.maxOutputBytes, locale: view.locale, planner, ...(view.executionId && { executionId: view.executionId }) };
 
-  return studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey,
+  const result = studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey, traceId: view.traceId ?? undefined,
     apply: jobId => {
       const estimates = slots.map(slot => ({ slot, cached: getCachedOutput(studio.db, projectId, slotCacheKey(slot, request)) }));
       const recipeKeys = new Set<string>();
@@ -205,6 +218,12 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
         { planId: input.planId, digest: plan.digest, selected: request.slots, reservedModelRuns: modelRuns, reservedBytes: request.outputBytes });
     },
   });
+  if (result.created) {
+    const attributes = { slots: slots.length, modelRuns, outputBytes: request.outputBytes };
+    if (currentObservation()) observe("plan.confirmed", attributes);
+    else studio.telemetry.write("system", "plan.confirmed", { projectId, planId: input.planId, jobId: result.job.id, traceId: result.job.trace_id! }, attributes);
+  }
+  return result;
 }
 
 export type SlotCheckpoint = { output?: SlotOutput; recipe?: unknown; engine?: EngineChoice };

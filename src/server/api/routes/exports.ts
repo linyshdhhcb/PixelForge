@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../../errors";
+import { addObservationFields, observe } from "../../observability";
 import { CreateExportInput, exportFilePath, getExport, listExports, requestExport } from "../../export/exports";
 import type { Studio } from "../../studio";
 import { readJson } from "../../http";
@@ -34,6 +35,9 @@ export function registerExportRoutes(app: FastifyInstance, studio: Studio): void
     if (view.state !== "ready") {
       throw new DomainFailure("not_found", tx("Pacote ainda não está pronto", "Package is not ready yet"));
     }
+    const job = view.jobId ? studio.queue.getForProject(projectId, view.jobId) : undefined;
+    if (job?.trace_id) addObservationFields({ jobId: job.id, traceId: job.trace_id });
+    observe("export.download", { exportId, format: "zip", sha256: view.zipSha256, outputBytes: view.bytes, outcome: "ok" });
     return reply.headers({
       "content-type": "application/zip",
       "content-length": String(view.bytes),

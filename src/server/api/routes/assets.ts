@@ -7,6 +7,7 @@ import {
 } from "../../catalog/catalog";
 import { assertDeliverableFile, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
 import { downloadMime, encodeImage, MediaDownload } from "../../export/image";
+import { observe } from "../../observability";
 import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
 import type { Studio } from "../../studio";
@@ -79,6 +80,8 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     if (!await studio.blobs.verify(media.sha256)) throw new HttpError(422, "invalid_file_checksum", "Run quality checks and repair this file before downloading");
     const data = format === "png" || format === "json" ? studio.blobs.stream(media.sha256)
       : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
+    observe("asset.download", { fileId: req.params.fileId, format, sha256: media.sha256, outcome: "ok",
+      outputBytes: ArrayBuffer.isView(data) ? data.byteLength : media.bytes });
     const extension = format === "json" ? media.sourceExtension ?? "json" : format === "jpeg" ? "jpg" : format;
     return reply.headers({
       "content-type": downloadMime[format],

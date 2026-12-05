@@ -106,9 +106,9 @@ export function markUploadRejected(db: Db, uploadId: string, error: { code: stri
 }
 
 /** Arquivo servível por `GET /media/{fileId}`: vínculo de revisão ou upload do projeto. */
-export function resolveMedia(db: Db, projectId: string, fileId: string, variant: "default" | "original"): { sha256: string; mime: string; sourceExtension?: "obone" | null } {
-  const file = db.get<{ sha256: string; mime: string; sourceExtension: "obone" | null }>(
-    `SELECT f.blob_sha256 AS sha256, b.mime,
+export function resolveMedia(db: Db, projectId: string, fileId: string, variant: "default" | "original"): { sha256: string; mime: string; bytes: number; sourceExtension?: "obone" | null } {
+  const file = db.get<{ sha256: string; mime: string; bytes: number; sourceExtension: "obone" | null }>(
+    `SELECT f.blob_sha256 AS sha256, b.mime, b.bytes,
       CASE WHEN f.file_key = 'metadata' AND json_extract(r.technical_report_json, '$.qa.format') = 'openbone' THEN 'obone' END AS sourceExtension
      FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256
      JOIN asset_revisions r ON r.id = f.revision_id AND r.project_id = f.project_id
@@ -123,7 +123,7 @@ export function resolveMedia(db: Db, projectId: string, fileId: string, variant:
   if (upload) {
     const sha = variant === "default" && upload.normalized_sha256 ? upload.normalized_sha256 : upload.blob_sha256;
     const blob = getBlob(db, sha);
-    if (blob) return { sha256: sha, mime: blob.mime };
+    if (blob) return { sha256: sha, mime: blob.mime, bytes: blob.bytes };
   }
   throw new DomainFailure("not_found", tx("Arquivo não encontrado neste projeto", "File not found in this project"));
 }

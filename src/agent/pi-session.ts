@@ -8,6 +8,7 @@ import { z } from "zod";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
+import { measure } from "@/server/observability";
 import { reservePlannerSession } from "@/server/trial-quota";
 
 import type { Provider } from "@/contracts/runtime-settings";
@@ -38,7 +39,7 @@ export function activePlannerModel(execution?: Execution) {
 }
 
 // This runtime discovers no repository resources and exposes exactly one typed result tool.
-export async function runPlanner<T>(input: {
+type PlannerInput<T> = {
   dataDir: string;
   execution?: Execution;
   instruction: string;
@@ -49,8 +50,18 @@ export async function runPlanner<T>(input: {
   signal?: AbortSignal;
   maxOutputTokens?: number;
   reviewDraft?: (value: T) => { score: number; feedback: string };
-}): Promise<{ value: T; model: ReturnType<typeof activePlannerModel>; draftsReviewed: number }> {
+};
+
+export function runPlanner<T>(input: PlannerInput<T>) {
+  const acp = input.execution?.agent.mode === "local";
+  const attributes: Record<string, unknown> = { executor: acp ? "acp" : "pi", provider: acp ? "acp" : undefined };
+  return measure("model.session", () => executePlanner(input, attributes), "agent", attributes);
+}
+
+async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<string, unknown>):
+    Promise<{ value: T; model: ReturnType<typeof activePlannerModel>; draftsReviewed: number }> {
   const identity = activePlannerModel(input.execution);
+  attributes.modelFingerprint = identity.fingerprint;
   input.signal?.throwIfAborted();
   reservePlannerSession(input.dataDir);
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
@@ -83,6 +94,8 @@ export async function runPlanner<T>(input: {
   }
   const configuredProvider: Provider | undefined = input.execution?.chat;
   const config = configuration(configuredProvider);
+  attributes.provider = config.deepseek ? "deepseek" : config.local ? "local" :
+    new URL(config.baseUrl).hostname === "api.openai.com" ? "openai" : "compatible";
   const agentDir = path.join(input.dataDir, "agent");
   const runtime = await ModelRuntime.create({
     authPath: path.join(agentDir, "auth.json"), modelsPath: null, refreshOnCreate: false,
@@ -159,6 +172,15 @@ export async function runPlanner<T>(input: {
   } finally {
     input.signal?.removeEventListener("abort", stop);
     clearTimeout(timer);
+    const reports = session.messages.flatMap(message =>
+      message.role === "assistant" && message.usage?.totalTokens > 0 ? [message.usage] : []);
+    attributes.turns = turns;
+    if (reports.length) {
+      attributes.inputTokens = reports.reduce((total, usage) => total + usage.input, 0);
+      attributes.outputTokens = reports.reduce((total, usage) => total + usage.output, 0);
+      attributes.cacheReadTokens = reports.reduce((total, usage) => total + usage.cacheRead, 0);
+      attributes.cacheWriteTokens = reports.reduce((total, usage) => total + usage.cacheWrite, 0);
+    }
     unsubscribe();
     session.dispose();
   }

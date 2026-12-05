@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
+import type { ObservationPage } from "@/contracts/observability";
 import { ArtRecipe } from "@/contracts/pixelbolt-recipe";
 import { readPngInfo } from "@/lib/media/png";
 import { buildApi } from "../api";
@@ -33,7 +34,10 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     expect((await create({ ...brief, tool: "shell", projectPath: "../private" })).statusCode).toBe(422);
     const planned = await create(brief);
     expect(planned.statusCode).toBe(201);
-    const { planId, plan } = planned.json();
+    const { planId, plan, traceId } = planned.json();
+    expect(traceId).toMatch(/^[a-f0-9]{32}$/);
+    expect(planned.headers["x-pixelforge-trace-id"]).toBe(traceId);
+    const requestId = planned.headers["x-pixelforge-request-id"];
     expect((await app.inject(`${route}/workspace`)).json()).toMatchObject({
       project: { id: project.id }, plan: { planId, prompt: brief.prompt }, runs: [],
     });
@@ -55,6 +59,8 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     const submitted = await submit("run", selection);
     expect(submitted.statusCode).toBe(202);
     const { jobId, statusUrl } = submitted.json();
+    expect(submitted.headers["x-pixelforge-trace-id"]).toBe(traceId);
+    expect(submitted.headers["x-pixelforge-request-id"]).not.toBe(requestId);
     expect((await submit("run", selection)).json()).toMatchObject({ jobId, created: false });
     expect((await app.inject(`${foreign}/generation/asset-runs/${jobId}`)).statusCode).toBe(404);
     const gold = ArtRecipe.parse({ type: "art/1", ops: [
@@ -109,7 +115,25 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     const exportPath = `/media/${published.fileId}/download`;
     const original = (await app.inject(`${base}/media/${published.fileId}`)).rawPayload;
     const rgba = await sharp(original).ensureAlpha().raw().toBuffer();
-    expect((await app.inject(`${base}${exportPath}?format=png`)).rawPayload).toEqual(original);
+    const pngDownload = await app.inject(base + exportPath + "?format=png");
+    expect(pngDownload.rawPayload).toEqual(original);
+    expect(pngDownload.headers["x-pixelforge-trace-id"]).toBe(traceId);
+    expect((await app.inject(statusUrl + "/qa")).statusCode).toBe(200);
+    const logs = (await app.inject(base + "/logs?limit=100&traceId=" + traceId)).json<ObservationPage>();
+    expect(logs.entries.every(event => event.traceId === traceId && event.projectId === project.id)).toBe(true);
+    expect(logs.entries.map(event => event.name)).toEqual(expect.arrayContaining([
+      "plan.create", "plan.compile", "plan.confirmed", "job.enqueued", "job.started", "job.recovered",
+      "job.retry_requested", "slot.render", "slot.inspect", "slot.published", "run.completed", "qa.inspect", "asset.download",
+    ]));
+    expect(logs.entries.filter(event => event.name === "job.started").map(event => event.attributes.attempt)).toEqual([4, 2]);
+    expect(logs.entries.filter(event => event.name === "plan.confirmed")).toHaveLength(1);
+    expect(logs.entries.find(event => event.name === "slot.render")).toMatchObject({ source: "worker",
+      jobId, planId, durationMs: expect.any(Number), slotId: expect.any(String), attemptId: expect.any(String) });
+    const byRequest = (await app.inject(base + "/logs?requestId=" + requestId)).json<ObservationPage>();
+    expect(byRequest.entries.map(event => event.name)).toEqual(["api.request", "plan.create", "plan.compile"]);
+    expect(logs.entries.find(event => event.name === "asset.download")?.attributes.outputBytes).toBe(original.byteLength);
+    expect(JSON.stringify(logs)).not.toContain(brief.prompt);
+    expect((await app.inject(foreign + "/logs?traceId=" + traceId)).json<ObservationPage>().entries).toEqual([]);
     for (const [format, mime] of [["webp", "image/webp"], ["jpeg", "image/jpeg"], ["svg", "image/svg+xml"]]) {
       const download = await app.inject(`${base}${exportPath}?format=${format}&name=potion&background=ffffff`);
       expect(download.statusCode).toBe(200);
