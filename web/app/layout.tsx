@@ -5,6 +5,7 @@ import { WorkspaceShell } from "./workspace-shell";
 import "overlayscrollbars/overlayscrollbars.css";
 import "./styles.css";
 import "./workspace.css";
+import "./project-card.css";
 
 export const metadata: Metadata = {
   title: "PixelForge · AI 游戏资产工厂",

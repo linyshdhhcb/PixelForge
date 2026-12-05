@@ -38,9 +38,9 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile })
     await page.keyboard.press("Control+k");
     await expect(search).toBeFocused();
   }
-  await navigation.getByRole("link", { name: "资产工厂" }).click();
-  await expect(page).toHaveURL(/\/studio#plan$/);
-  await expect(page.getByRole("heading", { name: "选择项目" })).toBeVisible();
+  await navigation.getByRole("link", { name: "项目", exact: true }).click();
+  await expect(page).toHaveURL(/\/studio$/);
+  await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
   await expect(prompt).toHaveCount(0);
   if (isMobile) await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expectNoHorizontalOverflow(page);
@@ -53,6 +53,31 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile })
   await page.getByRole("link", { name: new RegExp(recentProject.name) }).click();
   await expect(page).toHaveURL(new RegExp(`/studio\\?project=${recentProject.id}$`));
   await expect(page.getByRole("heading", { name: "确认资产计划" })).toBeVisible();
+});
+
+test("查看全部项目打开卡片列表，项目卡片可以进入详情", async ({ page, isMobile }, testInfo) => {
+  const projects = Array.from({ length: 6 }, (_, index) => ({
+    ...recentProject, id: `prj_card${index}`, name: `测试项目 ${index + 1}`,
+    assetCount: index === 0 ? 2 : 0,
+  }));
+  await page.route("**/api/v1/projects", route => route.fulfill({ json: { projects } }));
+  await page.reload();
+  const recent = page.getByRole("region", { name: "最近项目" });
+  await expect(recent.getByRole("link", { name: /打开项目/ })).toHaveCount(4);
+  await recent.getByRole("link", { name: "查看全部项目" }).click();
+  await expect(page).toHaveURL(/\/studio$/);
+  const listing = page.getByRole("region", { name: "项目", exact: true });
+  await expect(listing.getByRole("link", { name: /打开项目/ })).toHaveCount(projects.length);
+  await expect(listing.getByRole("link", { name: /测试项目 1/ })).toHaveText(/2 个资产/);
+  await expect(listing.getByRole("link", { name: /测试项目 1/ })).toHaveAttribute("href", "/studio?project=prj_card0#results");
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: testInfo.outputPath("project-cards.png") });
+  await listing.getByRole("link", { name: /测试项目 6/ }).click();
+  await expect(page).toHaveURL(/\/studio\?project=prj_card5$/);
+  const navigation = page.getByRole("navigation", { name: "本地工作区" });
+  if (isMobile) await page.getByRole("button", { name: "菜单" }).tap();
+  await navigation.getByRole("link", { name: "项目", exact: true }).click();
+  await expect(page).toHaveURL(/\/studio$/);
 });
 
 test("页面滚动时显示滑块，停止滚动后隐藏", async ({ page }, testInfo) => {

@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, themes, type Theme } from "./home-copy";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "./studio-session";
+import { ProjectCard } from "./project-card";
 import { copy as propCopy } from "./prop-copy";
 import { api, post } from "./workspace-api";
 import { WorkspaceIcon as Icon } from "./workspace-icon";
 import { useWorkspace } from "./workspace-shell";
 
-type Locale = keyof typeof homeCopy;
 type BriefTarget = Project & { previousPlanId?: string };
 type Production = "agent" | "image";
 type BriefError = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
@@ -24,11 +24,6 @@ function Cover({ theme, className = "" }: { theme: Theme; className?: string }) 
   return <span aria-hidden="true" className={`pf-cover pf-cover--${theme} ${className}`} />;
 }
 
-const timeLabel = (value: string, locale: Locale) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(date);
-};
-
 export function HomeDashboard() {
   const router = useRouter();
   const { locale, query, searchRequested, finishSearch } = useWorkspace();
@@ -37,7 +32,6 @@ export function HomeDashboard() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState(false);
-  const [allProjects, setAllProjects] = useState(false);
   const [briefTarget, setBriefTarget] = useState<BriefTarget | null>(null);
   const [requestedProject, setRequestedProject] = useState<string | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
@@ -160,7 +154,7 @@ export function HomeDashboard() {
     return matches(`${name} ${title} ${tag} ${detail}`);
   });
   const filteredProjects = projects.filter(project => matches(project.name));
-  const shownProjects = allProjects || key ? filteredProjects : filteredProjects.slice(0, 4);
+  const shownProjects = key ? filteredProjects : filteredProjects.slice(0, 4);
 
   const searchTarget = shownProjects.length ? "projects" : "templates";
   useEffect(() => {
@@ -219,26 +213,13 @@ export function HomeDashboard() {
             <section className="pf-section" id="projects" aria-labelledby="pf-projects-title">
               <div className="pf-section-heading">
                 <h2 id="pf-projects-title"><Icon name="clock" />{loaded && !projects.length ? t.examples : t.recent}</h2>
-                {projects.length > 4 && <button type="button" onClick={() => setAllProjects(!allProjects)}>
-                  {allProjects ? t.backRecent : t.allProjects}<Icon name="arrow" />
-                </button>}
+                {projects.length > 0 && <Link href="/studio">{t.allProjects}<Icon name="arrow" /></Link>}
               </div>
               {notice && <p className="pf-empty" role="status">{t.backendUnavailable}</p>}
               {!loaded && !notice && <p className="pf-empty" role="status">{t.projectsLoading}</p>}
               <div className="pf-card-grid">
                 {projects.length ? shownProjects.map(project => (
-                  <Link className="pf-card pf-recent-card" href={`/studio?project=${encodeURIComponent(project.id)}${project.assetCount ? "#results" : ""}`} key={project.id}>
-                    <span className="pf-card-art">
-                      {project.coverFileId
-                        ? <img className="pf-project-cover" alt="" loading="lazy" src={`/api/v1/projects/${encodeURIComponent(project.id)}/media/${encodeURIComponent(project.coverFileId)}`} />
-                        : <span className="pf-cover-placeholder"><Icon name="folder" /></span>}
-                    </span>
-                    <span className="pf-card-body"><strong title={project.name}>{project.name}</strong>
-                      <span className="pf-meta"><span><Icon name="layers" />{project.assetCount} {t.count}</span>
-                        <span><Icon name="calendar" />{timeLabel(project.lastActivityAt, locale)}</span></span>
-                      <span className="pf-card-action">{t.openProject}<Icon name="arrow" /></span>
-                    </span>
-                  </Link>
+                  <ProjectCard key={project.id} project={project} locale={locale} />
                 )) : loaded && filteredThemes.map(theme => (
                   <button type="button" className="pf-card pf-recent-card" key={theme} onClick={() => selectGenre(theme)}>
                     <span className="pf-card-art"><Cover theme={theme} /></span>

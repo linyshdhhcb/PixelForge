@@ -138,7 +138,7 @@
 .pf-section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 13px; min-height: 31px; margin-bottom: 8px; }
 .pf-section-heading h2 { display: flex; align-items: center; gap: 9px; font-size: var(--pf-type-heading); letter-spacing: -.02em; }
 .pf-section-heading h2 .pf-icon { width: 22px; height: 22px; color: #e0e5f9; }
-.pf-section-heading > button {
+.pf-section-heading > a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -149,23 +149,8 @@
   color: var(--pf-violet);
   font-size: var(--pf-type-small);
 }
-.pf-section-heading > button .pf-icon { width: 16px; height: 16px; }
-.pf-card-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(8px, .86vw, 15px); }
-.pf-card {
-  text-align: start;
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid #49516d;
-  border-radius: 12px;
-  background: linear-gradient(140deg, #273044, #25283d);
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 4px 12px #090c164a;
-}
-.pf-recent-card:hover, .pf-card:focus-within { border-color: var(--pf-cyan); }
-.pf-card-art { display: block; position: relative; overflow: hidden; width: 100%; aspect-ratio: 2.55; background: #17223f; }
-.pf-project-cover { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; background: #1b2233 url("/icons/studio-checker.svg") repeat; }
+.pf-section-heading > a .pf-icon { width: 16px; height: 16px; }
+@media (pointer: coarse) { .pf-section-heading > a { min-height: 44px; } }
 .pf-cover {
   position: absolute;
   inset: 0;
@@ -178,15 +163,6 @@
 .pf-cover--fantasy { background-position: 100% 17%; }
 .pf-cover--dungeon { background-position: 0 84%; }
 .pf-cover--island { background-position: 100% 84%; }
-.pf-cover-placeholder { display: grid; place-items: center; width: 100%; height: 100%; color: var(--pf-muted); background: #1b2435; }
-.pf-cover-placeholder .pf-icon { width: 31px; height: 31px; }
-.pf-card-body { display: grid; align-items: start; justify-items: start; gap: 5px; min-width: 0; width: 100%; padding: 7px 10px 9px; }
-.pf-card-body > strong, .pf-card h3 { font-size: var(--pf-type-body); font-weight: 720; word-break: break-word; line-height: 1.28; }
-.pf-card-body > strong { max-width: 100%; overflow-wrap: anywhere; }
-.pf-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; font-size: var(--pf-type-small); color: #d0d7e9; line-height: 1.4; }
-.pf-meta > span { display: inline-flex; align-items: center; gap: 4px; }
-.pf-meta .pf-icon, .pf-card-action .pf-icon { width: 12px; height: 12px; }
-.pf-card-action { display: inline-flex; align-items: center; gap: 4px; color: #cafff1; font-size: var(--pf-type-small); }
 .pf-template p { color: #d0d8ea; font-size: var(--pf-type-small); line-height: 1.5; }
 .pf-template button {
   display: inline-flex;
@@ -237,7 +213,6 @@
 .pf-feature-cover { position: relative; align-self: center; border: 1px solid #56657d; border-radius: 4px; height: 42px; background-size: 200% auto; background-position: 0 13%; }
 @media (min-width: 1500px) {
   .pf-features li { min-height: 80px; }
-  .pf-card-body { padding: 8px 12px 11px; }
 }
 @media (max-width: 1130px) {
   .pf-dashboard { grid-template-columns: minmax(0, 1fr); padding-inline: 20px; }
@@ -256,7 +231,5 @@
   .pf-brief textarea { min-height: 99px; }
   .pf-genres { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pf-genres button { padding-inline: 8px; font-size: var(--pf-type-small); }
-  .pf-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pf-features { grid-template-columns: minmax(0, 1fr); }
-  .pf-card-art { aspect-ratio: 2.15; }
 }

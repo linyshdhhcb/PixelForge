@@ -1,10 +1,10 @@
 export const studioCopy = {
   "zh-CN": {
-    title: "资产工厂", project: "当前项目", chooseProject: "选择项目", switchProject: "切换项目",
+    title: "项目", project: "当前项目", chooseProject: "选择项目", switchProject: "切换项目",
     stepsLabel: "生产步骤", steps: ["确认资产与变体", "生成与质检", "预览与下载"],
     shortSteps: ["确认", "生产", "交付"], restoring: "正在恢复项目…",
     projectsLoading: "正在读取项目…", noProjects: "当前没有项目。请在首页提交素材需求，开始创建。",
-    createAtHome: "去首页创建项目", assetCount: "个资产",
+    createAtHome: "去首页创建项目", assetCount: "个资产", projectsUnavailable: "暂时无法读取项目，请检查本地服务。",
     restoreFailed: "无法打开此项目，请确认项目存在且本地服务已启动。", tryAgain: "重新加载",
     previewPending: "本次执行暂无可交付素材。", activity: "生产记录", noRuns: "确认资产与变体后，就可以开始生成。",
     editBrief: "在首页修改需求", viewPlan: "查看资产计划", viewRun: "查看生产记录", viewResults: "查看产物",
@@ -16,11 +16,11 @@ export const studioCopy = {
     run: "选择执行记录", runPlaceholder: "选择一条记录…", engine: "生成引擎", noQuality: "通过质检的素材可预览与下载。",
   },
   en: {
-    title: "Asset Studio", project: "Current project", chooseProject: "Choose a project", switchProject: "Switch project",
+    title: "Projects", project: "Current project", chooseProject: "Choose a project", switchProject: "Switch project",
     stepsLabel: "Production steps", steps: ["Review assets and variants", "Generate and check", "Preview and download"],
     shortSteps: ["Review", "Generate", "Delivery"], restoring: "Restoring project…",
     projectsLoading: "Loading projects…", noProjects: "There are no projects yet. Start with a brief on Home.",
-    createAtHome: "Create a project on Home", assetCount: "assets",
+    createAtHome: "Create a project on Home", assetCount: "assets", projectsUnavailable: "Projects are unavailable. Check the local service.",
     restoreFailed: "Could not open this project. Check that it exists and the local service is running.", tryAgain: "Reload project",
     previewPending: "This run has no deliverable assets yet.", activity: "Production history", noRuns: "Review the assets and variants to start generation.",
     editBrief: "Edit brief on Home", viewPlan: "Review asset plan", viewRun: "View production history", viewResults: "View results",
