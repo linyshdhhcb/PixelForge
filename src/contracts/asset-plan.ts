@@ -6,7 +6,7 @@ import { FarmLayout } from "./farm-layout";
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
   "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
-  "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree"]);
+  "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree", "map-object"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
 export const Season = z.enum(["spring", "summer", "autumn", "winter"]);

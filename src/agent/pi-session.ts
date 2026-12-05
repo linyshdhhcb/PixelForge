@@ -42,7 +42,8 @@ export async function runPlanner<T>(input: {
   schema: z.ZodType<T>;
   signal?: AbortSignal;
   maxOutputTokens?: number;
-}): Promise<{ value: T; model: ReturnType<typeof activePlannerModel> }> {
+  reviewDraft?: (value: T) => { score: number; feedback: string };
+}): Promise<{ value: T; model: ReturnType<typeof activePlannerModel>; draftsReviewed: number }> {
   const config = configuration();
   input.signal?.throwIfAborted();
   reservePlannerSession(input.dataDir);
@@ -60,7 +61,8 @@ export async function runPlanner<T>(input: {
         supportsUsageInStreaming: !config.local, ...(config.deepseek ? { thinkingFormat: "deepseek" as const } : {}) },
     }],
   });
-  let accepted: { value: T } | undefined;
+  const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
+  const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
   let issues: { path: string; code: string }[] | undefined;
   const reply = (text: string) => ({ content: [{ type: "text" as const, text }], details: {} });
   const parameters = z.toJSONSchema(input.schema, { io: "input" });
@@ -69,15 +71,21 @@ export async function runPlanner<T>(input: {
     name: input.toolName, label: "Submit validated result", description: input.description,
     parameters: Type.Unsafe<unknown>(parameters),
     async execute(_id, candidate) {
-      if (accepted) return reply("Already saved. Finish.");
+      if (finished()) return reply("Already saved. Finish.");
       const parsed = input.schema.safeParse(candidate);
       if (!parsed.success) {
         const rejected = parsed.error.issues.slice(0, 4);
         issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code }));
         return reply(rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n"));
       }
-      accepted = { value: parsed.data };
-      return reply("Valid result saved. Finish now.");
+      const review = input.reviewDraft?.(parsed.data);
+      const score = review?.score ?? 0;
+      if (!selection.best || score >= selection.best.score) selection.best = { value: parsed.data, score };
+      if (!review) return reply("Valid result saved. Finish now.");
+      selection.draftsReviewed++;
+      if (finished()) return reply("Review complete. The stronger valid draft is saved. Finish now.");
+      selection.feedback = review.feedback;
+      return reply(`${review.feedback}\nSubmit one revised drawing using ${input.toolName}. Keep the brief's identity and the strong parts of the first draft.`);
     },
   });
   const resourceLoader: ResourceLoader = {
@@ -99,8 +107,9 @@ export async function runPlanner<T>(input: {
 
   let turns = 0;
   let stopped = false;
+  const turnLimit = input.reviewDraft ? 6 : 4;
   const stop = () => { stopped = true; void session.abort(); };
-  const unsubscribe = session.subscribe(event => { if (event.type === "turn_start" && ++turns > 4) stop(); });
+  const unsubscribe = session.subscribe(event => { if (event.type === "turn_start" && ++turns > turnLimit) stop(); });
   const timer = setTimeout(stop, 60_000);
   input.signal?.addEventListener("abort", stop, { once: true });
   try {
@@ -109,13 +118,15 @@ export async function runPlanner<T>(input: {
     input.signal?.throwIfAborted();
     await session.prompt(JSON.stringify(input.context));
     const firstReply = session.messages.findLast(message => message.role === "assistant");
-    if (!accepted && !stopped && turns < 4 && firstReply?.role === "assistant" &&
+    if (!finished() && !stopped && turns < turnLimit && firstReply?.role === "assistant" &&
         (firstReply.stopReason === "stop" || firstReply.stopReason === "length")) {
       input.signal?.throwIfAborted();
-      await session.prompt(`Submit the result now by calling ${input.toolName}, using the same brief and schema. Finish after a valid submission.`);
+      await session.prompt(selection.feedback
+        ? `Submit the revised draft with ${input.toolName}. ${selection.feedback}`
+        : `Submit the result now by calling ${input.toolName}, using the same brief and schema.`);
     }
     input.signal?.throwIfAborted();
-    if (accepted) return { value: (accepted as { value: T }).value, model: config.identity };
+    if (selection.best) return { value: selection.best.value, model: config.identity, draftsReviewed: selection.draftsReviewed };
     if (stopped) throw new DomainFailure("provider_unavailable", tx("Tempo limite do planejador excedido", "Planning run limit reached"));
     const message = session.messages.findLast(message => message.role === "assistant");
     const failure = message?.role === "assistant" ? message.errorMessage : undefined;

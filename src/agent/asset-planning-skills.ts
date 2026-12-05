@@ -25,8 +25,9 @@ export const assetPlanningSkills = [
       "Use hit-effect for a single hit spark, particle-effect for a looping spirit flame or arcane wisps, and weather-effect for looping snow. Set effect.element to ice, fire or arcane. Omit effect.shape unless the brief requires a specific shape. Supported shapes are burst for ice skills, pillar for fire skills, sparks for hits, wisps for particles, and snow for weather. Use 64 or 128px unless the user requests another size. Only hit-effect accepts one compass direction. Other effects use their fixed view.",
       "For effect stage overrides use variant key and effectStage charge, release, sustain, impact or dissipate. Set stageDurationMs for explicit stage timing and effect.intensity for low, medium or high intensity. Apply targeted edits only to the named stage. Preserve explicit omissions from the previous plan.",
   ] },
-  { id: "map-layout", version: 1, instructions: [
-      "For a top-down farm map with paths, a shore, a cottage and trees, use one asset with profile map and production farm-map. Size is the 16 px cell size. Put requested grid dimensions (columns 12–20, rows 10–18), waterSide, attempts, entrance or cottage coordinates in layout. The compiler supplies real shoreline tiles, one cottage and one summer oak. Omit component assets and season variants unless the brief requests separate assets. Only set layout.repair for a local change to an already generated map and give its [x,y,width,height] rectangle.",
+  { id: "map-layout", version: 3, instructions: [
+      "For a requested top-down map with land and a shoreline, use profile map, production farm-map and size 16. Preserve the requested grid, water side, fixed cells, entrance, and any repair rectangle in layout. The map can draw its own road from authored waypoints.",
+      "Include one tile/autotile at size 16 as a map dependency with land first and water second. Include each distinct named building or vegetation design as an environment/map-object dependency with its own original art brief. Use 16px for small props, 32px for small structures, 64px for larger structures. Use a single asset definition per reusable object, the map can place each one multiple times. All dependency references must be actual asset keys.",
   ] },
 ] as const;
 

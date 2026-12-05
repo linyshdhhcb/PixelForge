@@ -4,7 +4,7 @@ import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
 import { compileEffectVariants, defaultEffectLook, effectProduction } from "./effect-profiles";
-import { farmAssets } from "./farm-components";
+import { expandMapIntent } from "./farm-components";
 
 type Route = (spec: AssetSpec) => EngineChoice | null;
 type Locale = "zh-CN" | "en";
@@ -98,7 +98,7 @@ export function compilePlan(input: {
   candidates?: (spec: AssetSpec) => EngineChoice[];
 }): PlanIR {
   const { style, budget, route } = input;
-  const intent = farmAssets(input.intent, input.locale === "zh-CN");
+  const intent = expandMapIntent(input.intent);
   const byKey = new Map(intent.assets.map(asset => [asset.key, asset]));
   if (byKey.size !== intent.assets.length) throw new PlanProblem("duplicate_asset");
   const completed = new Map<string, PlanSlot[]>();

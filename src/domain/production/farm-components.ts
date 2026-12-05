@@ -7,6 +7,29 @@ const defaults = [
   { production: "map-tree", profile: "environment", size: 32, name: "Summer oak", zh: "夏季橡树", archetype: "oak" },
 ] as const;
 
+export function expandMapIntent(intent: AssetIntent): AssetIntent {
+  const used = new Set(intent.assets.map(asset => asset.key));
+  const generated: AssetRequest[] = [];
+  const authored = intent.assets.map((asset): AssetRequest => {
+    if (asset.production === "farm-shore") return { ...asset, production: "autotile" };
+    if (asset.production === "map-cottage" || asset.production === "map-tree") return { ...asset, production: "map-object" };
+    return asset;
+  });
+  const assets = authored.map(asset => {
+    if (asset.profile !== "map" || asset.production !== "farm-map") return asset;
+    const layout = FarmLayout.parse(asset.layout ?? {});
+    const hasTerrain = authored.some(candidate => asset.dependsOn.includes(candidate.key) && candidate.production === "autotile");
+    if (hasTerrain) return { ...asset, layout };
+    let key = `${asset.key.slice(0, 22)}-terrain`;
+    for (let index = 2; used.has(key); index++) key = `${asset.key.slice(0, 19)}-terrain-${index}`;
+    used.add(key);
+    generated.push({ key, name: `${asset.name.slice(0, 63)} · Terrain`, profile: "tile", production: "autotile", size: asset.size ?? 16,
+      description: asset.description, palette: asset.palette, variants: [], directions: [], actions: [], dependsOn: [] });
+    return { ...asset, layout, dependsOn: [...asset.dependsOn, key] };
+  });
+  return { ...intent, assets: [...assets, ...generated] };
+}
+
 export function farmAssets(intent: AssetIntent, zh: boolean): AssetIntent {
   if (!intent.assets.some(asset => asset.production === "farm-map" && asset.profile === "map")) return intent;
   const known = new Map(intent.assets.map(asset => [asset.key, asset]));

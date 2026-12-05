@@ -84,6 +84,13 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     const isFarm = slot.spec.production === "farm-map";
     const previous = precedingSlotOutput(ctx.db, projectId, previousPlanId, slot.id);
     const base = isFarm && slot.spec.layout?.repair ? previous : null;
+    const previousMetadata = base?.metadataSha256 ? async () => {
+      const bytes = await ctx.blobs.read(base.metadataSha256!);
+      if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== base.metadataSha256) {
+        throw new DomainFailure("validation_failed", "Previous map does not match its approved revision", { reason: "repair_base_hash_mismatch" });
+      }
+      return bytes;
+    } : undefined;
     const linkedRevisions = (slot.spec.production === "npc" && slot.spec.variant.expression) || slot.spec.variant.effectStage === "sequence" || isFarm
       ? dependencies.map(item => item.revisionId) : undefined;
     if (base) linkedRevisions?.push(base.revisionId);
@@ -126,6 +133,12 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         const recipe = await engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, locale: input.locale, signal: ctx.signal,
           dependencies,
+          ...(previousMetadata && { readPreviousMetadata: async () => JSON.parse(new TextDecoder().decode(await previousMetadata())) }),
+          async readDependencyMetadata(slotId) {
+            const sha = dependencies.find(item => item.slotId === slotId)?.metadataSha256;
+            if (!sha || !await ctx.blobs.verify(sha)) throw new DomainFailure("coverage_incomplete", "Dependency metadata is missing or invalid", { slotId });
+            return JSON.parse(new TextDecoder().decode(await ctx.blobs.read(sha)));
+          },
         });
         checkpoint = { recipe, ...(choice && { engine: choice }) };
         part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_saved");
@@ -154,13 +167,7 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
     let recipe = savedRecipe ?? checkpoint.recipe;
     const renderContext: RenderContext = {
       workDir: ctx.workDir, signal: ctx.signal, dependencies,
-      ...(base?.metadataSha256 && { async readPreviousMetadata() {
-        const bytes = await ctx.blobs.read(base.metadataSha256!);
-        if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== base.metadataSha256) {
-          throw new DomainFailure("validation_failed", "Previous map does not match its approved revision", { reason: "repair_base_hash_mismatch" });
-        }
-        return bytes;
-      } }),
+      ...(previousMetadata && { readPreviousMetadata: previousMetadata }),
       async readDependency(slotId, format) {
         const dependency = dependencies.find(item => item.slotId === slotId);
         const sha = format === "png" ? dependency?.sha256 : dependency?.metadataSha256;

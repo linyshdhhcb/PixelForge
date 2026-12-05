@@ -1,19 +1,21 @@
 import { PIXELBOLT_ENGINE, renderSpritePlan, type Graphic } from "./pixelbolt";
 import { planSprite } from "./pi-planner";
-import { planArt, planChest, renderArt, renderChest } from "./pixelbolt-art";
+import { drawingIssue, planArt, planChest, renderArt, renderChest } from "./pixelbolt-art";
 import { planAgentAutotile, renderAgentAutotile } from "./agent-autotile";
 import { planMaterial, renderCollection, supportsGlyphs } from "./pixelbolt-collections";
 import type { AssetSpec, EffectStage, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
 import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
-import { ppaeEngine, ppaeMapObjects } from "./ppae";
+import { ppaeEngine } from "./ppae";
 import { openboneEngine } from "./openbone";
 import { spritekilnEngine } from "./spritekiln";
 import { pixelfxEngine } from "./pixelfx";
-import { farmMapEngine } from "./farm-map";
+import { MapObjectPayload } from "@/contracts/world";
+import { planAgentMap, renderAgentMap } from "./agent-map";
 
-type Dependency = { title: string; width: number; height: number };
+export type PrepareContext = { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
+  readDependencyMetadata?: (slotId: string) => Promise<unknown>; readPreviousMetadata?: () => Promise<unknown> };
 export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
   readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array>;
   readPreviousMetadata?: () => Promise<Uint8Array> };
@@ -28,7 +30,7 @@ export interface AssetEngine {
   capabilities(): Capability[];
   supports(spec: AssetSpec): boolean;
   estimate(spec: AssetSpec): Pick<EngineChoice, "modelRuns" | "outputBytes">;
-  prepare(spec: AssetSpec, context: { dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: Dependency[] }): Promise<unknown>;
+  prepare(spec: AssetSpec, context: PrepareContext): Promise<unknown>;
   generate(recipe: unknown, spec: AssetSpec, context: RenderContext): Graphic | Promise<Graphic>;
   inspect(output: Graphic): { foreground: number; paletteColors: number };
 }
@@ -102,27 +104,41 @@ const pixelboltCollections: AssetEngine = {
   inspect: pixelbolt.inspect,
 };
 
-const farmShore: AssetEngine = {
-  ...pixelboltCollections,
-  version: `${PIXELBOLT_ENGINE}+farm-shore.2`,
-  capabilities: () => [{ profile: "tile", form: "tile", production: "farm-shore", sizes: [16] }],
-  supports: spec => spec.profile === "tile" && spec.form === "tile" && spec.production === "farm-shore" && spec.size === 16,
-  estimate: () => ({ modelRuns: 0, outputBytes: 32 * 1024 }),
-  async prepare(spec) {
-    return { type: "material/1", seed: (spec.seed ?? 9187) % 65536, scenery: "canopy", detail: "subtle",
-      colors: { outline: "#164055", base: spec.color ?? "#739d60", shadow: "#567e73", light: "#abd090",
-        accent: "#85c5c8", secondary: "#428ea2" } };
-  },
-};
-
 const autotileCapability: Capability = { profile: "tile", form: "tile", production: "autotile", sizes: [16, 32, 64] };
 const agentAutotile: AssetEngine = { id: "pixelbolt", version: `${PIXELBOLT_ENGINE}+agent-autotile.2`, capabilities: () => [autotileCapability],
     supports: spec => spec.profile === autotileCapability.profile && spec.form === autotileCapability.form &&
       spec.production === autotileCapability.production && autotileCapability.sizes.includes(spec.size), estimate: () => ({ modelRuns: 1, outputBytes: 96 * 1024 }),
     prepare: planAgentAutotile, generate: renderAgentAutotile, inspect: pixelbolt.inspect };
 
-const engines: readonly AssetEngine[] = [agentAutotile, pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
-  pixelfxEngine, farmShore, ppaeMapObjects, farmMapEngine];
+const mapCapability: Capability = { profile: "map", form: "layout", production: "farm-map", sizes: [16] };
+const agentMap: AssetEngine = { id: "tilemap", version: "agent-layout/1", capabilities: () => [mapCapability],
+    supports: spec => spec.profile === mapCapability.profile && spec.form === mapCapability.form &&
+      spec.production === mapCapability.production && mapCapability.sizes.includes(spec.size) && Boolean(spec.layout), estimate: () => ({ modelRuns: 1, outputBytes: 260 * 1024 }),
+    prepare: planAgentMap, generate: renderAgentMap, inspect: pixelbolt.inspect };
+
+const mapObjectCapability: Capability = { profile: "environment", form: "still", production: "map-object", sizes: [16, 32, 64] };
+const agentMapObject: AssetEngine = {
+  id: "pixelbolt",
+  version: `${PIXELBOLT_ENGINE}+agent-art.1`,
+  capabilities: () => [mapObjectCapability],
+  supports: spec => spec.profile === mapObjectCapability.profile && spec.form === mapObjectCapability.form &&
+    spec.production === mapObjectCapability.production && mapObjectCapability.sizes.includes(spec.size),
+  estimate: () => ({ modelRuns: 1, outputBytes: 32 * 1024 }),
+  prepare: (spec, context) => planArt(spec, context, true),
+  generate(recipe, spec) {
+    const drawing = recipe as { drawing?: unknown; draftsReviewed?: number } | null;
+    if (!drawing?.drawing || ![1, 2].includes(drawing.draftsReviewed ?? 0)) throw drawingIssue("missing_agent_art_geometry");
+    const image = renderArt(drawing, spec);
+    const span = Math.ceil(spec.size / 16);
+    const payload = MapObjectPayload.parse({ projection: "top_down", fileId: "prop", rect: [0, 0, spec.size, spec.size],
+      logicalSize: [spec.size, spec.size], supportPoint: image.pivot, footprintCells: [span, span], collision: [], occlusionAboveY: null });
+    return { ...image, metadata: { ...image.metadata, source: "agent-authored-geometry", mapObject: payload }, catalog: { family: "map", kind: "object", payload } };
+  },
+  inspect: pixelbolt.inspect,
+};
+
+const engines: readonly AssetEngine[] = [agentAutotile, agentMap, agentMapObject, pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
+  pixelfxEngine];
 
 export function engineCapabilities() {
   return engines.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));

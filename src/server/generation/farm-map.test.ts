@@ -5,6 +5,7 @@ import { solveFarm } from "@/domain/production/farm-solver";
 import { TilemapPayload } from "@/contracts/world";
 import { createProject, getRevision } from "../catalog/catalog";
 import { makeTestStudio } from "../testing";
+import { useLegacyEngineFixtures } from "./legacy-engines.fixture";
 import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
 import { inspectRun } from "./run-quality";
 
@@ -13,6 +14,7 @@ test("publishes a real farm map and repairs a bounded shoreline while retaining 
   process.env.OPENAI_MODEL = "offline-farm";
   process.env.OPENAI_BASE_URL = "http://localhost:9";
   const studio = makeTestStudio();
+  const restoreEngines = useLegacyEngineFixtures();
   try {
     const project = createProject(studio.db, studio.clock, { name: "Farm map" });
     const brief = PlanBrief.parse({ prompt: "Farm map with a reachable cottage and east shore", locale: "en" });
@@ -96,6 +98,7 @@ test("publishes a real farm map and repairs a bounded shoreline while retaining 
       return inside || mask === map.masks[i];
     })).toBe(true);
   } finally {
+    restoreEngines();
     if (model === undefined) delete process.env.OPENAI_MODEL;
     else process.env.OPENAI_MODEL = model;
     if (endpoint === undefined) delete process.env.OPENAI_BASE_URL;
