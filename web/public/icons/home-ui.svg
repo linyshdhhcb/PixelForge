@@ -10,6 +10,7 @@
   <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3 9 3v6c0 6-5 9-9 11-4-2-9-5-9-11V5c3 0 6-1 9-3zm-4 10 3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="link" viewBox="0 0 24 24"><path d="m10 8 3-3a4.3 4.3 0 0 1 6.1 6.1l-3 3M14 16l-3 3a4.3 4.3 0 0 1-6.1-6.1l3-3m1 5 6-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
   <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v14m-5-5 5 5 5-5M3 16v5h18v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 16v5h18v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15.4 15.4 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="sparkle" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1c2 7 4 9 11 11-7 2-9 4-11 11-2-7-4-9-11-11 7-2 9-4 11-11Z"/></symbol>
@@ -24,6 +25,7 @@
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l4 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="calendar" viewBox="0 0 24 24"><path d="M4 6h16v15H4zm0 5h16M8 3v6m8-6v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="grid" viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1m-1 7h1m-1 7h1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="run" viewBox="0 0 24 24"><circle cx="17" cy="4" r="2" fill="currentColor"/><path d="m7 11 4-4 4 2 2 4 4-1m-8-2-3 5 3 2-1 5M9 15l-4 4H2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="mountains" viewBox="0 0 24 24"><path fill="currentColor" d="m2 20 7-12 3 4 4-8 7 16zm12-7 2-4-3 5zm-6 0 1-2 2 2z" fill-rule="evenodd"/></symbol>
   <symbol id="clipboard" viewBox="0 0 24 24"><path d="M8 5H4v17h16V5h-4M8 3h8v4H8zm0 9 1 1 2-2m2 1h3m-8 5 1 1 2-2m2 1h3" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></symbol>

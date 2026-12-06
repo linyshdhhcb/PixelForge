@@ -1,12 +1,22 @@
 import { Id } from "@/contracts";
 import { LibrarySearch } from "@/contracts/library";
-import type { LibraryPageView } from "@/contracts/library-view";
+import type { LibraryCoverFrame, LibraryPageView } from "@/contracts/library-view";
 import { z } from "zod";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import type { Studio } from "../studio";
 import { assetLineage, getAsset, getRevision, listRevisions } from "./assets";
 import { getProject } from "./projects";
+
+const coverRect = z.tuple([z.int().nonnegative(), z.int().nonnegative(), z.int().positive(), z.int().positive()]);
+
+function frameCrop(crop: string | null, width: number | null, height: number | null): LibraryCoverFrame | undefined {
+  if (!crop || !width || !height || !Number.isInteger(width) || !Number.isInteger(height)) return;
+  const rect = coverRect.safeParse(JSON.parse(crop));
+  if (!rect.success) return;
+  const [x, y, w, h] = rect.data;
+  if (x + w <= width && y + h <= height) return { width, height, rect: rect.data };
+}
 
 export function searchLibrary(db: Db, projectId: string, filter: z.infer<typeof LibrarySearch>): LibraryPageView {
   getProject(db, projectId);
@@ -31,10 +41,30 @@ export function searchLibrary(db: Db, projectId: string, filter: z.infer<typeof 
     status: filter.status ?? null, form: filter.form ?? null };
   return db.transaction(() => {
     const total = db.get<{ count: number }>(`${view} SELECT COUNT(*) AS count FROM library ${where}`, params)!.count;
-    const assets = db.all<LibraryPageView["assets"][number]>(
-      `${view} SELECT * FROM library ${where} ORDER BY updatedAt DESC, id LIMIT :limit OFFSET :offset`,
+    const assets = db.all<LibraryPageView["assets"][number] & {
+      crop: string | null; coverWidth: number | null; coverHeight: number | null;
+    }>(
+      `${view}, results AS (SELECT * FROM library ${where} ORDER BY updatedAt DESC, id LIMIT :limit OFFSET :offset)
+       SELECT results.*, json_extract(b.metadata_json, '$.width') AS coverWidth, json_extract(b.metadata_json, '$.height') AS coverHeight,
+         CASE
+           WHEN results.form = 'clip' AND json_extract(r.payload_json, '$.frames[0].fileId') = f.file_key
+             AND json_type(r.payload_json, '$.frames[0].rect') = 'array'
+             THEN json_extract(r.payload_json, '$.frames[0].rect')
+           WHEN results.form = 'clip' AND json_array_length(r.payload_json, '$.frames[0].layers') = 1
+             AND json_extract(r.payload_json, '$.frames[0].layers[0].fileId') = f.file_key
+             AND json_type(r.payload_json, '$.frames[0].layers[0].rect') = 'array'
+             THEN json_extract(r.payload_json, '$.frames[0].layers[0].rect')
+         END AS crop
+       FROM results
+       LEFT JOIN asset_revisions r ON r.id = results.revisionId
+       LEFT JOIN revision_files f ON f.id = results.coverFileId
+       LEFT JOIN blobs b ON b.sha256 = f.blob_sha256
+       ORDER BY results.updatedAt DESC, results.id`,
       { ...params, limit: filter.limit, offset: (filter.page - 1) * filter.limit });
-    return { assets, total, page: filter.page, limit: filter.limit };
+    return { assets: assets.map(({ crop, coverWidth, coverHeight, ...item }) => {
+      const coverFrame = frameCrop(crop, coverWidth, coverHeight);
+      return coverFrame ? { ...item, coverFrame } : item;
+    }), total, page: filter.page, limit: filter.limit };
   });
 }
 

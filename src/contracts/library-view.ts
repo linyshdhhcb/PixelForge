@@ -1,8 +1,11 @@
 import type { PlanSubmission, ProductionBudget } from "./asset-plan";
 
+export type LibraryCoverFrame = { width: number; height: number; rect: [number, number, number, number] };
+
 export interface LibraryPageView {
   assets: { id: string; name: string; family: string; kind: string; updatedAt: string;
-    revisionId: string | null; status: string; form: string | null; coverFileId: string | null }[];
+    revisionId: string | null; status: string; form: string | null; coverFileId: string | null;
+    coverFrame?: LibraryCoverFrame }[];
   total: number;
   page: number;
   limit: number;

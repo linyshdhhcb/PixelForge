@@ -11,9 +11,12 @@ type Props = {
   t: (typeof copy)[keyof typeof copy];
   studio?: StudioCopy;
   reviewControls?: boolean;
+  scrub?: boolean;
+  maxPreviewSize?: number;
+  onImageError?: () => void;
 };
 
-export function AssetPreview({ image, src, preview, t, studio, reviewControls = false }: Props) {
+export function AssetPreview({ image, src, preview, t, studio, reviewControls = false, scrub = false, maxPreviewSize = 300, onImageError }: Props) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [tiled, setTiled] = useState(false);
@@ -25,11 +28,11 @@ export function AssetPreview({ image, src, preview, t, studio, reviewControls = 
   useEffect(() => {
     if (!studio || !viewport.current) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry) setPreviewSize(Math.min(300, Math.max(80, entry.contentRect.width - 20)));
+      if (entry) setPreviewSize(Math.min(maxPreviewSize, Math.max(80, entry.contentRect.width - 20)));
     });
     observer.observe(viewport.current);
     return () => observer.disconnect();
-  }, [studio]);
+  }, [studio, maxPreviewSize]);
   const frame = preview?.frames[index];
   const last = index === (preview?.frames.length ?? 0) - 1;
   const total = preview?.frames.reduce((ms, item) => ms + (item.durationMs ?? 100), 0);
@@ -62,11 +65,11 @@ export function AssetPreview({ image, src, preview, t, studio, reviewControls = 
     {crop ? <div className="pixel-crop" role="img" aria-label={image.title}
       style={{ gridTemplateColumns: `repeat(${tiled ? 3 : 1}, ${w * scale}px)` }}>
       {Array.from({ length: cells }, (_, cell) => <div key={cell} aria-hidden="true" style={{ width: w * scale, height: h * scale }}>
-        <img alt="" src={src} style={{ width: image.width * scale, height: image.height * scale, left: -x * scale, top: -y * scale }} />
+        <img alt="" src={src} onError={onImageError} style={{ width: image.width * scale, height: image.height * scale, left: -x * scale, top: -y * scale }} />
       </div>)}
-    </div> : studio ? <img alt={image.title} src={src} width={image.width} height={image.height}
+    </div> : studio ? <img alt={image.title} src={src} width={image.width} height={image.height} onError={onImageError}
       style={{ width: image.width * scale, height: "auto" }} />
-      : <img alt={image.title} src={src} width={192} height={192} />}
+      : <img alt={image.title} src={src} width={192} height={192} onError={onImageError} />}
   </div>;
   const canvas = studio ? <div className="pf-detail-preview-surface">
     <label className="pf-detail-zoom"><StudioIcon name="search" /><span className="pf-detail-sr">{studio.zoom}</span>
@@ -125,7 +128,7 @@ export function AssetPreview({ image, src, preview, t, studio, reviewControls = 
             {currentStage && `${t.phases[currentStage.stage]} · `}
             {t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
           </span>
-          {overlaySteps && <input className="pw-frame-scrubber" type="range" min={0} max={preview.frames.length - 1}
+          {(overlaySteps || scrub && preview.frames.length > 1) && <input className="pw-frame-scrubber" type="range" min={0} max={preview.frames.length - 1}
             value={index} aria-label={t.frame} aria-valuetext={`${index + 1} / ${preview.frames.length}`}
             onChange={event => seek(Number(event.target.value))} />}
         </div>
