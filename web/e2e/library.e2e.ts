@@ -84,16 +84,44 @@ test("资产库可以筛选、播放、对比修订并下载选中版本", async
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
-test("接入页显示实际状态和按项目生成的 Codex 配置", async ({ page }) => {
+test("接入页可以重新检查 API、切换客户端并复制项目配置", async ({ page }) => {
+  await page.addInitScript(() => {
+    let value = "";
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async (text: string) => { value = text; },
+      readText: async () => value,
+    } });
+  });
+  let healthy = false;
   await page.route("**/api/v1/projects", route => route.fulfill({ json: { projects: [recentProject] } }));
-  await page.route("**/api/v1/health", route => route.fulfill({ json: { ok: true } }));
+  await page.route("**/api/v1/health", route => route.fulfill({ status: healthy ? 200 : 503, json: { ok: healthy } }));
   await page.goto("/integrations");
+  await expect(page.getByRole("status")).toHaveText("本地 API 无法访问");
+  healthy = true;
+  await page.getByRole("button", { name: "重新检查" }).click();
   await expect(page.getByRole("status")).toHaveText("本地 API 可访问");
+  const copy = page.getByRole("button", { name: "复制配置" });
+  await expect(copy).toBeDisabled();
   await page.getByRole("combobox", { name: "授权项目" }).selectOption(recentProject.id);
-  await page.getByRole("textbox", { name: "PixelForge 仓库绝对路径" }).fill("C:/Dev/PixelForge");
+  const directory = page.getByRole("textbox", { name: "PixelForge 仓库绝对路径" });
+  await directory.fill("PixelForge");
+  await expect(directory).toHaveAttribute("aria-invalid", "true");
+  await expect(copy).toBeDisabled();
+  await directory.fill("C:/Dev/PixelForge");
   await expect(page.getByRole("heading", { name: "Codex" })).toBeVisible();
   await expect(page.getByText(/mcp_servers.pixelforge.env/)).toContainText(recentProject.id);
+  await copy.click();
+  await expect(page.getByText("配置已复制")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("[mcp_servers.pixelforge]");
+  await page.getByRole("button", { name: "Claude Code JSON" }).click();
+  await expect(page.getByRole("heading", { name: "Claude Code" })).toBeVisible();
+  await copy.click();
+  await expect(page.getByText("配置已复制")).toBeVisible();
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).mcpServers.pixelforge).toEqual({
+    command: "bun", args: ["run", "C:/Dev/PixelForge/src/client/mcp.ts"], env: { PIXELFORGE_MCP_PROJECT_ID: recentProject.id },
+  });
   await expect(page.getByRole("link", { name: "查看项目任务" })).toHaveAttribute("href", new RegExp(recentProject.id));
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "MCP integration" })).toBeVisible();
 });

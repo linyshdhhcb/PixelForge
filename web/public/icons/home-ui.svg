@@ -46,4 +46,5 @@
   <symbol id="play" viewBox="0 0 24 24"><path d="M6 4.5v15l13-7.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="list-check" viewBox="0 0 24 24"><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8 12 2.7 2.7L16 9.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="package" viewBox="0 0 24 24"><path d="m3.5 7.5 8.5-4.3 8.5 4.3v9l-8.5 4.3-8.5-4.3zm0 0L12 12l8.5-4.5M12 12v8.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M5 10a7.5 7.5 0 0 1 12-4l3 4M4 14l3 4a7.5 7.5 0 0 0 12-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
