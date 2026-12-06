@@ -5,6 +5,7 @@ import { ProjectWorkspace } from "../../../project-workspace/shell";
 import "../../studio.css";
 import "../../project-detail.css";
 import "../../project-workspace.css";
+import "../../agent-workbench.css";
 
 export default async function ProjectLayout({ children, params }: {
   children: ReactNode;

@@ -9,7 +9,7 @@ export const projectSections = [
 
 export type ProjectSection = typeof projectSections[number][0];
 
-export function projectLink(projectId: string, section: ProjectSection = "overview", query?: URLSearchParams) {
+export function projectLink(projectId: string, section: ProjectSection | "agent" = "overview", query?: URLSearchParams) {
   return `/studio/projects/${encodeURIComponent(projectId)}/${section}${query?.size ? "?" + query : ""}`;
 }
 

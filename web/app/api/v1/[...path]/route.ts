@@ -1,4 +1,5 @@
 import { MAX_RIG_SOURCE_BYTES } from "../../../../../src/contracts/rig-import";
+import { workspaceActivity } from "./workspace-activity";
 
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
 const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match"];
@@ -67,6 +68,11 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
     }
   }
   try {
+    if (request.method === "GET" && path.length === 4 && path[0] === "projects" &&
+        path[2] === "generation" && path[3] === "workspace-activity") {
+      upstream.pathname = `/api/v1/projects/${path[1]}/generation/workspace-summary`;
+      return await workspaceActivity(upstream, headers, request.signal);
+    }
     const result = await fetch(upstream, {
       method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: request.signal,
     });

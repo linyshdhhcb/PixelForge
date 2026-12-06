@@ -37,6 +37,8 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const batch = search.get("batchId");
   const run = search.get("runId");
   const plan = search.get("planId");
+  const agentView = section === "agent";
+  const returnSection = projectSections.find(([page]) => page === (agentView ? search.get("workflow") : section))?.[0] ?? "production";
   const scopeKey = [batch, run, plan].join("/");
   const [record, setRecord] = useState<{ key: string; data: WorkspaceSummary } | null>(null);
   const summary = record?.key === scopeKey ? record.data : null;
@@ -52,12 +54,30 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   }, []);
 
   useEffect(() => {
-    const stop = new AbortController();
-    let poll: ReturnType<typeof setTimeout>;
     const query = new URLSearchParams();
     if (batch) query.set("batchId", batch);
     if (run) query.set("runId", run);
     if (plan) query.set("planId", plan);
+    if (agentView) {
+      const stream = new EventSource(`${base}/generation/workspace-activity?${query}`);
+      stream.onmessage = event => {
+        const result = JSON.parse(event.data) as WorkspaceSummary;
+        setRecord(previous => {
+          const sameRun = previous?.key === scopeKey && previous.data.batch?.id === result.batch?.id &&
+            previous.data.plan?.planId === result.plan?.planId;
+          if (!sameRun) return { key: scopeKey, data: result };
+          const events = new Map(previous.data.events.map(item => [item.seq, item]));
+          for (const item of result.events) events.set(item.seq, item);
+          return { key: scopeKey, data: { ...result, events: [...events.values()].sort((a, b) => b.seq - a.seq).slice(0, 100) } };
+        });
+        setProblem("");
+      };
+      stream.onerror = () => setProblem("api_unavailable");
+      return () => stream.close();
+    }
+
+    const stop = new AbortController();
+    let poll: ReturnType<typeof setTimeout>;
     async function read() {
       try {
         const result = await api<WorkspaceSummary>(`${base}/generation/workspace-summary?${query}`, { signal: stop.signal });
@@ -73,7 +93,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     }
     void read();
     return () => { stop.abort(); clearTimeout(poll); };
-  }, [base, batch, run, plan, scopeKey, section, version]);
+  }, [base, batch, run, plan, scopeKey, section, agentView, version]);
 
   const loaded = Boolean(summary);
   useEffect(() => {
@@ -82,25 +102,41 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     return () => cancelAnimationFrame(frame);
   }, [loaded, section, scopeKey]);
 
-  function href(page: ProjectSection) {
+  function href(page: ProjectSection | "agent") {
     const query = new URLSearchParams();
     if (batch) query.set("batchId", batch);
     if (run && page !== "scope" && page !== "style") query.set("runId", run);
-    if (plan && (page === "scope" || page === "style")) query.set("planId", plan);
+    if (plan && (page === "scope" || page === "style" || page === "agent")) query.set("planId", plan);
+    if (page === "agent" && !agentView) {
+      if (section) query.set("workflow", section);
+      if (!batch && !run && !plan) {
+        if (summary?.batch) query.set("batchId", summary.batch.id);
+        else if (summary?.jobs[0]) query.set("runId", summary.jobs[0].id);
+      }
+    }
     return projectLink(projectId, page, query);
   }
 
+  const switcher = <nav className="pw-view-switch" aria-label={zh ? "项目视图" : "Project view"}>
+    <Link href={href(returnSection)} aria-current={!agentView ? "page" : undefined}>
+      <Icon name="grid" />{zh ? "工作流" : "Workflow"}
+    </Link>
+    <Link href={href("agent")} aria-current={agentView ? "page" : undefined}>
+      <Icon name="sparkles" />{zh ? "Agent 工作台" : "Agent Workbench"}
+    </Link>
+  </nav>;
   return <Scope.Provider value={{ projectId, base, summary, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh }}>
     <main className="pf-studio pf-project-workspace" data-section={section}>
       <a className="pf-detail-skip" href="#project-content">{zh ? "跳到项目内容" : "Skip to project content"}</a>
-      {locationSlot && createPortal(<nav className="pw-crumb" aria-label={zh ? "当前位置" : "Breadcrumb"}>
+      {locationSlot && createPortal(<div className="pw-location-bar"><nav className="pw-crumb" aria-label={zh ? "当前位置" : "Breadcrumb"}>
         <Link href="/studio"><Icon name="folder" />{zh ? "项目" : "Projects"}</Link>
         <Icon name="chevron-right" /><span>{record?.data.project.name ?? (zh ? "项目工作区" : "Project workspace")}</span>
-      </nav>, locationSlot)}
-      <nav className="pw-tabs" aria-label={zh ? "项目导航" : "Project navigation"}>
+      </nav>{switcher}</div>, locationSlot)}
+      <div className="pw-mobile-view">{switcher}</div>
+      {!agentView && <nav className="pw-tabs" aria-label={zh ? "项目导航" : "Project navigation"}>
         {projectSections.map(([page, chinese, english, icon]) => <Link key={page} href={href(page)}
           aria-current={page === section ? "page" : undefined}><Icon name={icon} />{zh ? chinese : english}</Link>)}
-      </nav>
+      </nav>}
       <div id="project-content" tabIndex={-1} className="pw-content">
         {problem && <p className="pw-notice" role="alert">{problem === "not_found" || problem === "http_404"
           ? (zh ? "找不到该项目或深链接记录。" : "This project or linked record could not be found.")
