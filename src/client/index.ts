@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AssetIntent, PlanBrief, PlanSubmission } from "../contracts/asset-plan";
+import { ProjectAssetIntent, PlanBrief, PlanSubmission } from "../contracts/asset-plan";
 import { Id } from "../contracts/common";
 import { LibrarySearch, RepairInput } from "../contracts/library";
 import { RigBakeInput, RigSourceInput, type RigSourceView } from "../contracts/rig-import";
@@ -29,7 +29,7 @@ export const DownloadInput = z.strictObject({
 export const commands = {
   "project.describe": tool(blank, "Describe the configured project and its style", () => ({ path: "" })),
   "capabilities.list": tool(blank, "List runtime-verified capabilities", () => ({ path: "/generation/capabilities" })),
-  "asset.plan": tool(PlanBrief.extend({ intent: AssetIntent.optional() }),
+  "asset.plan": tool(PlanBrief.extend({ intent: ProjectAssetIntent.optional() }),
     "Create a plan for confirmation without generating assets", body => ({ path: "/generation/asset-plans", body })),
   "asset.generate": tool(PlanSubmission.extend({ idempotencyKey }), "Queue confirmed asset variants",
     ({ idempotencyKey, ...body }) => ({ path: "/generation/asset-runs", body, idempotencyKey })),

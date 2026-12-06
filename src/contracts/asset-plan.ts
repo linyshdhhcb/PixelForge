@@ -66,13 +66,15 @@ export const AssetRequest = z.strictObject({
   dependsOn: z.array(Key).max(5).default([]),
   palette: Subset.optional(),
 });
+export const ASSETS_PER_PLANNING_CALL = 8;
 export const AssetIntent = z.strictObject({
   summary: z.string().trim().min(1).max(240),
-  assets: z.array(AssetRequest).min(1).max(8),
+  assets: z.array(AssetRequest).min(1).max(ASSETS_PER_PLANNING_CALL),
   questions: z.array(z.string().trim().min(1).max(200)).max(5).default([]),
 });
 export const PROJECT_VARIANT_LIMIT = 384;
 export const PROJECT_ASSET_LIMIT = 192;
+export const ProjectAssetIntent = AssetIntent.extend({ assets: z.array(AssetRequest).min(1).max(PROJECT_ASSET_LIMIT) });
 const Budget = z.strictObject({
   maxModelRuns: z.number().int().min(0).max(24).default(8),
   maxVariants: z.number().int().min(1).max(24).default(16),

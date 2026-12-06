@@ -102,12 +102,13 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const blocked = new Set<string>();
   const scopeKey = (plan: string, slot: string) => plan + "/" + slot;
   for (const { planId, slot, job, part, original } of records) {
-    if (original) continue;
-    if (slot.blockedBy.length || slot.dependencies.some(dep => blocked.has(scopeKey(planId, dep))) ||
+    if (original && byId.get(original.revisionId)?.file_id) continue;
+    if (original || slot.blockedBy.length || slot.dependencies.some(dep => blocked.has(scopeKey(planId, dep))) ||
         ["failed","blocked","uncertain"].includes(part?.execution_state ?? "") ||
         job && ["failed","needs_attention","cancelled"].includes(job.state)) blocked.add(scopeKey(planId, slot.id));
   }
-  const outputsBySlot = new Map(records.map(row => [scopeKey(row.planId, row.slot.id), row.original]));
+  const outputsBySlot = new Set(records.filter(row => row.original && byId.get(row.original.revisionId)?.file_id)
+    .map(row => scopeKey(row.planId, row.slot.id)));
   const variants = records.map(({ id, planId: originPlan, slot, job, part, original, automatic, ordinal }) => {
     const first = original && byId.get(original.revisionId);
     let approved: Registered | null = first?.status === "approved" ? first : null;
@@ -120,10 +121,10 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     }
     const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
     const waitingFor = part?.wait_for ?? slot.dependencies.find(dep =>
-      blocked.has(scopeKey(originPlan, dep)) || (batch || job) && !outputsBySlot.get(scopeKey(originPlan, dep)));
+      blocked.has(scopeKey(originPlan, dep)) || (batch || job) && !outputsBySlot.has(scopeKey(originPlan, dep)));
     const status = artifact ? approved ? "passed" : "pending"
       : batch?.state === "cancelled" || job?.state === "cancelled" ? "cancelled"
-      : slot.blockedBy.length || part?.execution_state === "blocked" || waitingFor && blocked.has(scopeKey(originPlan, waitingFor)) ? "blocked"
+      : original || slot.blockedBy.length || part?.execution_state === "blocked" || waitingFor && blocked.has(scopeKey(originPlan, waitingFor)) ? "blocked"
       : part?.execution_state === "uncertain" || part?.remote_state === "uncertain" ? "needs_attention"
       : part?.error_json || job?.state === "failed" ? "failed"
       : job?.state === "needs_attention" ? "blocked"
@@ -140,7 +141,9 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     }
     if (artifact && group.fileIds.length < 4 && !group.fileIds.includes(artifact.fileId)) group.fileIds.push(artifact.fileId);
     return { id, planId: originPlan, slot, status, artifact, originalRevisionId: original?.revisionId ?? null, hasCandidate, editing: Boolean(artifact && editing.has(artifact.assetId)), automatic,
-      stage: part?.execution_stage ?? null, waitingFor: waitingFor ?? null, runId: job?.id ?? null, error: parseJson(part?.error_json) };
+      stage: part?.execution_stage ?? null, waitingFor: waitingFor ?? null, runId: job?.id ?? null,
+      error: original && !artifact ? { code: "coverage_incomplete", message: "The published asset is archived or its revision is unavailable." }
+        : parseJson(part?.error_json) };
   });
   const production = { ready: 0, running: 0, waiting: 0, backoff: 0, needsAttention: 0, blocked: 0, failed: 0, published: 0 };
   for (const variant of variants) {

@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
+import { ASSETS_PER_PLANNING_CALL, PROJECT_VARIANT_LIMIT, ProjectAssetIntent, type AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
 import { planProjectInventory } from "@/agent/project-inventory";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import { activePlannerModel } from "@/agent/pi-session";
-import { changedSlots, compilePlan, PlanProblem } from "@/domain/production/compile-plan";
+import { changedSlots, compilePlan, PlanProblem, requiredVariantCount } from "@/domain/production/compile-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { getProject, getStyleRevision } from "../catalog/catalog";
@@ -72,7 +72,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const planned = intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
       frozen.execution, previous?.intent), "agent")
-    : { value: AssetIntent.parse(intentInput), model: null, projectScope: undefined, unresolvedAssets: undefined };
+    : structuredPlan(ProjectAssetIntent.parse(intentInput), brief.locale);
   let plan: PlanIR;
   try {
     plan = await measure("plan.compile", () => compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
@@ -92,6 +92,19 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
       plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null, trace: traceId });
   return { planId, traceId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+}
+
+function structuredPlan(value: AssetIntent, locale: PlanBrief["locale"]) {
+  const assetCount = value.assets.length;
+  let projectScope;
+  if (assetCount > ASSETS_PER_PLANNING_CALL) {
+    const requiredVariants = value.assets.reduce((total, asset) => total + requiredVariantCount(asset, locale), 0);
+    if (requiredVariants > PROJECT_VARIANT_LIMIT) {
+      throw new DomainFailure("budget_exceeded", "The project exceeds the project variant limit.");
+    }
+    projectScope = { assetCount, requiredVariants, planningGroups: 0 };
+  }
+  return { value, model: null, projectScope, unresolvedAssets: undefined };
 }
 
 export function readProjectWorkspace(db: Db, projectId: string) {

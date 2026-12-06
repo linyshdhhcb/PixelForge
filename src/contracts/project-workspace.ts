@@ -13,7 +13,7 @@ export const BatchConfirmation = z.strictObject({
   digest: Sha256Hex,
 });
 export const WorkspaceRecovery = z.strictObject({
-  jobIds: z.array(Id).min(1).max(64).optional(),
+  jobIds: z.array(Id).min(1).max(PROJECT_VARIANT_LIMIT).optional(),
   acknowledgePossibleCharge: z.boolean().default(false),
 });
 

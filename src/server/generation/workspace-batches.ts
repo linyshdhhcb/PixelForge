@@ -1,6 +1,6 @@
 import { activeAttempt, batchExecutionTiming, executionColumns, jobExecutionTiming, type JobExecutionRow } from "../jobs/execution-time";
 import type { z } from "zod";
-import { PROJECT_VARIANT_LIMIT, type PlanSlot, type SlotOutput } from "@/contracts/asset-plan";
+import { PROJECT_VARIANT_LIMIT, type PlanIR, type PlanSlot, type SlotOutput } from "@/contracts/asset-plan";
 import type { BatchSelection } from "@/contracts/project-workspace";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { getProject } from "../catalog/catalog";
@@ -116,6 +116,14 @@ export function listBatches(db: Db, projectId: string, drafts = true) {
   });
 }
 
+function assertRequiredCoverage(plan: PlanIR, included: ReadonlySet<string>) {
+  const missing = plan.slots.filter(slot => slot.requirement === "required" && !included.has(slot.id));
+  if (missing.length) {
+    throw new DomainFailure("coverage_incomplete", "An entire-project batch must include every required variant.",
+      { missingCount: missing.length, slotId: missing[0]!.id });
+  }
+}
+
 export function createBatch(studio: WorkerDeps, projectId: string, input: z.infer<typeof BatchSelection>, publicProxy: boolean) {
   getProject(studio.db, projectId);
   const selections = [...input.selections].sort((a, b) => a.planId.localeCompare(b.planId));
@@ -140,6 +148,7 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
     executionId = view.executionId;
     if (executionId) executionById(studio, executionId, publicProxy);
 
+    const requiredSlots = input.entireProject ? plan.slots.filter(slot => slot.requirement === "required") : [];
     const requested = new Set(selection.slotIds);
     const owners = new Map<string, number>();
     const maxVariants = Math.min(24, plan.budget.maxVariants);
@@ -179,16 +188,16 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
       chunk.outputBytes += engine.outputBytes;
     }
     reserve();
-    if (input.entireProject && plan.projectScope) {
-      for (const slot of plan.slots.filter(slot => slot.requirement === "required" && (!slot.engine || slot.blockedBy.length))) {
-        const id = `${slot.spec.profile}/${slot.id}`;
-        if (logicalIds.has(id)) throw new DomainFailure("validation_failed", "Selected plans overlap on a required variant.", { slotId: slot.id });
-        logicalIds.add(id);
-        logical.push({ id, planId: selection.planId, slot, ordinal: -1, automatic: false });
-      }
+    for (const slot of requiredSlots.filter(slot => !slot.engine || slot.blockedBy.length)) {
+      const id = `${slot.spec.profile}/${slot.id}`;
+      if (logicalIds.has(id)) throw new DomainFailure("validation_failed", "Selected plans overlap on a required variant.", { slotId: slot.id });
+      logicalIds.add(id);
+      logical.push({ id, planId: selection.planId, slot, ordinal: -1, automatic: false });
     }
+    if (input.entireProject) assertRequiredCoverage(plan,
+      new Set(logical.filter(item => item.planId === selection.planId).map(item => item.slot.id)));
   }
-  if (!styleRevisionId || !chunks.length || logical.length > PROJECT_VARIANT_LIMIT || chunks.length > 64) {
+  if (!styleRevisionId || !chunks.length || logical.length > PROJECT_VARIANT_LIMIT) {
     throw new DomainFailure("budget_exceeded", "The batch exceeds the project variant or production run limit.");
   }
   if (publicProxy && chunks.length > 1) throw new DomainFailure("capability_missing", "Multi-run batches are available in the local workspace.");
@@ -227,6 +236,12 @@ export function confirmBatch(studio: WorkerDeps, projectId: string, batchId: str
     if (row.digest !== digest || row.state === "cancelled") throw new DomainFailure("revision_conflict", "Preview the current batch before confirming.");
     if (row.state === "confirmed") return;
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+    if (snapshot.entireProject) {
+      for (const selection of snapshot.selections) {
+        const { plan } = lookupAssetPlan(studio.db, projectId, selection.planId);
+        assertRequiredCoverage(plan, new Set(snapshot.logical.filter(item => item.planId === selection.planId).map(item => item.slot.id)));
+      }
+    }
     if (getProject(studio.db, projectId).activeStyleRevisionId !== snapshot.styleRevisionId) {
       throw new DomainFailure("revision_conflict", "The active style changed. Replan and preview the new scope.");
     }

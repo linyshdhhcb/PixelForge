@@ -4,7 +4,7 @@ import * as engines from "./engines";
 import { rasterImage } from "./pixelbolt";
 import { requestExport, getExport } from "../export/exports";
 import * as pi from "@/agent/pi-session";
-import { readAssetChecklist } from "@/agent/project-inventory";
+import { readAssetChecklist, readNumberedAssets } from "@/agent/project-inventory";
 import { PlanBrief, type PlanIR } from "@/contracts/asset-plan";
 import { buildApi } from "../api";
 import { createProject } from "../catalog/catalog";
@@ -103,6 +103,10 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
       const delivery = requestExport(studio, project.id, {profile:"portable-v1", revisionIds});
       await workers[0]!.runOnce();
       expect(getExport(studio.db, project.id, delivery.export.id).state).toBe("ready");
+      const published = result.variants.find(item => item.artifact)!;
+      studio.db.run("UPDATE assets SET archived_at=:at WHERE id=:id", { id: published.artifact!.assetId, at: studio.clock.now().toISOString() });
+      const archived = workspaceSummary(studio.db, project.id, { batchId: draftBatchId }).variants.find(item => item.id === published.id);
+      expect(archived).toMatchObject({ status: "blocked", artifact: null, error: { code: "coverage_incomplete" } });
       console.info("Whole-project production QA", { chunks:result.jobs.length, peak:result.batch!.concurrencyPeak, ...result.totals });
     } finally { renderer.mockRestore(); }
   } finally {
@@ -163,4 +167,134 @@ test("a failed chunk blocks its dependents while an independent chunk keeps runn
     active.mockRestore();
     studio.cleanup();
   }
+});
+
+test("a short numbered brief preserves all twenty named skills and creates a complete split batch", async () => {
+  const studio = makeTestStudio();
+  const app = buildApi(studio);
+  const names = [
+    "苍雷裂地", "赤焰回旋斩", "霜脊突刺", "墨潮吞没", "玄岩震荡", "藤狱绞缚", "青金修复阵", "日轮护盾",
+    "幽魂穿刺", "虚空坍缩", "星陨轰击", "万剑归一", "风刃连切", "毒沼喷涌", "影步突袭", "电磁过载",
+    "机械涡轮冲锋", "月蚀射线", "金砂时停", "凤凰涅槃",
+  ];
+  const prompt = "一次性生成以下 20 个独立技能动效。使用 128×128 透明画布。\n\n" + names.map((name, index) =>
+    String(index + 1).padStart(2, "0") + ". " + name + "｜按这个技能设计命中和消散。").join("\n\n");
+  const expectedKeys: string[] = [];
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    expect(input.toolName).toBe("submit_asset_intent");
+    const context = input.context as { prompt: string; projectScope: { assigned: { key: string; name: string; brief: string }[] } };
+    expect(context.prompt).toBe("一次性生成以下 20 个独立技能动效。使用 128×128 透明画布。");
+    expect(context.projectScope.assigned.length).toBeLessThanOrEqual(6);
+    const assets = context.projectScope.assigned.map(entry => ({
+      key: entry.key, name: "Model label", description: entry.brief, profile: "effect", production: "skill-effect", size: 128,
+    }));
+    expect(input.schema.safeParse({ summary: "Skills", assets: assets.slice(1) }).success).toBe(false);
+    const excluded = { ...assets[0], variants: ["charge", "release", "impact", "dissipate"].map(stage => ({
+      key: stage, effectStage: stage, label: stage, requirement: "excluded",
+    })) };
+    expect(input.schema.safeParse({ summary: "Skills", assets: [excluded, ...assets.slice(1)] }).success).toBe(false);
+    expectedKeys.push(...assets.map(asset => asset.key));
+    return { value: input.schema.parse({ summary: "Skills", assets }), model: { id: "fixture", fingerprint: "8".repeat(64) }, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Numbered skill list" });
+    const previous = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Old plan", locale: "zh-CN" }), {
+      summary: "Old plan", assets: [{ key: "skybolt", name: names[0], profile: "effect",
+        production: "hit-effect", size: 128, description: "Original" }],
+    });
+    const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN
+      ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+    const response = await app.inject({ method: "POST", url: "/api/v1/projects/" + project.id + "/generation/asset-plans", headers,
+      payload: { locale: "zh-CN", prompt, previousPlanId: previous.planId } });
+    expect(response.statusCode).toBe(201);
+    const { plan, draftBatchId } = response.json<{ plan: PlanIR; draftBatchId: string }>();
+    expect(plan.projectScope).toMatchObject({ assetCount: 20, requiredVariants: 100, planningGroups: 4 });
+    expect(plan.intent.assets.map(asset => asset.name)).toEqual(names);
+    expect(plan.intent.assets[0]!.key).toBe("skybolt");
+    expect(new Set(expectedKeys).size).toBe(20);
+    const batch = readBatch(studio.db, project.id, draftBatchId);
+    expect(batch.snapshot.entireProject).toBe(true);
+    expect(batch.snapshot.chunks.flatMap(chunk => chunk.slotIds)).toHaveLength(100);
+    expect(batch.snapshot.logical.filter(row => row.slot.spec.variant.effectStage === "sequence")).toHaveLength(20);
+    expect(studio.db.get("SELECT name FROM observability_events WHERE project_id=:p AND name='plan.inventory_selected'", { p: project.id }))
+      .toEqual({ name: "plan.inventory_selected" });
+    expect(() => readNumberedAssets(prompt.split("\n\n20.")[0]!)).toThrow(DomainFailure);
+  } finally {
+    planner.mockRestore();
+    await app.close();
+    studio.cleanup();
+  }
+});
+
+test("explicit small asset counts reject omitted deliverables in direct planning", async () => {
+  const studio = makeTestStudio();
+  const assets = ["wand", "amulet", "coin"].map(key => ({ key, name: key, profile: "prop", description: key }));
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    expect(input.toolName).toBe("submit_asset_intent");
+    const context = input.context as { prompt: string };
+    if (context.prompt === "Create 3 items for a merchant.") {
+      expect(input.schema.safeParse({ summary: "Props", assets: assets.slice(1) }).success).toBe(false);
+      expect(input.schema.safeParse({ summary: "Props", assets: [{ ...assets[0],
+        variants: [{ key: "default", label: "Omitted", requirement: "excluded" }] }, ...assets.slice(1)] }).success).toBe(false);
+    }
+    return { value: input.schema.parse({ summary: "Props", assets }), model: { id: "fixture", fingerprint: "8".repeat(64) }, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Exact count" });
+    const { plan, planId } = await createAssetPlan(studio, project.id, PlanBrief.parse({ locale: "en", prompt: "Create 3 items for a merchant." }));
+    expect(plan.intent.assets).toHaveLength(3);
+    for (const prompt of ["再生成 1 个道具。", "生成 1 个素材包。"]) {
+      const updated = await createAssetPlan(studio, project.id, PlanBrief.parse({ locale: "zh-CN", prompt, previousPlanId: planId }));
+      expect(updated.plan.intent.assets).toHaveLength(3);
+    }
+    const numbered = readNumberedAssets("以下２个道具\n０１、罗盘｜铜制\n   指针指北\n０２．灯笼：暖光");
+    expect(numbered?.entries.map(item => [item.name, item.brief])).toEqual([["罗盘", "铜制\n指针指北"], ["灯笼", "暖光"]]);
+    const checklist = readAssetChecklist("## 必交资产清单\n- `lantern` 铜灯\n- `coin` 古币。目标 1 个变体");
+    expect(checklist?.entries.map(item => [item.key, item.variants])).toEqual([["lantern", undefined], ["coin", 1]]);
+  } finally { planner.mockRestore(); studio.cleanup(); }
+});
+
+test("structured plans accept larger inventories and refuse a partial entire-project batch", async () => {
+  const studio = makeTestStudio();
+  const app = buildApi(studio);
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Structured scope" });
+    const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN
+      ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+    const assets = Array.from({ length: 12 }, (_, index) => ({
+      key: "prop-" + index, name: "Prop " + index, profile: "prop", description: "Relic",
+    }));
+    const base = "/api/v1/projects/" + project.id + "/generation";
+    const response = await app.inject({ method: "POST", url: base + "/asset-plans", headers,
+      payload: { prompt: "A structured inventory", locale: "en", intent: { summary: "Relics", assets } } });
+    expect(response.statusCode).toBe(201);
+    const created = response.json<{ planId: string; plan: PlanIR; draftBatchId: string }>();
+    expect(created.plan.projectScope).toMatchObject({ assetCount: 12, requiredVariants: 12, planningGroups: 0 });
+    const selections = [{ planId: created.planId, digest: created.plan.digest, slotIds: [created.plan.slots[0]!.id] }];
+    const partial = await app.inject({ method: "POST", url: base + "/batches", headers, payload: { entireProject: true, selections } });
+    expect(partial.json()).toMatchObject({ code: "coverage_incomplete", details: { missingCount: 11 } });
+    const draft = createBatch(studio, project.id, { selections }, false);
+    expect(draft.snapshot.logical).toHaveLength(1);
+    studio.db.run("UPDATE workspace_batches SET snapshot_json=json_set(snapshot_json,'$.entireProject',json('true')) WHERE id=:id", { id: draft.id });
+    expect(() => confirmBatch(studio, project.id, draft.id, draft.digest, false)).toThrow(DomainFailure);
+    expect(readBatch(studio.db, project.id, draft.id).state).toBe("draft");
+  } finally { await app.close(); studio.cleanup(); }
+});
+
+test("provider timeouts keep the named group visible without recursively resubmitting it", async () => {
+  const studio = makeTestStudio();
+  let calls = 0;
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async () => {
+    calls++;
+    throw new DomainFailure("provider_unavailable", "Transport timed out");
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Timeout coverage" });
+    const { plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({
+      locale: "zh-CN", prompt: "以下 3 个技能\n01. 苍雷｜落雷\n02. 冰斧｜挥斩\n03. 火雨｜落焰",
+    }));
+    expect(calls).toBe(1);
+    expect(plan.intent.assets.map(asset => asset.name)).toEqual(["苍雷", "冰斧", "火雨"]);
+    expect(plan.slots.map(slot => slot.blockedBy)).toEqual(Array.from({ length: 3 }, () => ["planning_incomplete"]));
+  } finally { planner.mockRestore(); studio.cleanup(); }
 });

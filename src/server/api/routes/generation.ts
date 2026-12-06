@@ -1,7 +1,7 @@
 import { measure, observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { AssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
+import { ProjectAssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
 import { RepairInput } from "@/contracts/library";
 import { tx } from "@/i18n/locales";
 import { legacyGenerationDisabled } from "../../generation/static-props";
@@ -20,7 +20,7 @@ function idempotencyKey(value: string | string[] | undefined): string {
   return value;
 }
 
-const AssetPlanInput = PlanBrief.extend({ intent: AssetIntent.optional() });
+const AssetPlanInput = PlanBrief.extend({ intent: ProjectAssetIntent.optional() });
 const PlanningActivity = z.uuid();
 const Cursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };

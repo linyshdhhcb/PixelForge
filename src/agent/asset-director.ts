@@ -28,18 +28,18 @@ const planningInstructions = [
 ].join("\n");
 
 export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: string, previousIntent?: AssetIntent, execution?: Execution,
-    group?: { schema: z.ZodType<AssetIntent>; scope: unknown }) {
+    options?: { schema: z.ZodType<AssetIntent>; scope?: unknown }) {
   return runPlanner({
-    dataDir, execution, instruction: group ? planningInstructions + "\n" +
-      "This call handles one subset of a complete project inventory. Return only assigned assets and their exact IDs and required variant counts. " +
+    dataDir, execution, instruction: options?.scope ? planningInstructions + "\n" +
+      "This call handles one subset of a complete project inventory. Return only assigned assets with their exact IDs, supplied names, and required variant counts where provided. " +
       "For characters with sparse action coverage, or more than one instruction for the same character, enumerate all requested direction/action pairs. " +
-      "Your dependency keys may reference the supplied project inventoryByUnit. When a map brief requires same-unit terrain and objects, explicitly use those IDs even if they are planned in another call. Keep exact requirements across groups. " +
+      "Use inventoryNames to resolve asset names to IDs, and inventoryByUnit to find assets across groups. When a map brief requires same-unit terrain and objects, explicitly use those IDs even if they are planned in another call. Keep exact requirements across groups. " +
       "For standalone static dialogue portraits use character/portrait, no directions or actions, one explicit variant for each requested expression. Put the expression in the label. The npc portrait skill is for expressions added to an existing directional NPC. " +
       "For a non-square size keep both dimensions in the description and the larger dimension in size so unsupported art remains visible." : planningInstructions,
-    schema: group?.schema ?? AssetIntent, toolName: "submit_asset_intent",
+    schema: options?.schema ?? AssetIntent, toolName: "submit_asset_intent",
     maxOutputTokens: 6000,
     description: "Submit the requested asset inventory, explicit variants, dependencies and questions.",
     context: { prompt: brief.prompt, locale: brief.locale, style, capabilities: engineCapabilities(execution?.production),
-      previousIntent, projectScope: group?.scope, profiles: Object.entries(assetProfiles).map(([id, profile]) => ({ id, ...profile })) },
+      previousIntent, projectScope: options?.scope, profiles: Object.entries(assetProfiles).map(([id, profile]) => ({ id, ...profile })) },
   });
 }
