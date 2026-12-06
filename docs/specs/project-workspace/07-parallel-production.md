@@ -137,5 +137,5 @@ flowchart LR
 
 1. 在同一数据目录的所有 Worker 配置 `PIXELFORGE_GENERATION_CONCURRENCY`。默认 2，设为 1 可按工作区串行生产；同一本地 ACP 登录的规划和生产共用这组会话许可。
 2. 等运行中的任务收尾，停止旧 Worker 和 API，对 SQLite 做一致性备份并保管原工作区密钥。运行 `bun run db:migrate`，再以同一版本启动 API、Worker 和 Web。
-3. 查看 `/api/v1/health` 的迁移版本、并发配置和各 Worker 的活动 Job。生产页可见同时处于生成和质检阶段的变体。
+3. 迁移 0018 保留升级前已停住的历史批次，显式恢复后继续调度。查看 `/api/v1/health` 的迁移版本、并发配置和各 Worker 的活动 Job。生产页可见同时处于生成和质检阶段的变体。
 4. 如需回退应用版本，先排空运行和排队任务，使用升级前备份及对应版本恢复。旧版启动校验会拒绝 v17 数据库。只需降载时调整并发值并重启所有 Worker 即可。

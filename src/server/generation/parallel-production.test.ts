@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { saveSettings } from "../runtime-settings";
 import { rasterImage } from "./pixelbolt";
+import { loadMigrations } from "../db/migrate";
 import { loadConfig } from "../config";
 import { DomainFailure } from "../errors";
 import { acquireProductionSlot, releaseProductionSlot } from "./production-permits";
@@ -356,3 +357,29 @@ test("independent Worker processes reach the Image provider concurrently and pub
     await provider.stop(true); studio.cleanup();
   }
 }, 20_000);
+
+
+test("upgrading preserves a stopped historical batch while leaving active or newly submitted work eligible", async () => {
+  const studio = makeTestStudio();
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Upgrade" });
+    const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Two river stones", locale: "en" }),
+      { summary: "Stones", assets: ["jade", "flint"].map(key => ({ key, name: key, profile: "prop", description: key })) });
+    const batch = createBatch(studio, project.id, { selections: [{ planId, digest: plan.digest, slotIds: plan.slots.map(s => s.id) }] }, false);
+    const confirmed = confirmBatch(studio, project.id, batch.id, batch.digest, false);
+    const id = confirmed.jobs[0]!.id;
+    const migration = loadMigrations().find(m => m.name === "preserve_stopped_batches")!;
+    studio.db.run("UPDATE schema_migrations SET applied_at='2026-10-02' WHERE version=17");
+    studio.db.run("UPDATE workspace_batches SET confirmed_at='2026-10-01', schedule_dirty=1 WHERE id=:id", { id: batch.id });
+    const dirty = () => studio.db.get<{schedule_dirty: number}>("SELECT schedule_dirty FROM workspace_batches WHERE id=:id", { id: batch.id })!.schedule_dirty;
+    studio.db.run("UPDATE jobs SET updated_at='2026-10-01' WHERE id=:id", { id });
+    studio.db.exec(migration.sql);
+    expect(dirty()).toBe(1);
+    studio.db.run("UPDATE jobs SET state='needs_attention', updated_at='2026-10-01' WHERE id=:id", { id });
+    studio.db.exec(migration.sql);
+    expect(dirty()).toBe(0);
+    studio.db.run("UPDATE workspace_batches SET confirmed_at='2026-10-03', schedule_dirty=1 WHERE id=:id", { id: batch.id });
+    studio.db.exec(migration.sql);
+    expect(dirty()).toBe(1);
+  } finally { studio.cleanup(); }
+});
