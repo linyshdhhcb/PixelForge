@@ -138,7 +138,6 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }, 
   await expect(page).toHaveURL(/\/production\?batchId=/);
   await page.getByRole("link", { name: "验收已生成素材" }).click();
   await expect(page).toHaveURL(/\/review\?batchId=/);
-  await page.locator(".pw-review-queue > summary").click();
   await page.getByRole("button", { name: /铜边宝箱.*打开状态/ }).click();
   await expect(page.locator("#quality").getByText("未发现阻断问题")).toBeVisible();
   const image = page.getByRole("img", { name: "铜边宝箱 · 打开状态" });
@@ -261,7 +260,6 @@ test("质检可筛选真实响应中的问题，并确认只修复该变体", as
   await page.getByRole("button", { name: "预检范围" }).click();
   await page.getByRole("button", { name: "确认范围并生成" }).click();
   await page.getByRole("link", { name: "验收已生成素材" }).click();
-  await page.locator(".pw-review-queue > summary").click();
   await page.getByRole("button", { name: /铜边宝箱.*打开状态/ }).click();
   const details = page.locator("#quality");
   await expect(details.getByText("瓦片接缝不连续")).toBeVisible();
