@@ -14,6 +14,8 @@
 
 ## 后端与 Worker
 
+素材并发、按变体放行和多任务恢复的后续实现见 [07 素材并行生产执行方案](07-parallel-production.md)。
+
 - 单任务复用 `GET …/generation/asset-runs/:jobId?after=`、`GET …/jobs/:jobId`、`POST …/jobs/:jobId/cancel`、`POST …/jobs/:jobId/retry`。增量事件按游标去重，分页读尽新增事件。终态停止轮询，网络断开时回退到最后一次确认状态并可恢复。
 - 父批次复用 [02](02-scope.md) 的关联关系，补 `GET …/generation/batches` 和 `GET …/generation/batches/:batchId`。服务端按逻辑变体聚合状态和输出，返回分页分组、子任务引用、阻断上游和允许动作。旧任务可直接打开单任务视图。
 - 逐个调度可就绪子计划，尊重依赖、全局并发和试用配额。子任务以父批次和子计划的稳定键入队，崩溃重领仍读取原冻结配置；每个可执行变体成功仍沿用现有 Blob、修订和检查点。父批次取消或重试根据已登记结果计算还需处理的子任务。
