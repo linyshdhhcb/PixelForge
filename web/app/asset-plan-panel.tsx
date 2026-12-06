@@ -23,7 +23,7 @@ type Props = {
   t: PropCopy;
 };
 
-function AssetCheckbox({ label, selected, partial, disabled, onChange }: {
+export function AssetCheckbox({ label, selected, partial, disabled, onChange }: {
   label: string; selected: boolean; partial: boolean; disabled: boolean; onChange: (checked: boolean) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -33,7 +33,7 @@ function AssetCheckbox({ label, selected, partial, disabled, onChange }: {
   </label>;
 }
 
-function VariantMatrix({ slots, selected, disabled, onSelect, t, ui }: {
+export function VariantMatrix({ slots, selected, disabled, onSelect, t, ui }: {
   slots: PlanSlot[]; selected: Props["selected"]; disabled: boolean; onSelect: Props["onSelect"]; t: PropCopy; ui: StudioCopy;
 }) {
   const directions = [...new Set(slots.flatMap(slot => slot.spec.variant.direction ? [slot.spec.variant.direction] : []))];
