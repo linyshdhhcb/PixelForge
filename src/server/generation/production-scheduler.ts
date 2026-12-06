@@ -83,7 +83,7 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
             wait(slot, "backoff", null, throttle.retry_at); continue;
           }
           const needsLocal = execution?.agent.mode === "local" && execution.production !== "image" && needsModel;
-          const lease = needsLocal && execution.agent.mode === "local" ? tryAcpLease(ctx.db, execution.agent.command) : null;
+          const lease = needsLocal && execution.agent.mode === "local" ? tryAcpLease(ctx.db, execution.agent.command, ctx.config.generationConcurrency) : null;
           if (needsLocal && !lease) { wait(slot, "ready", null); continue; }
           let acquired = false;
           try { acquired = acquireProductionSlot(ctx, id, key ? [cacheKey, key] : [cacheKey]); }

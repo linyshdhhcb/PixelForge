@@ -4,7 +4,8 @@ import { access, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AgentCommand } from "@/contracts/runtime-settings";
-import { REPO_ROOT } from "@/server/config";
+import { acpTimeouts, REPO_ROOT } from "@/server/config";
+import { measure, observe } from "@/server/observability";
 import { DomainFailure } from "@/server/errors";
 import { localSettingsOnly } from "@/server/runtime-settings";
 
@@ -50,7 +51,7 @@ type RpcFields = { id?: number | string | null; result?: unknown; error?: unknow
 type Initialization = { protocolVersion?: number; agentInfo?: { name?: string; version?: string };
   agentCapabilities?: { mcpCapabilities?: { http?: boolean; sse?: boolean } } };
 
-export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSignal) {
+export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSignal, timeouts = acpTimeouts()) {
   localSettingsOnly();
   const binary = await executable(command.command);
   if (!binary) throw new DomainFailure("capability_missing", "ACP executable is unavailable. Use an executable path or a command on PATH.");
@@ -61,6 +62,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
   const complete = task.isComplete ?? task.hasResult;
   const submitted = Promise.withResolvers<void>();
   let finishAfterResult: ReturnType<typeof setTimeout> | undefined;
+  let markProgress = () => {};
   const bridge = Bun.serve({
     hostname: "127.0.0.1", port: 0, maxRequestBodySize: maxMessage,
     async fetch(request) {
@@ -70,6 +72,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
       try {
         const input = await request.json() as { name?: string; arguments?: unknown };
         if (input.name !== task.tool.name) return new Response("Unknown tool", { status: 404 });
+        markProgress();
         const alreadyAccepted = task.hasResult();
         const feedback = task.submit(input.arguments);
         if (!alreadyAccepted && task.hasResult()) task.onAccepted?.();
@@ -113,7 +116,9 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     if (message.method === "session/update" && message.id === undefined && activeSession) {
       const params = message.params as { sessionId?: unknown; update?: { sessionUpdate?: unknown; content?: { type?: unknown; text?: unknown } } } | null;
       const update = params?.update;
-      if (params?.sessionId === activeSession && update?.sessionUpdate === "agent_message_chunk" &&
+      if (params?.sessionId !== activeSession || typeof update?.sessionUpdate !== "string") return;
+      if (["agent_thought_chunk", "agent_message_chunk", "tool_call", "tool_call_update", "plan"].includes(update.sessionUpdate)) markProgress();
+      if (update.sessionUpdate === "agent_message_chunk" &&
           update.content?.type === "text" && typeof update.content.text === "string") task.onText?.(update.content.text);
       return;
     }
@@ -129,6 +134,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     const request = pending.get(message.id);
     if (!request) return;
     pending.delete(message.id);
+    markProgress();
     if ("error" in message) request.reject(failure("ACP request failed. Check this Agent's login and MCP support."));
     else request.resolve(message.result);
   }
@@ -145,12 +151,20 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
   child.on("exit", () => stop(failure("The ACP Agent exited before the task completed. Check its local login.")));
   child.stdin.on("error", () => stop(failure("The ACP Agent connection closed.")));
   const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
-  const abort = () => {
+  const cancel = (message: string) => {
     if (activeSession) send({ method: "session/cancel", params: { sessionId: activeSession } });
-    stop(failure("The ACP session was cancelled or reached its time limit.", "provider_unavailable"));
+    stop(failure(message, "provider_unavailable"));
   };
+  const abort = () => cancel("The ACP session was cancelled.");
+  const timedOut = (reason: "idle" | "deadline") => {
+    if (terminal) return;
+    observe("model.acp_timeout", { reason }, { source: "agent", level: "warn" });
+    cancel(reason === "idle" ? "The ACP session stopped reporting progress." : "The ACP session reached its maximum duration.");
+  };
+  const idle = setTimeout(() => timedOut("idle"), timeouts.idleMs);
+  markProgress = () => idle.refresh();
+  const limit = setTimeout(() => timedOut("deadline"), timeouts.maxMs);
   signal?.addEventListener("abort", abort, { once: true });
-  const limit = setTimeout(abort, 140_000);
   try {
     signal?.throwIfAborted();
     const init = await invoke<Initialization>("initialize", {
@@ -166,7 +180,9 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     activeSession = sessionId;
     async function prompt(text: string) {
       try {
-        await Promise.race([invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }] }), submitted.promise]);
+        await measure("model.acp_prompt", () => Promise.race([
+          invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }] }), submitted.promise,
+        ]), "agent", { executor: "acp" });
       } catch (error) {
         signal?.throwIfAborted();
         // Preserve a valid draft if a later refinement or final response stalls.
@@ -183,6 +199,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     return { protocolVersion: 1, name: typeof init.agentInfo?.name === "string" ? init.agentInfo.name.slice(0, 80) : command.name,
       structuredTools: true };
   } finally {
+    clearTimeout(idle);
     clearTimeout(limit);
     clearTimeout(finishAfterResult);
     signal?.removeEventListener("abort", abort);

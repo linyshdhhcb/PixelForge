@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { AgentCommand } from "@/contracts/runtime-settings";
-import { resolvePaths } from "@/server/config";
+import { loadConfig, resolvePaths } from "@/server/config";
 import { Db } from "@/server/db/connection";
 import { sleep } from "@/server/util";
 
@@ -12,13 +12,21 @@ function identity(command: AgentCommand) {
   return path.basename(command.command).toLowerCase().replace(/\.exe$/, "");
 }
 
-export function tryAcpLease(db: Db, command: AgentCommand) {
-  const id = identity(command);
+// Every lane launches a fresh ACP process, cwd, MCP bridge and protocol session.
+export function tryAcpLease(db: Db, command: AgentCommand, limit: number) {
+  const pool = identity(command);
   const token = randomUUID();
-  const acquired = db.run(`INSERT INTO acp_session_leases VALUES (:id,:token,:expires) ON CONFLICT(identity)
-    DO UPDATE SET token=excluded.token, expires_at=excluded.expires_at WHERE expires_at<=:now`,
-    { id, token, expires: Date.now() + leaseMs, now: Date.now() });
-  if (!acquired.changes) return null;
+  const id = db.transaction(() => {
+    const now = Date.now();
+    for (let lane = 0; lane < limit; lane++) {
+      const key = lane === 0 ? pool : pool + ":" + lane;
+      const result = db.run(`INSERT INTO acp_session_leases VALUES (:id,:token,:expires) ON CONFLICT(identity)
+        DO UPDATE SET token=excluded.token, expires_at=excluded.expires_at WHERE expires_at<=:now`,
+        { id: key, token, expires: now + leaseMs, now });
+      if (result.changes) return key;
+    }
+  });
+  if (!id) return null;
   const abort = new AbortController();
   const timer = setInterval(() => {
     try {
@@ -28,7 +36,7 @@ export function tryAcpLease(db: Db, command: AgentCommand) {
     abort.abort(new Error("Lost local Agent session ownership"));
   }, leaseMs / 3);
   return {
-    signal: abort.signal, run: <T>(work: () => T) => ownership.run(id, work), release() {
+    signal: abort.signal, run: <T>(work: () => T) => ownership.run(pool, work), release() {
       clearInterval(timer);
       db.transaction(() => {
         db.run("DELETE FROM acp_session_leases WHERE identity=:id AND token=:token", { id, token });
@@ -46,7 +54,9 @@ export async function withAcpSession<T>(dataDir: string, command: AgentCommand, 
   try {
     for (; ;) {
       signal?.throwIfAborted();
-      const lease = tryAcpLease(db, command);
+      const limit = db.get<{ concurrency: number }>("SELECT concurrency FROM generation_runtime WHERE id=1")?.concurrency
+        ?? loadConfig().generationConcurrency;
+      const lease = tryAcpLease(db, command, limit);
       if (lease) {
         try { return await lease.run(() => run(signal ? AbortSignal.any([signal, lease.signal]) : lease.signal)); }
         finally { lease.release(); }

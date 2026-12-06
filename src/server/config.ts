@@ -68,3 +68,13 @@ export function trialLimit(value: string | undefined, name: string) {
   return count;
 }
 
+
+export function acpTimeouts(env: NodeJS.ProcessEnv = process.env) {
+  const timeout = (key: string, fallback: number) => {
+    const ms = trialLimit(env[key], key) ?? fallback;
+    if (ms > 2_147_483_647) throw new RangeError(`${key} exceeds the maximum timer duration`);
+    return ms;
+  };
+  return { idleMs: timeout("PIXELFORGE_ACP_IDLE_TIMEOUT_MS", 180_000),
+    maxMs: timeout("PIXELFORGE_ACP_MAX_DURATION_MS", 900_000) };
+}
