@@ -20,14 +20,17 @@ const copy = {
     product: "AI 游戏资产工厂", home: "首页", projects: "项目",
     mcp: "MCP 接入", library: "资产库", search: "搜索项目或模板…",
     language: "切换语言", workspace: "本地工作区", menu: "菜单", settings: "模型与 Agent",
+    collapseSidebar: "收起侧边栏", expandSidebar: "展开侧边栏",
   },
   en: {
     product: "AI Game Asset Studio", home: "Home", projects: "Projects",
     mcp: "MCP Integration", library: "Asset library", search: "Search projects or templates…",
     language: "Switch language", workspace: "Local workspace", menu: "Menu", settings: "Models and Agent",
+    collapseSidebar: "Collapse sidebar", expandSidebar: "Expand sidebar",
   },
 } as const;
 const languageKey = "pixelforge.language";
+const sidebarKey = "pixelforge.sidebar";
 
 function watchHash(update: () => void) {
   window.addEventListener("hashchange", update);
@@ -45,11 +48,13 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const [query, setQuery] = useState("");
   const [searchRequested, setSearchRequested] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const hash = useSyncExternalStore(watchHash, () => window.location.hash, () => "");
   const t = copy[locale];
+  const sidebarAction = sidebarCollapsed ? t.expandSidebar : t.collapseSidebar;
   const projectDetail = pathname.startsWith("/studio/projects/");
   const current = (pathname === "/studio" || pathname.startsWith("/studio/projects/")) ? "projects" : pathname === "/" ? "home" : null;
 
@@ -58,6 +63,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
     try {
       const saved = localStorage.getItem(languageKey);
       if (saved === "zh-CN" || saved === "en") preferred = saved;
+      setSidebarCollapsed(localStorage.getItem(sidebarKey) === "collapsed");
     } catch {}
     setLocale(preferred);
     const shortcut = (event: KeyboardEvent) => {
@@ -96,6 +102,12 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
     try { localStorage.setItem(languageKey, next); } catch {}
   }
 
+  function toggleSidebar() {
+    const next = !sidebarCollapsed;
+    setSidebarCollapsed(next);
+    try { localStorage.setItem(sidebarKey, next ? "collapsed" : "expanded"); } catch {}
+  }
+
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSearchRequested(true);
@@ -104,29 +116,39 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
 
   return (
     <WorkspaceContext.Provider value={{ localTools, locale, hash, query, searchRequested, finishSearch: () => setSearchRequested(false) }}>
-      <div className="pf-shell">
+      <div className="pf-shell" data-sidebar-collapsed={sidebarCollapsed}>
         <aside className="pf-sidebar" ref={sidebar}>
-          <Link className="pf-brand" href="/" onNavigate={() => setMenuOpen(false)}>
-            <img width={48} height={48} src="/home/mark.svg" alt="" />
-            <span><strong>PixelForge<Icon name="sparkle" /></strong><small>{t.product}</small></span>
-          </Link>
+          <div className="pf-sidebar-top">
+            <Link className="pf-brand" href="/" aria-label="PixelForge" onNavigate={() => setMenuOpen(false)}>
+              <img width={48} height={48} src="/home/mark.svg" alt="" />
+              <span><strong>PixelForge<Icon name="sparkle" /></strong><small>{t.product}</small></span>
+            </Link>
+            <button type="button" className="pf-sidebar-toggle" aria-controls="workspace-navigation"
+              aria-expanded={!sidebarCollapsed} aria-label={sidebarAction} title={sidebarAction} onClick={toggleSidebar}>
+              <Icon name={sidebarCollapsed ? "sidebar-expand" : "sidebar-collapse"} />
+            </button>
+          </div>
           <button ref={menuButton} type="button" className="pf-mobile-menu" aria-controls="workspace-navigation"
             aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}>
             <Icon name={menuOpen ? "close" : "menu"} />{t.menu}
           </button>
           <nav id="workspace-navigation" className="pf-navigation" data-open={menuOpen} aria-label={t.workspace}>
-            <Link href="/" onNavigate={() => setMenuOpen(false)} aria-current={current === "home" ? "page" : undefined}><Icon name="home" /><span>{t.home}</span></Link>
-            <Link href="/studio" onNavigate={() => setMenuOpen(false)} aria-current={current === "projects" ? "page" : undefined}>
+            <Link href="/" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.home : undefined}
+              aria-current={current === "home" ? "page" : undefined}><Icon name="home" /><span>{t.home}</span></Link>
+            <Link href="/studio" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.projects : undefined}
+              aria-current={current === "projects" ? "page" : undefined}>
               <Icon name="folder" /><span>{t.projects}</span>
             </Link>
-            <Link href="/library" onNavigate={() => setMenuOpen(false)}
+            <Link href="/library" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.library : undefined}
               aria-current={pathname === "/library" ? "page" : pathname.startsWith("/library/") ? "location" : undefined}>
               <Icon name="grid" /><span>{t.library}</span>
             </Link>
-            <Link href="/integrations" onNavigate={() => setMenuOpen(false)} aria-current={pathname === "/integrations" ? "page" : undefined}>
+            <Link href="/integrations" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.mcp : undefined}
+              aria-current={pathname === "/integrations" ? "page" : undefined}>
               <Icon name="link" /><span>{t.mcp}</span>
             </Link>
-            <Link href="/settings" onNavigate={() => setMenuOpen(false)} aria-current={pathname === "/settings" ? "page" : undefined}>
+            <Link href="/settings" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.settings : undefined}
+              aria-current={pathname === "/settings" ? "page" : undefined}>
               <Icon name="settings" /><span>{t.settings}</span>
             </Link>
           </nav>

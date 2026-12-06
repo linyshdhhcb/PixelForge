@@ -18,9 +18,17 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
   const search = page.getByRole("searchbox", { name: "搜索项目或模板…" });
   const menu = page.getByRole("button", { name: "菜单" });
   const navigation = page.getByRole("navigation", { name: "本地工作区" });
+  const sidebar = page.locator(".pf-sidebar");
+  const toolbar = page.locator(".pf-toolbar");
   await expect(prompt).toHaveValue("");
   await expect(page.getByRole("button", { name: "创建项目" })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
+  await expect(sidebar).toHaveCSS("border-top-left-radius", "12px");
+  await expect(toolbar).toHaveCSS("border-top-left-radius", "12px");
+  const sidebarBox = (await sidebar.boundingBox())!;
+  const toolbarBox = (await toolbar.boundingBox())!;
+  expect(isMobile ? toolbarBox.y - sidebarBox.y - sidebarBox.height
+    : toolbarBox.x - sidebarBox.x - sidebarBox.width).toBeGreaterThanOrEqual(8);
 
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("textbox", { name: "Describe your game assets" })).toBeVisible();
@@ -31,6 +39,7 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
   await expect(prompt).toBeVisible();
 
   if (isMobile) {
+    await expect(page.getByRole("button", { name: "收起侧边栏" })).toBeHidden();
     await expect(navigation).toBeHidden();
     await menu.tap();
     await expect(menu).toHaveAttribute("aria-expanded", "true");
@@ -38,6 +47,11 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
     await expect(menu).toBeHidden();
     await page.keyboard.press("Control+k");
     await expect(search).toBeFocused();
+    const collapse = page.getByRole("button", { name: "收起侧边栏" });
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await collapse.press("Enter");
+    await expect(page.getByRole("button", { name: "展开侧边栏" })).toHaveAttribute("aria-expanded", "false");
+    await expect(sidebar).toHaveCSS("width", "82px");
   }
   await expect(navigation.getByRole("link")).toHaveText(["首页", "项目", "资产库", "MCP 接入", "模型与 Agent"]);
   await testInfo.attach("侧边栏菜单", { body: await page.screenshot(), contentType: "image/png" });
@@ -45,7 +59,15 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
   await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeVisible();
   await expect(prompt).toHaveCount(0);
-  if (isMobile) await expect(menu).toHaveAttribute("aria-expanded", "false");
+  if (isMobile) {
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+  } else {
+    await page.reload();
+    const expand = page.getByRole("button", { name: "展开侧边栏" });
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.click();
+    await expect(page.getByRole("button", { name: "收起侧边栏" })).toHaveAttribute("aria-expanded", "true");
+  }
   await expectNoHorizontalOverflow(page);
 
   await search.fill(recentProject.name);
