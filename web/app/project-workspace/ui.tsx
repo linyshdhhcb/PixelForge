@@ -127,13 +127,19 @@ export function Thumb({ fileId, icon = "layers" }: { fileId?: string | null; ico
     : <Icon name={icon} />}</span>;
 }
 
-export function FrameStrip({ artifact, count = 5 }: { artifact: SlotOutput; count?: number }) {
+export function FrameStrip({ artifact, count = 5, sampleAcrossClip = false }: {
+  artifact: SlotOutput; count?: number; sampleAcrossClip?: boolean;
+}) {
   const { projectId, t } = useProjectWorkspace();
   const frames = artifact.preview?.kind === "animation" ? artifact.preview.frames : [];
   if (!frames.length) return <Thumb fileId={artifact.fileId} />;
   const src = media(projectId, artifact.fileId);
+  const sampleCount = Math.min(count, frames.length);
+  const thumbnails = sampleAcrossClip
+    ? Array.from({ length: sampleCount }, (_, index) => frames[Math.floor(index * frames.length / sampleCount)])
+    : frames.slice(0, count);
   return <span className="pw-frame-strip" aria-label={t("动画帧缩略图", "Animation frame thumbnails")} role="img">
-    {frames.slice(0, count).map(({ rect: [x, y, width, height] }, index) => <span className="pw-thumb" key={index}>
+    {thumbnails.map(({ rect: [x, y, width, height] }, index) => <span className="pw-thumb" key={index}>
       <span className="pw-thumb-frame" aria-hidden="true" style={{
         aspectRatio: `${width} / ${height}`, width: `${100 * Math.min(1, width / height)}%`,
         backgroundImage: `url("${src}")`, backgroundSize: `${100 * artifact.width / width}% ${100 * artifact.height / height}%`,
@@ -145,42 +151,6 @@ export const profileIcon = (profile: string) => ({
   prop: "package", character: "person", environment: "tree", tile: "layers",
   effect: "sparkles", ui: "grid", map: "map",
 } as Record<string, string>)[profile] ?? "layers";
-
-export function CoverageTable({ summary, inventory = false }: { summary: WorkspaceSummary; inventory?: boolean }) {
-  const { t, projectId } = useProjectWorkspace();
-  const query = scopeQuery(summary);
-  const labels = [t("计划变体", "Planned"), t("已生成", "Generated"), t("已通过", "Approved"), t("待验收", "Pending")];
-  const groups = new Map<string, typeof summary.variants>();
-  for (const variant of summary.variants) {
-    const profile = variant.slot.spec.profile;
-    const items = groups.get(profile);
-    if (items) items.push(variant);
-    else groups.set(profile, [variant]);
-  }
-  return <div className="pw-table-wrap"><table className="pw-coverage">
-    <thead><tr><th scope="col">{t("资产领域", "Asset domain")}</th>{labels.slice(0, inventory ? 4 : 3).map(label =>
-      <th scope="col" key={label}>{label}</th>)}<th scope="col">{t("当前状态", "Status")}</th><th scope="col">{t("操作", "Action")}</th></tr></thead>
-    <tbody>{summary.groups.map(group => {
-      const items = groups.get(group.id) ?? [];
-      const names = [...new Set(items.map(item => item.slot.spec.name))];
-      const link = new URLSearchParams([...query, ["profile", group.id]]);
-      const state = group.passed === group.planned ? "passed" : group.failed ? "blocked"
-        : items.some(item => item.status === "running" || item.status === "queued") ? "running" : group.pending ? "pending" : "draft";
-      return <tr key={group.id}>
-        <th scope="row"><div className="pw-coverage-domain">
-          <div className="pw-thumbs">{group.fileIds.length ? group.fileIds.slice(0, inventory ? 1 : 3).map(id => <Thumb key={id} fileId={id} />)
-            : <Thumb icon={profileIcon(group.id)} />}</div>
-          <div><strong>{profileLabel(group.id, t)}</strong>{names.length > 0 && <small>{names.slice(0, 2).join(" · ")}</small>}</div>
-        </div></th>
-        {[group.planned, group.generated, group.passed, ...(inventory ? [group.pending] : [])].map((count, index) =>
-          <td className={index === 3 ? "pw-pending-count" : undefined} data-label={labels[index]} key={labels[index]}>{count}</td>)}
-        <td className="pw-coverage-state"><State value={state} /></td>
-        <td className="pw-coverage-action"><Link className="pw-inline-link" href={projectLink(projectId, group.generated ? "review" : "scope", link)}>
-          {t("查看详情", "View details")}<Icon name="chevron-right" /></Link></td>
-      </tr>;
-    })}</tbody>
-  </table></div>;
-}
 
 export function NextAction({ section, children, query, primary = true }: { section: ProjectSection; children: ReactNode; query?: URLSearchParams; primary?: boolean }) {
   const { projectId } = useProjectWorkspace();
