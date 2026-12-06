@@ -35,8 +35,8 @@ const strings = {
 } as const;
 
 const clients = {
-  codex: { name: "Codex", format: "TOML", file: "config.toml", docs: "https://developers.openai.com/codex/mcp" },
-  claude: { name: "Claude Code", format: "JSON", file: ".mcp.json", docs: "https://code.claude.com/docs/en/mcp" },
+  codex: { name: "Codex", icon: "/icons/agents/codex.svg", format: "TOML", file: "config.toml", docs: "https://developers.openai.com/codex/mcp" },
+  claude: { name: "Claude Code", icon: "/icons/agents/claude-code.svg", format: "JSON", file: ".mcp.json", docs: "https://code.claude.com/docs/en/mcp" },
 } as const;
 
 type Client = keyof typeof clients;
@@ -164,13 +164,15 @@ export default function IntegrationsPage() {
         <div className="pf-mcp-client-pick" role="group" aria-label={t.clientChoice}>
           {(Object.keys(clients) as Client[]).map(key => <button type="button" key={key} aria-pressed={client === key}
             onClick={() => { setClient(key); setClipboard(undefined); }}>
-            <span>{clients[key].name}</span>
+            <span className="pf-mcp-client-name">
+              {clients[key].name}<img src={clients[key].icon} alt="" width={17} height={17} />
+            </span>
             <small>{clients[key].format}</small>
           </button>)}
         </div>
         <div className="pf-mcp-code">
           <header>
-            <h3>{current.name}</h3>
+            <h3 className="pf-mcp-client-name">{current.name}<img src={current.icon} alt="" width={17} height={17} /></h3>
             <code>{current.file}</code>
           </header>
           {snippet ? <pre tabIndex={0} aria-label={current.name + " " + t.client}><code>{snippet}</code></pre>

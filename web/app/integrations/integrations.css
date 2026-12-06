@@ -133,6 +133,8 @@
 }
 .pf-mcp-client-pick button[aria-pressed="true"] { border-color: #74c9ba; color: var(--text); background: #19323c; }
 .pf-mcp-client-pick button:hover { border-color: var(--accent); }
+.pf-mcp-client-name { display: inline-flex; align-items: center; gap: 6px; }
+.pf-mcp-client-name img { flex: none; width: 17px; height: 17px; object-fit: contain; }
 .pf-mcp-client-pick button small { font-size: var(--pf-type-small); }
 .pf-mcp-client-pick button[aria-pressed="true"] small { color: var(--accent); }
 .pf-mcp-code { min-width: 0; border: 1px solid var(--control); border-radius: 8px; background: #0e1728; }
@@ -178,4 +180,7 @@
   .pf-mcp-workbench { gap: 12px; }
   .pf-integrations :is(.outline, .primary, .pf-mcp-probe button, select, input, .pf-mcp-docs) { min-height: 44px; }
   .pf-integrations .pf-mcp-probe button { width: 44px; }
+}
+@media (max-width: 440px) {
+  .pf-mcp-client-pick button { display: grid; justify-content: start; gap: 2px; padding: 5px 8px; }
 }
