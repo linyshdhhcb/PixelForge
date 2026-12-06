@@ -290,3 +290,38 @@ test("发布清单提交一次就后台排队并显示自动生产进度", async
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await info.attach("发布清单", { body: await page.screenshot(), contentType: "image/png" });
 });
+
+test("审核动画修订时可填写五项美术评分并保存", async ({ page }, info) => {
+  await mockStudioApi(page);
+  const root = "/studio/projects/" + recentProject.id;
+  const base = "/api/v1/projects/" + recentProject.id;
+  const item: Variant = {
+    id: "stage:impact", planId: "apn_release", originalRevisionId: "rev_art", automatic: false, hasCandidate: false,
+    status: "passed", runId: null, error: null, slot: { ...plan.slots[0]!,
+      spec: { ...plan.slots[0]!.spec, name: "惊雷落点", form: "clip", profile: "effect" } },
+    artifact: { assetId: "ast_art", revisionId: "rev_art", fileId: "fil_art", sha256: "a".repeat(64), bytes: 200, width: 32, height: 16,
+      title: "惊雷落点", preview: { kind: "animation", playback: "once", frames: [
+        { name: "first", rect: [0, 0, 16, 16], durationMs: 60 }, { name: "second", rect: [16, 0, 16, 16], durationMs: 90 },
+      ] } },
+  };
+  let review: unknown = null;
+  await page.route("**" + base + "/generation/workspace-summary?*", route => route.fulfill({
+    json: fixtureSummary(recentProject, { variants: [item], totals: { planned: 1, generated: 1, pending: 0, passed: 1, failed: 0 } }),
+  }));
+  await page.route("**" + base + "/release/reviews/rev_art", route => {
+    if (route.request().method() === "POST") {
+      review = route.request().postDataJSON();
+      expect(review).toMatchObject({ decision: "approved", scores: { silhouette: 4, readability: 4, style: 4, motion: 4, impact: 4 } });
+    }
+    return route.fulfill({ json: { review } });
+  });
+  await page.goto(root + "/review");
+  await page.getByText("发行美术验收", { exact: true }).click();
+  for (const label of ["轮廓与辨识度", "游戏尺寸可读性", "风格一致性", "动作节奏", "命中或动作反馈"]) {
+    await page.getByLabel(label).selectOption("4");
+  }
+  await page.getByRole("button", { name: "通过美术验收" }).click();
+  await expect(page.getByText("当前修订已通过发行美术验收。")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await info.attach("发行美术验收", { body: await page.screenshot(), contentType: "image/png" });
+});

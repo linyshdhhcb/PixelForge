@@ -10,6 +10,7 @@ import { RunQualityDetail } from "../run-quality-panel";
 import { studioCopy } from "../studio-copy";
 import { post } from "../workspace-api";
 import { WorkspaceIcon as Icon } from "../workspace-icon";
+import { ReleaseArtReview } from "./release-art-review";
 import { preferredPreview } from "./preview-selection";
 import { media, useProjectWorkspace } from "./shell";
 import type { EditPlan, Revision, Variant } from "./types";
@@ -334,6 +335,9 @@ function ReviewDetail({ item }: { item: Variant }) {
             <button type="button" className="primary" disabled={busy} onClick={confirm}>{t("确认生成候选", "Confirm candidate generation")}</button>
           </div>}
         </section>}
+        {localTools && output && item.status === "passed" && (!selected || selected.id === output.revisionId) &&
+          <ReleaseArtReview key={output.revisionId} revisionId={output.revisionId}
+            animated={item.slot.spec.form === "clip" || preview?.kind === "animation"} />}
         {localTools && localEdit && frameCount === 1 && asset && output && <details className="pw-divider">
           <summary>{t("外部编辑与导入", "External edit and import")}</summary>
           <p><a href={media(projectId, output.fileId) + "/download?format=png"} download>{t("下载源 PNG", "Download source PNG")}</a></p>

@@ -596,12 +596,12 @@
   .pw-package-variants { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
 }
 
-.pw-release-panel > summary { cursor: pointer; font-weight: 680; min-height: 34px; align-content: center; }
+.pw-release-panel > summary, .pw-release-art > summary { cursor: pointer; font-weight: 680; min-height: 34px; align-content: center; }
 .pw-release-body { display: grid; gap: 12px; margin-block-start: 10px; min-width: 0; }
 .pw-release-body .pw-field textarea { width: 100%; min-width: 0; resize: vertical; }
 .pw-release-progress { display: grid; gap: 6px; font-variant-numeric: tabular-nums; }
 .pw-release-progress progress { width: 100%; height: 8px; accent-color: var(--pw-cyan); }
-.pw-release-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.pw-release-totals, .pw-art-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .pw-release-totals div { padding: 8px 10px; border: 1px solid var(--pw-line); border-radius: 8px; background: var(--pw-surface); }
 .pw-release-totals dt { font-size: .875rem; color: var(--pw-muted); }
 .pw-release-totals dd { margin: 0; font-size: 1.4rem; color: var(--pw-cyan); font-variant-numeric: tabular-nums; }
