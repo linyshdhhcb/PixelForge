@@ -41,6 +41,7 @@ const capabilities: Capability[] = [
   ...([undefined, "decal", "terrain-texture"] as const).map(production => ({ profile: "tile" as const, form: "tile" as const, production, sizes })),
   ...(["npc", "creature"] as const).flatMap(production => (["still", "clip"] as const).map(form => ({ profile: "character" as const, form, production, sizes }))),
   { profile: "character", form: "clip", sizes },
+  { profile: "character", form: "still", production: "portrait", sizes },
   { profile: "environment", form: "clip", production: "water-loop", sizes },
   ...(["skill-effect", "hit-effect", "particle-effect", "weather-effect"] as const).map(production => ({ profile: "effect" as const,
     form: "clip" as const, production, sizes: [...sizes, 128] })),
@@ -56,7 +57,7 @@ export const agentArtEngine: AssetEngine = {
     (spec.production !== "chest" || spec.variant.state === "open" || spec.variant.state === "closed") &&
     (spec.production !== "button" || ["normal", "hover", "disabled"].some(state => state === spec.variant.state)) &&
     (spec.profile !== "effect" || Boolean(spec.variant.effectStage)) &&
-    (spec.profile !== "character" || Boolean(spec.variant.expression || (spec.variant.action && spec.variant.direction))),
+    (spec.profile !== "character" || spec.production === "portrait" || Boolean(spec.variant.expression || (spec.variant.action && spec.variant.direction))),
   estimate: spec => ({ modelRuns: spec.variant.effectStage === "sequence" ? 0 : 1,
     outputBytes: spec.form === "clip" ? 80 * 1024 : 32 * 1024 }),
   async prepare(spec, context) {

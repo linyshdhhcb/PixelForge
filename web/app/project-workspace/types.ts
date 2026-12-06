@@ -13,6 +13,7 @@ export type Variant = {
 export type WorkspaceSummary = {
   project: { id: string; name: string; activeStyleRevisionId: string | null; createdAt: string; updatedAt: string };
   latest: { planId: string; plan: PlanIR; model: string | null; prompt: string | null } | null;
+  draftBatchId?: string;
   plan: { planId: string; plan: PlanIR; locale: string } | null;
   batch: Batch | null;
   batches: BatchRef[];

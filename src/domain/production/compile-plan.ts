@@ -1,4 +1,4 @@
-import { EffectStage, GrowthStage, ProductionState, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
+import { EffectStage, GrowthStage, ProductionState, PROJECT_VARIANT_LIMIT, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
   type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
 import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -18,14 +18,13 @@ export class PlanProblem extends Error {
 function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
   const effect = effectProduction(asset.production);
   if (asset.profile === "effect" && effect) return compileEffectVariants(effect, asset, locale);
-  if (asset.profile === "character") {
+  if (asset.profile === "character" && asset.production !== "portrait") {
     const defaultDirections = asset.production === "openbone" ? ["E", "W"]
       : asset.production === "spritekiln" ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["N", "E", "S", "W"];
     const directions = [...new Set(asset.directions.length ? asset.directions : defaultDirections)];
     const actions = [...new Set(asset.actions.length ? asset.actions : ["idle", asset.production === "openbone" ? "wave" : "walk"])];
     const pairs = asset.variants.filter(variant => variant.direction && variant.action && !variant.expression);
-    const combinations = pairs.length && (asset.production === "npc" || asset.production === "creature" ||
-      asset.production === "spritekiln" || asset.production === "openbone")
+    const combinations = pairs.length
       ? pairs.map(({ key, direction, action }) => ({ key, direction: direction!, action: action! }))
       : directions.flatMap(direction => actions.map(action => ({
       key: `${direction.toLowerCase()}-${action}`, direction, action,
@@ -40,7 +39,8 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
       const override = asset.variants.find(variant => variant.key === key);
       return {
         variant: { key, label: override?.label ?? `${direction} / ${action}`, direction, action,
-          color: override?.color ?? fixedColor, outfit: override?.outfit, frameDurationMs: override?.frameDurationMs, frameEdit: override?.frameEdit },
+          color: override?.color ?? fixedColor, outfit: override?.outfit, frameDurationMs: override?.frameDurationMs, frameEdit: override?.frameEdit,
+          ...(override?.playback && { playback: override.playback }) },
         requirement: override?.requirement ?? "required" as const,
       };
     });
@@ -75,6 +75,10 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
     : [{ variant: { key: "default", label: asset.name }, requirement: "required" }];
 }
 
+export function requiredVariantCount(asset: AssetRequest, locale: Locale) {
+  return variants(asset, locale).filter(row => row.requirement === "required").length;
+}
+
 function resolvedPalette(project: Palette, pack?: string[], asset?: string[]) {
   const projectColors = project.colors.map(({ hex }) => hex.toLowerCase());
   const packColors = pack?.map(color => color.toLowerCase());
@@ -96,6 +100,8 @@ export function compilePlan(input: {
   budget: ProductionBudget;
   route: Route;
   candidates?: (spec: AssetSpec) => EngineChoice[];
+  projectScope?: PlanIR["projectScope"];
+  unresolvedAssets?: ReadonlySet<string>;
 }): PlanIR {
   const { style, budget, route } = input;
   const intent = expandMapIntent(input.intent);
@@ -133,6 +139,7 @@ export function compilePlan(input: {
     }
     for (const { variant, requirement } of compiledVariants) {
       const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
+        : asset.profile === "character" && asset.production === "portrait" ? "still"
         : (asset.production === "npc" || asset.production === "creature") && (variant.expression || variant.action === "idle") ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
@@ -140,8 +147,9 @@ export function compilePlan(input: {
         ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }),
         ...(asset.production === "farm-map" && { layout: asset.layout }) };
       const blockedBy: PlanBlocker[] = [];
-      if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
-      const dimensionsUnsupported = asset.profile === "character" ? !variant.direction && !(asset.production === "npc" && variant.expression)
+      if (input.unresolvedAssets?.has(key)) blockedBy.push("planning_incomplete");
+      else if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
+      const dimensionsUnsupported = asset.profile === "character" && asset.production !== "portrait" ? !variant.direction && !(asset.production === "npc" && variant.expression)
         : asset.directions.length > (effect === "hit-effect" ? 1 : 0) || asset.actions.length > 0;
       if (dimensionsUnsupported || (variant.frameEdit && asset.production !== "openbone") ||
           (variant.outfit && asset.production !== "npc")) blockedBy.push("unsupported_dimensions");
@@ -170,14 +178,17 @@ export function compilePlan(input: {
         ...(engineCandidates && { engineCandidates }) });
     }
     slots.push(...rows);
-    if (slots.length > 128) throw new PlanProblem("too_many_slots");
     visiting.delete(key);
     completed.set(key, rows);
     return rows;
   }
 
   for (const asset of intent.assets) compileAsset(asset.key);
+  if (slots.filter(slot => slot.requirement !== "excluded").length > (input.projectScope ? PROJECT_VARIANT_LIMIT : 128)) {
+    throw new PlanProblem("too_many_slots");
+  }
   const body = { version: 1 as const, compilerVersion: PROFILE_VERSION, styleRevisionId: style.id, styleDigest: style.digest, budget, intent, slots,
+    ...(input.projectScope && { projectScope: input.projectScope }),
     ...(input.planningSkills && { planningSkills: input.planningSkills }) };
   return { ...body, digest: canonicalDigest(body) };
 }

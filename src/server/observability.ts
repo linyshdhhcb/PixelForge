@@ -9,13 +9,13 @@ import { DomainFailure } from "./errors";
 import { type Clock, iso } from "./util";
 
 const names = [
-  "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.compile", "model.session", "model.request",
+  "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_group", "plan.compile", "model.session", "model.request",
   "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
   "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
-  "revision.planned", "revision.candidate", "revision.reviewed", "batch.confirmed", "batch.changed",
+  "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed",
 ] as const;
 export type EventName = typeof names[number];
 const allowedNames = new Set<string>(names);
@@ -24,7 +24,7 @@ type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
 const numbers = new Set(["httpStatus", "modelRuns", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
-  "turns", "attempt", "queueMs", "slots", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs"]);
+  "turns", "attempt", "queueMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
 const errors = new Set([

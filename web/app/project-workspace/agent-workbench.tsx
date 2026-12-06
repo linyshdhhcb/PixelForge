@@ -107,7 +107,10 @@ export function AgentWorkbench() {
           {plan && <>
             <ActivityStep icon="check-round" tone="done">
               <h2>{t("需求理解", "Brief understood")}</h2>
-              <p>{plan.intent.summary}</p>
+              <p>{plan.projectScope
+                ? t(`已识别项目清单中的 ${formatNumber.format(plan.projectScope.assetCount)} 项素材。`,
+                    `Identified ${formatNumber.format(plan.projectScope.assetCount)} assets in the project brief.`)
+                : plan.intent.summary}</p>
               {plan.intent.questions.map(question => <p key={question}>{question}</p>)}
             </ActivityStep>
             <ActivityStep icon="layers" tone="done">
@@ -231,6 +234,7 @@ function WorkbenchComposer({ target, clearTarget }: { target: Variant | null; cl
     scope.delete("runId");
     scope.delete("batchId");
     scope.set("planId", planning.planId);
+    if (planning.draftBatchId) scope.set("draftId", planning.draftBatchId);
   }
 
   useEffect(() => {

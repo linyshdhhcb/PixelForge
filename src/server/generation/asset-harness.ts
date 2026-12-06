@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
-import { directAssetPlan } from "@/agent/asset-director";
+import { planProjectInventory } from "@/agent/project-inventory";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import { activePlannerModel } from "@/agent/pi-session";
 import { changedSlots, compilePlan, PlanProblem } from "@/domain/production/compile-plan";
@@ -68,13 +68,15 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
   const planned = intentInput === undefined
-    ? await directAssetPlan(brief, style.payload, studio.config.paths.dataDir, previous?.intent, frozen.execution)
-    : { value: AssetIntent.parse(intentInput), model: null };
+    ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
+      frozen.execution, previous?.intent), "agent")
+    : { value: AssetIntent.parse(intentInput), model: null, projectScope: undefined, unresolvedAssets: undefined };
   let plan: PlanIR;
   try {
     plan = await measure("plan.compile", () => compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
       palette: brief.palette, locale: brief.locale, budget: brief.budget, route: production === "image" ? imageRoute : routeEngine,
       candidates: production === "image" ? undefined : engineCandidates,
+      projectScope: planned.projectScope, unresolvedAssets: planned.unresolvedAssets,
       planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined }), "agent");
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;

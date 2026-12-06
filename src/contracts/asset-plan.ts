@@ -5,7 +5,7 @@ import { FarmLayout } from "./farm-layout";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
-  "npc", "creature", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
+  "npc", "creature", "portrait", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
   "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree", "map-object"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
@@ -41,6 +41,7 @@ const Variant = z.strictObject({
   direction: PlanDirection.optional(),
   action: Key.optional(),
   frameDurationMs: z.number().int().min(40).max(600).optional(),
+  playback: z.enum(["once", "loop"]).optional(),
   frameEdit: FrameEdit.optional(),
   effectStage: EffectStage.optional(),
   stageDurationMs: z.number().int().min(120).max(4800).optional(),
@@ -59,7 +60,7 @@ export const AssetRequest = z.strictObject({
   unit: z.string().trim().min(1).max(64).optional(),
   frameCount: z.int().positive().optional(),
   layout: FarmLayout.optional(),
-  variants: z.array(Variant).max(12).default([]),
+  variants: z.array(Variant).max(24).default([]),
   directions: z.array(PlanDirection).max(8).default([]),
   actions: z.array(Key).max(8).default([]),
   dependsOn: z.array(Key).max(5).default([]),
@@ -70,6 +71,8 @@ export const AssetIntent = z.strictObject({
   assets: z.array(AssetRequest).min(1).max(8),
   questions: z.array(z.string().trim().min(1).max(200)).max(5).default([]),
 });
+export const PROJECT_VARIANT_LIMIT = 384;
+export const PROJECT_ASSET_LIMIT = 192;
 const Budget = z.strictObject({
   maxModelRuns: z.number().int().min(0).max(24).default(8),
   maxVariants: z.number().int().min(1).max(24).default(16),
@@ -95,7 +98,7 @@ export type PlanSubmission = z.infer<typeof PlanSubmission>;
 export type ProductionBudget = PlanBrief["budget"];
 
 export type PlanBlocker =
-  | "capability_unavailable" | "unsupported_size" | "unsupported_dimensions" | "style_conflict" | "dependency_unavailable";
+  | "planning_incomplete" | "capability_unavailable" | "unsupported_size" | "unsupported_dimensions" | "style_conflict" | "dependency_unavailable";
 export interface AssetSpec {
   key: string;
   name: string;
@@ -116,6 +119,7 @@ export interface AssetSpec {
   variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
     season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression>;
     outfit?: z.infer<typeof Outfit>; frameDurationMs?: number; frameEdit?: z.infer<typeof FrameEdit>;
+    playback?: "once" | "loop";
     effectStage?: EffectStage | "sequence"; stageDurationMs?: number };
 }
 export interface EngineChoice {
@@ -141,6 +145,7 @@ export interface PlanIR {
   styleRevisionId: string;
   styleDigest: string;
   planningSkills?: readonly { id: string; version: number }[];
+  projectScope?: { assetCount: number; requiredVariants: number; planningGroups: number };
   budget: ProductionBudget;
   intent: AssetIntent;
   slots: PlanSlot[];

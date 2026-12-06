@@ -54,6 +54,11 @@ const counters = (): Counts => ({ planned: 0, generated: 0, passed: 0, pending: 
 export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQuery>) {
   const { project, plan: latest, runs } = readProjectWorkspace(db, projectId);
   const batches = listBatches(db, projectId, false);
+  const draftBatchId = latest?.plan.projectScope
+    ? db.get<{ id: string }>(`SELECT id FROM workspace_batches WHERE project_id = :project AND state = 'draft'
+      AND json_extract(snapshot_json, '$.entireProject') = 1
+      AND json_extract(snapshot_json, '$.selections[0].planId') = :plan ORDER BY rowid DESC LIMIT 1`,
+    { project: projectId, plan: latest.planId })?.id : undefined;
   const requestedRun = query.runId ? db.get<{ id: string; request_json: string; state: string; created_at: string; batchId: string | null }>(`
     SELECT j.id, j.request_json, j.state, j.created_at, b.batch_id AS batchId FROM jobs j
       LEFT JOIN workspace_batch_jobs b ON b.job_id = j.id
@@ -84,6 +89,14 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const parts = new Map(rows.map(row => [`${row.job_id}/${row.part_key}`, row]));
   const picked = new Map(jobs.map(job => [job.ordinal, job]));
   const stopped = jobs.find(job => ["failed", "cancelled", "needs_attention"].includes(job.state));
+  const blockedChunks = new Set<number>();
+  if (batch?.snapshot.entireProject) {
+    batch.snapshot.chunks.forEach((chunk, ordinal) => {
+      const states = Object.values(chunk.external).map(upstream => picked.get(upstream)?.state);
+      if (states.some(state => state === "failed" || state === "cancelled" || state === "needs_attention") ||
+          Object.values(chunk.external).some(upstream => blockedChunks.has(upstream))) blockedChunks.add(ordinal);
+    });
+  }
   const records = logical.map(logicalSlot => {
     const job = picked.get(logicalSlot.ordinal);
     const part = job && parts.get(`${job.id}/${logicalSlot.slot.id}`);
@@ -107,7 +120,8 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
     const status = artifact ? approved ? "passed" : "pending" : part?.error_json || job?.state === "failed" ? "failed"
       : batch?.state === "cancelled" || job?.state === "cancelled" ? "cancelled"
-      : slot.blockedBy.length || batch?.state === "blocked" && !job || stopped && ordinal > stopped.ordinal ? "blocked"
+      : slot.blockedBy.length || blockedChunks.has(ordinal) || batch?.state === "blocked" && !job ||
+        !batch?.snapshot.entireProject && stopped && ordinal > stopped.ordinal ? "blocked"
       : job?.state === "running" ? "running" : "queued";
     const group = groupIndex.get(slot.spec.profile) ?? { ...counters(), id: slot.spec.profile, fileIds: [] };
     groupIndex.set(slot.spec.profile, group);
@@ -132,7 +146,7 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const running = Boolean(batch && ["queued", "running"].includes(batch.state)) || jobs.some(job => ["running", "queued"].includes(job.state));
   const next = !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
-  return { project, latest, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
+  return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
     batch: batch && { id: batch.id, state: batch.state, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
       reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },
     batches, jobs, runs, variants, groups: [...groupIndex.values()],

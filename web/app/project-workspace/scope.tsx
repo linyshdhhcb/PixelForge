@@ -26,7 +26,6 @@ export function AssetScope() {
   const { query, replace } = useProjectQuery();
   const router = useRouter();
   const selectedPlan = query.get("planId");
-  const storedDraft = query.get("draftId");
   const { data: sourceResponse } = useRemote<{ plan: PlanIR }>(selectedPlan ? `${base}/generation/asset-plans/${selectedPlan}` : null);
   const [sources, setSources] = useState<Source[]>([]);
   const [mode, setMode] = useState<Mode>("unit");
@@ -35,13 +34,17 @@ export function AssetScope() {
   const [selection, setSelection] = useState<Record<string, Set<string>>>({});
   const [page, setPage] = useState(0);
   const [currentPreview, setCurrentPreview] = useState<Preview | null>(null);
+  const [ignoredDraft, setIgnoredDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const planning = useProjectPlanning(projectId);
+  const automaticDraft = selectedPlan ? undefined : planning?.state === "completed" && planning.planId !== summary?.latest?.planId
+    ? planning.draftBatchId : summary?.draftBatchId;
+  const storedDraft = query.get("draftId") ?? (automaticDraft !== ignoredDraft ? automaticDraft : undefined);
   const { data: available } = useRemote<{ plans: SourceInfo[] }>(base + "/generation/plans", planning?.state === "completed" ? 1 : 0);
   const { data: savedPreview } = useRemote<Preview>(storedDraft ? `${base}/generation/batches/${storedDraft}/preview` : null);
   const preview = currentPreview ?? savedPreview;
-  const main = selectedPlan ? sourceResponse && { planId: selectedPlan, plan: sourceResponse.plan } : summary?.plan ?? summary?.latest;
+  const main = selectedPlan ? sourceResponse && { planId: selectedPlan, plan: sourceResponse.plan } : summary?.latest ?? summary?.plan;
   const all = main ? [main, ...(mode === "project" ? sources.filter(source => source.planId !== main.planId) : [])] : [];
   const prop = copy[locale];
   const strings = studioCopy[locale];
@@ -59,9 +62,14 @@ export function AssetScope() {
   function select(source: Source, ids: string[], checked: boolean) {
     const next = new Set(selected(source));
     ids.forEach(id => { if (checked) next.add(id); else next.delete(id); });
-    setCurrentPreview(null);
+    clearPreview();
     setSelection(items => ({ ...items, [source.planId]: next }));
-    if (storedDraft) replace({ draftId: null });
+  }
+
+  function clearPreview() {
+    setCurrentPreview(null);
+    if (automaticDraft) setIgnoredDraft(automaticDraft);
+    if (query.has("draftId")) replace({ draftId: null });
   }
 
   const list = all.flatMap(source => {
@@ -81,6 +89,8 @@ export function AssetScope() {
     return source.plan.slots.filter(slot => ids.has(slot.id)).map(slot => ({ planId: source.planId, slot }));
   });
   const total = selectedSlots.length;
+  const fullScope = main?.plan.projectScope;
+  const blocked = main?.plan.slots.filter(slot => slot.requirement === "required" && !isRunnable(slot)).length ?? 0;
   const assetCount = new Set(selectedSlots.map(({ planId, slot }) => `${planId}/${slot.spec.key}`)).size;
   const automatic = preview?.snapshot.logical.filter(item => item.automatic) ?? [];
   const selectedIds = new Set(selectedSlots.map(({ planId, slot }) => `${planId}/${slot.id}`));
@@ -99,6 +109,7 @@ export function AssetScope() {
       const result = await post<Preview>(base + "/generation/batches", {
         selections: all.map(source => ({ planId: source.planId, digest: source.plan.digest, slotIds: [...selected(source)] }))
           .filter(item => item.slotIds.length),
+        ...(fullScope && blocked + total === fullScope.requiredVariants && { entireProject: true }),
       });
       setCurrentPreview(result);
       replace({ draftId: result.id });
@@ -150,15 +161,14 @@ export function AssetScope() {
                         const { api } = await import("../workspace-api");
                         const { plan } = await api<{ plan: PlanIR }>(base + "/generation/asset-plans/" + id);
                         setSources(current => [...current, { planId: id, plan }]);
-                        setCurrentPreview(null);
-                        if (storedDraft) replace({ draftId: null });
+                        clearPreview();
                       });
                     }}>
                       <option value="">{t("选择计划", "Select a plan")}</option>
                       {available?.plans.filter(item => item.styleRevisionId === main.plan.styleRevisionId &&
                         !all.some(source => source.planId === item.id)).map(item => <option key={item.id} value={item.id}>{date(item.createdAt)} · {item.prompt?.slice(0, 50) ?? item.id}</option>)}
                     </select></label>
-                  {sources.length > 0 && <button className="outline" type="button" onClick={() => { setSources([]); setCurrentPreview(null); replace({ draftId: null }); }}>{t("清除附加计划", "Clear added plans")}</button>}
+                  {sources.length > 0 && <button className="outline" type="button" onClick={() => { setSources([]); clearPreview(); }}>{t("清除附加计划", "Clear added plans")}</button>}
                 </div>}
                 <div className="pw-filter">
                   <label className="pw-field">{t("领域", "Domain")}
@@ -172,7 +182,7 @@ export function AssetScope() {
                       next[source.planId] = new Set([...selected(source), ...list.filter(row => row.source.planId === source.planId)
                         .flatMap(row => row.slots.filter(isRunnable).map(slot => slot.id))]);
                     }
-                    setSelection(next); setCurrentPreview(null); if (storedDraft) replace({ draftId: null });
+                    setSelection(next); clearPreview();
                   }}>{t("选择筛选结果", "Select filtered variants")}</button>
                 </div>
                 {(mode === "domain" || mode === "unit") && [...new Set(list.map(item => mode === "unit" ? item.slots[0].spec.unit : item.slots[0].spec.profile))]
@@ -221,6 +231,10 @@ export function AssetScope() {
             </div>}
           </Panel>
           <Panel title={t("下一批生产", "Next production batch")} icon="layers" className="pw-scope-planner">
+            {fullScope && <p className="pw-callout">{t(
+              `已规划 ${fullScope.assetCount} 项素材、${fullScope.requiredVariants} 个必需变体。当前可生产 ${fullScope.requiredVariants - blocked} 个，受阻 ${blocked} 个。`,
+              `Planned ${fullScope.assetCount} assets and ${fullScope.requiredVariants} required variants. ${fullScope.requiredVariants - blocked} are runnable and ${blocked} are blocked.`,
+            )}</p>}
             {summary?.batch && <NextAction section="production" query={scopeQuery(summary)} primary={false}>
               <Icon name="network" />{t("查看当前批次", "View current batch")}
             </NextAction>}

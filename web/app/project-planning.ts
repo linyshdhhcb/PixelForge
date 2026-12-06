@@ -9,7 +9,7 @@ type BriefInput = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "prod
 type PlanningError = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
 type Planning = { activityId: string } & (
   | { state: "pending" }
-  | { state: "completed"; planId: string }
+  | { state: "completed"; planId: string; draftBatchId?: string }
   | { state: "failed"; brief: BriefInput; error: PlanningError });
 
 export const planningActivityKey = (projectId: string) => `pixelforge.planning-activity.${projectId}`;
@@ -44,13 +44,13 @@ export function startProjectPlanning(projectId: string, brief: BriefInput) {
     sessionStorage.setItem(planningActivityKey(projectId), activityId);
   } catch {}
   // The request outlives the homepage so the detail page can track the same attempt.
-  void api<{ planId: string }>(`/api/v1/projects/${projectId}/generation/asset-plans`, {
+  void api<{ planId: string; draftBatchId?: string }>(`/api/v1/projects/${projectId}/generation/asset-plans`, {
     method: "POST", headers: { "content-type": "application/json", "x-pixelforge-planning-activity": activityId },
     body: JSON.stringify(brief),
   })
-    .then(({ planId }) => {
+    .then(({ planId, draftBatchId }) => {
       try { sessionStorage.removeItem(draftKey); } catch {}
-      update(projectId, { state: "completed", planId, activityId });
+      update(projectId, { state: "completed", planId, draftBatchId, activityId });
     }, failure => update(projectId, { state: "failed", brief, error: planningError(failure), activityId }));
 }
 

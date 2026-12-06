@@ -8,6 +8,7 @@ import { legacyGenerationDisabled } from "../../generation/static-props";
 import { createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/asset-harness";
 import { engineCapabilities } from "../../generation/engines";
 import { confirmRepair, inspectRun, prepareRepair } from "../../generation/run-quality";
+import { createBatch } from "../../generation/workspace-batches";
 import { HttpError, readJson } from "../../http";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
@@ -35,6 +36,15 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     const publicProxy = req.headers["x-pixelforge-public-proxy"] === "1";
     const activity = PlanningActivity.safeParse(req.headers["x-pixelforge-planning-activity"]).data;
     const view = await createAssetPlan(studio, projectId, brief, intent, publicProxy, activity);
+    if (view.plan.projectScope && !publicProxy) {
+      const slotIds = view.plan.slots.filter(slot => slot.requirement === "required" && slot.engine && !slot.blockedBy.length).map(slot => slot.id);
+      if (slotIds.length) {
+        const batch = await measure("batch.preview", () => createBatch(studio, projectId, {
+          entireProject: true, selections: [{ planId: view.planId, digest: view.plan.digest, slotIds }],
+        }, publicProxy), "api", { slots: slotIds.length });
+        return reply.code(201).send({ ...view, draftBatchId: batch.id });
+      }
+    }
     return reply.code(201).send(view);
   });
   app.get<PlanRoute>(`${base}/asset-plans/:planId`, req => lookupAssetPlan(studio.db, req.params.projectId, req.params.planId));

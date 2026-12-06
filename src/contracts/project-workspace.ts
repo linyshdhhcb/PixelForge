@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { HexColor, Id, Sha256Hex } from "./common";
+import { PROJECT_VARIANT_LIMIT } from "./asset-plan";
 
 export const WorkspaceSelection = z.strictObject({
-  planId: Id, digest: Sha256Hex, slotIds: z.array(Id).min(1).max(384),
+  planId: Id, digest: Sha256Hex, slotIds: z.array(Id).min(1).max(PROJECT_VARIANT_LIMIT),
 });
 export const BatchSelection = z.strictObject({
   selections: z.array(WorkspaceSelection).min(1).max(16),
+  entireProject: z.boolean().optional(),
 });
 export const BatchConfirmation = z.strictObject({
   digest: Sha256Hex,

@@ -13,6 +13,44 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("link", { name: new RegExp(recentProject.name) })).toBeVisible();
 });
 
+test("整项目规划自动预检并一次确认全部生产任务", async ({ page }) => {
+  const draftBatchId = "bat_complete";
+  const planId = "apn_complete";
+  const project = { ...recentProject, id: createdProjectId, name: "完整项目" };
+  const full = { ...plan, projectScope: { assetCount: 12, requiredVariants: 29, planningGroups: 2 } };
+  const source = { planId, plan: full, prompt: "完整项目素材清单", model: null };
+  const base = `**/api/v1/projects/${project.id}/generation`;
+  let submitted = false;
+  let manualPreflights = 0;
+  await page.route(base + "/asset-plans", route => {
+    submitted = true;
+    return route.fulfill({ status: 201, json: { planId, draftBatchId } });
+  });
+  await page.route(base + "/workspace-summary**", route => route.fulfill({
+    json: fixtureSummary(project, submitted ? { latest: source, plan: { planId, plan: full, locale: "zh-CN" }, draftBatchId } : {}),
+  }));
+  await page.route(base + "/batches", route => { manualPreflights++; return route.fallback(); });
+  await page.route(base + "/batches/" + draftBatchId + "/preview", route => route.fulfill({
+    json: { id: draftBatchId, digest: full.digest, state: "draft", snapshot: {
+      logical: plan.slots.map(slot => ({ id: slot.id, slot, automatic: false })),
+      chunks: [{}, {}, {}], reservedModelRuns: 30, reservedBytes: 1_048_576,
+    } },
+  }));
+  await page.route(base + "/batches/" + draftBatchId + "/confirm", route => route.fulfill({ status: 202, json: { id: draftBatchId } }));
+  await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(source.prompt);
+  await page.getByRole("button", { name: "创建项目" }).click();
+  await expect(page.getByText(/已规划 12 项素材、29 个必需变体/)).toBeVisible();
+  const confirm = page.getByRole("button", { name: "确认范围并生成" });
+  await expect(confirm).toBeVisible();
+  await page.reload();
+  await expect(confirm).toBeVisible();
+  const submission = page.waitForRequest(request => request.url().endsWith(`/batches/${draftBatchId}/confirm`));
+  await confirm.click();
+  expect((await submission).postDataJSON()).toEqual({ digest: full.digest });
+  await expect(page).toHaveURL(/\/production\?batchId=bat_complete/);
+  expect(manualPreflights).toBe(0);
+});
+
 test("工作区导航、项目检索和语言切换", async ({ page, isMobile }, testInfo) => {
   const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
   const search = page.getByRole("searchbox", { name: "搜索项目或模板…" });
