@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ASSETS_PER_PLANNING_CALL, PROJECT_VARIANT_LIMIT, ProjectAssetIntent, type AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
-import { planProjectInventory } from "@/agent/project-inventory";
+import { planProjectInventory, type AssetInventory } from "@/agent/project-inventory";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import { activePlannerModel } from "@/agent/pi-session";
 import { changedSlots, compilePlan, PlanProblem, requiredVariantCount } from "@/domain/production/compile-plan";
@@ -46,11 +46,19 @@ export function lookupAssetPlan(db: Db, projectId: string, planId: string) {
   };
 }
 
-export function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false, activityId?: string) {
+type PlanView = { planId: string; traceId: string; plan: PlanIR; model: string | null; changes: ReturnType<typeof changedSlots> | null };
+type PlanOptions = {
+  inventory: AssetInventory;
+  styleRevisionId: string;
+  executionId: string;
+  attach(view: PlanView): void;
+};
+
+export function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false, activityId?: string, options?: PlanOptions) {
   const project = getProject(studio.db, projectId);
   const planId = newId("apn");
   const run = () => withAgentReplyScope({ db: studio.db, clock: studio.clock, projectId, planId, activityId }, () =>
-    measure("plan.create", () => persistAssetPlan(studio, project, planId, brief, intentInput, publicProxy),
+    measure("plan.create", () => persistAssetPlan(studio, project, planId, brief, intentInput, publicProxy, options),
       "agent", { executor: intentInput === undefined ? undefined : "structured" }));
   if (!currentObservation()) return runObserved(studio.telemetry, "agent", { projectId, planId }, run);
   addObservationFields({ projectId, planId });
@@ -58,20 +66,23 @@ export function createAssetPlan(studio: Studio, projectId: string, brief: PlanBr
 }
 
 async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getProject>, planId: string,
-    brief: PlanBrief, intentInput: unknown, publicProxy: boolean) {
+    brief: PlanBrief, intentInput: unknown, publicProxy: boolean, options?: PlanOptions): Promise<PlanView> {
   const projectId = project.id;
-  if (!project.activeStyleRevisionId) throw new DomainFailure("validation_failed", tx("O projeto precisa de um estilo ativo", "The project needs an active style"));
-  const style = getStyleRevision(studio.db, projectId, project.activeStyleRevisionId);
+  const styleRevisionId = options?.styleRevisionId ?? project.activeStyleRevisionId;
+  if (!styleRevisionId) throw new DomainFailure("validation_failed", tx("O projeto precisa de um estilo ativo", "The project needs an active style"));
+  const style = getStyleRevision(studio.db, projectId, styleRevisionId);
   const preceding = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId) : undefined;
   const previous = preceding?.plan;
   const production = brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
-  const frozen = freezeExecution(studio, production, publicProxy);
+  const frozen = options
+    ? { id: options.executionId, execution: executionById(studio, options.executionId, publicProxy) }
+    : freezeExecution(studio, production, publicProxy);
   if (production === "image") imageIdentity(frozen.execution);
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
   const planned = intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
-      frozen.execution, previous?.intent), "agent")
+      frozen.execution, previous?.intent, options?.inventory), "agent")
     : structuredPlan(ProjectAssetIntent.parse(intentInput), brief.locale);
   let plan: PlanIR;
   try {
@@ -86,12 +97,16 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       { reason: error.reason, key: error.key });
   }
   const traceId = currentObservation()!.fields.traceId;
-  studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt, execution_id, trace_id)
-    VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt, :execution, :trace)`,
-    { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
-      locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
-      plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null, trace: traceId });
-  return { planId, traceId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+  const view = { planId, traceId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+  studio.db.transaction(() => {
+    studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt, execution_id, trace_id)
+      VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt, :execution, :trace)`,
+      { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
+        locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
+        plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null, trace: traceId });
+    options?.attach(view);
+  });
+  return view;
 }
 
 function structuredPlan(value: AssetIntent, locale: PlanBrief["locale"]) {

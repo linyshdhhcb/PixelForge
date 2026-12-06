@@ -9,6 +9,8 @@ import { DomainFailure } from "./errors";
 import { type Clock, iso } from "./util";
 
 const names = [
+  "release.inventory_saved", "release.production_started", "release.group_claimed", "release.group_planned", "release.group_enqueued",
+  "release.group_failed", "release.group_requeued", "release.art_reviewed", "release.export_queued",
   "project.renamed", "project.deleted", "project.cleanup_failed",
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.compile", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
   "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested",

@@ -1,3 +1,4 @@
+import { registerReleaseRoutes } from "./api/routes/release";
 import Fastify from "fastify";
 import { EXPORT_PROFILES } from "./export/profiles";
 import { configureHttp, MAX_JSON_BYTES } from "./http";
@@ -29,6 +30,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
   registerRigImportRoutes(app, studio);
   registerGenerationRoutes(app, studio);
   registerWorkspaceRoutes(app, studio);
+  registerReleaseRoutes(app, studio);
   registerJobRoutes(app, studio);
   registerExportRoutes(app, studio);
   registerRuntimeSettingsRoutes(app, studio);

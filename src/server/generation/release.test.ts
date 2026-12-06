@@ -1,0 +1,253 @@
+import { expect, spyOn, test } from "bun:test";
+import * as pi from "@/agent/pi-session";
+import { PlanBrief } from "@/contracts/asset-plan";
+import { buildApi } from "../api";
+import { createProject } from "../catalog/catalog";
+import { removeProject } from "../catalog/project-removal";
+import { DomainFailure } from "../errors";
+import { getExport } from "../export/exports";
+import { JobRunner } from "../jobs/runner";
+import { openStudio } from "../studio";
+import { makeTestStudio } from "../testing";
+import { isoAfter } from "../util";
+import { createAssetPlan } from "./asset-harness";
+import { createBatch, readBatch } from "./workspace-batches";
+import { processNextReleaseGroup, releaseManifest, releaseOverview, retryReleasePlanning, saveReleaseInventory, startReleaseProduction } from "./release";
+import { workspaceSummary } from "./workspace-summary";
+
+const reviewScores = { silhouette: 4, readability: 5, style: 4, motion: 4, impact: 5 };
+
+test("tracks a 3,000-item master inventory across 250 groups without running a model", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Launch inventory capacity" });
+    const input = { expectedCount: 3000, locale: "zh-CN" as const, productionMode: "agent" as const,
+      brief: Array.from({ length: 3000 }, (_, index) => "第 " + (index + 1) + " 项｜" + "原创像素素材，俯视，透明背景。".repeat(9)).join("\n") };
+    expect(() => saveReleaseInventory(studio, project.id, { ...input, expectedCount: 2999 })).toThrow();
+    expect(Buffer.byteLength(JSON.stringify(input))).toBeGreaterThan(1024 * 1024);
+    const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+    const response = await api.inject({ method: "POST", url: "/api/v1/projects/" + project.id + "/release/inventory", payload: input, headers });
+    expect(response.statusCode).toBe(201);
+    const overview = releaseOverview(studio, project.id);
+    expect(overview.autoRun).toBe(true);
+    expect(overview.counts).toMatchObject({ expected: 3000, planned: 0, generated: 0, accepted: 0 });
+    expect(overview.groups).toHaveLength(250);
+    expect(overview.groups.every(group => group.state === "queued")).toBe(true);
+    expect(saveReleaseInventory(studio, project.id, input).groups).toHaveLength(250);
+    expect(releaseOverview(studio, project.id, 250).detail?.items.at(-1)).toMatchObject({ key: "release-3000", name: "第 3000 项" });
+    expect(releaseManifest(studio, project.id).items).toHaveLength(3000);
+    await removeProject(studio, project.id, project.name);
+    expect(studio.db.get("SELECT 1 FROM release_items LIMIT 1")).toBeUndefined();
+  } finally { await api.close(); studio.cleanup(); }
+});
+
+test("a 380-variant plan can preview more than 64 production chunks", async () => {
+  const studio = makeTestStudio();
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Production chunk capacity" });
+    const assets = Array.from({ length: 76 }, (_, index) => ({
+      key: "skill-" + index, name: "Skill " + index, profile: "effect", production: "skill-effect", size: 128, description: "An original flash",
+    }));
+    const { plan, planId } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Skill inventory", locale: "en" }), { summary: "Skills", assets });
+    const ids = plan.slots.filter(slot => slot.requirement === "required").map(slot => slot.id);
+    const draft = createBatch(studio, project.id, { entireProject: true, selections: [{ planId, digest: plan.digest, slotIds: ids }] }, false);
+    expect(draft.snapshot.chunks.length).toBeGreaterThan(64);
+    expect(draft.snapshot.chunks.flatMap(chunk => chunk.slotIds)).toHaveLength(380);
+  } finally { studio.cleanup(); }
+});
+
+test("release scope, real renderer, revision ratings, export and download use the same inventory", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const identity = { id: "release-fixture", fingerprint: "8".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(identity);
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    if (input.toolName === "submit_project_inventory") {
+      const entries = [
+        { key: "flash", name: "闪击", unit: "Skill", brief: "锐利闪光" }, { key: "ice", name: "冰击", unit: "Skill", brief: "冷色冲击" },
+      ];
+      expect(input.schema.safeParse({ entries: entries.slice(1) }).success).toBe(false);
+      expect(input.schema.safeParse({ entries: [entries[0], { ...entries[1], name: entries[0]!.name }] }).success).toBe(false);
+      return { value: input.schema.parse({ entries }), model: identity, draftsReviewed: 0 };
+    }
+    if (input.toolName === "submit_asset_intent") {
+      const { assigned } = (input.context as { projectScope: { assigned: { key: string; name: string; brief: string }[] } }).projectScope;
+      const assets = assigned.map(item => ({ key: item.key, name: item.name, description: item.brief,
+        profile: "effect", production: "hit-effect", size: 64 }));
+      return { value: input.schema.parse({ summary: "Original hits", assets }), model: identity, draftsReviewed: 0 };
+    }
+    expect(input.toolName).toBe("submit_animation_geometry");
+    const value = input.schema.parse({
+      pivot: { x: 32, y: 32 },
+      parts: [{ name: "core", ops: [{ op: "ellipse", x: 25, y: 21, w: 12, h: 12, color: "#8ed9ff" }] }],
+      frames: [0, 4, 9].map(dx => ({ durationMs: 60, changes: [{ part: "core", dx }] })),
+    });
+    return { value, model: identity, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Release lifecycle" });
+    const url = "/api/v1/projects/" + project.id;
+    const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+    const post = (path: string, payload: object) => api.inject({ method: "POST", url: url + path, headers, payload });
+    const candidate = await post("/release/outline", { expectedCount: 2, locale: "zh-CN", brief: "制作闪击和冰击，用于俯视游戏。" });
+    expect(candidate.statusCode).toBe(200);
+    expect(candidate.json().brief).toContain("闪击｜锐利闪光");
+    expect(releaseOverview(studio, project.id).counts.expected).toBe(0);
+    const saved = await post("/release/inventory", { expectedCount: 2, locale: "zh-CN", brief: candidate.json().brief });
+    expect(saved.statusCode).toBe(201);
+    expect(saved.json().groups[0].state).toBe("queued");
+    expect(await processNextReleaseGroup(studio)).toBe(true);
+    const group = releaseOverview(studio, project.id).groups[0]!;
+    expect(group.state).toBe("producing");
+    const draft = readBatch(studio.db, project.id, group.batchId!);
+    expect(draft.confirmedAt).not.toBeNull();
+    const runner = studio.runner();
+    await runner.runOnce();
+    const summary = workspaceSummary(studio.db, project.id, { batchId: draft.id });
+    expect(summary.totals.passed).toBe(2);
+    expect(releaseOverview(studio, project.id).counts).toMatchObject({ expected: 2, planned: 2, generated: 2, accepted: 0 });
+    expect((await post("/release/groups/1/export", {})).json().code).toBe("coverage_incomplete");
+    const revisions = summary.variants.map(row => row.artifact!.revisionId);
+    const reviewPath = "/release/reviews/" + revisions[0]!;
+    expect((await post(reviewPath, { decision: "approved", scores: { silhouette: 4, readability: 4, style: 4 } })).json().code).toBe("validation_failed");
+    expect((await post(reviewPath, { decision: "approved", scores: { ...reviewScores, motion: 3 } })).json().code).toBe("validation_failed");
+    expect((await post(reviewPath, { decision: "rework", scores: { ...reviewScores, motion: 3 } })).statusCode).toBe(200);
+    expect(releaseOverview(studio, project.id).counts.rework).toBe(1);
+    for (const revision of revisions) {
+      expect((await post("/release/reviews/" + revision, { decision: "approved", scores: reviewScores })).statusCode).toBe(200);
+    }
+    expect(releaseOverview(studio, project.id).counts).toMatchObject({ accepted: 2, rework: 0 });
+    const zipped = await post("/release/groups/1/export", {});
+    expect(zipped.statusCode).toBe(202);
+    const exportId = zipped.json().export.id;
+    await runner.runOnce();
+    expect(getExport(studio.db, project.id, exportId).state).toBe("ready");
+    const download = await api.inject({ url: url + "/exports/" + exportId + "/download", headers });
+    expect(download.statusCode).toBe(200);
+    expect(download.rawPayload.subarray(0, 2).toString()).toBe("PK");
+    expect(releaseManifest(studio, project.id).items.flatMap(item => item.approvedRevisions.map(row => row.revisionId)).sort())
+      .toEqual([...revisions].sort());
+    expect(releaseOverview(studio, project.id, 1).groups[0]?.exportId).toBe(exportId);
+  } finally { planner.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup(); }
+});
+
+test("restarts a submitted mixed inventory, preserves exact dependencies and isolates a failed group", async () => {
+  const original = makeTestStudio();
+  let reopened: ReturnType<typeof openStudio> | undefined;
+  const identity = { id: "release-restart-fixture", fingerprint: "9".repeat(64) };
+  const seen = new Set<string>();
+  let groupTwoAvailable = false;
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(identity);
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    if (input.toolName === "submit_asset_intent") {
+      const { assigned } = (input.context as { projectScope: { assigned: { key: string; name: string; brief: string; dependsOn: string[] }[] } }).projectScope;
+      if (assigned.some(row => /^(release-1[2-9]|release-2[0-3])$/.test(row.key)) && !groupTwoAvailable) {
+        throw new DomainFailure("provider_unavailable", "Controlled provider failure", { providerStatus: 503 });
+      }
+      for (const row of assigned) {
+        expect(seen.has(row.key)).toBe(false);
+        seen.add(row.key);
+      }
+      const assets = assigned.map(row => ({ key: row.key, name: row.name, description: row.brief, dependsOn: row.dependsOn,
+        ...(row.key === "release-25" ? { profile: "effect", production: "hit-effect", size: 64 } : { profile: "prop", size: 32 }) }));
+      if (assets.some(row => row.dependsOn.length)) {
+        expect(input.schema.safeParse({ summary: "Gear", assets: assets.map(asset => ({ ...asset, dependsOn: [] })) }).success).toBe(false);
+      }
+      return { value: input.schema.parse({ summary: "Original gear and effect", assets }), model: identity, draftsReviewed: 0 };
+    }
+    if (input.toolName === "submit_pixel_art") {
+      const value = input.schema.parse({ ops: [
+        { op: "rect", x: 6, y: 10, w: 19, h: 14, color: "#183735" },
+        { op: "rect", x: 8, y: 11, w: 14, h: 9, color: "#6db6a9" },
+        { op: "rect", x: 9, y: 12, w: 5, h: 2, color: "#e5fbdf" },
+      ] });
+      return { value, model: identity, draftsReviewed: 1 };
+    }
+    expect(input.toolName).toBe("submit_animation_geometry");
+    expect(original.db.get(`SELECT 1 FROM asset_revisions r JOIN assets a ON a.id=r.asset_id
+      WHERE a.approved_revision_id=r.id AND r.status='approved'`)).toBeDefined();
+    const value = input.schema.parse({ pivot: { x: 32, y: 32 },
+      parts: [{ name: "core", ops: [{ op: "ellipse", x: 25, y: 21, w: 12, h: 12, color: "#8ed9ff" }] }],
+      frames: [0, 4, 9].map(dx => ({ durationMs: 60, changes: [{ part: "core", dx }] })) });
+    return { value, model: identity, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(original.db, original.clock, { name: "Inventory restart" });
+    const brief = [
+      ...Array.from({ length: 24 }, (_, i) => `Tool ${i + 1} | Original sprite ${i + 1}`),
+      "Impact | A 64px hit flash | Depends on: Tool 1",
+    ].join("\n");
+    const saved = saveReleaseInventory(original, project.id, { expectedCount: 25, locale: "en", productionMode: "agent", brief });
+    expect(saved.groups.map(group => group.expected)).toEqual([12, 12, 1]);
+    expect(releaseOverview(original, project.id, 1).detail?.items.at(-1)?.name).toBe("Impact");
+    expect(await processNextReleaseGroup(original)).toBe(true);
+    const batch = releaseOverview(original, project.id).groups[0]?.batchId;
+    expect(batch).not.toBeNull();
+    const queued = readBatch(original.db, project.id, batch!);
+    expect(queued.snapshot.logical.find(item => item.slot.spec.key === "release-25")?.slot.dependencies).toEqual(["release-1:default"]);
+
+    // A worker stopped while holding group 2's planning lease. The new process has its own DB connection.
+    original.db.run("UPDATE release_groups SET lock_token='interrupted',lock_at=:at WHERE project_id=:project AND number=2",
+      { project: project.id, at: isoAfter(original.clock, -120_000) });
+    reopened = openStudio({ config: original.config, clock: original.clock });
+    expect(await processNextReleaseGroup(reopened)).toBe(true);
+    expect(releaseOverview(reopened, project.id).groups[1]).toMatchObject({ state: "blocked", error: "provider_unavailable", canRetryPlanning: true });
+    expect(await processNextReleaseGroup(reopened)).toBe(true);
+    expect(await processNextReleaseGroup(reopened)).toBe(false);
+
+    const runner = new JobRunner(reopened, { workerId: "release-restarted", heartbeatMs: 5_000 });
+    while (await runner.runOnce()) { /* Drain confirmed jobs using the normal Worker. */ }
+    expect(releaseOverview(reopened, project.id).groups.map(group => group.state)).toEqual(["generated", "blocked", "generated"]);
+    expect(releaseOverview(reopened, project.id).counts).toMatchObject({ generated: 13, blocked: 12 });
+    groupTwoAvailable = true;
+    retryReleasePlanning(reopened, project.id, 2);
+    expect(await processNextReleaseGroup(reopened)).toBe(true);
+    while (await runner.runOnce()) { /* Resume the previously failed group. */ }
+    const completed = releaseOverview(reopened, project.id);
+    expect(completed.counts).toMatchObject({ expected: 25, generated: 25, blocked: 0 });
+    expect(completed.groups[0]?.batchId).toBe(batch);
+    expect(seen.size).toBe(25);
+    expect(await processNextReleaseGroup(reopened)).toBe(false);
+  } finally { active.mockRestore(); planner.mockRestore(); reopened?.db.close(); original.cleanup(); }
+});
+
+test("legacy inventories keep waiting until a single whole-inventory start", async () => {
+  const studio = makeTestStudio();
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Saved legacy release" });
+    const args = { project: project.id, style: project.activeStyleRevisionId };
+    studio.db.run(`INSERT INTO release_inventories (project_id,style_revision_id,shared_brief,locale,production_mode,expected_count)
+      VALUES (:project,:style,'','en','agent',1)`, args);
+    studio.db.run("INSERT INTO release_groups (project_id,number) VALUES (:project,1)", { project: project.id });
+    studio.db.run(`INSERT INTO release_items (project_id,group_number,ordinal,key,name,brief)
+      VALUES (:project,1,1,'release-1','Sword','Original sword')`, { project: project.id });
+    expect(releaseOverview(studio, project.id).groups[0]?.state).toBe("pending");
+    expect(await processNextReleaseGroup(studio)).toBe(false);
+    expect(startReleaseProduction(studio, project.id).groups[0]?.state).toBe("queued");
+    expect(startReleaseProduction(studio, project.id).autoRun).toBe(true);
+  } finally { studio.cleanup(); }
+});
+
+test("a rejected rate limit persists a cooldown and does not send the next group early", async () => {
+  const studio = makeTestStudio();
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async () => {
+    throw new DomainFailure("provider_unavailable", "Rate limit rejected the submission", {
+      providerStatus: 429, submissionRejected: true, retryAfterMs: 40_000,
+    });
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Cooldown" });
+    const brief = Array.from({ length: 13 }, (_, i) => `Item ${i + 1} | Original icon`).join("\n");
+    saveReleaseInventory(studio, project.id, { expectedCount: 13, locale: "en", productionMode: "agent", brief });
+    expect(await processNextReleaseGroup(studio)).toBe(true);
+    expect(releaseOverview(studio, project.id).groups[0]).toMatchObject({ state: "queued", canRetryPlanning: false });
+    const calls = planner.mock.calls.length;
+    studio.clock.advance(39_999);
+    expect(await processNextReleaseGroup(studio)).toBe(false);
+    expect(planner.mock.calls.length).toBe(calls);
+    studio.clock.advance(1);
+    expect(await processNextReleaseGroup(studio)).toBe(true);
+    expect(planner.mock.calls.length).toBeGreaterThan(calls);
+  } finally { planner.mockRestore(); studio.cleanup(); }
+});

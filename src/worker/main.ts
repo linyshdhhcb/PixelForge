@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { runReleaseProduction } from "@/server/generation/release";
 import { JobRunner, reconcileStaging } from "@/server/jobs/runner";
 import { errorCode, newTraceId } from "@/server/observability";
 import { openStudio } from "@/server/studio";
@@ -36,7 +37,7 @@ const shutdown = () => {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-await runner.loop(stop.signal);
+await Promise.all([runner.loop(stop.signal), runReleaseProduction(studio, workerId, stop.signal)]);
 clearInterval(beat);
 studio.db.run("DELETE FROM worker_heartbeats WHERE worker_id = :w", { w: workerId });
 telemetry.write("worker", "worker.stopped", fields);

@@ -1,0 +1,62 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { ArtReviewInput, MAX_RELEASE_REQUEST_BYTES, ReleaseInventoryInput } from "@/contracts/release";
+import { exportReleaseGroup, proposeReleaseInventory, readArtReview, releaseManifest, releaseOverview, retryReleasePlanning, saveArtReview, saveReleaseInventory, startReleaseProduction } from "../../generation/release";
+import { HttpError, readJson } from "../../http";
+import { localSettingsOnly } from "../../runtime-settings";
+import type { Studio } from "../../studio";
+import type { ProjectRoute } from "./types";
+
+const groupNumber = z.coerce.number().int().min(1).max(3000);
+type GroupRoute = { Params: ProjectRoute["Params"] & { group: string } };
+type ArtRoute = { Params: ProjectRoute["Params"] & { revisionId: string } };
+function number(value: unknown) {
+  const result = groupNumber.safeParse(value);
+  if (!result.success) throw new HttpError(400, "validation_failed", "Invalid release group.");
+  return result.data;
+}
+function local(req: FastifyRequest) { localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1"); }
+
+export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
+  const release = "/api/v1/projects/:projectId/release";
+  app.get<ProjectRoute>(release, req => {
+    local(req);
+    const group = (req.query as { group?: string }).group;
+    return releaseOverview(studio, req.params.projectId, group === undefined ? undefined : number(group));
+  });
+  app.post<ProjectRoute>(release + "/outline", req => {
+    local(req);
+    return proposeReleaseInventory(studio, req.params.projectId, readJson(req, ReleaseInventoryInput));
+  });
+  app.post<ProjectRoute>(release + "/inventory", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
+    local(req);
+    return reply.code(201).send(saveReleaseInventory(studio, req.params.projectId, readJson(req, ReleaseInventoryInput)));
+  });
+  app.post<ProjectRoute>(release + "/start", (req, reply) => {
+    local(req);
+    return reply.code(202).send(startReleaseProduction(studio, req.params.projectId));
+  });
+  app.post<GroupRoute>(release + "/groups/:group/retry-planning", (req, reply) => {
+    local(req);
+    return reply.code(202).send(retryReleasePlanning(studio, req.params.projectId, number(req.params.group)));
+  });
+  app.post<GroupRoute>(release + "/groups/:group/export", async (req, reply) => {
+    local(req);
+    return reply.code(202).send(await exportReleaseGroup(studio, req.params.projectId, number(req.params.group)));
+  });
+  app.get<ProjectRoute>(release + "/manifest", (req, reply) => {
+    local(req);
+    return reply.header("content-disposition", "attachment; filename=pixelforge-release.json").send(releaseManifest(studio, req.params.projectId));
+  });
+  const review = release + "/reviews/:revisionId";
+  app.get<ArtRoute>(review, req => {
+    local(req);
+    const { projectId, revisionId } = req.params;
+    return { review: readArtReview(studio, projectId, revisionId) };
+  });
+  app.post<ArtRoute>(review, req => {
+    local(req);
+    const { projectId, revisionId } = req.params;
+    return { review: saveArtReview(studio, projectId, revisionId, readJson(req, ArtReviewInput)) };
+  });
+}

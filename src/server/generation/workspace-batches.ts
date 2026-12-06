@@ -229,7 +229,7 @@ function assertBatchAccess(studio: WorkerDeps, row: BatchRow, publicProxy: boole
   if (snapshot.executionId) executionById(studio, snapshot.executionId, true);
 }
 
-export function confirmBatch(studio: WorkerDeps, projectId: string, batchId: string, digest: string, publicProxy: boolean) {
+export function confirmBatch(studio: WorkerDeps, projectId: string, batchId: string, digest: string, publicProxy: boolean, authorizedStyleRevisionId?: string) {
   studio.db.transaction(() => {
     const row = rowFor(studio.db, projectId, batchId);
     assertBatchAccess(studio, row, publicProxy);
@@ -242,7 +242,8 @@ export function confirmBatch(studio: WorkerDeps, projectId: string, batchId: str
         assertRequiredCoverage(plan, new Set(snapshot.logical.filter(item => item.planId === selection.planId).map(item => item.slot.id)));
       }
     }
-    if (getProject(studio.db, projectId).activeStyleRevisionId !== snapshot.styleRevisionId) {
+    const styleRevisionId = authorizedStyleRevisionId ?? getProject(studio.db, projectId).activeStyleRevisionId;
+    if (styleRevisionId !== snapshot.styleRevisionId) {
       throw new DomainFailure("revision_conflict", "The active style changed. Replan and preview the new scope.");
     }
     studio.db.run("UPDATE workspace_batches SET state = 'confirmed', confirmed_at = :now WHERE id = :id",
