@@ -1,4 +1,4 @@
-import type { StylePayload } from "@/contracts";
+import type { StylePayload } from "../contracts/style";
 
 /**
  * Estilo inicial de um projeto novo (01 §primeiro uso com texto puro). O

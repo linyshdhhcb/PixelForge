@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Job, RunSummary } from "../app/studio-runs";
-import { recentProject } from "./studio-fixture";
+import { fixtureSummary, recentProject } from "./studio-fixture";
 
 const projectUrl = `/api/v1/projects/${recentProject.id}`;
 
@@ -13,9 +13,14 @@ async function mockRunHistory(page: Page, firstState: Job["state"] = "needs_atte
       createdAt: new Date(Date.UTC(2026, 11, 4, 11 - index, 5)).toISOString(),
     };
   });
-  await page.route(`**${projectUrl}/generation/workspace`, route => route.fulfill({
-    json: { project: recentProject, plan: null, runs },
-  }));
+  await page.route("**" + projectUrl + "/generation/workspace-summary?*", route => {
+    const id = new URL(route.request().url()).searchParams.get("runId");
+    const current = runs.find(run => run.id === id) ?? runs[0];
+    return route.fulfill({ json: fixtureSummary(recentProject, {
+      runs, jobs: [{ id: current.id, ordinal: 0, state: current.state, stage: "process", error: null }],
+      running: current.state === "running", next: "production",
+    }) });
+  });
   await page.route(`**${projectUrl}/jobs/*`, route => {
     const path = new URL(route.request().url()).pathname;
     const run = runs.find(entry => entry.statusUrl === path);
@@ -26,7 +31,10 @@ async function mockRunHistory(page: Page, firstState: Job["state"] = "needs_atte
     };
     return route.fulfill({ json: { job, slots: [] } });
   });
-  await page.goto(`/studio?project=${recentProject.id}#run-history`);
+  const ready = page.waitForResponse(response =>
+    new URL(response.url()).pathname === projectUrl + "/generation/workspace-summary" && response.ok(), { timeout: 20_000 });
+  await page.goto("/studio/projects/" + recentProject.id + "/production");
+  await ready;
 }
 
 test("执行记录下拉支持键盘、触控和长列表", async ({ page, isMobile }, testInfo) => {
@@ -69,7 +77,8 @@ test("执行记录下拉支持键盘、触控和长列表", async ({ page, isMob
   }
   await expect(menu).toBeHidden();
   await expect(picker).toContainText("素材已生成");
-  await expect(page.locator("#run-history").getByRole("status")).toHaveText("素材已生成");
+  await expect(page).toHaveURL(/runId=job_history1/);
+  await expect(page.locator("#run-history").getByText("已完成", { exact: true })).toBeVisible();
 });
 
 test("生成进行中禁用执行记录下拉", async ({ page }) => {

@@ -3,6 +3,7 @@ import { encode } from "fast-png";
 import type { AssetSpec, PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
 import type { Job, RunSummary, Slot } from "../app/studio-runs";
 import type { ProjectSummary } from "../app/studio-session";
+import type { WorkspaceSummary } from "../app/project-workspace/types";
 
 export const brief = "制作一个 16 像素铜边宝箱，包含关闭和打开状态";
 export const recentProject = {
@@ -24,7 +25,7 @@ const spec = {
   palette: { policy: "guided", colors: ["#9d6944", "#efba6d"] },
 } satisfies Omit<AssetSpec, "variant">;
 
-const plan: PlanIR = {
+export const plan: PlanIR = {
   version: 1, compilerVersion: "test", styleRevisionId: "sty_browser", styleDigest: digest,
   digest, budget: { maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 },
   intent: {
@@ -48,11 +49,18 @@ const downloadSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="
 const outputs: Slot[] = plan.slots.map(slot => ({
   id: slot.id, name: spec.name, assetKey: spec.key, profile: spec.profile, label: slot.spec.variant.label, error: null,
   artifact: {
-    assetId: "ast_browserchest", revisionId: `rev_${slot.spec.variant.key}`, fileId: `file_${slot.spec.variant.key}`,
+    assetId: "ast_" + slot.spec.variant.key, revisionId: `rev_${slot.spec.variant.key}`, fileId: `file_${slot.spec.variant.key}`,
     sha256: digest, bytes: previewPng.length, width: spec.size, height: spec.size,
     title: `${spec.name} · ${slot.spec.variant.label}`,
   } satisfies SlotOutput,
 }));
+
+export function fixtureSummary(project: ProjectSummary, override: Partial<WorkspaceSummary> = {}): WorkspaceSummary {
+  return { project: { ...project, activeStyleRevisionId: "sty_browser", createdAt: project.lastActivityAt, updatedAt: project.lastActivityAt },
+    latest: null, plan: null, batch: null, batches: [], jobs: [], variants: [], groups: [],
+    totals: { planned: 0, generated: 0, passed: 0, pending: 0, failed: 0 }, events: [], runs: [], coverFileId: project.coverFileId,
+    running: false, next: "scope", ...override };
+}
 
 export async function mockStudioApi(page: Page) {
   const projects = [{ ...recentProject }, { ...recentProject, id: "prj_island", name: "海岛航线" }];
@@ -62,6 +70,14 @@ export async function mockStudioApi(page: Page) {
   let planned = false;
   let prompt: string | null = null;
   let polls = 0;
+  let selectedIds: string[] = [];
+  const batchId = "bat_browserchest";
+  function draft() {
+    return { id: batchId, digest, state: runs.length ? "running" : "draft", snapshot: {
+      logical: plan.slots.filter(slot => selectedIds.includes(slot.id)).map(slot => ({ id: slot.id, slot, automatic: false })),
+      chunks: [{}], reservedModelRuns: 0, reservedBytes: 2048,
+    } };
+  }
 
   await page.route("**/api/v1/**", async (route: Route) => {
     const request = route.request();
@@ -80,6 +96,48 @@ export async function mockStudioApi(page: Page) {
       planned = true;
       prompt = request.postDataJSON().prompt;
       return route.fulfill({ status: 201, json: { planId } });
+    }
+    if (path.endsWith("/generation/workspace-summary") && method === "GET") {
+      const projectId = path.split("/")[4];
+      const project = projects.find(item => item.id === projectId) ??
+        { ...recentProject, id: projectId, name: projectId };
+      const latest = projectId === createdProjectId && planned ? { planId, plan, prompt, model: "browser-fixture" } : null;
+      const done = runs.length > 0 && ++polls >= 2;
+      const active = runs.length > 0 && !done;
+      const selected = latest ? plan.slots.filter(slot => !runs.length || selectedIds.includes(slot.id)) : [];
+      const totals = { planned: selected.length, generated: done ? selected.length : 0, passed: done ? selected.length : 0, pending: 0, failed: 0 };
+      const visibleRuns = latest && runs.length ? runs : [];
+      const report = fixtureSummary(project, { latest, plan: latest && { planId, plan, locale: "zh-CN" },
+        batch: visibleRuns.length ? { id: batchId, state: done ? "succeeded" : "running", error: null, createdAt: recentProject.lastActivityAt,
+          traceId: digest, reservedModelRuns: 0, reservedBytes: 2048, chunkCount: 1 } : null,
+        jobs: visibleRuns.map(run => ({ id: run.id, ordinal: 0, state: done ? "succeeded" : "running", stage: "process", error: null })), runs: visibleRuns,
+        variants: selected.map(slot => {
+          const artifact = done ? outputs.find(output => output.id === slot.id)?.artifact ?? null : null;
+          return { id: slot.id, planId, slot, status: done ? "passed" : "queued", artifact, originalRevisionId: artifact?.revisionId ?? null,
+            automatic: false, hasCandidate: false, runId: visibleRuns[0]?.id ?? null, error: null };
+        }), running: active && Boolean(latest), totals,
+        groups: selected.length ? [{ ...totals, id: "prop", fileIds: done ? ["file_closed", "file_open"] : [] }] : [],
+        next: done ? "delivery" : active ? "production" : "scope" });
+      return route.fulfill({ json: report });
+    }
+    if (path.endsWith("/generation/plans") && method === "GET") return route.fulfill({ json: { plans: [] } });
+    if (path.endsWith("/style-revisions")) return route.fulfill({ json: { versions: [], next: null } });
+    if (path.endsWith("/exports")) return route.fulfill({ json: { exports: [] } });
+    if (path.endsWith("/revision-plans") && method === "GET") return route.fulfill({ json: { plans: [] } });
+    if (path.endsWith("/revisions")) return route.fulfill({ json: { revisions: [] } });
+    if (path === createdUrl + "/generation/batches" && method === "POST") {
+      selectedIds = request.postDataJSON().selections[0].slotIds;
+      return route.fulfill({ status: 201, json: draft() });
+    }
+    if (path === createdUrl + "/generation/batches/" + batchId + "/preview") return route.fulfill({ json: draft() });
+    if (path === createdUrl + "/generation/batches/" + batchId + "/confirm") {
+      runs = [{ id: jobId, planId, statusUrl, state: "queued", createdAt: recentProject.lastActivityAt }];
+      return route.fulfill({ status: 202, json: draft() });
+    }
+    if (path.startsWith(createdUrl + "/jobs/") && method === "GET") {
+      const id = path.split("/").at(-1);
+      const state = id === "job_repair" ? "running" : polls >= 2 ? "succeeded" : "running";
+      return route.fulfill({ json: { job: { id, state, stage: "process", actions: { canCancel: state === "running" } } } });
     }
     if (path.endsWith("/generation/workspace") && method === "GET") {
       const project = projects.find(item => path === `/api/v1/projects/${item.id}/generation/workspace`);
@@ -117,6 +175,6 @@ export async function mockStudioApi(page: Page) {
     if (method === "GET" && path === `${createdUrl}/media/file_open/download` && url.searchParams.get("format") === "svg") {
       return route.fulfill({ body: downloadSvg, contentType: "image/svg+xml" });
     }
-    return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ status: 404, json: { code: "not_found" } });
   });
 }

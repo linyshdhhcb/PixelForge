@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { legacyProjectLink } from "./project-workspace-links";
 import { homeCopy } from "./home-copy";
 import type { ProjectSummary } from "./studio-session";
 import { WorkspaceIcon as Icon } from "./workspace-icon";
@@ -13,9 +14,9 @@ export function ProjectCard({ project, locale, section }: { project: ProjectSumm
   const { count, openProject } = homeCopy[locale];
   const id = encodeURIComponent(project.id);
   const updated = new Date(project.lastActivityAt);
-  const anchor = section ?? (project.assetCount ? "#results" : "");
+  const href = legacyProjectLink(project.id, section ?? "");
 
-  return <Link className="pf-card pf-recent-card" href={`/studio?project=${id}${anchor}`}>
+  return <Link className="pf-card pf-recent-card" href={href}>
     <span className="pf-card-art">
       {project.coverFileId
         ? <img className="pf-project-cover" alt="" width={320} height={126} loading="lazy" decoding="async"

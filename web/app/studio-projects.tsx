@@ -1,20 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { studioCopy } from "./studio-copy";
 import { projectIdPattern, type ProjectSummary } from "./studio-session";
 import { ProjectCard } from "./project-card";
 import { api } from "./workspace-api";
 import { useWorkspace } from "./workspace-shell";
-import { PropWorkbench } from "./workbench";
+import { legacyProjectLink } from "./project-workspace-links";
 
 export function StudioEntry() {
-  const project = useSearchParams().get("project");
-  return project && projectIdPattern.test(project)
-    ? <PropWorkbench key={project} projectId={project} />
-    : <StudioProjects />;
+  const search = useSearchParams();
+  const router = useRouter();
+  const project = search.get("project");
+  const legacy = Boolean(project && projectIdPattern.test(project));
+  useEffect(() => {
+    if (legacy && project) router.replace(legacyProjectLink(project, window.location.hash, search));
+  }, [legacy, project, router, search]);
+  return legacy ? null : <StudioProjects />;
 }
 
 function StudioProjects() {

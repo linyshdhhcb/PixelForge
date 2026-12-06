@@ -41,6 +41,7 @@ test("资产库可以检索、分享筛选链接并对比历史修订", async ({
 
 test("接入页显示实际状态和按项目生成的 Codex 配置", async ({ page }) => {
   await page.route("**/api/v1/projects", route => route.fulfill({ json: { projects: [recentProject] } }));
+  await page.route("**/api/v1/health", route => route.fulfill({ json: { ok: true } }));
   await page.goto("/integrations");
   await expect(page.getByRole("status")).toHaveText("本地 API 可访问");
   await page.getByRole("combobox", { name: "授权项目" }).selectOption(recentProject.id);

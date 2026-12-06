@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { projectLink } from "./project-workspace-links";
 import type { RuntimeSettingsView } from "../../src/contracts/runtime-settings";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -134,7 +135,7 @@ export function HomeDashboard() {
       startProjectPlanning(target.id, {
         prompt: draftPrompt, locale, previousPlanId: target.previousPlanId, productionMode: production,
       });
-      router.push(`/studio?project=${encodeURIComponent(target.id)}#plan`);
+      router.push(projectLink(target.id, "scope"));
     } catch {
       if (controller.signal.aborted) return;
       setBriefError(true);

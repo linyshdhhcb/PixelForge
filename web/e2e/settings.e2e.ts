@@ -110,6 +110,6 @@ test("home passes the explicit still-image mode when an Image model is configure
   await brief.fill("孤立于透明背景的像素灯笼");
   await expect(brief).toHaveValue("孤立于透明背景的像素灯笼");
   await page.getByRole("button", { name: "创建项目" }).click();
-  await expect(page).toHaveURL(/\/studio\?project=prj_imagetest/);
+  await expect(page).toHaveURL(/\/studio\/projects\/prj_imagetest\/scope$/);
   await expect.poll(() => selected).toMatchObject({ productionMode: "image", locale: "zh-CN" });
 });
