@@ -10,9 +10,15 @@ const defaults = [
 export function expandMapIntent(intent: AssetIntent): AssetIntent {
   const used = new Set(intent.assets.map(asset => asset.key));
   const generated: AssetRequest[] = [];
+  const mapComponents = new Set(intent.assets.filter(asset => asset.profile === "map" && asset.production === "farm-map")
+    .flatMap(asset => asset.dependsOn));
   const authored = intent.assets.map((asset): AssetRequest => {
     if (asset.production === "farm-shore") return { ...asset, production: "autotile" };
     if (asset.production === "map-cottage" || asset.production === "map-tree") return { ...asset, production: "map-object" };
+    if (mapComponents.has(asset.key) && asset.profile === "environment" && asset.production !== "water-loop" &&
+        asset.production !== "map-object") {
+      return { ...asset, production: "map-object", size: asset.size ?? (asset.production === "building" ? 64 : 32) };
+    }
     return asset;
   });
   const assets = authored.map(asset => {

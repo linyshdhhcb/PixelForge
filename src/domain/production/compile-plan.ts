@@ -152,8 +152,13 @@ export function compilePlan(input: {
         ? rows.find(row => row.spec.variant.direction === "S" && row.spec.variant.action === "idle") : undefined;
       const slotDependencies = variant.effectStage === "sequence" ? rows.filter(row => row.requirement === "required" && row.spec.variant.effectStage)
         : portraitBase ? [...dependencies, portraitBase] : dependencies;
+      const terrain = spec.production === "farm-map" ? slotDependencies.filter(slot =>
+        slot.spec.production === "autotile" || slot.spec.production === "farm-shore") : [];
+      const incompatibleMap = spec.production === "farm-map" &&
+        (terrain.length !== 1 || terrain[0]?.spec.size !== size ||
+          slotDependencies.some(slot => !["autotile", "farm-shore", "map-object", "map-cottage", "map-tree"].some(kind => kind === slot.spec.production)));
       if (noRequiredDependency || slotDependencies.some(slot => slot.blockedBy.length || slot.requirement === "excluded") ||
-          (asset.production === "npc" && variant.expression && !portraitBase)) blockedBy.push("dependency_unavailable");
+          (asset.production === "npc" && variant.expression && !portraitBase) || incompatibleMap) blockedBy.push("dependency_unavailable");
       const engine = requirement === "excluded" ? null : route(spec);
       if (!engine && !blockedBy.length && requirement !== "excluded") blockedBy.push("capability_unavailable");
       const digest = canonicalDigest({
