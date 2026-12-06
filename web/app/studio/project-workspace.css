@@ -393,6 +393,28 @@
 .pw-review-decision { display: grid; align-content: start; gap: 9px; border: 1px solid var(--pw-line); border-radius: 10px; background: #151f35; padding: 12px; }
 .pw-review-decision .pw-actions { display: grid; }
 
+/* 交付 */
+.pw-preview-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.pw-package-card { min-width: 0; border: 1px solid var(--pw-line); border-radius: 10px; background: #202940; overflow: clip; }
+.pw-package-card h3 { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0; padding: 8px 10px; min-height: 42px; border-bottom: 1px solid var(--pw-line); }
+.pw-package-card h3 > span:first-child { display: flex; gap: 7px; align-items: center; }
+.pw-package-card h3 .pf-icon { color: var(--pw-violet); }
+.pw-package-card .pw-thumbs { min-height: clamp(115px, 12vw, 168px); padding: 10px; align-content: center; justify-content: center; border-radius: 0; }
+.pw-package-card .pw-thumb { width: clamp(48px, 5vw, 78px); height: clamp(48px, 5vw, 78px); flex-basis: auto; }
+.pw-delivery-scope summary > .pf-icon { color: #a7f597; }
+.pw-delivery-item { position: relative; }
+.pw-delivery-item summary { padding-inline-start: 45px; }
+.pw-delivery-checkbox { position: absolute; inset-block-start: 3px; inset-inline-start: 4px; z-index: 1; }
+.pw-delivery-checkbox label { display: grid; place-items: center; width: 38px; height: 36px; cursor: pointer; }
+.pw-single-download h3 { margin-bottom: 5px; }
+.pw-delivery-files { align-items: stretch; margin-top: 8px; }
+.pw-delivery-files table { background: #141d30; border: 1px solid var(--pw-line); border-radius: 8px; }
+.pw-delivery-files td .pf-icon { width: 17px; height: 17px; color: var(--pw-cyan); vertical-align: middle; margin-inline-end: 5px; }
+.pw-delivery-files td:last-child { white-space: nowrap; }
+.pw-delivery-files details { border: 1px solid var(--pw-line); border-radius: 8px; overflow: clip; }
+.pw-delivery-files details > summary { padding: 8px; background: #243049; font-size: .875rem; }
+.pw-delivery-files details > summary .pf-icon { width: 17px; height: 17px; vertical-align: middle; margin-inline-end: 5px; color: var(--pw-violet); }
+.pw-delivery-files .pw-code { margin: 0; border: 0; border-radius: 0; }
 @media (max-width: 1080px) {
   .pw-row .pw-thumbs > :nth-child(n+3) { display: none; }
   .pw-coverage-domain .pw-thumb:nth-child(n+3), .pw-scope-thumbs .pw-thumb:nth-child(n+3) { display: none; }
