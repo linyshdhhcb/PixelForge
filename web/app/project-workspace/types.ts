@@ -5,9 +5,10 @@ export type Counts = { planned: number; generated: number; passed: number; pendi
 export type Group = Counts & { id: string; fileIds: string[] };
 export type Run = { id: string; state: string; createdAt: string; planId: string | null; statusUrl: string };
 export type BatchRef = { id: string; createdAt: string; state: string; count: number; planIds: string[] };
-export type Batch = { id: string; state: string; createdAt: string; traceId: string; error: unknown; reservedModelRuns: number; reservedBytes: number; chunkCount: number };
+export type Batch = { retryableJobIds?: string[]; chargeRisk?: {job_id: string; part_key: string}[]; id: string; state: string; createdAt: string; traceId: string; error: unknown; reservedModelRuns: number; reservedBytes: number; chunkCount: number };
 export type Variant = {
   id: string; planId: string; slot: PlanSlot; status: string; artifact: SlotOutput | null;
+  stage?: string | null; waitingFor?: string | null;
   originalRevisionId: string | null; hasCandidate: boolean; editing?: boolean; automatic: boolean; runId: string | null; error: unknown;
 };
 export type WorkspaceSummary = {
@@ -20,6 +21,7 @@ export type WorkspaceSummary = {
   jobs: { id: string; ordinal: number; state: string; stage: string | null; error: unknown }[];
   variants: Variant[];
   groups: Group[];
+  production?: { running: number; waiting: number };
   totals: Counts;
   events: { seq: number; kind: string; slotId: string | null; createdAt: string }[];
   runs: Run[];

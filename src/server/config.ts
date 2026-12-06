@@ -22,6 +22,7 @@ export interface StudioConfig {
   minFreeBytes: number;
   /** Prazo da reserva de um job; o worker renova a cada terço. */
   leaseMs: number;
+  generationConcurrency: number;
   maxActiveJobs?: number;
   logRetention?: { days: number; maxEvents: number };
 }
@@ -44,7 +45,10 @@ export function resolvePaths(dataDir: string): StudioPaths {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): StudioConfig {
   const dataDir = env.PIXELFORGE_DATA_DIR ?? path.join(REPO_ROOT, "data");
+  const generationConcurrency = trialLimit(env.PIXELFORGE_GENERATION_CONCURRENCY, "PIXELFORGE_GENERATION_CONCURRENCY") ?? 2;
+  if (generationConcurrency > 16) throw new RangeError("PIXELFORGE_GENERATION_CONCURRENCY must be between 1 and 16");
   return {
+    generationConcurrency,
     paths: resolvePaths(dataDir),
     logDirectory: path.resolve(REPO_ROOT, env.PIXELFORGE_LOG_DIR?.trim() || "./logs"),
     minFreeBytes: Number(env.PIXELFORGE_MIN_FREE_BYTES ?? 256 * 1024 * 1024),

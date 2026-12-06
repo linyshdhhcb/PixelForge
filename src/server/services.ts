@@ -21,7 +21,9 @@ export async function health(studio: Studio) {
     ok: online.length > 0 && migrations.current === migrations.latest,
     sqlite: { version: studio.db.sqliteVersion(), schemaVersion: migrations.current, latest: migrations.latest },
     storage: { freeBytes: Number(fs.bavail) * Number(fs.bsize) },
-    worker: { online: online.length > 0, workers: online },
+    worker: { online: online.length > 0, workers: online.map(worker => ({ ...worker, current_job_ids: studio.db.all<{id:string}>(
+      "SELECT j.id FROM jobs j JOIN job_attempts a ON a.id=j.current_attempt_id WHERE j.state='running' AND a.worker_id=:worker",
+      { worker: worker.worker_id }).map(job => job.id) })), generationConcurrency: studio.config.generationConcurrency },
   };
 }
 

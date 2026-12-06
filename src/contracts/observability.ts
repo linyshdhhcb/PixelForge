@@ -21,6 +21,7 @@ export type EventFields = {
   planId?: string;
   jobId?: string;
   attemptId?: string;
+  batchId?: string;
   workerId?: string;
   slotId?: string;
 };

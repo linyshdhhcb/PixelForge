@@ -80,8 +80,9 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     expect(await studio.runner().runOnce()).toBe(true);
     const paused = (await app.inject(statusUrl)).json();
     expect(paused.job).toMatchObject({ state: "needs_attention", attemptCount: 2, actions: { retryMayCharge: true } });
-    expect(paused.events.map((event: { kind: string }) => event.kind))
-      .toEqual(["plan.confirmed", "slot.published", "slot.needs_attention"]);
+    expect(paused.events[0].kind).toBe("plan.confirmed");
+    expect(paused.events.slice(1).map((event: { kind: string }) => event.kind).sort())
+      .toEqual(["slot.needs_attention", "slot.published"]);
     const published = paused.slots[0].artifact;
     expect(published).toBeTruthy();
     expect(paused.slots[1].artifact).toBeNull();

@@ -13,9 +13,9 @@ const names = [
   "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
-  "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
+  "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
   "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
-  "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed",
+  "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
 ] as const;
 export type EventName = typeof names[number];
 const allowedNames = new Set<string>(names);
@@ -24,7 +24,7 @@ type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
 const numbers = new Set(["httpStatus", "modelRuns", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
-  "turns", "attempt", "queueMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs"]);
+  "turns", "attempt", "queueMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "failed", "peak"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
 const errors = new Set([
@@ -41,7 +41,7 @@ const enumFields: Record<string, Set<string>> = {
   provider: new Set(["deepseek", "openai", "compatible", "local", "acp"]),
   executor: new Set(["pi", "acp", "image", "structured", "builtin", "local"]),
   format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip"]),
-  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired"]),
+  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit"]),
   code: errors,
 };
 
@@ -112,7 +112,7 @@ export class Telemetry {
     if (!allowedNames.has(name)) return;
     const now = this.clock.now();
     const event: Observation = { ...fields, version: 1, occurredAt: iso(now),
-      source, name, level, durationMs, attributes: sanitize(attrs) };
+      source, name, level, durationMs, attributes: sanitize({ ...attrs, ...(fields.batchId && { batchId: fields.batchId }) }) };
     if (this.processLog) this.writeProcessLog(this.processLog, JSON.stringify(event), now);
     try {
       this.db.run(`INSERT INTO observability_events

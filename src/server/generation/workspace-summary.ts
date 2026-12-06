@@ -9,7 +9,7 @@ import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, 
 import { listBatches, readBatch } from "./workspace-batches";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
-type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string };
+type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };
 type Registered = { id: string; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; file_id: string | null;
   sha256: string | null; bytes: number | null; metadata_file_id: string | null; metadata_sha256: string | null; metadata_bytes: number | null };
 
@@ -84,19 +84,10 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     .filter(slot => slot.requirement !== "excluded" && (!runInput || runInput.slots.includes(slot.id)))
     .map(slot => ({ id: slot.id, planId: plan.planId, slot, ordinal: 0, automatic: false })) ?? []);
   const jobIds = jobs.map(job => job.id);
-  const rows = db.all<Part>(`SELECT job_id, part_key, processed_json, error_json, remote_state FROM job_parts
+  const rows = db.all<Part>(`SELECT job_id, part_key, processed_json, error_json, remote_state, execution_state, execution_stage, wait_for FROM job_parts
     WHERE job_id IN (SELECT value FROM json_each(:jobs))`, { jobs: JSON.stringify(jobIds) });
   const parts = new Map(rows.map(row => [`${row.job_id}/${row.part_key}`, row]));
   const picked = new Map(jobs.map(job => [job.ordinal, job]));
-  const stopped = jobs.find(job => ["failed", "cancelled", "needs_attention"].includes(job.state));
-  const blockedChunks = new Set<number>();
-  if (batch?.snapshot.entireProject) {
-    batch.snapshot.chunks.forEach((chunk, ordinal) => {
-      const states = Object.values(chunk.external).map(upstream => picked.get(upstream)?.state);
-      if (states.some(state => state === "failed" || state === "cancelled" || state === "needs_attention") ||
-          Object.values(chunk.external).some(upstream => blockedChunks.has(upstream))) blockedChunks.add(ordinal);
-    });
-  }
   const records = logical.map(logicalSlot => {
     const job = picked.get(logicalSlot.ordinal);
     const part = job && parts.get(`${job.id}/${logicalSlot.slot.id}`);
@@ -107,6 +98,15 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     WHERE p.project_id = :p AND j.state IN ('queued', 'running')`, { p: projectId }).map(row => row.asset_id));
   const totals = counters();
   const groupIndex = new Map<string, Counts & { id: PlanSlot["spec"]["profile"]; fileIds: string[] }>();
+  const blocked = new Set<string>();
+  const scopeKey = (plan: string, slot: string) => plan + "/" + slot;
+  for (const { planId, slot, job, part, original } of records) {
+    if (original) continue;
+    if (slot.blockedBy.length || slot.dependencies.some(dep => blocked.has(scopeKey(planId, dep))) ||
+        ["failed","blocked","uncertain"].includes(part?.execution_state ?? "") ||
+        job && ["failed","needs_attention","cancelled"].includes(job.state)) blocked.add(scopeKey(planId, slot.id));
+  }
+  const outputsBySlot = new Map(records.map(row => [scopeKey(row.planId, row.slot.id), row.original]));
   const variants = records.map(({ id, planId: originPlan, slot, job, part, original, automatic, ordinal }) => {
     const first = original && byId.get(original.revisionId);
     let approved: Registered | null = first?.status === "approved" ? first : null;
@@ -118,11 +118,16 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
       queue.push(...(children.get(revision.id) ?? []));
     }
     const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
-    const status = artifact ? approved ? "passed" : "pending" : part?.error_json || job?.state === "failed" ? "failed"
+    const waitingFor = part?.wait_for ?? slot.dependencies.find(dep =>
+      blocked.has(scopeKey(originPlan, dep)) || (batch || job) && !outputsBySlot.get(scopeKey(originPlan, dep)));
+    const status = artifact ? approved ? "passed" : "pending"
       : batch?.state === "cancelled" || job?.state === "cancelled" ? "cancelled"
-      : slot.blockedBy.length || blockedChunks.has(ordinal) || batch?.state === "blocked" && !job ||
-        !batch?.snapshot.entireProject && stopped && ordinal > stopped.ordinal ? "blocked"
-      : job?.state === "running" ? "running" : "queued";
+      : slot.blockedBy.length || part?.execution_state === "blocked" || waitingFor && blocked.has(scopeKey(originPlan, waitingFor)) ? "blocked"
+      : part?.execution_state === "uncertain" || part?.remote_state === "uncertain" ? "needs_attention"
+      : part?.error_json || job?.state === "failed" ? "failed"
+      : job?.state === "needs_attention" ? "blocked"
+      : waitingFor || part?.execution_state === "waiting" ? "waiting" : part?.execution_state === "backoff" ? "backoff"
+      : job?.state === "running" && (part?.execution_state === "running" || !part?.execution_state && part?.remote_state === "sending") ? "running" : "queued";
     const group = groupIndex.get(slot.spec.profile) ?? { ...counters(), id: slot.spec.profile, fileIds: [] };
     groupIndex.set(slot.spec.profile, group);
     for (const count of [totals, group]) {
@@ -130,12 +135,20 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
       if (artifact) count.generated++;
       if (status === "passed") count.passed++;
       if (status === "pending" || hasCandidate) count.pending++;
-      if (status === "failed" || status === "blocked") count.failed++;
+      if (status === "failed" || status === "blocked" || status === "needs_attention") count.failed++;
     }
     if (artifact && group.fileIds.length < 4 && !group.fileIds.includes(artifact.fileId)) group.fileIds.push(artifact.fileId);
     return { id, planId: originPlan, slot, status, artifact, originalRevisionId: original?.revisionId ?? null, hasCandidate, editing: Boolean(artifact && editing.has(artifact.assetId)), automatic,
-      runId: job?.id ?? null, error: parseJson(part?.error_json) };
+      stage: part?.execution_stage ?? null, waitingFor: waitingFor ?? null, runId: job?.id ?? null, error: parseJson(part?.error_json) };
   });
+  const production = { ready: 0, running: 0, waiting: 0, backoff: 0, needsAttention: 0, blocked: 0, failed: 0, published: 0 };
+  for (const variant of variants) {
+    if (variant.artifact) production.published++;
+    else if (variant.status === "queued") production.ready++;
+    else if (variant.status === "needs_attention") production.needsAttention++;
+    else if (variant.status === "running" || variant.status === "waiting" || variant.status === "backoff" ||
+      variant.status === "blocked" || variant.status === "failed") production[variant.status]++;
+  }
   const events = db.all<{ seq: number; kind: string; slot_id: string | null; details_json: string | null; created_at: string }>(`
     SELECT seq, kind, slot_id, details_json, created_at FROM asset_plan_events
     WHERE job_id IN (SELECT value FROM json_each(:jobs)) ORDER BY seq DESC LIMIT 30`, { jobs: JSON.stringify(jobIds) })
@@ -148,7 +161,13 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
   return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
     batch: batch && { id: batch.id, state: batch.state, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
+      concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk,
       reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },
+    production, coverage: {
+      confirmed: batch || run ? records.filter(item => item.ordinal >= 0).length : 0,
+      unsupported: records.filter(item => item.slot.blockedBy.length > 0).length,
+      published: totals.generated, remaining: totals.planned - totals.generated,
+    },
     batches, jobs, runs, variants, groups: [...groupIndex.values()],
     totals, events, coverFileId: cover?.id ?? null, running, next };
 }

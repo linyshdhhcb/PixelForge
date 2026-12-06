@@ -32,17 +32,35 @@ export function Production() {
   const step = !job || job.state === "queued" ? 0 : job.state === "succeeded" || jobStage === "publish" ? 3
     : jobStage === "process" ? 2 : 1;
   const filtered = summary?.variants.filter(item => filter === "all" || item.status === filter) ?? [];
-  const canRetry = batch ? ["blocked", "cancelled"].includes(batch.state) && job?.state !== "running" : current?.actions.canRetry;
+  const batchView = batch && !query.has("runId");
+  const stagesInUse = new Set<number>(summary?.variants.filter(item => item.status === "running").map(item => item.stage === "publish" ? 3 : item.stage === "process" ? 2 : 1));
+  const working = summary?.production?.running ?? summary?.variants.filter(item => item.status === "running").length ?? 0;
+  const waiting = summary?.production?.waiting ?? summary?.variants.filter(item => item.status === "waiting").length ?? 0;
+  const batchCanRetry = batch?.retryableJobIds ? batch.retryableJobIds.length > 0 || Boolean(batch.error) :
+    batch && ["blocked", "cancelled"].includes(batch.state);
+  const canRetry = batch ? batchCanRetry : current?.actions.canRetry;
+  function stageState(index: number) {
+    if (pipelineState === "succeeded") return "complete";
+    if (batchView && running) {
+      if (stagesInUse.has(index)) return "current";
+      return index === 0 ? "complete" : "waiting";
+    }
+    return index < step ? "complete" : index === step ? "current" : "waiting";
+  }
+  const variantNames = new Map(summary?.variants.map(item =>
+    [item.planId + "/" + item.slot.id, item.slot.spec.name + " · " + item.slot.spec.variant.label]));
   const canCancel = batch ? running && batch.state !== "cancelled" : current?.actions.canCancel;
 
-  async function act(action: "retry" | "cancel") {
+  const chargeRisk = new Set(batch?.chargeRisk?.map(item => item.job_id));
+  const safeJobs = batch?.retryableJobIds?.filter(id => !chargeRisk.has(id)) ?? [];
+  async function act(action: "retry" | "cancel", jobIds?: string[]) {
     if (action === "cancel" && !window.confirm(t("取消剩余生产？已登记的结果会保留。", "Cancel remaining production? Registered results will be kept."))) return;
-    const charge = action === "retry" && (current?.actions.retryMayCharge || job?.state === "needs_attention" || (batch?.state === "cancelled" && problem === "submission_uncertain"));
+    const charge = action === "retry" && (batch?.chargeRisk ? (jobIds ? jobIds.some(id => chargeRisk.has(id)) : chargeRisk.size > 0) : current?.actions.retryMayCharge || job?.state === "needs_attention" || problem === "submission_uncertain");
     if (charge && !window.confirm(t("上次模型调用可能已计费，确认重试？", "The previous model call may have been charged. Retry?"))) return;
     setBusy(true);
     setProblem("");
     try {
-      if (batch) await post(base + "/generation/batches/" + batch.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge) });
+      if (batch) await post(base + "/generation/batches/" + batch.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge), jobIds });
       else if (job) await post(base + "/jobs/" + job.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge) });
       refresh();
     } catch (error) { setProblem(errorCode(error)); }
@@ -73,8 +91,8 @@ export function Production() {
       </PageHeading>
       {summary && (job || batch) && <>
         <ol className="pw-stages" aria-label={t("生产阶段", "Production stages")}>{stages.map(([icon, label], index) =>
-          <li key={icon} data-state={pipelineState === "succeeded" || index < step ? "complete" : index === step ? "current" : "waiting"}
-            aria-current={index === step && running ? "step" : undefined}>
+          <li key={icon} data-state={stageState(index)}
+            aria-current={!batchView && index === step && running ? "step" : undefined}>
             <Icon name={icon} />{label}</li>)}</ol>
         <div id="run-history" className="pw-progress pw-accent">
           <Icon name="layers" /><strong>{summary.totals.generated} / {summary.totals.planned}</strong><span>{t("已生成", "Generated")}</span>
@@ -82,8 +100,11 @@ export function Production() {
           <div className="pw-progress-stripes" aria-hidden="true" style={{ gridTemplateColumns: `${summary.totals.generated}fr ${Math.max(0, summary.totals.planned - summary.totals.generated)}fr` }}><span /><span /></div>
           <State value={pipelineState ?? "queued"} />
         </div>
+        {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
         {(canCancel || canRetry) && <div className="pw-actions">
           {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
+          {canRetry && safeJobs.length > 0 && chargeRisk.size > 0 && <button className="outline" type="button" disabled={busy}
+            onClick={() => void act("retry", safeJobs)}>{t(`仅恢复安全子任务（${safeJobs.length}）`, `Resume safe runs (${safeJobs.length})`)}</button>}
           {canRetry && <button className="outline" type="button" disabled={busy} onClick={() => void act("retry")}>{t("恢复生产", "Resume production")}</button>}
         </div>}
         {(problem || errorCode(batch?.error) || errorCode(job?.error)) &&
@@ -101,7 +122,8 @@ export function Production() {
             <select name="queue-status" value={filter} onChange={event => setFilter(event.target.value)}>
               <option value="all">{t("全部", "All")}</option><option value="queued">{t("排队", "Queued")}</option>
               <option value="running">{t("执行中", "Running")}</option><option value="passed">{t("已完成", "Completed")}</option>
-              <option value="failed">{t("失败", "Failed")}</option><option value="blocked">{t("受阻", "Blocked")}</option>
+              <option value="waiting">{t("等待上游", "Waiting for input")}</option><option value="backoff">{t("限流退避", "Rate limited")}</option>
+              <option value="needs_attention">{t("待确认", "Needs attention")}</option><option value="failed">{t("失败", "Failed")}</option><option value="blocked">{t("受阻", "Blocked")}</option>
             </select></label>}>
             {summary.groups.map(group => {
               const variants = filtered.filter(item => item.slot.spec.profile === group.id);
@@ -119,6 +141,7 @@ export function Production() {
                 </summary>
                 <ul className="pw-rows pw-unit-body">{variants.map(item => <li className="pw-row" key={item.id}>
                   <Thumb fileId={item.artifact?.fileId} /><div className="pw-fill"><strong>{item.slot.spec.name}</strong><p>{item.slot.spec.variant.label}</p></div>
+                  {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
                   <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}
                     query={new URLSearchParams([...reviewQuery, ["assetId", item.artifact.assetId], ["revisionId", item.artifact.revisionId]])}>
                     {t("预览", "Preview")}</NextAction>}
@@ -139,7 +162,7 @@ export function Production() {
             {events.length ? <><Timeline events={events.slice(0, 6)} variants={summary.variants} />
               {events.length > 6 && <details><summary>{t("查看更早的记录", "Show earlier events")} · {events.length - 6}</summary>
                 <Timeline events={events.slice(6)} variants={summary.variants} /></details>}</> :
-              <p>{t("等待 Worker 领取首个任务。", "Waiting for the worker to claim the first run.")}</p>}
+              <p>{working ? t("生产中，正在同步执行记录。", "Production is running. Syncing events.") : t("尚无执行记录。", "No execution events yet.")}</p>}
           </Panel>
         </div>
         {(summary.totals.pending > 0 || summary.totals.failed > 0) && <Panel title={t("待处理事项", "Follow-up items")} icon="list-check">

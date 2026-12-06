@@ -3,7 +3,7 @@ import type { PropBrief } from "@/contracts/static-prop";
 import { MapObjectPayload } from "@/contracts/world";
 import { planAgentAnimation, renderAgentAnimation } from "./agent-animation";
 import { planAgentAutotile, renderAgentAutotile } from "./agent-autotile";
-import { planAgentMap, renderAgentMap } from "./agent-map";
+import { planAgentMap, renderAgentMap, validateMapInputs } from "./agent-map";
 import { planAgentRig, renderAgentRig } from "./agent-rig";
 import { planAgentStates, renderAgentState } from "./agent-states";
 import { drawingIssue, planArt, renderArt } from "./pixelbolt-art";
@@ -28,6 +28,7 @@ export interface AssetEngine {
   capabilities(): Capability[];
   supports(spec: AssetSpec): boolean;
   estimate(spec: AssetSpec): Pick<EngineChoice, "modelRuns" | "outputBytes">;
+  validateInputs?(spec: AssetSpec, context: Pick<PrepareContext, "dependencies" | "readDependencyMetadata">): Promise<void>;
   prepare(spec: AssetSpec, context: PrepareContext): Promise<unknown>;
   generate(recipe: unknown, spec: AssetSpec, context: RenderContext): Graphic | Promise<Graphic>;
   inspect(output: Graphic): { foreground: number; paletteColors: number };
@@ -95,7 +96,7 @@ const additionalEngines: AssetEngine[] = [
     prepare: planAgentAutotile, generate: renderAgentAutotile, inspect: agentArtEngine.inspect },
   { id: "tilemap", version: "agent-layout/1", capabilities: () => [mapCapability],
     supports: spec => matches(spec, mapCapability) && Boolean(spec.layout), estimate: () => ({ modelRuns: 1, outputBytes: 260 * 1024 }),
-    prepare: planAgentMap, generate: renderAgentMap, inspect: agentArtEngine.inspect },
+    validateInputs: validateMapInputs, prepare: planAgentMap, generate: renderAgentMap, inspect: agentArtEngine.inspect },
   { id: "openbone", version: "0.4.17+agent-rig.1", capabilities: () => [rigCapability],
     supports: spec => matches(spec, rigCapability) && Boolean(spec.variant.action && spec.variant.direction) && !spec.variant.outfit,
     estimate: () => ({ modelRuns: 1, outputBytes: 160 * 1024 }), prepare: planAgentRig, generate: renderAgentRig, inspect: agentArtEngine.inspect },

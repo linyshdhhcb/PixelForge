@@ -1,5 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import * as engines from "./engines";
+import { rasterImage } from "./pixelbolt";
+import { requestExport, getExport } from "../export/exports";
 import * as pi from "@/agent/pi-session";
 import { readAssetChecklist } from "@/agent/project-inventory";
 import { PlanBrief, type PlanIR } from "@/contracts/asset-plan";
@@ -68,12 +71,46 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
     expect(draft.snapshot.logical.filter(row => row.ordinal === -1).map(row => row.slot.spec.key).sort()).toEqual(["ending-art", "title-art"]);
     const workspace = (await app.inject({ url: base + "/workspace-summary", headers })).json();
     expect(workspace.draftBatchId).toBe(draftBatchId);
+
+    // A controlled renderer makes all 205 publications reproducible without model credentials.
+    const realLookup = engines.lockedEngine;
+    const renderer = spyOn(engines, "lockedEngine").mockImplementation((choice, spec) => {
+      const original = realLookup(choice,spec);
+      if (!original) return;
+      return { ...original, validateInputs: undefined, async prepare() { await Bun.sleep(3); return { fixture: true }; },
+        generate(_recipe, spec) {
+          const pixels = new Uint8Array(spec.size * spec.size * 4);
+          pixels.set([40, 100, 80, 255, 211, 172, 104, 255]);
+          return rasterImage(pixels, spec.size, spec.size);
+        } };
+    });
+    try {
+      confirmBatch(studio, project.id, draftBatchId, draft.digest, false);
+      const workers = [studio.runner(), studio.runner()];
+      for (let round = 0; round < 150; round++) {
+        const state = readBatch(studio.db, project.id, draftBatchId).state;
+        if (state !== "running" && state !== "queued") break;
+        const progress = await Promise.all(workers.map(worker => worker.runOnce()));
+        if (progress.every(value => !value)) studio.clock.advance(2600);
+      }
+      const result = workspaceSummary(studio.db, project.id, {batchId:draftBatchId});
+      expect(result.totals).toMatchObject({planned:207,generated:205,passed:205,failed:2});
+      expect(result.batch!.state).toBe("blocked");
+      expect(result.batch!.concurrencyPeak).toBe(2);
+      expect(result.jobs.every(job => job.state === "succeeded")).toBe(true);
+      const revisionIds = result.variants.flatMap(item => item.artifact ? [item.artifact.revisionId] : []);
+      expect(new Set(revisionIds).size).toBe(205);
+      const delivery = requestExport(studio, project.id, {profile:"portable-v1", revisionIds});
+      await workers[0]!.runOnce();
+      expect(getExport(studio.db, project.id, delivery.export.id).state).toBe("ready");
+      console.info("Whole-project production QA", { chunks:result.jobs.length, peak:result.batch!.concurrencyPeak, ...result.totals });
+    } finally { renderer.mockRestore(); }
   } finally {
     fixture.mockRestore();
     await app.close();
     studio.cleanup();
   }
-});
+}, 30_000);
 
 test("keeps the remaining project runnable when a model cannot plan one entry", async () => {
   const studio = makeTestStudio();

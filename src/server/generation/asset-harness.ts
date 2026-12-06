@@ -27,6 +27,8 @@ export const AssetRunRequest = z.strictObject({
   locale: z.enum(PROP_LOCALES),
   planner: z.strictObject({ id: z.string(), fingerprint: z.string().length(64) }),
   executionId: z.string().length(64).optional(),
+  batchId: Id.optional(),
+  upstreamOrdinals: z.record(Id, z.number().int().nonnegative()).optional(),
   upstreamJobs: z.record(Id, Id).optional(),
 });
 export type AssetRunRequest = z.infer<typeof AssetRunRequest>;
@@ -113,7 +115,9 @@ export function getCachedOutput(db: Db, projectId: string, digest: string): Slot
   const row = db.get<{ output_json: string }>(`SELECT o.output_json FROM asset_plan_outputs o
     JOIN asset_revisions r ON r.id = o.revision_id AND r.project_id = o.project_id
     JOIN assets a ON a.id = r.asset_id AND a.project_id = o.project_id
-    WHERE o.project_id = :project AND o.digest = :digest AND r.status = 'approved' AND a.archived_at IS NULL`,
+    JOIN revision_files f ON f.revision_id=r.id AND f.id=json_extract(o.output_json,'$.fileId') AND f.blob_sha256=json_extract(o.output_json,'$.sha256')
+    WHERE r.id=json_extract(o.output_json,'$.revisionId') AND r.asset_id=json_extract(o.output_json,'$.assetId')
+      AND o.project_id = :project AND o.digest = :digest AND r.status = 'approved' AND a.archived_at IS NULL`,
     { project: projectId, digest });
   return parseJson<SlotOutput>(row?.output_json);
 }
@@ -122,17 +126,17 @@ export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "p
   return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, locale: execution.locale, linkedRevisions });
 }
 
-export function sharedRecipeKey(slot: PlanSlot, plan: PlanIR, execution: Pick<AssetRunRequest, "planner" | "locale">) {
+export function sharedRecipeKey(slot: PlanSlot, plan: PlanIR, execution: Pick<AssetRunRequest, "planner" | "locale">, revisions?: readonly string[]) {
   if (slot.spec.production === "openbone" && slot.engine?.version.includes("+agent-rig.")) {
     const { variant, ...asset } = slot.spec;
     const { direction, action, color } = variant;
     return canonicalDigest({ asset, direction, action, color, style: plan.styleDigest, engine: slot.engine.version,
-      model: execution.planner.fingerprint, locale: execution.locale });
+      model: execution.planner.fingerprint, locale: execution.locale, revisions: revisions?.length ? revisions : undefined });
   }
   if (slot.spec.production !== "chest" && slot.spec.production !== "button") return null;
   const { variant, ...asset } = slot.spec;
   return canonicalDigest({ asset, color: variant.color?.toLowerCase(), style: plan.styleDigest, engine: slot.engine?.version,
-    compiler: plan.compilerVersion, model: execution.planner.fingerprint, locale: execution.locale });
+    compiler: plan.compilerVersion, model: execution.planner.fingerprint, locale: execution.locale, revisions: revisions?.length ? revisions : undefined });
 }
 
 export function getSharedRecipe(db: Db, projectId: string, digest: string | null) {
@@ -169,7 +173,7 @@ export function addRunEvent(db: Db, jobId: string, now: string, kind: string, sl
     { job: jobId, kind, slot: slotId ?? null, details: details === undefined ? null : JSON.stringify(details), now });
 }
 
-export function resolvePlanSelection(db: Db, projectId: string, input: PlanSubmission, upstreamJobs: Record<string, string> = {}) {
+export function resolvePlanSelection(db: Db, projectId: string, input: PlanSubmission, upstreamJobs: Readonly<Record<string, string | number>> = {}) {
   const view = lookupAssetPlan(db, projectId, input.planId);
   const { plan } = view;
   if (plan.digest !== input.digest) throw new DomainFailure("revision_conflict", tx("Confirme a versão atual do plano", "Confirm the current plan revision"));
@@ -195,8 +199,8 @@ export function resolvePlanSelection(db: Db, projectId: string, input: PlanSubmi
 }
 
 export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string, publicProxy = false,
-    options?: { upstreamJobs: Record<string, string>; outputBytes: number; traceId: string }) {
-  const { view, slots } = resolvePlanSelection(studio.db, projectId, input, options?.upstreamJobs);
+    options?: { batchId?: string; upstreamOrdinals?: Record<string, number>; upstreamJobs: Record<string, string>; outputBytes: number; traceId: string }) {
+  const { view, slots } = resolvePlanSelection(studio.db, projectId, input, { ...options?.upstreamOrdinals, ...options?.upstreamJobs });
   const { plan } = view;
   const traceId = options?.traceId ?? view.traceId;
   addObservationFields({ projectId, planId: input.planId, ...(traceId && { traceId }) });
@@ -208,18 +212,34 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
   }
   const request: AssetRunRequest = { type: "asset-plan/1", planId: input.planId, digest: plan.digest,
     slots: slots.map(slot => slot.id), modelRuns, outputBytes: options?.outputBytes ?? plan.budget.maxOutputBytes, locale: view.locale, planner,
-    ...(view.executionId && { executionId: view.executionId }), ...(options && { upstreamJobs: options.upstreamJobs }) };
+    ...(view.executionId && { executionId: view.executionId }), ...(options && { upstreamJobs: options.upstreamJobs, upstreamOrdinals: options.upstreamOrdinals, batchId: options.batchId }) };
 
   const result = studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey, traceId: traceId ?? undefined,
     apply: jobId => {
-      const estimates = slots.map(slot => ({ slot, cached: getCachedOutput(studio.db, projectId, slotCacheKey(slot, request)) }));
+      const knownOutputs = new Map<string, SlotOutput>();
+      for (const [id, upstream] of Object.entries(request.upstreamJobs ?? {})) {
+        const source = studio.db.get<{ processed_json: string | null }>(`SELECT p.processed_json FROM job_parts p
+          JOIN jobs j ON j.id=p.job_id AND j.project_id=:project WHERE j.id=:job AND p.part_key=:slot`,
+        { project: projectId, job: upstream, slot: id });
+        const output = parseJson<SlotCheckpoint>(source?.processed_json)?.output;
+        if (output) knownOutputs.set(id, output);
+      }
+      const estimates = slots.map(slot => {
+        const revisions = slot.dependencies.map(id => knownOutputs.get(id)?.revisionId);
+        const base = slot.spec.layout?.repair && precedingSlotOutput(studio.db, projectId, view.previousPlanId, slot.id);
+        if (base) revisions.push(base.revisionId);
+        const cached = revisions.every(id => typeof id === "string") ? getCachedOutput(studio.db, projectId,
+          slotCacheKey(slot, request, revisions.length ? revisions : undefined)) : null;
+        if (cached) knownOutputs.set(slot.id, cached);
+        return {slot, cached, revisions};
+      });
       const recipeKeys = new Set<string>();
       let modelEstimate = 0;
       let byteEstimate = 0;
-      for (const { slot, cached } of estimates) {
+      for (const { slot, cached, revisions } of estimates) {
         byteEstimate += cached ? artifactBytes(cached) : slot.engine!.outputBytes;
         if (cached) continue;
-        const key = sharedRecipeKey(slot, plan, request) ?? slot.id;
+        const key = revisions.every(id => typeof id === "string") ? sharedRecipeKey(slot, plan, request, revisions) ?? slot.id : slot.id;
         if (recipeKeys.has(key)) continue;
         recipeKeys.add(key);
         if (!getSharedRecipe(studio.db, projectId, key)) modelEstimate += slot.engine!.modelRuns;
@@ -269,6 +289,10 @@ export function readRun(studio: Studio, projectId: string, jobId: string, after?
         ? { assetKey: spec.key, direction: variant.direction, action: variant.action } : undefined;
       return { id, name: spec?.name ?? id, label: variant?.label ?? id, assetKey: spec?.key, profile: spec?.profile,
         direction: variant?.direction, action: variant?.action, motion, effectStage: variant?.effectStage,
+        stage: part?.execution_stage ?? null, waitingFor: part?.wait_for ?? null, dependencies: parseJson(part?.dependency_json),
+        executionState: checkpoint?.output ? "published" : job.state === "cancelled" ? "cancelled" :
+          part?.execution_state ?? (part?.remote_state === "uncertain" ? "uncertain" : part?.error_json ? "failed" :
+          job.state === "running" && part?.remote_state === "sending" ? "running" : "ready"),
         artifact: checkpoint?.output ?? null, error: parseJson(part?.error_json), remoteState: part?.remote_state ?? "not_sent" };
     }),
     digest: canonicalDigest({ plan: plan.digest, selection: request.data.slots }),

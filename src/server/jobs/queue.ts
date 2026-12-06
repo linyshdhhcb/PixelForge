@@ -65,6 +65,12 @@ export interface PartRow {
   remote_id: string | null;
   submit_count: number;
   raw_blob_sha256: string | null;
+  accounted_bytes: number | null;
+  execution_state: string | null;
+  execution_stage: string | null;
+  dependency_json: string | null;
+  wait_for: string | null;
+  retry_at: string | null;
   raw_mime: string | null;
   processed_json: string | null;
   cost_json: string | null;
@@ -106,7 +112,7 @@ export class CancelRequestedError extends Error {
 }
 
 export type PartPatch = Partial<
-  Pick<PartRow, "remote_state" | "remote_id" | "raw_blob_sha256" | "raw_mime" | "processed_json" | "cost_json" | "error_json">
+  Pick<PartRow, "remote_state" | "remote_id" | "raw_blob_sha256" | "raw_mime" | "processed_json" | "cost_json" | "error_json" | "execution_state" | "execution_stage" | "dependency_json" | "wait_for" | "retry_at" | "accounted_bytes">
 >;
 
 const ACTIVE_STATES: JobState[] = ["queued", "running", "needs_attention"];
@@ -236,14 +242,16 @@ export class JobQueue {
   // -------------------------------------------------------------------------
 
   /** Reassume reservas vencidas e reserva o próximo job pronto. */
-  claim(workerId: string): Claimed | null {
+  claim(workerId: string, auxiliaryOnly = false): Claimed | null {
     const recovered: Array<{ previous: JobRow; state: JobState }> = [];
     const claimed = this.db.transaction(() => {
       const now = this.now();
       this.recoverExpired(now, recovered);
       const job = this.db.get<JobRow>(
-        "SELECT * FROM jobs WHERE state = 'queued' AND next_run_at <= :now ORDER BY next_run_at, created_at LIMIT 1",
-        { now },
+        `SELECT q.* FROM jobs q WHERE q.state='queued' AND q.next_run_at<=:now
+          AND (:auxiliary=0 OR json_extract(request_json,'$.type') IS NOT 'asset-plan/1')
+          ORDER BY (SELECT COUNT(*) FROM jobs active WHERE active.project_id=q.project_id AND active.state='running'),
+            q.next_run_at, q.created_at, q.rowid LIMIT 1`, { now, auxiliary: Number(auxiliaryOnly) },
       );
       if (!job) return null;
       const attempt: Attempt = { id: newId("att"), jobId: job.id, number: job.attempt_count + 1, workerId };
@@ -253,7 +261,7 @@ export class JobQueue {
         { id: attempt.id, job: job.id, n: attempt.number, w: workerId, lease: this.after(this.options.leaseMs), now },
       );
       this.db.run(
-        `UPDATE jobs SET state = 'running', current_attempt_id = :a, attempt_count = attempt_count + 1, updated_at = :now
+        `UPDATE jobs SET state = 'running', current_attempt_id = :a, production_wait=0, attempt_count = attempt_count + 1, updated_at = :now
          WHERE id = :id`,
         { a: attempt.id, id: job.id, now },
       );
@@ -363,15 +371,16 @@ export class JobQueue {
     });
   }
 
-  updatePart(attempt: Attempt, partKey: string, patch: PartPatch, opts: { countSubmission?: boolean } = {}): PartRow {
+  updatePart(attempt: Attempt, partKey: string, patch: PartPatch, opts: { countSubmission?: boolean | number } = {}): PartRow {
     return this.fenced(
       attempt,
       () => {
         const sets = Object.keys(patch).map((k) => `${k} = :${k}`);
-        if (opts.countSubmission) sets.push("submit_count = submit_count + 1");
+        if (opts.countSubmission) sets.push("submit_count = submit_count + :units");
         sets.push("updated_at = :now");
         const r = this.db.run(`UPDATE job_parts SET ${sets.join(", ")} WHERE job_id = :job AND part_key = :key`, {
           ...(patch as Record<string, string | null>),
+          ...(opts.countSubmission && { units: Number(opts.countSubmission) }),
           now: this.now(),
           job: attempt.jobId,
           key: partKey,
@@ -428,6 +437,10 @@ export class JobQueue {
           return "cancelled";
         }
         if (opts.retryable && job.attempt_count < job.max_attempts) {
+          // Retry transient local failures from their checkpoint while preserving independently failed branches.
+          this.db.run(`UPDATE job_parts SET execution_state=NULL, error_json=NULL WHERE job_id=:job AND execution_state='failed'
+            AND json_extract(error_json,'$.code')=:code`, { job: job.id, code: error.code });
+          this.db.run("UPDATE job_parts SET execution_state=NULL,error_json=NULL WHERE job_id=:job AND execution_state='blocked'", { job: job.id });
           const backoff = Math.min(this.options.backoffBaseMs * 2 ** (job.attempt_count - 1), this.options.backoffMaxMs);
           const wait = Math.max(backoff, opts.retryAfterMs ?? 0);
           this.closeAttempt(attempt, "retry", error);
@@ -447,6 +460,16 @@ export class JobQueue {
   }
 
   /** Resultado remoto ambíguo: para e pede decisão do artista. */
+  deferProduction(attempt: Attempt, until: string) {
+    this.fenced(attempt, () => {
+      this.closeAttempt(attempt, "retry", null);
+      // Waiting is a scheduling decision. Preserve the remaining failure allowance.
+      this.db.run(`UPDATE jobs SET state='queued', current_attempt_id=NULL, production_wait=1,
+        max_attempts=max_attempts+1, next_run_at=:until, updated_at=:now WHERE id=:id`,
+      { until, now: this.now(), id: attempt.jobId });
+    });
+  }
+
   needsAttention(attempt: Attempt, error: DomainFailure): void {
     this.fenced(
       attempt,
@@ -512,6 +535,8 @@ export class JobQueue {
         );
       }
       this.checkCapacity();
+      this.db.run(`UPDATE job_parts SET execution_state=NULL, execution_stage=NULL, retry_at=NULL, wait_for=NULL, error_json=NULL
+        WHERE job_id=:id AND json_extract(processed_json,'$.output') IS NULL`, { id: job.id });
       const now = this.now();
       this.db.run(
         `UPDATE job_parts SET remote_state = 'not_sent', remote_id = NULL, updated_at = :now
@@ -519,7 +544,7 @@ export class JobQueue {
         { id: job.id, now },
       );
       this.db.run(
-        `UPDATE jobs SET state = 'queued', next_run_at = :now, max_attempts = attempt_count + :extra,
+        `UPDATE jobs SET state = 'queued', batch_resume=0, next_run_at = :now, max_attempts = attempt_count + :extra,
            cancel_requested_at = NULL, finished_at = NULL, updated_at = :now WHERE id = :id`,
         { id: job.id, now, extra: this.options.defaultMaxAttempts },
       );

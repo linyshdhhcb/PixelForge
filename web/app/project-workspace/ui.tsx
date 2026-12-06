@@ -96,6 +96,7 @@ export function Notice({ code }: { code: string }) {
 export function State({ value }: { value: string }) {
   const { t } = useProjectWorkspace();
   const states: Record<string, string> = {
+    waiting: t("等待上游", "Waiting for input"), backoff: t("限流退避", "Rate limited"),
     queued: t("排队中", "Queued"), running: t("执行中", "Running"), failed: t("失败", "Failed"), blocked: t("受阻", "Blocked"),
     cancelled: t("已取消", "Cancelled"), succeeded: t("已完成", "Completed"), passed: t("已通过", "Approved"),
     pending: t("待验收", "Pending review"), ready: t("可下载", "Ready"), unavailable: t("文件不可用", "File unavailable"), needs_attention: t("待确认", "Needs attention"),

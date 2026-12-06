@@ -44,9 +44,12 @@ export function loadMigrations(dir = MIGRATIONS_DIR): Migration[] {
     .filter((f) => /^\d{4}_[a-z0-9_]+\.sql$/.test(f))
     .sort()
     .map((file) => {
-      const sql = readFileSync(path.join(dir, file), "utf8");
+      const version = Number(file.slice(0, 4));
+      const source = readFileSync(path.join(dir, file), "utf8");
+      // Preserve historical checksums. New migrations hash identically across Git LF/CRLF checkouts.
+      const sql = version >= 17 ? source.replace(/\r\n/g, "\n") : source;
       return {
-        version: Number(file.slice(0, 4)),
+        version,
         name: file.slice(5, -4),
         sql,
         checksum: createHash("sha256").update(sql).digest("hex"),

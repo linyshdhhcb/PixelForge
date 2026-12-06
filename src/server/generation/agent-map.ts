@@ -182,6 +182,23 @@ function render(drawing: MapDrawing, spec: AssetSpec, components: Component[], p
       dependencyRevisions: components.map(component => component.revisionId), qa: { reachable: true, contiguousRoad: true } } };
 }
 
+export async function validateMapInputs(spec: AssetSpec, context: Pick<PrepareContext, "dependencies" | "readDependencyMetadata">) {
+  let terrains = 0;
+  for (const source of context.dependencies) {
+    const fail = () => new DomainFailure("coverage_incomplete", "Map input metadata is incompatible with the frozen grid.", { slotId: source.slotId });
+    const parsed = sourceSchema.safeParse(await context.readDependencyMetadata?.(source.slotId));
+    if (!parsed.success) throw fail();
+    const fits = ([x,y,w,h]: Rect) => x+w <= source.width && y+h <= source.height;
+    if ("tileset" in parsed.data) {
+      terrains++;
+      const tiles = parsed.data.tileset;
+      if (!tiles.complete || tiles.cellSize.some(value => value !== spec.size) ||
+          tiles.tiles.some(tile => !fits(tile.rect) || tile.rect[2] !== spec.size || tile.rect[3] !== spec.size)) throw fail();
+    } else if (!fits(parsed.data.mapObject.rect)) throw fail();
+  }
+  if (terrains !== 1) throw new DomainFailure("coverage_incomplete", "Map needs exactly one compatible corner atlas.");
+}
+
 export async function planAgentMap(spec: AssetSpec, context: PrepareContext) {
   const components: Component[] = await Promise.all(context.dependencies.map(async source => ({ ...source,
     meta: readSource(await context.readDependencyMetadata?.(source.slotId), source.slotId) })));

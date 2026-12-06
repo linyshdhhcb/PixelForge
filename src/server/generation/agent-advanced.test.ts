@@ -5,7 +5,7 @@ import type { AssetSpec } from "@/contracts/asset-plan";
 import { FarmLayout } from "@/contracts/farm-layout";
 import { CornerTilesetPayload, TilemapPayload } from "@/contracts/world";
 import { renderAgentAutotile } from "./agent-autotile";
-import { renderAgentMap } from "./agent-map";
+import { renderAgentMap, validateMapInputs } from "./agent-map";
 import { renderAgentRig } from "./agent-rig";
 
 const base: AssetSpec = { key: "fixture", name: "Fixture", profile: "tile", form: "tile", production: "autotile",
@@ -38,6 +38,11 @@ test("publishes a structured map with connected roads and rejects a path across 
     revisionId: "revision-land", fileId: "file-land", sha256: digest(output.png), bytes: output.png.length, title: "Land",
     width: output.width, height: output.height, metadataSha256: digest(metadata) }],
     readDependency: async (_: string, format: "json" | "png") => format === "json" ? metadata : output.png };
+  await validateMapInputs(spec, { dependencies: context.dependencies, readDependencyMetadata: async () => output.metadata });
+  await expect(validateMapInputs(spec, { dependencies: context.dependencies, readDependencyMetadata: async () => ({}) }))
+    .rejects.toMatchObject({ code: "coverage_incomplete" });
+  await expect(validateMapInputs({ ...spec, size: 32 }, { dependencies: context.dependencies, readDependencyMetadata: async () => output.metadata }))
+    .rejects.toMatchObject({ code: "coverage_incomplete" });
   const map = await renderAgentMap(recipe, spec, context);
   expect(TilemapPayload.parse(map.catalog?.payload)).toMatchObject({ size: [12, 10], passages: [{ from: "entry", to: "goal" }] });
   expect(map.preview?.frames.map(frame => frame.name)).toEqual(["composite", "terrain", "roads", "objects"]);

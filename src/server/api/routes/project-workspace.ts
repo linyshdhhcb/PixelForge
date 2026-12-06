@@ -53,8 +53,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
     return reply.code(202).send(confirmBatch(studio, projectId, batchId, readJson(req, BatchConfirmation).digest, publicTrial(req)));
   });
   for (const action of ["cancel", "retry"] as const) {
-    app.post<BatchRoute>(batches + "/:batchId/" + action, req => changeBatch(studio, req.params.projectId, req.params.batchId,
-      action, publicTrial(req), readJson(req, WorkspaceRecovery).acknowledgePossibleCharge));
+    app.post<BatchRoute>(batches + "/:batchId/" + action, req => {
+      const body = readJson(req, WorkspaceRecovery);
+      return changeBatch(studio, req.params.projectId, req.params.batchId, action, publicTrial(req), body.acknowledgePossibleCharge, body.jobIds);
+    });
   }
 
   app.get<ProjectRoute>(project + "/style-revisions", ({ params, query }) => styleVersions(studio.db, params.projectId,

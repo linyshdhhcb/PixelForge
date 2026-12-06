@@ -194,3 +194,36 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   await expect(page).toHaveURL(/revisionId=rev_charge/);
   await expect(frame).toHaveAttribute("aria-valuetext", "1 / 5");
 });
+
+test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", async ({page}, info) => {
+  await mockStudioApi(page);
+  const totals = { planned:3,generated:0,passed:0,pending:0,failed:0 };
+  const variants: Variant[] = ["running","running","waiting"].map((status,index) => ({
+    id:"variant"+index, planId:"plan_parallel", slot:{ ...plan.slots[0]!, id:"variant"+index,
+      spec:{ ...plan.slots[0]!.spec, name:["青玉","木牌","溪岸"][index]! } },
+    originalRevisionId:null,automatic:false,runId:"job_parallel",hasCandidate:false,artifact:null,error:null,
+    status,stage:index===0?"prepare":"process",waitingFor:index===2?"variant0":null,
+  }));
+  const batch = {id:"bat_parallel",state:"running",createdAt:recentProject.lastActivityAt,traceId:"0".repeat(32),
+    error:null,reservedModelRuns:3,reservedBytes:8192,chunkCount:3,retryableJobIds:["job_safe","job_risky"],chargeRisk:[{job_id:"job_risky",part_key:"remote"}]};
+  await page.route("**/generation/workspace-summary?*", route => route.fulfill({json:fixtureSummary(recentProject,{
+    totals,batch,variants,running:true,groups:[{id:variants[0]!.slot.spec.profile,...totals,fileIds:[]}],
+    jobs:[{id:"job_parallel",ordinal:0,state:"running",stage:"process",error:null}],next:"production",
+  })}));
+  await page.goto("/studio/projects/"+recentProject.id+"/production?batchId=bat_parallel");
+  await expect(page.getByText("正在生产 2 项 · 等待上游 1 项")).toBeVisible();
+  await expect(page.locator(".pw-stages [data-state=current]")).toHaveCount(2);
+  await info.attach("并行生产首屏", {body:await page.screenshot(),contentType:"image/png"});
+  const retryRequest = page.waitForRequest(request => request.url().includes("/generation/batches/bat_parallel/retry") && request.method() === "POST");
+  await page.route("**/generation/batches/bat_parallel/retry", route => route.fulfill({json:{}}));
+  await page.getByRole("button",{name:/仅恢复安全子任务/}).click();
+  expect((await retryRequest).postDataJSON()).toEqual({acknowledgePossibleCharge:false,jobIds:["job_safe"]});
+  await page.reload();
+  await page.getByRole("combobox",{name:"状态",exact:true}).selectOption("waiting");
+  const group = page.locator(".pw-queue-group");
+  if (await group.getAttribute("open") === null) await group.locator("summary").click();
+  await expect(group.getByText(/^上游 · 青玉/)).toBeVisible();
+  await expect(group.locator(".pw-row")).toHaveCount(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await info.attach("依赖筛选", {body:await page.screenshot(),contentType:"image/png"});
+});

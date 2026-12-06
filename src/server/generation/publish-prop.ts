@@ -20,6 +20,7 @@ type GeneratedProp = {
   image: { png: Uint8Array; pivot: readonly number[]; foreground: number; paletteColors: number;
     width?: number; height?: number; catalog?: Graphic["catalog"]; preview?: Graphic["preview"] };
   provenance: Record<string, unknown>;
+  inputRevisions?: string[];
   state?: string;
   role?: "icon" | "world";
   previous?: Pick<SlotOutput, "assetId" | "revisionId"> | null;
@@ -72,6 +73,7 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
       }],
     },
     files,
+    edges: input.inputRevisions?.map((toRevisionId, ordinal) => ({ toRevisionId, role: "production-input", ordinal, runtime: false })),
     technicalReport: { ...input.provenance, foreground: image.foreground, paletteColors: image.paletteColors },
   });
   reviewRevision(db, clock, {

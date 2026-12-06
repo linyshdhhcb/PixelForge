@@ -79,7 +79,15 @@ export class BlobStore {
       await rm(tmp, { force: true });
       return { sha256, bytes: size, path: target, created: false };
     }
-    await rename(tmp, target);
+    try { await rename(tmp, target); }
+    catch (error) {
+      // Windows may deny replacement while a concurrent reader holds the promoted file.
+      if (await this.verify(sha256)) {
+        await rm(tmp, { force: true });
+        return { sha256, bytes: size, path: target, created: false };
+      }
+      throw error;
+    }
     await syncDir(path.dirname(target));
     return { sha256, bytes: size, path: target, created: true };
   }

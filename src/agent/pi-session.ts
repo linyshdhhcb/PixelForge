@@ -14,6 +14,7 @@ import { reservePlannerSession } from "@/server/trial-quota";
 
 import type { Provider } from "@/contracts/runtime-settings";
 import { agentIdentity, environmentProvider, isLoopback, providerEndpoint, type Execution } from "@/server/runtime-settings";
+import { withAcpSession } from "./acp-gate";
 import { runAcp } from "./acp-session";
 
 const providerId = "pixelforge";
@@ -56,7 +57,10 @@ type PlannerInput<T> = {
 export function runPlanner<T>(input: PlannerInput<T>) {
   const acp = input.execution?.agent.mode === "local";
   const attributes: Record<string, unknown> = { executor: acp ? "acp" : "pi", provider: acp ? "acp" : undefined };
-  return measure("model.session", () => executePlanner(input, attributes), "agent", attributes);
+  const agent = input.execution?.agent;
+  return measure("model.session", () => agent?.mode === "local"
+    ? withAcpSession(input.dataDir, agent.command, input.signal, signal => executePlanner({ ...input, signal }, attributes))
+    : executePlanner(input, attributes), "agent", attributes);
 }
 
 async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<string, unknown>):
@@ -189,7 +193,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     }
     const status = failure?.match(/^([45]\d\d)\b/)?.[1];
     throw new DomainFailure("provider_rejected", tx("O modelo não entregou um plano válido", "The model did not submit a valid plan"),
-      status ? { providerStatus: Number(status) } : issues ? { issues } : undefined);
+      status ? { providerStatus: Number(status), ...(status === "429" && turns <= 1 && !selection.draftsReviewed && !issues && { submissionRejected: true }) } : issues ? { issues } : undefined);
   } catch (error) {
     input.signal?.throwIfAborted();
     if (error instanceof DomainFailure) throw error;

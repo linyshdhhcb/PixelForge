@@ -43,7 +43,11 @@ async function request(url: string, options: RequestInit) {
   if (!response.ok) {
     await response.body?.cancel();
     const code = response.status === 401 || response.status === 403 ? "provider_auth" : "provider_rejected";
-    throw new DomainFailure(code, "The provider rejected the request.", { providerStatus: response.status });
+    const retry = response.headers.get("retry-after");
+    const delay = retry && (/^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now());
+    throw new DomainFailure(code, "The provider rejected the request.", { providerStatus: response.status,
+      ...(response.status === 429 && options.method === "POST" && { submissionRejected: true }),
+      ...(typeof delay === "number" && Number.isFinite(delay) && delay > 0 && { retryAfterMs: delay }) });
   }
   return response;
 }
@@ -95,7 +99,8 @@ async function downloadImage(urlString: string, base: string, signal: AbortSigna
       throw new DomainFailure("provider_rejected", "The provider returned an image URL outside its trusted network.");
     }
   }
-  return limitedBody(await request(url.href, { signal }), maxImageBytes);
+  try { return await limitedBody(await request(url.href, { signal }), maxImageBytes); }
+  catch { throw new DomainFailure("provider_unavailable", "Generated image could not be retrieved.", { submissionUnknown: true }); }
 }
 
 export function generateProviderImage(provider: Provider, prompt: string, signal?: AbortSignal) {
