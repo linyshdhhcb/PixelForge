@@ -11,6 +11,7 @@ import { copy } from "../prop-copy";
 import { studioCopy } from "../studio-copy";
 import { post } from "../workspace-api";
 import { WorkspaceIcon as Icon } from "../workspace-icon";
+import { ReleaseInventory } from "./release-inventory";
 import { useProjectWorkspace } from "./shell";
 import { artwork, Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, Thumb, useProjectQuery, useRemote } from "./ui";
 
@@ -50,6 +51,8 @@ export function AssetScope() {
   const strings = studioCopy[locale];
   const brief = summary?.latest?.prompt ?? "";
   const [imageMode, setImageMode] = useState(false);
+  const [inventoryProject, setInventoryProject] = useState<string | null>(null);
+  const releaseScope = localTools && inventoryProject === projectId && !selectedPlan && !query.has("draftId");
 
   useEffect(() => {
     if (planning?.state === "completed" && planning.planId !== summary?.latest?.planId) refresh();
@@ -128,8 +131,10 @@ export function AssetScope() {
   return <>
     <PageHeading icon="layers" title={t("产出范围", "Production scope")} actions={
       <Link className="outline" href={"/?project=" + encodeURIComponent(projectId) + "#create"}><Icon name="edit" />{t("在首页修改需求", "Edit brief on home")}</Link>
-    }>{t("查看 Agent 拆解的素材、方向和动作。需要启动新批次时，在此调整并预检范围。", "See the assets, directions, and actions planned by the Agent. Adjust and validate the scope to start a new batch.")}</PageHeading>
-    {planning?.state === "pending" ? <Panel title={prop.confirm} icon="layers"><p role="status">{strings.planningAssets}</p></Panel>
+    }>{releaseScope ? t("在这里跟踪整份清单的后台规划、生成和质检进度。", "Track background planning, generation, and quality checks for the full inventory.")
+      : t("查看 Agent 拆解的素材、方向和动作。需要启动新批次时，在此调整并预检范围。", "See the assets, directions, and actions planned by the Agent. Adjust and validate the scope to start a new batch.")}</PageHeading>
+    {localTools && <ReleaseInventory key={projectId} brief={brief} onInventory={setInventoryProject} />}
+    {releaseScope ? null : planning?.state === "pending" ? <Panel title={prop.confirm} icon="layers"><p role="status">{strings.planningAssets}</p></Panel>
       : planning?.state === "failed" ? <Panel title={prop.confirm} icon="alert"><p role="alert">{prop[planning.error]}</p>
         <button type="button" className="outline" onClick={() => startProjectPlanning(projectId, planning.brief)}>{strings.retryPlanning}</button>
       </Panel> : !main ? <Panel title={prop.confirm} icon="layers"><Empty image="scope-empty"

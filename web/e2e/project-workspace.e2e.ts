@@ -241,3 +241,52 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
   await page.goto("/studio/projects/"+recentProject.id+"/production?batchId=bat_parallel&runId=job_parallel");
   await expect(runtime).toHaveText("执行耗时2 分 9 秒");
 });
+
+test("发布清单提交一次就后台排队并显示自动生产进度", async ({ page }, info) => {
+  await mockStudioApi(page);
+  const base = "/api/v1/projects/" + recentProject.id + "/release";
+  const root = "/studio/projects/" + recentProject.id;
+  const empty = { expected: 0, planned: 0, generated: 0, accepted: 0, blocked: 0, rework: 0 };
+  let counts = empty;
+  let group = { ...counts, number: 1, planId: null as string | null, batchId: null as string | null, batchState: null as string | null,
+    exportId: null, state: "queued", error: null, canRetryPlanning: false };
+  const requests: string[] = [];
+  const view = () => ({
+    autoRun: counts.expected > 0, counts, groups: counts.expected ? [group] : [], detail: counts.expected ? { number: 1,
+      items: [{ key: "release-1", name: "惊雷落点", required: group.planned ? 1 : 0, generated: 0, accepted: 0, blocked: false, rework: false }] } : null,
+  });
+  await page.route("**" + base, route => route.fulfill({ json: view() }));
+  await page.on("request", request => {
+    if (request.method() === "POST" && request.url().includes(base)) requests.push(new URL(request.url()).pathname);
+  });
+  await page.route("**" + base + "?group=1", route => {
+    const current = view();
+    if (counts.expected) {
+      counts = { ...counts, planned: 1 };
+      group = { ...group, ...counts, planId: "apn_release", batchId: "bat_release", batchState: "confirmed", state: "producing" };
+    }
+    return route.fulfill({ json: current });
+  });
+  await page.route("**" + base + "/inventory", route => {
+    const input = route.request().postDataJSON();
+    expect(input).toMatchObject({ expectedCount: 1, brief: "惊雷落点｜俯视闪电", locale: "zh-CN", productionMode: "agent" });
+    counts = { ...empty, expected: 1 };
+    group = { ...group, ...counts };
+    return route.fulfill({ status: 201, json: view() });
+  });
+  await page.goto(root + "/scope");
+  await page.getByText("发布清单", { exact: true }).click();
+  await page.getByLabel("目标数量").fill("1");
+  await page.getByLabel("目标素材清单").fill("惊雷落点｜俯视闪电");
+  await page.getByRole("button", { name: "提交并自动生产" }).click();
+  await expect(page.getByText("惊雷落点", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "生成发行 ZIP" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "规划本组" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "确认资产计划" })).toHaveCount(0);
+  await expect(page.getByText("正在生成与质检", { exact: true })).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByRole("link", { name: "查看生产" })).toHaveAttribute("href", /production\?batchId=bat_release$/);
+  expect(requests).toEqual([base + "/inventory"]);
+  await expect(page.getByText("产出 0/1 · 美术 0/1")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+  await info.attach("发布清单", { body: await page.screenshot(), contentType: "image/png" });
+});
