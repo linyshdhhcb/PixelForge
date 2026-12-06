@@ -157,8 +157,8 @@ export function NextAction({ section, children, query, primary = true }: { secti
   return <Link className={primary ? "primary" : "outline"} href={projectLink(projectId, section, query)}>{children}<Icon name="arrow" /></Link>;
 }
 
-export function Timeline({ events, variants = [], previews = false }: {
-  events: WorkspaceSummary["events"]; variants?: WorkspaceSummary["variants"]; previews?: boolean;
+export function Timeline({ events, variants = [] }: {
+  events: WorkspaceSummary["events"]; variants?: WorkspaceSummary["variants"];
 }) {
   const { t, date } = useProjectWorkspace();
   const messages: Record<string, [string, string]> = {
@@ -179,7 +179,6 @@ export function Timeline({ events, variants = [], previews = false }: {
       <Icon name={tone === "complete" ? "check-round" : tone === "attention" ? "alert" : "clock"} />
       <div className="pw-timeline-copy"><strong>{message ? t(...message) : event.kind}</strong>
         {event.slotId && <small>{item ? [item.slot.spec.name, item.slot.spec.variant.label].filter((value, index, names) => names.indexOf(value) === index).join(" · ") : event.slotId}</small>}</div>
-      {previews && item?.artifact && event.kind === "slot.published" && <Thumb fileId={item.artifact.fileId} />}
     </li>;
   })}</ol>;
 }

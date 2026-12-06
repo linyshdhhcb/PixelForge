@@ -9,7 +9,7 @@ import { startProjectPlanning } from "../project-planning";
 import { api, post } from "../workspace-api";
 import { useProjectWorkspace, media } from "./shell";
 import type { Style } from "./types";
-import { artwork, Empty, errorCode, Metrics, Notice, PageHeading, Panel, profileIcon, profileLabel, Thumb, useProjectQuery, useRemote } from "./ui";
+import { artwork, errorCode, FrameStrip, Notice, PageHeading, Panel, profileIcon, profileLabel, Thumb, useProjectQuery, useRemote } from "./ui";
 
 type Version = { id: string; number: number; createdAt: string; digest: string };
 type Impact = {
@@ -47,6 +47,10 @@ export function StyleWorkspace() {
     approvedExampleRevisionIds: t("资产示例", "Approved examples"), briefLanguage: t("需求语言", "Brief language"),
   };
   const style = data?.style;
+  const directions: Record<string, string> = {
+    N: t("北", "North"), NE: t("东北", "Northeast"), E: t("东", "East"), SE: t("东南", "Southeast"),
+    S: t("南", "South"), SW: t("西南", "Southwest"), W: t("西", "West"), NW: t("西北", "Northwest"),
+  };
   const references = data?.references ?? [];
   const viewKey = [chosen, compare, plan?.planId].join("/");
   const impact = impactState?.key === viewKey ? impactState.value : undefined;
@@ -55,7 +59,7 @@ export function StyleWorkspace() {
   const slots = plan?.plan.slots ?? [];
   const byId = new Map(slots.map(slot => [slot.id, slot]));
   const results = new Map(summary?.variants.filter(item => item.planId === plan?.planId).map(item => [item.slot.id, item.artifact?.fileId]));
-  const visibleDependencies = slots.filter(slot => filter === "all" || slot.spec.profile === filter);
+  const visibleDependencies = slots.filter(slot => slot.dependencies.length && (filter === "all" || slot.spec.profile === filter));
   const name = (slot: (typeof slots)[number]) => slot.spec.name === slot.spec.variant.label ? slot.spec.name : slot.spec.name + " · " + slot.spec.variant.label;
 
   // Read-only impact uses POST so validated draft contracts can share this endpoint.
@@ -112,27 +116,31 @@ export function StyleWorkspace() {
             <figcaption>{references[0]?.instruction ?? t("示例美术参考 · 溪谷光照与材质", "Example artwork · Creek lighting and materials")}</figcaption>
           </figure>
           <div className="pw-style-examples">
-            <div className="pw-style-examples-title"><Icon name={characterExamples.length ? "person" : "palette"} />
-              <h3>{characterExamples.length ? t("角色示例", "Character examples") : t("风格规范", "Style rules")}</h3>
+            <div className="pw-style-examples-title"><Icon name="palette" />
+              <h3>{t("视觉规则", "Visual rules")}</h3>
               <span>{style.payload.scale.logicalResolution.join(" × ")} px</span></div>
-            {characterExamples.length > 0 && <div className="pw-style-characters">
-              {characterExamples.map(item => <figure key={item.id}><Thumb fileId={item.artifact?.fileId} />
-                <figcaption>{item.slot.spec.variant.direction ?? item.slot.spec.variant.label}</figcaption></figure>)}
+            {characterExamples.length > 0 && <div className="pw-style-characters" aria-label={t("已生成的角色示例", "Generated character examples")}>
+              {characterExamples.map(item => <figure key={item.id}>{item.artifact && <FrameStrip artifact={item.artifact} count={1} />}
+                <figcaption>{directions[item.slot.spec.variant.direction ?? ""] ?? item.slot.spec.variant.label}</figcaption></figure>)}
             </div>}
             <dl className="pw-facts">
               <div><dt>{keys.camera}</dt><dd>{({ top_down: t("俯视", "Top-down"), side: t("侧视", "Side"), isometric: t("等距", "Isometric"), front: t("正面", "Front") } as Record<string, string>)[style.payload.camera.projection.kind] ?? style.payload.camera.projection.kind}</dd></div>
+              <div><dt>{keys.lighting}</dt><dd>{directions[style.payload.lighting.lightFrom]}{t("侧来光", " light")}</dd></div>
               <div><dt>{keys.outline}</dt><dd>{style.payload.outline.widthPx} px</dd></div>
+              <div><dt>{keys.detailDensity}</dt><dd>{{ low: t("低", "Low"), medium: t("中", "Medium"), high: t("高", "High") }[style.payload.detailDensity]}</dd></div>
               <div><dt>{keys.transparency}</dt><dd>{style.payload.transparency === "binary" ? t("二值透明", "Binary alpha") : t("部分透明", "Partial alpha")}</dd></div>
             </dl>
           </div>
         </div>
+        {style.payload.lighting.notes && <details className="pw-secondary-disclosure">
+          <summary>{t("光照原始备注", "Original lighting notes")}</summary><p>{style.payload.lighting.notes}</p>
+        </details>}
         <div className="pw-style-meta">
           <div><h3><Icon name="grid" />{keys.palette} <small>（{style.payload.palette.colors.length}）</small></h3>
             <div className="pw-swatches">{style.payload.palette.colors.map(color => <span style={{ backgroundColor: color.hex }} key={color.index}
               title={[color.name, color.hex].filter(Boolean).join(" ")} />)}</div></div>
-          <div><h3>{t("风格属性", "Style properties")}</h3><div className="pw-style-tags">
+          <div><h3>{t("色板规则", "Palette policy")}</h3><div className="pw-style-tags">
             <span><Icon name="palette" />{style.payload.palette.policy === "strict" ? t("严格色板", "Strict palette") : t("指导性色板", "Guided palette")}</span>
-            <span><Icon name="scan" />{style.payload.transparency === "binary" ? t("硬边透明", "Hard-edged alpha") : t("部分透明", "Partial alpha")}</span>
           </div></div>
           <label className="pw-field">{t("版本", "Version")}<select name="style-version" value={chosen ?? ""} onChange={event => {
             setDraft(null); replace({ styleId: event.target.value });
@@ -143,7 +151,7 @@ export function StyleWorkspace() {
         </div>
         {style.payload.exceptions.length > 0 && <details className="pw-style-exceptions"><summary>{keys.exceptions}</summary><ul>{style.payload.exceptions.map((item, index) =>
           <li key={item.family + item.rule + index}>{item.family} · {item.rule} · {item.notes}</li>)}</ul></details>}
-        {references.length ? <ul className="pw-rows">{references.map(reference => <li className="pw-row" key={reference.ordinal}>
+        {references.length > 1 ? <ul className="pw-rows">{references.slice(1).map(reference => <li className="pw-row" key={reference.ordinal}>
           <Thumb fileId={reference.fileId} /><span>{reference.instruction}</span></li>)}</ul> : null}
       </>}
       {draft && <form className="pw-form pw-divider" onSubmit={edit} aria-busy={busy}>
@@ -162,7 +170,7 @@ export function StyleWorkspace() {
       </form>}
     </Panel>
     <Panel title={t("资产依赖", "Asset dependencies")} icon="network" accent
-      description={t("从风格合约查看每个变体引用的上游资产。", "Trace each variant from the style contract to its dependencies.")}
+      description={t("上游资产变更时，可在这里确认受影响的变体。", "See which variants are affected when an upstream asset changes.")}
       aside={slots.length > 0 && <label className="pw-field">{t("聚焦领域", "Focus domain")}<select name="dependency-domain" value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="all">{t("所有领域", "All domains")}</option>
           {[...new Set(slots.map(slot => slot.spec.profile))].map(profile => <option key={profile} value={profile}>{profileLabel(profile, t)}</option>)}
@@ -170,7 +178,7 @@ export function StyleWorkspace() {
       {visibleDependencies.length ? <>
         <div className="pw-graph">
           <strong className="pw-graph-root"><Icon name="palette" />{t("风格合约", "Style contract")}</strong>
-          <ul className="pw-graph-branches">{visibleDependencies.slice(0, 6).map(slot => <li className="pw-edge" key={slot.id}>
+          <ul className="pw-graph-branches">{visibleDependencies.slice(0, 6).map(slot => <li className="pw-edge" data-profile={slot.spec.profile} key={slot.id}>
             {slot.dependencies.length > 0 && <><span className="pw-upstream">{slot.dependencies.map(id => byId.get(id)?.spec.name ?? id).join(" / ")}</span><Icon name="arrow" /></>}
             <strong><Thumb fileId={results.get(slot.id)} icon={profileIcon(slot.spec.profile)} />{name(slot)}</strong>
           </li>)}</ul>
@@ -179,45 +187,46 @@ export function StyleWorkspace() {
           {visibleDependencies.map(slot => <li className="pw-row" key={slot.id}>
             <strong className="pw-fill">{name(slot)}</strong><small>{slot.dependencies.map(id => byId.get(id)?.spec.name ?? id).join(" · ") || t("仅风格约束", "Style only")}</small></li>)}
         </ul></details>
-      </> : <Empty message={t("规划资产后可检查依赖。", "Plan your assets to inspect dependencies.")} />}
+      </> : <p>{slots.length
+        ? t("此筛选范围内没有上游资产依赖，各变体仍遵循选定的风格合约。", "Variants in this selection have no upstream assets. They still follow the selected style contract.")
+        : t("规划资产后可检查依赖。", "Plan your assets to inspect dependencies.")}</p>}
     </Panel>
-    <Panel title={t("变更影响", "Change impact")} icon="layers" description={t("对比规则与关联资产。", "Compare rules and the assets they affect.")}
-      aside={<button type="button" className="outline" disabled={!chosen || !compare} onClick={requestImpact}>{t("对比版本", "Compare versions")}</button>}>
-      <label className="pw-field">{t("对比版本", "Compare with")}
-        <select name="compare" value={compare ?? ""} onChange={event => replace({ compare: event.target.value || null })}>
-          <option value="">{t("选择旧版本", "Choose version")}</option>
-          {[...(versions?.versions ?? []), ...older].filter(item => item.id !== chosen).map(item => <option key={item.id} value={item.id}>v{item.number}</option>)}
-        </select>
-      </label>
-      {impactError?.key === viewKey ? <Notice code={impactError.error} /> : impact ? <>
-        {impact.changes.length > 0 && <table className="pw-impact"><thead><tr><th scope="col">{t("资产 / 规则", "Asset / rule")}</th>
-          <th scope="col">{t("变更前", "Before")}</th><th scope="col">{t("变更后", "After")}</th></tr></thead>
-          <tbody>{impact.changes.map(change => <tr key={change.key}><th scope="row">{keys[change.key]}</th>
-            <td><code>{JSON.stringify(change.before)}</code></td><td><code>{JSON.stringify(change.after)}</code></td></tr>)}</tbody></table>}
-        {!impact.changes.length && <p>{t("所选版本没有合同差异。", "There are no contract differences.")}</p>}
-        <p>{impact.plans.length} {t("个计划", "plans")} · {impact.assets.length} {t("个已登记产物", "registered revisions")}</p>
-        <ul className="pw-rows">{impact.assets.map(item => <li className="pw-row" key={item.revisionId}>
-          <Link href={"/library?" + new URLSearchParams({ project: projectId, asset: item.assetId, revision: item.revisionId })}>{item.name}</Link><small>{item.direct ? t("直接引用", "Direct reference") : t("传递影响", "Indirect impact")}</small></li>)}</ul>
-      </> : requested === viewKey ? <p role="status">{t("正在读取影响…", "Loading impact…")}</p>
-        : !compare && <p>{t("发布后续版本后，即可对比风格变更。", "Publish another version to compare style changes.")}</p>}
-    </Panel>
-    <Panel title={t("版本记录", "Version history")} icon="clock">
-      <ul className="pw-rows pw-version-list">{versionsList.map(item => <li className="pw-row" key={item.id}>
-        <button className="outline" type="button" aria-pressed={chosen === item.id} onClick={() => { setDraft(null); replace({ styleId: item.id }); }}>v{item.number}</button>
-        <div className="pw-fill"><strong>{t("风格合约", "Style contract")} v{item.number}</strong><time dateTime={item.createdAt}>{date(item.createdAt)}</time></div>
-        {item.id === current && <span className="pw-state">{t("当前", "Current")}</span>}<code>{item.digest.slice(0, 10)}</code></li>)}</ul>
-      {(before ?? versions?.next) != null && <button type="button" className="outline" onClick={() => {
-        const cursor = before ?? versions?.next;
-        void api<{ versions: Version[]; next: number | null }>(base + "/style-revisions?before=" + cursor).then(result => {
-          setOlder(items => [...items, ...result.versions]); setBefore(result.next ?? 0);
-        }, failure => setProblem(errorCode(failure)));
-      }} disabled={before === 0}>{t("加载更早版本", "Load older versions")}</button>}
-    </Panel>
-    {summary && <div className="pw-style-footer pw-accent">
-      <Metrics totals={summary.totals} />
-      {summary.latest?.prompt && <Link className="primary" href={"/studio/projects/" + projectId + "/scope"} onNavigate={replan}>
-        <Icon name="sparkles" />{t("用当前版本重新规划", "Replan with the active version")}<Icon name="arrow" />
-      </Link>}
-    </div>}
+    <div className="pw-split pw-style-history">
+      <Panel title={t("变更影响", "Change impact")} icon="layers"
+        aside={<button type="button" className="outline" disabled={!chosen || !compare} onClick={requestImpact}>{t("对比版本", "Compare versions")}</button>}>
+        {compare && <label className="pw-field">{t("对比版本", "Compare with")}
+          <select name="compare" value={compare ?? ""} onChange={event => replace({ compare: event.target.value || null })}>
+            <option value="">{t("选择旧版本", "Choose version")}</option>
+            {[...(versions?.versions ?? []), ...older].filter(item => item.id !== chosen).map(item => <option key={item.id} value={item.id}>v{item.number}</option>)}
+          </select>
+        </label>}
+        {impactError?.key === viewKey ? <Notice code={impactError.error} /> : impact ? <>
+          {impact.changes.length > 0 && <table className="pw-impact"><thead><tr><th scope="col">{t("资产 / 规则", "Asset / rule")}</th>
+            <th scope="col">{t("变更前", "Before")}</th><th scope="col">{t("变更后", "After")}</th></tr></thead>
+            <tbody>{impact.changes.map(change => <tr key={change.key}><th scope="row">{keys[change.key]}</th>
+              <td><code>{JSON.stringify(change.before)}</code></td><td><code>{JSON.stringify(change.after)}</code></td></tr>)}</tbody></table>}
+          {!impact.changes.length && <p>{t("所选版本没有合同差异。", "There are no contract differences.")}</p>}
+          <p>{impact.plans.length} {t("个计划", "plans")} · {impact.assets.length} {t("个已登记产物", "registered revisions")}</p>
+          <ul className="pw-rows">{impact.assets.map(item => <li className="pw-row" key={item.revisionId}>
+            <Link href={"/library?" + new URLSearchParams({ project: projectId, asset: item.assetId, revision: item.revisionId })}>{item.name}</Link><small>{item.direct ? t("直接引用", "Direct reference") : t("传递影响", "Indirect impact")}</small></li>)}</ul>
+        </> : requested === viewKey ? <p role="status">{t("正在读取影响…", "Loading impact…")}</p>
+          : !compare && <p>{t("发布后续版本后，即可对比风格变更。", "Publish another version to compare style changes.")}</p>}
+      </Panel>
+      <Panel title={t("版本记录", "Version history")} icon="clock">
+        <ul className="pw-rows pw-version-list">{versionsList.map(item => <li className="pw-row" key={item.id}>
+          <button className="outline" type="button" aria-pressed={chosen === item.id} onClick={() => { setDraft(null); replace({ styleId: item.id }); }}>v{item.number}</button>
+          <div className="pw-fill"><strong>{t("风格合约", "Style contract")} v{item.number}</strong><time dateTime={item.createdAt}>{date(item.createdAt)}</time></div>
+          {item.id === current && <span className="pw-state">{t("当前", "Current")}</span>}<code>{item.digest.slice(0, 10)}</code></li>)}</ul>
+        {(before ?? versions?.next) != null && <button type="button" className="outline" onClick={() => {
+          const cursor = before ?? versions?.next;
+          void api<{ versions: Version[]; next: number | null }>(base + "/style-revisions?before=" + cursor).then(result => {
+            setOlder(items => [...items, ...result.versions]); setBefore(result.next ?? 0);
+          }, failure => setProblem(errorCode(failure)));
+        }} disabled={before === 0}>{t("加载更早版本", "Load older versions")}</button>}
+      </Panel>
+    </div>
+    {summary?.latest?.prompt && <div className="pw-actions"><Link className="outline" href={"/studio/projects/" + projectId + "/scope"} onNavigate={replan}>
+      <Icon name="sparkles" />{t("用当前版本重新规划", "Replan with the active version")}
+    </Link></div>}
   </>;
 }

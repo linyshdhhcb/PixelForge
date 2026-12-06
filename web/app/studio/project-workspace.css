@@ -294,8 +294,6 @@
 .pw-impact td { width: 40%; }
 .pw-version-list time { display: block; font-size: .875rem; color: var(--pw-muted); }
 .pw-version-list button[aria-pressed="true"] { color: var(--pw-violet); border-color: var(--pw-violet); }
-.pw-style-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 9px; border-radius: 12px; }
-.pw-style-footer .pw-metrics { flex: 1 1 510px; border: 0; background: transparent; }
 
 /* 生产 */
 .pw-pipeline-controls { align-items: end; }
@@ -498,6 +496,21 @@
 .pw-scope-group { color: #d4ddf1; }
 .pw-scope-group > span { color: var(--pw-muted); font-variant-numeric: tabular-nums; }
 
+/* 风格与生产 */
+.pw-style-history { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.pw-style-characters { grid-template-columns: repeat(auto-fit, minmax(min(70px, 100%), max(70px, 18%))); }
+.pw-style-examples .pw-facts dd { overflow-wrap: anywhere; }
+.pw-production-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.pw-agent-banner {
+  display: flex; align-items: center; justify-content: space-between; min-height: 105px;
+  padding-inline: 12px 4px; border: 1px solid #4d668d; border-radius: 9px; overflow: hidden;
+  background: radial-gradient(ellipse at 83% 74%, #2a395c, #121b2f 73%);
+}
+.pw-agent-banner > div { display: grid; gap: 5px; }
+.pw-agent-banner strong { font-size: 1.06rem; color: #d3c5ff; }
+.pw-agent-banner time { color: var(--pw-muted); font-size: .8125rem; }
+.pw-agent-banner img { object-fit: contain; height: 106px; width: min(40%, 144px); }
+
 @media (min-width: 1000px) {
   .pw-scope-planner { position: sticky; top: calc(var(--pf-top-offset) + 12px); }
 }
@@ -506,4 +519,10 @@
   .pw-hero-media { object-position: 82% center; }
   .pw-domain-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pw-domain-caption small { width: 100%; }
+}
+@media (max-width: 880px) {
+  .pw-production-grid, .pw-style-history { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .pw-queue-group > summary { flex-wrap: wrap; }
 }

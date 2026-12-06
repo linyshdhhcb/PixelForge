@@ -305,6 +305,7 @@ test("项目执行日志可筛选、查看追踪详情和切换运行诊断", as
     recent: { errors: 3, jobs: { p95Ms: 82 }, api: { p95Ms: 10 }, model: { p95Ms: null } }, signals: [],
   } }));
   await page.getByRole("link", { name: new RegExp(recentProject.name) }).click();
+  await page.getByRole("navigation", { name: "项目导航" }).getByRole("link", { name: "生产", exact: true }).click();
   await page.getByRole("link", { name: "执行日志", exact: true }).click();
   await expect(page.getByRole("heading", { name: "项目执行日志" })).toBeVisible();
   await page.getByText("渲染素材", { exact: true }).click();
@@ -327,6 +328,7 @@ test("项目执行日志可筛选、查看追踪详情和切换运行诊断", as
   await expect(page.getByText("渲染素材", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "返回项目" }).click();
   await expect(page.getByRole("heading", { name: recentProject.name, exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "项目导航" }).getByRole("link", { name: "生产", exact: true }).click();
   await page.getByRole("link", { name: "执行日志", exact: true }).click();
   await page.getByRole("link", { name: "运行诊断", exact: true }).click();
   await expect(page.getByText("活跃 Worker", { exact: true })).toBeVisible();
