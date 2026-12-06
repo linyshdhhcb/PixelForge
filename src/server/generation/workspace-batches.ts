@@ -1,3 +1,4 @@
+import { activeAttempt, batchExecutionTiming, executionColumns, jobExecutionTiming, type JobExecutionRow } from "../jobs/execution-time";
 import type { z } from "zod";
 import { PROJECT_VARIANT_LIMIT, type PlanSlot, type SlotOutput } from "@/contracts/asset-plan";
 import type { BatchSelection } from "@/contracts/project-workspace";
@@ -54,8 +55,9 @@ function rowFor(db: Db, projectId: string, batchId: string) {
 }
 
 function jobsFor(db: Db, batchId: string) {
-  return db.all<{ ordinal: number; id: string; state: string; stage: string; error_json: string | null; batch_resume:number }>(
-    `SELECT b.ordinal, j.id, j.state, j.stage, j.error_json, j.batch_resume FROM workspace_batch_jobs b JOIN jobs j ON j.id = b.job_id
+  return db.all<{ ordinal: number; id: string; state: string; stage: string; error_json: string | null; batch_resume: number } & JobExecutionRow>(
+    `SELECT b.ordinal, j.id, j.state, j.stage, j.error_json, j.batch_resume, ${executionColumns}
+      FROM workspace_batch_jobs b JOIN jobs j ON j.id = b.job_id ${activeAttempt}
       WHERE b.batch_id = :id ORDER BY b.ordinal`, { id: batchId });
 }
 
@@ -91,11 +93,13 @@ export function readBatch(db: Db, projectId: string, batchId: string) {
   const chargeRisk = db.all<{job_id: string; part_key: string}>(`SELECT job_id,part_key FROM job_parts
     WHERE job_id IN (SELECT value FROM json_each(:ids)) AND remote_state IN ('sending','uncertain')`,
     { ids: JSON.stringify(stopped.map(job => job.id)) });
+  const state = summaryState(db, row, jobs, snapshot);
   return {
+    execution: batchExecutionTiming(jobs, state),
     concurrencyPeak: row.concurrency_peak, retryableJobIds: stopped.map(job => job.id), chargeRisk,
     id: row.id, digest: row.digest, traceId: row.trace_id, createdAt: row.created_at, confirmedAt: row.confirmed_at,
-    state: summaryState(db, row, jobs, snapshot), error: parseJson(row.last_error_json), snapshot,
-    jobs: jobs.map(job => ({ ordinal: job.ordinal, id: job.id, state: job.state, stage: job.stage, error: parseJson(job.error_json) })),
+    state, error: parseJson(row.last_error_json), snapshot,
+    jobs: jobs.map(job => ({ ordinal: job.ordinal, id: job.id, state: job.state, stage: job.stage, execution: jobExecutionTiming(job), error: parseJson(job.error_json) })),
   };
 }
 
@@ -105,7 +109,9 @@ export function listBatches(db: Db, projectId: string, drafts = true) {
     AND (:drafts = 1 OR state <> 'draft') ORDER BY created_at DESC, rowid DESC LIMIT 30`,
     { project: projectId, drafts: drafts ? 1 : 0 }).map(row => {
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
-    return { id: row.id, createdAt: row.created_at, state: summaryState(db, row, jobsFor(db, row.id), snapshot),
+    const jobs = jobsFor(db, row.id);
+    const state = summaryState(db, row, jobs, snapshot);
+    return { id: row.id, createdAt: row.created_at, state, execution: batchExecutionTiming(jobs, state),
       count: snapshot.logical.length, planIds: snapshot.selections.map(item => item.planId) };
   });
 }

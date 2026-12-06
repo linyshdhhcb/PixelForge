@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { ExecutionTiming } from "../../../src/contracts/execution-timing";
 import { copy } from "../prop-copy";
 import { studioCopy } from "../studio-copy";
 import { RunPicker, type Job, type RunSummary } from "../studio-runs";
@@ -33,6 +34,8 @@ export function Production() {
     : jobStage === "process" ? 2 : 1;
   const filtered = summary?.variants.filter(item => filter === "all" || item.status === filter) ?? [];
   const batchView = batch && !query.has("runId");
+  const timing = batchView ? batch.execution : current?.id === job?.id ? current?.execution ?? job?.execution : job?.execution;
+  const durationLabel = batchView ? t("批次历时", "Batch elapsed") : t("执行耗时", "Execution time");
   const stagesInUse = new Set<number>(summary?.variants.filter(item => item.status === "running").map(item => item.stage === "publish" ? 3 : item.stage === "process" ? 2 : 1));
   const working = summary?.production?.running ?? summary?.variants.filter(item => item.status === "running").length ?? 0;
   const waiting = summary?.production?.waiting ?? summary?.variants.filter(item => item.status === "waiting").length ?? 0;
@@ -100,6 +103,11 @@ export function Production() {
           <div className="pw-progress-stripes" aria-hidden="true" style={{ gridTemplateColumns: `${summary.totals.generated}fr ${Math.max(0, summary.totals.planned - summary.totals.generated)}fr` }}><span /><span /></div>
           <State value={pipelineState ?? "queued"} />
         </div>
+        {timing && <div className="pw-execution-duration pw-execution-overview"
+          title={batchView ? t("从首个子任务启动到最后一次执行结束，含批次中途等待。", "From the first run start to the last run finish, including waits between runs.")
+            : t("累计实际执行时间，排除排队和重试间隔。", "Cumulative execution time, excluding queue and retry delays.")}>
+          <Icon name="clock" /><span>{durationLabel}</span><Elapsed timing={timing} locale={locale} />
+        </div>}
         {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
         {(canCancel || canRetry) && <div className="pw-actions">
           {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
@@ -177,11 +185,36 @@ export function Production() {
       <ul className="pw-rows">{navigation.batches.map(item => <li className="pw-row" key={item.id}>
         <Link className="pw-fill" aria-current={batch?.id === item.id ? "true" : undefined}
           href={"?batchId=" + encodeURIComponent(item.id)}><Icon name={batch?.id === item.id ? "play" : "clock"} />{date(item.createdAt)} · {item.count} {t("变体", "variants")}</Link>
+        {item.execution && <span className="pw-execution-duration">{t("历时", "Elapsed")} <Elapsed timing={item.execution} locale={locale} /></span>}
         <State value={item.state} /></li>)}</ul>
       {batch && <ul className="pw-rows">{navigation.jobs.map(item => <li className="pw-row" key={item.id}>
         <Link className="pw-fill" href={"?batchId=" + encodeURIComponent(batch.id) + "&runId=" + encodeURIComponent(item.id)}>
-          {t("子任务", "Run")} {item.ordinal + 1} · <code>{item.id}</code></Link><State value={item.state} /></li>)}</ul>}
+          {t("子任务", "Run")} {item.ordinal + 1} · <code>{item.id}</code></Link>
+        {item.execution && <span className="pw-execution-duration">{t("耗时", "Runtime")} <Elapsed timing={item.execution} locale={locale} /></span>}
+        <State value={item.state} /></li>)}</ul>}
       </details>}
     </Panel>}
   </>;
+}
+
+function Elapsed({ timing, locale }: { timing: ExecutionTiming; locale: string }) {
+  const [now, setNow] = useState<number | null>(null);
+  const { activeSince, activeUntil, durationMs } = timing;
+  useEffect(() => {
+    if (!activeSince) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSince]);
+  const zh = locale === "zh-CN";
+  if (durationMs === null) return <span>{zh ? "待开始" : "Not started"}</span>;
+  const end = activeUntil ? Math.min(now ?? 0, Date.parse(activeUntil)) : now ?? 0;
+  const ms = durationMs + (activeSince ? Math.max(0, end - Date.parse(activeSince)) : 0);
+  const seconds = Math.floor(ms / 1000);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  const s = seconds % 60;
+  const parts = [h ? (zh ? `${h} 小时` : `${h}h`) : "", m ? (zh ? `${m} 分` : `${m}m`) : "", zh ? `${s} 秒` : `${s}s`];
+  return <time dateTime={`PT${ms / 1000}S`}>{!activeSince && ms > 0 && ms < 1000 ? `${ms} ms` : parts.filter(Boolean).join(" ")}</time>;
 }

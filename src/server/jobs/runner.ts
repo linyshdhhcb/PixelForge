@@ -102,7 +102,7 @@ export class JobRunner {
     }
     const final = queue.get(job.id);
     const state = final?.current_attempt_id === attempt.id ? final.state : undefined;
-    observe("job.finished", { kind: job.kind, state, stage: final?.stage, attempt: attempt.number,
+    observe("job.finished", { kind: job.kind, state, stage: final?.stage, attempt: attempt.number, executionDurationMs: final?.execution_duration_ms,
       outcome: !state ? "unknown" : state === "succeeded" ? "ok" : state === "cancelled" ? "cancelled" : state === "needs_attention" ? "needs_attention" : "failed" },
     { durationMs: elapsedMs(started), level: state === "needs_attention" || !state ? "warn" : "info" });
     return true;

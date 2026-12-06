@@ -1,6 +1,7 @@
 import * as Select from "@radix-ui/react-select";
 import { useId, useState, type ReactNode } from "react";
 import type { AssetProfileId, EffectStage, SlotOutput } from "../../src/contracts/asset-plan";
+import type { ExecutionTiming } from "../../src/contracts/execution-timing";
 import type { PropSpec } from "../../src/contracts/static-prop";
 import type { SpritePlan } from "../../src/contracts/sprite-plan";
 import type { CharacterMotion } from "./character-motion-picker";
@@ -21,6 +22,7 @@ export type Job = {
   stage: "prepare" | "process" | "publish" | "submit" | "download";
   result: { fileId: string; spec: SpritePlan | PropSpec } | { planId: string } | null;
   cancelRequested: boolean;
+  execution?: ExecutionTiming;
   actions: { canCancel: boolean; canRetry: boolean; retryMayCharge?: boolean };
 };
 export type RunSummary = { id: string; state: Job["state"]; createdAt: string; planId: string | null; statusUrl: string };

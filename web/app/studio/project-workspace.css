@@ -191,6 +191,10 @@
 .pw-stages li { border: 1px solid var(--pw-line); padding: 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; font-size: .875rem; text-align: center; }
 .pw-stages li[data-state="current"] { color: var(--pw-cyan); background: #2a606875; }
 .pw-stages li[data-state="complete"] { color: #adf397; }
+.pw-execution-duration { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--pw-muted); font-size: .875rem; }
+.pw-execution-duration time { color: var(--pw-ink); font-variant-numeric: tabular-nums; }
+.pw-execution-overview { margin-block-start: 10px; }
+.pw-execution-overview .pf-icon { width: 16px; height: 16px; color: var(--pw-cyan); }
 .pw-progress { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .pw-progress strong { color: var(--pw-cyan); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 .pw-review-list { display: grid; grid-auto-flow: column; grid-auto-columns: min(80%, 238px); gap: 7px; overflow-x: auto; padding: 4px; scroll-padding-inline: 4px; }

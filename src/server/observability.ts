@@ -25,7 +25,7 @@ type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
 const numbers = new Set(["httpStatus", "modelRuns", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
-  "turns", "attempt", "queueMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "failed", "peak"]);
+  "turns", "attempt", "queueMs", "executionDurationMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "failed", "peak"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
 const errors = new Set([

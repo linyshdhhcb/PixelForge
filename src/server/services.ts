@@ -1,3 +1,4 @@
+import { readJobExecution } from "./jobs/execution-time";
 import { z } from "zod";
 import { AssetFamily } from "@/contracts";
 import { statfs } from "node:fs/promises";
@@ -6,7 +7,7 @@ import { type JobRow, toJobView } from "./jobs/queue";
 import type { Studio } from "./studio";
 
 export function jobView(studio: Studio, job: JobRow) {
-  return toJobView(job, studio.queue.parts(job.id));
+  return toJobView(job, studio.queue.parts(job.id), readJobExecution(studio.db, job.id));
 }
 
 export async function health(studio: Studio) {

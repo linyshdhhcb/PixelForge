@@ -1,3 +1,4 @@
+import { readJobExecution } from "../jobs/execution-time";
 import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import type { z } from "zod";
 import type { WorkspaceQuery } from "@/contracts/project-workspace";
@@ -79,7 +80,7 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const plan = planId ? { planId, ...lookupAssetPlan(db, projectId, planId) } : null;
   const scopeRun = run ? db.get<{ request_json: string }>("SELECT request_json FROM jobs WHERE id = :id", { id: run.id }) : null;
   const runInput = AssetRunRequest.safeParse(parseJson(scopeRun?.request_json)).data;
-  const jobs = batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: null, stage: null }] : []);
+  const jobs = batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: null, stage: null, execution: readJobExecution(db, run.id) }] : []);
   const logical = batch?.snapshot.logical ?? (plan?.plan.slots
     .filter(slot => slot.requirement !== "excluded" && (!runInput || runInput.slots.includes(slot.id)))
     .map(slot => ({ id: slot.id, planId: plan.planId, slot, ordinal: 0, automatic: false })) ?? []);
@@ -160,7 +161,7 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const next = !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
   return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
-    batch: batch && { id: batch.id, state: batch.state, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
+    batch: batch && { id: batch.id, state: batch.state, execution: batch.execution, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
       concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk,
       reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },
     production, coverage: {

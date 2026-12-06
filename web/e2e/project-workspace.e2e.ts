@@ -205,14 +205,23 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
     status,stage:index===0?"prepare":"process",waitingFor:index===2?"variant0":null,
   }));
   const batch = {id:"bat_parallel",state:"running",createdAt:recentProject.lastActivityAt,traceId:"0".repeat(32),
-    error:null,reservedModelRuns:3,reservedBytes:8192,chunkCount:3,retryableJobIds:["job_safe","job_risky"],chargeRisk:[{job_id:"job_risky",part_key:"remote"}]};
+    error:null,reservedModelRuns:3,reservedBytes:8192,chunkCount:3,
+    execution:{durationMs:0,activeSince:new Date(Date.now()-2000).toISOString()},retryableJobIds:["job_safe","job_risky"],chargeRisk:[{job_id:"job_risky",part_key:"remote"}]};
+  let completed = false;
   await page.route("**/generation/workspace-summary?*", route => route.fulfill({json:fixtureSummary(recentProject,{
-    totals,batch,variants,running:true,groups:[{id:variants[0]!.slot.spec.profile,...totals,fileIds:[]}],
-    jobs:[{id:"job_parallel",ordinal:0,state:"running",stage:"process",error:null}],next:"production",
+    totals,variants,
+    batch:completed ? {...batch,state:"succeeded",execution:{durationMs:324220,activeSince:null}} : batch,
+    running:!completed,groups:[{id:variants[0]!.slot.spec.profile,...totals,fileIds:[]}],
+    jobs:[{id:"job_parallel",ordinal:0,state:completed?"succeeded":"running",stage:"process",error:null,
+      execution:{durationMs:129500,activeSince:null}}],next:"production",
   })}));
   await page.goto("/studio/projects/"+recentProject.id+"/production?batchId=bat_parallel");
   await expect(page.getByText("正在生产 2 项 · 等待上游 1 项")).toBeVisible();
   await expect(page.locator(".pw-stages [data-state=current]")).toHaveCount(2);
+  const runtime = page.locator(".pw-execution-overview");
+  await expect(runtime).toContainText("批次历时");
+  const first = await runtime.locator("time").getAttribute("datetime");
+  await expect(runtime.locator("time")).not.toHaveAttribute("datetime", first!);
   await info.attach("并行生产首屏", {body:await page.screenshot(),contentType:"image/png"});
   const retryRequest = page.waitForRequest(request => request.url().includes("/generation/batches/bat_parallel/retry") && request.method() === "POST");
   await page.route("**/generation/batches/bat_parallel/retry", route => route.fulfill({json:{}}));
@@ -226,4 +235,9 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
   await expect(group.locator(".pw-row")).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await info.attach("依赖筛选", {body:await page.screenshot(),contentType:"image/png"});
+  completed = true;
+  await page.reload();
+  await expect(runtime).toHaveText("批次历时5 分 24 秒");
+  await page.goto("/studio/projects/"+recentProject.id+"/production?batchId=bat_parallel&runId=job_parallel");
+  await expect(runtime).toHaveText("执行耗时2 分 9 秒");
 });

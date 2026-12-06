@@ -1,3 +1,4 @@
+import type { ExecutionTiming } from "@/contracts/execution-timing";
 import { tx } from "@/i18n/locales";
 import type { CostAmount, JobKind, JobStage, JobState, RemoteSubmission } from "@/contracts";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -55,6 +56,7 @@ export interface JobRow {
   created_at: string;
   updated_at: string;
   finished_at: string | null;
+  execution_duration_ms: number;
 }
 
 export interface PartRow {
@@ -570,6 +572,7 @@ export interface JobView {
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;
+  execution: ExecutionTiming;
   error: unknown;
   result: unknown;
   /** Pedido congelado (plano, receita local ou upload). */
@@ -593,7 +596,7 @@ export interface JobView {
   actions: { canCancel: boolean; canRetry: boolean; retryMayCharge: boolean };
 }
 
-export function toJobView(job: JobRow, parts: PartRow[]): JobView {
+export function toJobView(job: JobRow, parts: PartRow[], execution: ExecutionTiming): JobView {
   const costs = new Map<string, number>();
   for (const p of parts) {
     const c = parseJson<CostAmount>(p.cost_json);
@@ -613,6 +616,7 @@ export function toJobView(job: JobRow, parts: PartRow[]): JobView {
     createdAt: job.created_at,
     updatedAt: job.updated_at,
     finishedAt: job.finished_at,
+    execution,
     error: parseJson(job.error_json),
     result: parseJson(job.result_json),
     request: parseJson(job.request_json),

@@ -1,11 +1,12 @@
+import type { ExecutionTiming } from "../../../src/contracts/execution-timing";
 import type { PlanIR, PlanSlot, SlotOutput } from "../../../src/contracts/asset-plan";
 import type { StylePayload } from "../../../src/contracts/style";
 
 export type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 export type Group = Counts & { id: string; fileIds: string[] };
 export type Run = { id: string; state: string; createdAt: string; planId: string | null; statusUrl: string };
-export type BatchRef = { id: string; createdAt: string; state: string; count: number; planIds: string[] };
-export type Batch = { retryableJobIds?: string[]; chargeRisk?: {job_id: string; part_key: string}[]; id: string; state: string; createdAt: string; traceId: string; error: unknown; reservedModelRuns: number; reservedBytes: number; chunkCount: number };
+export type BatchRef = { id: string; createdAt: string; state: string; count: number; planIds: string[]; execution?: ExecutionTiming };
+export type Batch = { execution?: ExecutionTiming; retryableJobIds?: string[]; chargeRisk?: {job_id: string; part_key: string}[]; id: string; state: string; createdAt: string; traceId: string; error: unknown; reservedModelRuns: number; reservedBytes: number; chunkCount: number };
 export type Variant = {
   id: string; planId: string; slot: PlanSlot; status: string; artifact: SlotOutput | null;
   stage?: string | null; waitingFor?: string | null;
@@ -18,7 +19,7 @@ export type WorkspaceSummary = {
   plan: { planId: string; plan: PlanIR; locale: string } | null;
   batch: Batch | null;
   batches: BatchRef[];
-  jobs: { id: string; ordinal: number; state: string; stage: string | null; error: unknown }[];
+  jobs: { id: string; ordinal: number; state: string; stage: string | null; error: unknown; execution?: ExecutionTiming }[];
   variants: Variant[];
   groups: Group[];
   production?: { running: number; waiting: number };
