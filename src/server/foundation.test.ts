@@ -69,6 +69,27 @@ test.each(["portable-v1", "godot-v1"] as const)("queues and downloads a sprite a
     const cached = await api.inject({ url: mediaUrl, headers: { "if-none-match": media.headers.etag } });
     expect(cached.statusCode).toBe(304);
     expect(cached.rawPayload).toHaveLength(0);
+
+    const other = createProject(db, clock, { name: "Other gallery" });
+    const { payload, ...otherInput } = items[0]!;
+    const variant = createAsset(db, clock, { ...otherInput, projectId: other.id, name: "Amber potion" });
+    publishRevision(db, clock, { projectId: other.id, assetId: variant.id, payload, origin: "generation", styleRevisionId: null,
+      files: [{ fileKey: "image", role: "normalized", idx: 0, blob }] });
+    createAsset(db, clock, { ...otherInput, projectId: other.id, name: "Unpublished placeholder" });
+    const catalog = "/api/v1/assets/search";
+    const first = (await api.inject(catalog + "?limit=2")).json();
+    const second = (await api.inject(catalog + "?limit=2&page=2")).json();
+    expect(first).toMatchObject({ page: 1, total: 3 });
+    expect(second).toMatchObject({ page: 2, total: 3 });
+    expect([...first.assets, ...second.assets].map(row => row.name).sort()).toEqual(["Amber potion", "Cat Idle", "Potion"]);
+    expect((await api.inject(catalog + "?motion=animated")).json()).toMatchObject({ total: 1, assets: [
+      { name: "Cat Idle", motion: "animated", projectId, projectName: "PixelForge fixture",
+        createdAt: expect.any(String), coverFrame: { width: 16, height: 16, rect } },
+    ] });
+    expect((await api.inject(catalog + "?motion=static&projectId=" + other.id)).json()).toMatchObject({ total: 1, assets: [
+      { id: variant.id, motion: "static", status: "candidate", projectId: other.id, projectName: "Other gallery" },
+    ] });
+    expect((await api.inject(`/api/v1/projects/${other.id}/assets/search?status=empty`)).json()).toMatchObject({ total: 1 });
   } finally {
     await api.close();
     studio.cleanup();

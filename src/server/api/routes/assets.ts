@@ -1,13 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AssetFamily, Id } from "@/contracts";
-import { LibrarySearch } from "@/contracts/library";
+import { CatalogSearch, LibrarySearch } from "@/contracts/library";
 import {
   createAsset, listAssets, listRevisions, resolveMedia, reviewRevision,
 } from "../../catalog/catalog";
 import { assertDeliverableFile, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
 import { downloadMime, encodeImage, exportAnimationGif, MediaDownload } from "../../export/image";
-import { observe } from "../../observability";
+import { addObservationFields, measure, observe } from "../../observability";
 import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
 import type { Studio } from "../../studio";
@@ -23,6 +23,15 @@ const ReviewBody = z.strictObject({
 export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void {
   const project = "/api/v1/projects/:projectId";
   const asset = `${project}/assets/:assetId`;
+
+  app.get("/api/v1/assets/search", ({ query }) => {
+    const filter = CatalogSearch.safeParse(query);
+    if (!filter.success) throw new HttpError(400, "invalid_asset_search", "Invalid library filters");
+    const { projectId, ...criteria } = filter.data;
+    if (projectId) addObservationFields({ projectId });
+    return measure("library.search", () => searchLibrary(studio.db, projectId ?? null, criteria, true),
+      "api", { scoped: Boolean(projectId) });
+  });
 
   app.get<AssetListRoute>(`${project}/assets`, ({ params, query }) => {
     const family = AssetFamily.safeParse(query.family);

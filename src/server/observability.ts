@@ -14,7 +14,7 @@ const names = [
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
-  "qa.repair_queued", "asset.download", "export.download", "export.confirmed",
+  "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
   "revision.planned", "revision.candidate", "revision.reviewed", "batch.confirmed", "batch.changed",
 ] as const;
 export type EventName = typeof names[number];

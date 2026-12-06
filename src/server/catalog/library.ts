@@ -18,29 +18,39 @@ function frameCrop(crop: string | null, width: number | null, height: number | n
   if (x + w <= width && y + h <= height) return { width, height, rect: rect.data };
 }
 
-export function searchLibrary(db: Db, projectId: string, filter: z.infer<typeof LibrarySearch>): LibraryPageView {
-  getProject(db, projectId);
-  const view = `WITH library AS (
-    SELECT a.id, a.name, a.family, a.kind, a.updated_at AS updatedAt, r.id AS revisionId,
+export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<typeof LibrarySearch>,
+    existingOnly = false): LibraryPageView {
+  if (projectId) getProject(db, projectId);
+  const view = `WITH items AS (
+    SELECT a.id, a.name, a.family, a.kind, a.created_at AS createdAt, a.updated_at AS updatedAt,
+      a.project_id AS projectId, p.name AS projectName, r.id AS revisionId,
       COALESCE(r.status, 'empty') AS status,
       COALESCE(json_extract(r.technical_report_json, '$.spec.form'), CASE
         WHEN a.kind = 'tilemap' THEN 'layout' WHEN a.family = 'tileset' THEN 'tile'
-        WHEN a.kind IN ('clip', 'motion') THEN 'clip' WHEN a.kind = 'base' OR a.family = 'portrait' THEN 'still' END) AS form,
+        WHEN a.kind IN ('clip', 'motion') OR (a.family = 'vfx' AND json_array_length(r.payload_json, '$.frames') > 0) THEN 'clip'
+        WHEN a.family <> 'audio' THEN 'still' END) AS form,
       (SELECT f.id FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256
        WHERE f.revision_id = r.id AND b.mime = 'image/png'
        ORDER BY CASE f.role WHEN 'normalized' THEN 0 WHEN 'preview' THEN 1 ELSE 2 END, f.idx, f.id LIMIT 1) AS coverFileId
-    FROM assets a LEFT JOIN asset_revisions r ON r.id = COALESCE(a.approved_revision_id,
+    FROM assets a JOIN projects p ON p.id = a.project_id
+    LEFT JOIN asset_revisions r ON r.project_id = a.project_id AND r.id = COALESCE(a.approved_revision_id,
       (SELECT rr.id FROM asset_revisions rr WHERE rr.asset_id = a.id ORDER BY rr.number DESC LIMIT 1))
-    WHERE a.project_id = :project AND a.archived_at IS NULL
+    WHERE (:project IS NULL OR a.project_id = :project) AND a.archived_at IS NULL
+      AND (:existingOnly = 0 OR r.id IS NOT NULL)
       AND (:family IS NULL OR a.family = :family)
       AND (:q = '' OR instr(lower(a.name), lower(:q)) > 0 OR a.id = :q)
-      AND (:tag IS NULL OR EXISTS (SELECT 1 FROM asset_tags t WHERE t.project_id = :project AND t.asset_id = a.id AND t.tag = :tag))
+      AND (:tag IS NULL OR EXISTS (SELECT 1 FROM asset_tags t WHERE t.project_id = a.project_id AND t.asset_id = a.id AND t.tag = :tag))
+  ), library AS (
+    SELECT *, CASE WHEN form = 'clip' THEN 'animated'
+      WHEN form IN ('still', 'tile', 'layout') THEN 'static' END AS motion FROM items
   )`;
-  const where = "WHERE (:status IS NULL OR status = :status) AND (:form IS NULL OR form = :form)";
+  const where = `WHERE (:status IS NULL OR status = :status) AND (:form IS NULL OR form = :form)
+    AND (:motion IS NULL OR motion = :motion)`;
   const params = { project: projectId, family: filter.family ?? null, q: filter.q, tag: filter.tag ?? null,
-    status: filter.status ?? null, form: filter.form ?? null };
+    status: filter.status ?? null, form: filter.form ?? null, motion: filter.motion ?? null, existingOnly: Number(existingOnly) };
   return db.transaction(() => {
     const total = db.get<{ count: number }>(`${view} SELECT COUNT(*) AS count FROM library ${where}`, params)!.count;
+    const page = existingOnly ? Math.min(filter.page, Math.max(1, Math.ceil(total / filter.limit))) : filter.page;
     const assets = db.all<LibraryPageView["assets"][number] & {
       crop: string | null; coverWidth: number | null; coverHeight: number | null;
     }>(
@@ -60,12 +70,12 @@ export function searchLibrary(db: Db, projectId: string, filter: z.infer<typeof 
        LEFT JOIN revision_files f ON f.id = results.coverFileId
        LEFT JOIN blobs b ON b.sha256 = f.blob_sha256
        ORDER BY results.updatedAt DESC, results.id`,
-      { ...params, limit: filter.limit, offset: (filter.page - 1) * filter.limit });
+      { ...params, limit: filter.limit, offset: (page - 1) * filter.limit });
     return { assets: assets.map(({ crop, coverWidth, coverHeight, ...item }) => {
       const coverFrame = frameCrop(crop, coverWidth, coverHeight);
       return coverFrame ? { ...item, coverFrame } : item;
-    }), total, page: filter.page, limit: filter.limit };
-  });
+    }), total, page, limit: filter.limit };
+  }, "deferred");
 }
 
 export function libraryAsset(studio: Studio, projectId: string, assetId: string) {
