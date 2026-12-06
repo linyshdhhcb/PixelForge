@@ -46,6 +46,7 @@ export const ErrorCode = z.enum([
   "not_found",
   "cross_project_reference",
   "revision_conflict",
+  "project_busy",
   "idempotency_conflict",
   "source_not_approved",
   "budget_exceeded",
@@ -69,6 +70,7 @@ export const HTTP_STATUS_BY_ERROR: Record<ErrorCode, number> = {
   // Recurso de outro projeto é inacessível: não revelar que existe.
   cross_project_reference: 404,
   revision_conflict: 409,
+  project_busy: 409,
   idempotency_conflict: 409,
   provider_auth: 502,
   provider_balance: 502,

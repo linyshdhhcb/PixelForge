@@ -1,3 +1,4 @@
+import { registerProjectBytes } from "../catalog/project-removal";
 import { z } from "zod";
 import { Id } from "@/contracts/common";
 import { RigBakeInput, RigSourceInput, type RigBakeResult, type RigSourceView } from "@/contracts/rig-import";
@@ -37,8 +38,7 @@ export async function addRigSource(studio: Studio, projectId: string, input: z.i
   getProject(studio.db, projectId);
   const { format, joints, triangles, animations } = await loadRigSource(bytes);
   if (!input.name.toLowerCase().endsWith(`.${format}`)) throw rigIssue("extension_mismatch");
-  const blob = await studio.blobs.putBytes(bytes);
-  return studio.db.transaction(() => {
+  return registerProjectBytes(studio, projectId, bytes, blob => {
     const prior = listRigSources(studio, projectId).find(item =>
       item.sha256 === blob.sha256 && item.name === input.name && item.license === input.license && item.credit === input.credit);
     if (prior) return { source: prior, created: false };

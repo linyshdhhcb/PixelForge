@@ -49,9 +49,22 @@ export function startProjectPlanning(projectId: string, brief: BriefInput) {
     body: JSON.stringify(brief),
   })
     .then(({ planId, draftBatchId }) => {
+      if (attempts.get(projectId)?.activityId !== activityId) return;
       try { sessionStorage.removeItem(draftKey); } catch {}
       update(projectId, { state: "completed", planId, draftBatchId, activityId });
-    }, failure => update(projectId, { state: "failed", brief, error: planningError(failure), activityId }));
+    }, failure => {
+      if (attempts.get(projectId)?.activityId === activityId) update(projectId, { state: "failed", brief, error: planningError(failure), activityId });
+    });
+}
+
+export function forgetProjectPlanning(projectId: string) {
+  attempts.delete(projectId);
+  try {
+    sessionStorage.removeItem(projectDraftKey(projectId));
+    sessionStorage.removeItem(planningActivityKey(projectId));
+    sessionStorage.removeItem(`pixelforge:agent-workbench:${projectId}`);
+  } catch {}
+  for (const listener of listeners) listener();
 }
 
 export function useProjectPlanning(projectId: string) {

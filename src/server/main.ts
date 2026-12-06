@@ -1,3 +1,4 @@
+import { cleanProjectFiles } from "./catalog/project-removal";
 import { buildApi } from "./api";
 import { errorCode, newTraceId } from "./observability";
 import { openStudio } from "./studio";
@@ -7,11 +8,18 @@ const app = buildApi(studio, { logger: true });
 const { telemetry } = studio;
 const processTrace = { traceId: newTraceId() };
 telemetry.maintain();
-const maintenance = setInterval(() => telemetry.maintain(), 5_000);
+let cleanup: Promise<void> | undefined;
+const maintenance = setInterval(() => {
+  telemetry.maintain();
+  cleanup ??= cleanProjectFiles(studio).catch(() => {
+    telemetry.write("system", "project.cleanup_failed", processTrace, { code: "storage_failed" }, "warn");
+  }).finally(() => { cleanup = undefined; });
+}, 5_000);
 maintenance.unref();
 
 app.addHook("onClose", async () => {
   clearInterval(maintenance);
+  await cleanup;
   telemetry.write("system", "api.stopped", processTrace);
   studio.db.close();
 });

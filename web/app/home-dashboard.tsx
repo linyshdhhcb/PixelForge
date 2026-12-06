@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, themes, type Theme } from "./home-copy";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "./studio-session";
+import { updateProjectList } from "./project-management";
 import { ProjectCard } from "./project-card";
 import { startProjectPlanning } from "./project-planning";
 import { copy as propCopy } from "./prop-copy";
@@ -31,6 +32,7 @@ export function HomeDashboard() {
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
   const [genre, setGenre] = useState<Theme | number | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [canManage, setCanManage] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState(false);
   const [briefTarget, setBriefTarget] = useState<BriefTarget | null>(null);
@@ -87,9 +89,10 @@ export function HomeDashboard() {
     const controller = new AbortController();
     void fetch("/api/v1/projects", { signal: controller.signal, cache: "no-store" }).then(async response => {
       if (!response.ok) throw new Error("projects");
-      const { projects: fetched } = await response.json() as { projects: ProjectSummary[] };
+      const { projects: fetched, canManage } = await response.json() as { projects: ProjectSummary[]; canManage?: boolean };
       if (controller.signal.aborted) return;
       setProjects(fetched);
+      setCanManage(canManage !== false);
       setLoaded(true);
     }).catch(() => { if (!controller.signal.aborted) setNotice(true); });
     return () => controller.abort();
@@ -210,7 +213,13 @@ export function HomeDashboard() {
               {!loaded && !notice && <p className="pf-empty" role="status">{t.projectsLoading}</p>}
               <div className="pf-card-grid">
                 {projects.length ? shownProjects.map(project => (
-                  <ProjectCard key={project.id} project={project} locale={locale} />
+                  <ProjectCard key={project.id} project={project} locale={locale} changed={canManage ? (id, name) => {
+                    setProjects(current => updateProjectList(current, id, name));
+                    if (briefTarget?.id === id) {
+                      if (name === null) stopEditing(); else setBriefTarget({ ...briefTarget, name });
+                    }
+                    if (name === null) input.current?.focus({ preventScroll: true });
+                  } : undefined} />
                 )) : loaded && filteredThemes.map(theme => (
                   <button type="button" className="pf-card pf-recent-card" key={theme} onClick={() => selectGenre(theme)}>
                     <span className="pf-card-art"><Cover theme={theme} /></span>

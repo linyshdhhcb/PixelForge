@@ -1,3 +1,4 @@
+import { registerProjectBytes } from "../catalog/project-removal";
 import sharp from "sharp";
 import { z } from "zod";
 import { activePlannerModel, runPlanner } from "@/agent/pi-session";
@@ -366,8 +367,7 @@ export async function submitManualRevision(studio: WorkerDeps, projectId: string
   }
   if (!foreground || original.equals(changed)) throw new DomainFailure("validation_failed", "Import a visible PNG with pixel changes.");
   const png = await sharp(changed, { raw: { width, height, channels: 4 } }).png().toBuffer();
-  const output = await studio.blobs.putBytes(png);
-  return studio.db.transaction(() => {
+  return registerProjectBytes(studio, projectId, png, output => {
     sourceFor(studio.db, projectId, assetId, source.id);
     const candidate = registerReplacement(studio, projectId, source, {
       fileKey: frame.fileKey, role: frame.role, idx: frame.idx,

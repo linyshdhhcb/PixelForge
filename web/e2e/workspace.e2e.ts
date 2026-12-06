@@ -397,3 +397,48 @@ test("项目执行日志可筛选、查看追踪详情和切换运行诊断", as
   await expect(page.getByText("活跃 Worker", { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
+
+
+test("在项目卡片编辑名称，取消或确认永久删除", async ({ page }, testInfo) => {
+  let projects = [{ ...recentProject, name: "渡口原画" }];
+  let deletes = 0;
+  await page.route("**/api/v1/projects", r => r.fulfill({ json: { projects, canManage: true } }));
+  await page.route("**/api/v1/projects/" + recentProject.id, async r => {
+    const body = r.request().postDataJSON();
+    expect(body.expectedName).toBe(projects[0]!.name);
+    if (r.request().method() === "PATCH") {
+      projects = [{ ...projects[0]!, name: body.name }];
+      await r.fulfill({ json: { project: projects[0] } });
+    } else {
+      expect(r.request().method()).toBe("DELETE");
+      deletes++;
+      if (deletes === 1) { await r.fulfill({ status: 409, json: { code: "project_busy" } }); return; }
+      projects = [];
+      await r.fulfill({ json: { deleted: true } });
+    }
+  });
+  await page.goto("/studio");
+  await page.getByRole("button", { name: "编辑项目 · 渡口原画" }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("项目名称").fill("溪岸图集");
+  await modal.getByRole("button", { name: "保存名称" }).click();
+  await expect(page.getByRole("link", { name: /溪岸图集/ })).toBeVisible();
+  await page.reload();
+  const remove = page.getByRole("button", { name: "删除项目 · 溪岸图集" });
+  await expect(remove).toBeVisible();
+  await testInfo.attach("项目操作入口", { body: await page.screenshot(), contentType: "image/png" });
+  await remove.click();
+  await expect(modal.getByRole("button", { name: "取消" })).toBeFocused();
+  await modal.getByRole("button", { name: "取消" }).click();
+  expect(deletes).toBe(0);
+  await remove.click();
+  await testInfo.attach("永久删除确认", { body: await page.screenshot(), contentType: "image/png" });
+  const confirm = modal.getByRole("button", { name: "永久删除", exact: true });
+  await confirm.click();
+  await expect(modal.getByRole("alert")).toContainText("任务正在运行");
+  await confirm.click();
+  await expect(modal).toHaveCount(0);
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "项目", exact: true })).toBeFocused();
+  expect(deletes).toBe(2);
+});

@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { ProjectManagementDialog, type ProjectChange } from "./project-management";
 import Link from "next/link";
 import { legacyProjectLink } from "./project-workspace-links";
 import { homeCopy } from "./home-copy";
@@ -10,13 +14,16 @@ const dates = {
   en: new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }),
 };
 
-export function ProjectCard({ project, locale, section }: { project: ProjectSummary; locale: Locale; section?: string }) {
+export function ProjectCard({ project, locale, section, changed }: { project: ProjectSummary; locale: Locale; section?: string; changed?: ProjectChange }) {
   const { count, openProject } = homeCopy[locale];
   const id = encodeURIComponent(project.id);
   const updated = new Date(project.lastActivityAt);
   const href = legacyProjectLink(project.id, section ?? "");
 
-  return <Link className="pf-card pf-recent-card" href={href}>
+  const [mode, setMode] = useState<"edit" | "delete" | null>(null);
+  const edit = locale === "en" ? "Edit project" : "编辑项目";
+  const remove = locale === "en" ? "Delete project" : "删除项目";
+  return <div className="pf-project-tile"><Link className="pf-card pf-recent-card" href={href}>
     <span className="pf-card-art">
       {project.coverFileId
         ? <img className="pf-project-cover" alt="" width={320} height={126} loading="lazy" decoding="async"
@@ -31,5 +38,11 @@ export function ProjectCard({ project, locale, section }: { project: ProjectSumm
       </span>
       <span className="pf-card-action">{openProject}<Icon name="arrow" /></span>
     </span>
-  </Link>;
+  </Link>
+    {changed && <div className="pf-project-tools">
+      <button type="button" title={edit} aria-label={edit + " · " + project.name} onClick={() => setMode("edit")}><Icon name="edit" /></button>
+      <button type="button" title={remove} aria-label={remove + " · " + project.name} onClick={() => setMode("delete")}><Icon name="trash" /></button>
+    </div>}
+    {mode && changed && <ProjectManagementDialog project={project} locale={locale} mode={mode} changed={changed} close={() => setMode(null)} />}
+  </div>;
 }

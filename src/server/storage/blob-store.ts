@@ -75,7 +75,10 @@ export class BlobStore {
     const target = this.pathFor(sha256);
     await mkdir(path.dirname(target), { recursive: true });
     const existing = await stat(target).catch(() => null);
-    if (existing && existing.size === size && (await hashFile(target)) === sha256) {
+    if (existing && existing.size === size && (await hashFile(target).catch(error => {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    })) === sha256) {
       await rm(tmp, { force: true });
       return { sha256, bytes: size, path: target, created: false };
     }

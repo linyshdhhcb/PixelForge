@@ -52,6 +52,16 @@ export function createProject(db: Db, clock: Clock, input: { name: string; style
   });
 }
 
+export function renameProject(db: Db, clock: Clock, projectId: string, name: string, expectedName: string) {
+  return db.transaction(() => {
+    const project = getProject(db, projectId);
+    if (project.name === name) return project;
+    if (project.name !== expectedName) throw new DomainFailure("revision_conflict", "The project name changed.");
+    db.run("UPDATE projects SET name=:name, updated_at=:now WHERE id=:id", { id: projectId, name, now: iso(clock.now()) });
+    return getProject(db, projectId);
+  });
+}
+
 export function listProjects(db: Db) {
   const rows = db.all<ProjectRow & { activity: string; asset_count: number; cover_file_id: string | null }>(
     `SELECT p.*,
