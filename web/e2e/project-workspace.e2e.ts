@@ -113,3 +113,64 @@ test("验收台预览帧、提交修改计划并采用对比中的修订", async
   const delivery = page.getByRole("link", { name: "交付采用的修订" });
   await expect(delivery).toHaveAttribute("href", /revisionId=rev_candidate/);
 });
+
+test("分阶段动画默认打开完整序列，缩略图分组和阶段深链接保留各自的帧数", async ({ page, isMobile }) => {
+  await mockStudioApi(page);
+  const root = "/studio/projects/" + recentProject.id;
+  const effects = [
+    ["charge", "蓄力", 5], ["release", "释放", 6], ["impact", "命中", 6],
+    ["dissipate", "消散", 8], ["sequence", "完整序列", 25],
+  ] as const;
+  const variants: Variant[] = effects.map(([effectStage, label, count]) => ({
+    id: "thunder:" + effectStage, planId: "apn_thunder", status: "passed", error: null, runId: null,
+    originalRevisionId: "rev_" + effectStage, automatic: false, hasCandidate: false,
+    slot: { ...plan.slots[0], spec: { ...plan.slots[0].spec, key: "thunder", name: "苍雷裂地",
+      profile: "effect", production: "skill-effect", form: "clip", variant: { key: effectStage, label, effectStage } } },
+    artifact: { assetId: "ast_" + effectStage, revisionId: "rev_" + effectStage, fileId: "fil_" + effectStage,
+      title: "苍雷裂地 · " + label, sha256: "a".repeat(64), bytes: 120, width: 16 * count, height: 16,
+      preview: { kind: "animation", playback: "once", frames: Array.from({ length: count }, (_, index) =>
+        ({ name: `${effectStage}-${index + 1}`, rect: [index * 16, 0, 16, 16], durationMs: 40 })) },
+    },
+  }));
+  const totals = { planned: 5, generated: 5, passed: 5, pending: 0, failed: 0 };
+  await page.route("**/generation/workspace-summary?*", route => route.fulfill({ json: fixtureSummary(recentProject, {
+    totals, variants, groups: [{ id: "effect", ...totals, fileIds: variants.slice(0, 4).map(item => item.artifact!.fileId) }],
+  }) }));
+  await page.route("**/media/fil_*", route => route.fulfill({
+    contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+  }));
+
+  await page.goto(root + "/review");
+  const frame = page.getByRole("slider", { name: "帧", exact: true });
+  await expect(page.locator(".pw-review-selected")).toContainText("完整序列");
+  await expect(frame).toHaveAttribute("aria-valuetext", "1 / 25");
+  const canvas = page.locator(".pw-review-media .pf-detail-preview-surface");
+  const previous = canvas.getByRole("button", { name: "上一帧" });
+  const next = canvas.getByRole("button", { name: "下一帧" });
+  await expect(previous).toBeDisabled();
+  await expect(next).toHaveText("");
+  await expect(page.getByRole("button", { name: "下一帧" })).toHaveCount(1);
+  if (isMobile) await next.tap();
+  else await next.press("Enter");
+  await expect(frame).toHaveAttribute("aria-valuetext", "2 / 25");
+  await previous.click();
+  await expect(frame).toHaveAttribute("aria-valuetext", "1 / 25");
+  await page.getByRole("button", { name: "帧 25", exact: true }).click();
+  await expect(frame).toHaveAttribute("aria-valuetext", "25 / 25");
+  await expect(next).toBeDisabled();
+
+  await page.goto(root + "/delivery");
+  const samples = page.locator(".pw-package-variant");
+  await expect(samples).toHaveCount(5);
+  for (const [, label, count] of effects) await expect(samples.filter({ hasText: label })).toContainText(count + " 帧");
+  await expect(page.locator(".pw-package-sample .pw-thumb")).toHaveCount(15);
+  const individual = page.locator(".pw-single-download");
+  await expect(individual).toContainText("完整序列");
+  await expect(individual.getByText("总帧数").locator("..")).toHaveText(/总帧数\s*25/);
+
+  await samples.filter({ hasText: "蓄力" }).click();
+  await expect(individual.getByText("总帧数").locator("..")).toHaveText(/总帧数\s*5/);
+  await individual.getByRole("link", { name: "打开播放预览" }).click();
+  await expect(page).toHaveURL(/revisionId=rev_charge/);
+  await expect(frame).toHaveAttribute("aria-valuetext", "1 / 5");
+});

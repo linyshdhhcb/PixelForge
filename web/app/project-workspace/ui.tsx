@@ -8,7 +8,7 @@ import { api } from "../workspace-api";
 import { WorkspaceIcon as Icon } from "../workspace-icon";
 import { projectLink, type ProjectSection } from "../project-workspace-links";
 import { media, useProjectWorkspace } from "./shell";
-import type { Counts, WorkspaceSummary } from "./types";
+import type { WorkspaceSummary } from "./types";
 
 export const artwork = "/studio/project-workspace/";
 export const errorCode = (error: unknown) => (error as { code?: string } | null)?.code ?? (error instanceof Error ? error.message : "");
@@ -91,19 +91,6 @@ export function Notice({ code }: { code: string }) {
     provider_auth: t("模型认证失败，请检查模型与 Agent 设置。", "Model authentication failed. Check Model and Agent settings."),
   };
   return <p className="pw-notice" role="alert">{copy[code] ?? t("操作失败，请重试。", "The action failed. Try again.")} <code>{code}</code></p>;
-}
-
-export function Metrics({ totals }: { totals: Counts }) {
-  const { t, locale } = useProjectWorkspace();
-  const format = new Intl.NumberFormat(locale);
-  const counters = [
-    ["layers", totals.planned, t("计划变体", "Planned")],
-    ["settings", totals.generated, t("已生成", "Generated")],
-    ["check-round", totals.passed, t("已通过", "Approved")],
-    ["sparkles", totals.pending, t("待验收", "Pending review")],
-  ] as const;
-  return <dl className="pw-metrics">{counters.map(([icon, count, label]) =>
-    <div key={icon}><dt><Icon name={icon} /><span>{label}</span></dt><dd>{format.format(count)}</dd></div>)}</dl>;
 }
 
 export function State({ value }: { value: string }) {

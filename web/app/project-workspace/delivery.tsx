@@ -8,8 +8,9 @@ import { studioCopy } from "../studio-copy";
 import { ImageDownloads } from "../studio-downloads";
 import { post } from "../workspace-api";
 import { WorkspaceIcon as Icon } from "../workspace-icon";
+import { preferredPreview } from "./preview-selection";
 import { media, useProjectWorkspace } from "./shell";
-import { Empty, errorCode, FrameStrip, Metrics, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "./ui";
+import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "./ui";
 
 type ExportView = {
   id: string; state: string; createdAt: string; fileName: string | null; bytes: number | null; zipSha256: string | null;
@@ -34,6 +35,7 @@ export function Delivery() {
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [entry, setEntry] = useState<string>();
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const { data: history } = useRemote<{ exports: ExportView[] }>(base + "/exports", version);
   const { data: packageResult, error: packageError } = useRemote<{ export: ExportView }>(archive ? base + "/exports/" + archive : null, version, archive ? 2400 : 0);
   const result = packageResult?.export;
@@ -52,8 +54,11 @@ export function Delivery() {
   }
   const revisionIds = chosen.map(item => item.artifact.revisionId);
   const selectedRevisions = new Set(revisionIds);
-  const selected = unique.find(item => item.artifact.revisionId === entry) ?? chosen[0];
+  const selected = unique.find(item => item.artifact.revisionId === entry) ?? preferredPreview(chosen);
   const queryScope = scopeQuery(summary);
+  const selectedAnimation = selected?.artifact.preview?.kind === "animation" ? selected.artifact.preview : null;
+  const previewQuery = selected ? new URLSearchParams([...queryScope,
+    ["assetId", selected.artifact.assetId], ["revisionId", selected.artifact.revisionId]]) : undefined;
   const pending = summary?.variants.filter(item => item.status === "pending" || item.hasCandidate) ?? [];
   const generating = summary?.variants.filter(item => item.status === "running" || item.status === "queued") ?? [];
   const blocked = summary?.variants.filter(item => item.status === "failed" || item.status === "blocked" || item.status === "needs_attention") ?? [];
@@ -88,86 +93,110 @@ export function Delivery() {
   }
 
   return <>
-    <PageHeading icon="package" title={t("项目交付", "Project delivery")} status={chosen.length > 0 &&
-      <span className="pw-state" data-state="ready"><Icon name="package" />{t("可预检", "Ready to validate")}</span>}>
+    <PageHeading icon="package" title={t("项目交付", "Project delivery")} actions={unique.length > 0 &&
+      <a className="primary pw-mobile-output" href="#delivery-output"><Icon name="download" />{t("查看下载选项", "View download options")}</a>}>
       {t("核对采用的修订和依赖，下载素材单文件或完整资源包。", "Verify approved revisions and dependencies, then download individual files or a package.")}
     </PageHeading>
-    {summary && <Metrics totals={summary.totals} />}
     {excludedLinks && <p className="pw-notice" role="alert">{t("链接中的修订不在当前可交付范围内。", "The linked revision is outside the current deliverable selection.")}</p>}
-    <Panel title={t("资产包预览", "Package preview")} icon="image"
-      description={t("按领域预览本次选中的已通过素材。", "Preview the selected approved assets by domain.")} accent>
-      {chosen.length ? <div className="pw-preview-groups">{[...grouped].map(([profile, all]) => {
-        const variants = all.filter(item => selectedRevisions.has(item.artifact.revisionId));
-        if (!variants.length) return null;
-        return <section className="pw-package-card" key={profile}><h3><span><Icon name={profileIcon(profile)} />{profileLabel(profile, t)}</span>
-          <span className="pw-state pw-version-badge">{variants.length} {t("项", "assets")}</span></h3>
-          <div className="pw-thumbs">{variants.slice(0, 8).map(item => item.artifact.preview?.kind === "animation" ?
-            <FrameStrip artifact={item.artifact} count={3} key={item.id} /> : <Thumb key={item.id} fileId={item.artifact.fileId} />)}</div></section>;
-      })}</div> : <Empty image="delivery-empty" message={summary ? t("选择已通过的素材后即可预检打包。", "Select approved assets to prepare a package.") :
-        offline ? t("交付数据暂不可用。", "Delivery data unavailable.") : t("正在读取交付信息…", "Loading delivery…")}>
-        {summary && !unique.length && <NextAction section="review" query={queryScope}>{t("返回验收", "Back to review")}</NextAction>}
-      </Empty>}
-    </Panel>
-    {unique.length > 0 && <div className="pw-split pw-equal-panels">
-      <Panel title={t("交付范围", "Delivery scope")} icon="list-check" className="pw-delivery-scope" aside={<button type="button" className="outline"
-        onClick={() => { setSelectAll(true); setExcluded(new Set()); setPreflight(undefined); }}>{t("全选可交付项", "Select all deliverables")}</button>}>
-        {[...grouped].map(([profile, variants]) => {
-          const groupIds = variants.map(item => item.artifact.revisionId);
-          const count = groupIds.filter(id => selectedRevisions.has(id)).length;
-          return <div className="pw-delivery-item" key={profile}>
-            <div className="pw-delivery-checkbox"><AssetCheckbox label={t("选择领域 ", "Select domain ") + profileLabel(profile, t)}
-              selected={count === variants.length} partial={count > 0 && count < variants.length} disabled={busy}
-              onChange={checked => toggle(groupIds, checked)} /></div>
-            <details className="pw-unit">
-            <summary><Icon name={profileIcon(profile)} /><strong className="pw-fill">{profileLabel(profile, t)}</strong>
-              <span>{count} / {variants.length}</span></summary>
-            <div className="pw-unit-body">
-              {variants.map(item => <div className="pw-row" key={item.id}>
-                <label className="pw-check pw-fill"><input type="checkbox" form={formId} name="revision"
-                  checked={revisionIds.includes(item.artifact.revisionId)} onChange={event => toggle([item.artifact.revisionId], event.target.checked)} />
-                  <Thumb fileId={item.artifact.fileId} /><span>{item.slot.spec.name} · {item.slot.spec.variant.label}</span></label>
-                <button type="button" className="outline" aria-pressed={selected?.id === item.id} onClick={() => setEntry(item.artifact.revisionId)}>
-                  {t("文件", "Files")}</button>
-              </div>)}
-            </div>
-          </details></div>;
-        })}
-      </Panel>
-      <Panel title={t("输出配置", "Output settings")} icon="settings"
-        description={t("核对格式与清单后预检交付包。", "Verify the format and manifest before packaging.")}>
+    <div className="pw-split pw-delivery-grid">
+      <div className="pw-delivery-gallery">
+        <Panel title={t("资产包预览", "Package preview")} icon="image" className="pw-package-preview"
+        description={t("选中素材查看单文件与动画下载。", "Select an asset to see its file and animation downloads.")}>
+        {chosen.length ? <div className="pw-preview-groups">{[...grouped].map(([profile, all]) => {
+          const variants = all.filter(item => selectedRevisions.has(item.artifact.revisionId));
+          if (!variants.length) return null;
+          const featured = preferredPreview(variants)!;
+          const ordered = [featured, ...variants.filter(item => item !== featured)];
+          const expanded = expandedGroups.has(profile);
+          return <section className="pw-package-card" data-profile={profile} key={profile}><h3><span><Icon name={profileIcon(profile)} />{profileLabel(profile, t)}</span>
+            <span className="pw-state pw-version-badge">{variants.length} {t("个变体", "variants")}</span></h3>
+            <div className="pw-package-variants">{(expanded ? ordered : ordered.slice(0, 8)).map(item => {
+              const { name, variant } = item.slot.spec;
+              const label = name === variant.label ? name : name + " · " + variant.label;
+              const animation = item.artifact.preview?.kind === "animation" ? item.artifact.preview : null;
+              return <button className="pw-package-variant" key={item.id} type="button" aria-pressed={selected?.id === item.id}
+                onClick={() => setEntry(item.artifact.revisionId)}>
+                <span className="pw-package-sample" aria-hidden="true">{animation
+                  ? <FrameStrip artifact={item.artifact} count={3} sampleAcrossClip /> : <Thumb fileId={item.artifact.fileId} />}</span>
+                <strong>{label}</strong>
+                {animation && <small>{animation.frames.length} {t("帧", "frames")}</small>}
+              </button>;
+            })}</div>
+            {ordered.length > 8 && <button className="outline pw-show-variants" type="button" aria-expanded={expanded} onClick={() => setExpandedGroups(groups => {
+              const next = new Set(groups);
+              if (next.has(profile)) next.delete(profile);
+              else next.add(profile);
+              return next;
+            })}>{expanded ? t("收起变体", "Show fewer variants") : t("查看全部 " + ordered.length + " 个变体", "Show all " + ordered.length + " variants")}</button>}
+          </section>;
+        })}</div> : <Empty image="delivery-empty" message={summary ? t("选择已通过的素材后即可预检打包。", "Select approved assets to prepare a package.") :
+          offline ? t("交付数据暂不可用。", "Delivery data unavailable.") : t("正在读取交付信息…", "Loading delivery…")}>
+          {summary && !unique.length && <NextAction section="review" query={queryScope}>{t("返回验收", "Back to review")}</NextAction>}
+        </Empty>}
+        </Panel>
+        {unique.length > 0 && <Panel title={t("交付范围", "Delivery scope")} icon="list-check" className="pw-delivery-scope" aside={<div className="pw-actions">
+        <button type="button" className="outline" disabled={busy || chosen.length === unique.length}
+          onClick={() => { setSelectAll(true); setExcluded(new Set()); setPreflight(undefined); }}>{t("全选可交付项", "Select all deliverables")}</button>
+        <button type="button" className="outline" disabled={busy || !chosen.length}
+          onClick={() => toggle(unique.map(item => item.artifact.revisionId), false)}>{t("清空选择", "Clear selection")}</button>
+      </div>}>
+          {[...grouped].map(([profile, variants]) => {
+            const groupIds = variants.map(item => item.artifact.revisionId);
+            const count = groupIds.filter(id => selectedRevisions.has(id)).length;
+            return <div className="pw-delivery-item" data-profile={profile} key={profile}>
+              <div className="pw-delivery-checkbox"><AssetCheckbox label={t("选择领域 ", "Select domain ") + profileLabel(profile, t)}
+                selected={count === variants.length} partial={count > 0 && count < variants.length} disabled={busy}
+                onChange={checked => toggle(groupIds, checked)} /></div>
+              <details className="pw-unit">
+              <summary><Icon name={profileIcon(profile)} /><strong className="pw-fill">{profileLabel(profile, t)}</strong>
+                <span>{count} / {variants.length}</span></summary>
+              <div className="pw-unit-body">
+                {variants.map(item => <div className="pw-row" key={item.id}>
+                  <label className="pw-check pw-fill"><input type="checkbox" form={formId} name="revision"
+                    disabled={busy} checked={selectedRevisions.has(item.artifact.revisionId)} onChange={event => toggle([item.artifact.revisionId], event.target.checked)} />
+                    <Thumb fileId={item.artifact.fileId} /><span>{item.slot.spec.name} · {item.slot.spec.variant.label}</span></label>
+                  <button type="button" className="outline" aria-pressed={selected?.id === item.id} onClick={() => setEntry(item.artifact.revisionId)}>
+                    {t("文件", "Files")}</button>
+                </div>)}
+              </div>
+            </details></div>;
+          })}
+      </Panel>}
+      </div>
+      {unique.length > 0 && <Panel title={t("输出配置", "Output settings")} icon="settings" id="delivery-output" className="pw-output-rail">
         <form className="pw-form" id={formId} onSubmit={event => {
           event.preventDefault();
           void run(async () => setPreflight(await post<DeliveryPreview>(base + "/exports/preview", { revisionIds })));
         }}>
-          <dl className="pw-facts">
-            <div><dt>{t("包格式", "Package format")}</dt><dd>portable-v1 ZIP</dd></div>
-            <div><dt>{t("图像编码", "Image encoding")}</dt><dd>{t("保留源 PNG", "Original PNG")}</dd></div>
-            <div><dt>{t("资源清单", "Asset manifest")}</dt><dd>manifest.json</dd></div>
-            <div><dt>{t("选中修订", "Selected revisions")}</dt><dd>{revisionIds.length}</dd></div>
-          </dl>
-          <button className="primary" type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
+          <div className="pw-export-selection" aria-live="polite"><Icon name="package" /><strong>{revisionIds.length}</strong><span>{t("个修订已选", "revisions selected")}</span><small>portable-v1 ZIP</small></div>
+          <button className={preflight ? "outline" : "primary"} type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
+          {preflight && (preflight.digest ? <a className="pw-inline-link" href="#package-manifest">{t("查看清单并生成 ZIP", "Check manifest and build ZIP")}<Icon name="arrow" /></a>
+            : <a className="pw-inline-link" href="#package-manifest">{t("查看预检问题", "View preflight issues")}<Icon name="arrow" /></a>)}
+          {archive && <a className="pw-inline-link" href="#package-status">{t("查看资源包状态", "View package status")}<Icon name="arrow" /></a>}
         </form>
         {selected && <div className="pw-divider pw-single-download"><h3>{t("单素材下载", "Individual downloads")}</h3>
-          <div className="pw-row"><Thumb fileId={selected.artifact.fileId} /><div><strong>{selected.slot.spec.name}</strong>
-            <p><code>{selected.artifact.revisionId}</code></p></div></div>
-          {selected.artifact.preview?.kind === "animation" && <dl className="pw-facts">
-            <div><dt>{t("单帧尺寸", "Frame size")}</dt><dd>{selected.artifact.preview.frames[0]?.rect.slice(2).join(" × ")} px</dd></div>
+          <div className="pw-row" data-profile={selected.slot.spec.profile}><Thumb icon={profileIcon(selected.slot.spec.profile)} /><div><strong>{selected.slot.spec.name}</strong>
+            {selected.slot.spec.name !== selected.slot.spec.variant.label && <p>{selected.slot.spec.variant.label}</p>}</div></div>
+          {selectedAnimation && <dl className="pw-facts">
+            <div><dt>{t("单帧尺寸", "Frame size")}</dt><dd>{selectedAnimation.frames[0]?.rect.slice(2).join(" × ")} px</dd></div>
             <div><dt>{t("精灵图集尺寸", "Sprite atlas size")}</dt><dd>{selected.artifact.width} × {selected.artifact.height} px</dd></div>
-            <div><dt>{t("总时长", "Total duration")}</dt><dd>{selected.artifact.preview.frames.reduce((sum, frame) => sum + (frame.durationMs ?? 0), 0)} ms</dd></div>
+            <div><dt>{t("总帧数", "Total frames")}</dt><dd>{selectedAnimation.frames.length}</dd></div>
+            <div><dt>{t("总时长", "Total duration")}</dt><dd>{selectedAnimation.frames.reduce((sum, frame) => sum + (frame.durationMs ?? 0), 0)} ms</dd></div>
           </dl>}
+          {selectedAnimation && <NextAction section="review" query={previewQuery} primary={false}>
+            <Icon name="play" />{t("打开播放预览", "Open animation preview")}
+          </NextAction>}
           <ImageDownloads media={media(projectId, selected.artifact.fileId)} name={"pixelforge-" + selected.artifact.revisionId}
-            t={studioCopy[locale]} atlas={Boolean(selected.artifact.preview)} animatedGif={selected.artifact.preview?.kind === "animation" && selected.artifact.preview.frames.length > 1} segmented />
+            t={studioCopy[locale]} atlas={Boolean(selected.artifact.preview)} animatedGif={(selectedAnimation?.frames.length ?? 0) > 1} segmented />
           {selected.artifact.metadataFileId && <a className="outline" href={media(projectId, selected.artifact.metadataFileId) + "/download?format=json"} download>
             {selected.artifact.preview?.kind === "animation" ? t("下载动画数据（JSON）", "Download animation data (JSON)") : t("下载素材数据", "Download asset data")}</a>}
           {selected.artifact.auxiliary?.map(file => <a className="outline" key={file.fileId} href={media(projectId, file.fileId) + "/download?format=png"} download>
             {file.key === "atlas" ? t("下载图集 PNG", "Download PNG atlas") : t("下载图层 PNG", "Download PNG layers")}</a>)}
         </div>}
-      </Panel>
-    </div>}
+      </Panel>}
+    </div>
     {problem && <Notice code={problem} />}
-    {unique.length > 0 && <Panel title={t("文件与清单", "Files and manifest")} icon="folder"
-      description={t("核对打包路径与已登记修订。", "Verify package paths and registered revisions.")}>
-      {!preflight && <p>{t("预检后将在这里显示文件目录、自动依赖与 manifest.json。", "Preview the package to see file paths, resolved dependencies, and manifest.json.")}</p>}
+    {preflight && <Panel title={t("文件与清单", "Files and manifest")} icon="folder" id="package-manifest">
       {preflight && preflight.problems.length > 0 && <ul className="pw-rows">{preflight.problems.map((item, index) => <li className="pw-row" key={item.revisionId + index}>
         <code className="pw-fill">{item.revisionId}</code><Notice code={item.code} /></li>)}</ul>}
       {preflight?.partitions.map((part, index) => <section className="pw-divider" key={part.revisionIds[0]}>
@@ -188,7 +217,7 @@ export function Delivery() {
         </details>}
       </section>)}
     </Panel>}
-    {archive && <Panel title={t("资源包状态", "Package status")} icon="download" accent>
+    {archive && <Panel title={t("资源包状态", "Package status")} icon="download" id="package-status" accent>
       {packageError ? <Notice code={packageError} /> : !result ? <p role="status">{t("正在读取资源包…", "Loading package…")}</p> : <>
         <div className="pw-row"><strong className="pw-fill">{result.fileName ?? result.id}</strong><State value={unavailable ? "unavailable" : result.state} /></div>
         {unavailable && <p role="status">{t("资源包文件在存储中不可用，可以继续下载单素材。", "The package file is unavailable. Individual downloads are still available.")}</p>}
@@ -210,18 +239,13 @@ export function Delivery() {
           <State value={item.state} /></li>;
       })}</ul>
     </Panel> : null}
-    {summary && <div className="pw-split pw-equal-panels">
-      <Panel title={t("待验收", "Pending review")} icon="sparkles" aside={<NextAction section="review" query={queryScope} primary={false}>{t("返回验收", "Back to review")}</NextAction>}>
-        {pending.length ? <ul className="pw-rows">{pending.slice(0, 5).map(item =>
-          <li className="pw-row" key={item.id}><Thumb fileId={item.artifact?.fileId} /><strong className="pw-fill">{item.slot.spec.name} · {item.slot.spec.variant.label}</strong>
-            <State value={item.hasCandidate ? "candidate" : item.status} /></li>)}</ul> : <p>{t("当前没有待验收的素材。", "No assets are waiting for review.")}</p>}
-      </Panel>
-      <Panel title={t("生产状态", "Production status")} icon="settings" aside={<NextAction section="production" query={queryScope} primary={false}>{t("查看生产", "View production")}</NextAction>}>
-        {generating.length || blocked.length ? <ul className="pw-rows">{[...generating, ...blocked].slice(0, 5).map(item =>
-          <li className="pw-row" key={item.id}><Thumb fileId={item.artifact?.fileId} icon={profileIcon(item.slot.spec.profile)} />
-            <strong className="pw-fill">{item.slot.spec.name} · {item.slot.spec.variant.label}</strong>
-            <State value={item.status} /></li>)}</ul> : <p>{t("当前没有排队、运行中或受阻的素材。", "No assets are queued, running, or blocked.")}</p>}
-      </Panel>
-    </div>}
+    {(pending.length > 0 || generating.length > 0 || blocked.length > 0) && <Panel title={t("尚未交付", "Not ready for delivery")} icon="clock">
+      <div className="pw-actions">
+        {pending.length > 0 && <NextAction section="review" query={queryScope} primary={false}>
+          {pending.length} {t("项待验收", "awaiting review")}</NextAction>}
+        {generating.length + blocked.length > 0 && <NextAction section="production" query={queryScope} primary={false}>
+          {generating.length + blocked.length} {t("项生产未完成", "unfinished in production")}</NextAction>}
+      </div>
+    </Panel>}
   </>;
 }
