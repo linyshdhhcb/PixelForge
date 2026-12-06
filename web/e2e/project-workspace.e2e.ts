@@ -144,6 +144,26 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   const frame = page.getByRole("slider", { name: "帧", exact: true });
   await expect(page.locator(".pw-review-selected")).toContainText("完整序列");
   await expect(frame).toHaveAttribute("aria-valuetext", "1 / 25");
+  const outputs = page.locator(".pw-review-queue");
+  const previousOutput = outputs.getByRole("button", { name: "上一个产物" });
+  const nextOutput = outputs.getByRole("button", { name: "下一个产物" });
+  await expect(nextOutput).toBeDisabled();
+  const listPosition = await outputs.boundingBox();
+  const previewPosition = await page.locator(".pw-preview-stage").boundingBox();
+  expect(listPosition).not.toBeNull();
+  expect(previewPosition).not.toBeNull();
+  if (isMobile) {
+    expect(listPosition!.y + listPosition!.height).toBeLessThanOrEqual(previewPosition!.y);
+    await previousOutput.tap();
+  } else {
+    expect(listPosition!.x + listPosition!.width).toBeLessThanOrEqual(previewPosition!.x);
+    await previousOutput.press("Enter");
+  }
+  await expect(frame).toHaveAttribute("aria-valuetext", "1 / 8");
+  await expect(outputs.getByRole("button", { name: /苍雷裂地.*消散/ })).toHaveAttribute("aria-pressed", "true");
+  if (!isMobile) await expect(previousOutput).toBeFocused();
+  await nextOutput.click();
+  await expect(frame).toHaveAttribute("aria-valuetext", "1 / 25");
   const canvas = page.locator(".pw-review-media .pf-detail-preview-surface");
   const previous = canvas.getByRole("button", { name: "上一帧" });
   const next = canvas.getByRole("button", { name: "下一帧" });

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { SlotOutput } from "../../../src/contracts/asset-plan";
 import type { QualityReport } from "../../../src/contracts/library-view";
 import { AssetPreview } from "../asset-preview";
@@ -17,6 +17,7 @@ import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, p
 
 const primaryRaster = (revision?: Revision | null) =>
   revision?.files.find(file => file.fileKey === "prop") ?? revision?.files.find(file => file.mime === "image/png");
+const assetsPerPage = 12;
 
 export function ReviewWorkspace() {
   const { t, summary, offline } = useProjectWorkspace();
@@ -24,7 +25,9 @@ export function ReviewWorkspace() {
   const profile = query.get("profile") ?? "all";
   const filter = query.get("status") ?? "all";
   const form = query.get("form") ?? "all";
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState<number | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const selectedRef = useRef<HTMLLIElement>(null);
   const available = summary?.variants ?? [];
   const filtered = available.filter(item => {
     if (profile !== "all" && item.slot.spec.profile !== profile) return false;
@@ -36,14 +39,48 @@ export function ReviewWorkspace() {
   const assetId = query.get("assetId");
   const revisionId = query.get("revisionId");
   const slotId = query.get("slotId");
-  const chosen = (revisionId && available.find(item => item.artifact?.revisionId === revisionId || item.originalRevisionId === revisionId))
+  const chosen = (slotId && available.find(item => item.id === slotId))
+    || (revisionId && available.find(item => item.artifact?.revisionId === revisionId || item.originalRevisionId === revisionId))
     || (assetId && available.find(item => item.artifact?.assetId === assetId))
-    || (slotId && available.find(item => item.id === slotId))
     || (form === "all" && profile === "all" && filtered.find(item => item.artifact && item.slot.spec.form === "layout"))
     || preferredPreview(filtered);
-  const selectedPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 12) - 1));
+  const chosenIndex = filtered.findIndex(item => item.id === chosen?.id);
+  const pageCount = Math.ceil(filtered.length / assetsPerPage);
+  const selectedPage = Math.min(page ?? Math.floor(Math.max(0, chosenIndex) / assetsPerPage), Math.max(0, pageCount - 1));
+
+  useEffect(() => {
+    const list = listRef.current;
+    const selected = selectedRef.current;
+    if (!list || !selected) return;
+    const bounds = list.getBoundingClientRect();
+    const item = selected.getBoundingClientRect();
+    // Reveal the selection inside the queue without scrolling the page.
+    list.scrollBy({
+      left: item.left < bounds.left ? item.left - bounds.left - 4 : Math.max(0, item.right - bounds.right + 4),
+      top: item.top < bounds.top ? item.top - bounds.top - 4 : Math.max(0, item.bottom - bounds.bottom + 4),
+    });
+  }, [chosen?.id, chosenIndex, selectedPage]);
+
+  function changePage(next: number) {
+    listRef.current?.scrollTo({ left: 0, top: 0 });
+    setPage(next);
+  }
+
+  function chooseAsset(index: number) {
+    const item = filtered[index];
+    if (!item || item.id === chosen?.id) return;
+    const nextPage = Math.floor(index / assetsPerPage);
+    if (nextPage !== selectedPage) changePage(nextPage);
+    replace({
+      assetId: item.artifact?.assetId ?? null,
+      revisionId: item.artifact?.revisionId ?? null,
+      slotId: item.id,
+      editId: null,
+    });
+  }
+
   const chooseFilter = (filters: Record<string, string>) => {
-    setPage(0);
+    setPage(null);
     replace({ ...filters, assetId: null, slotId: null, revisionId: null, editId: null });
   };
   const quickFilters = <div className="pw-segments pw-review-filters" role="group" aria-label={t("验收筛选", "Review filter")}>
@@ -52,7 +89,24 @@ export function ReviewWorkspace() {
     <button type="button" aria-pressed={filter === "passed"} onClick={() => chooseFilter({ status: filter === "passed" ? "all" : "passed" })}>
       <Icon name="check-round" />{t("已通过", "Approved")} {summary?.totals.passed ?? 0}</button>
   </div>;
-  const queue = <Panel title={t("验收队列", "Review queue")} icon="layers" className="pw-review-queue" aside={quickFilters}>
+  return <>
+    <PageHeading icon="sparkles" title={t("预览与验收", "Preview and review")}>
+      {t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
+    </PageHeading>
+    <div className="pw-review-layout" data-has-selection={Boolean(chosen)}>
+    <Panel title={t("产物列表", "Outputs")} icon="layers" className="pw-review-queue"
+      aside={filtered.length > 0 && <div className="pw-review-stepper" role="group" aria-label={t("切换产物", "Switch output")}>
+        <button type="button" className="outline" aria-label={t("上一个产物", "Previous output")}
+          title={t("上一个产物", "Previous output")} disabled={chosenIndex <= 0} onClick={() => chooseAsset(chosenIndex - 1)}>
+          <Icon name="chevron-right" />
+        </button>
+        <span className="pw-review-count" aria-live="polite">{chosenIndex > -1 ? (chosenIndex + 1) + " / " : ""}{filtered.length}</span>
+        <button type="button" className="outline" aria-label={t("下一个产物", "Next output")}
+          title={t("下一个产物", "Next output")} disabled={chosenIndex >= filtered.length - 1} onClick={() => chooseAsset(chosenIndex + 1)}>
+          <Icon name="chevron-right" />
+        </button>
+      </div>}>
+      {summary && quickFilters}
       <details className="pw-secondary-disclosure">
         <summary>{t("按领域、状态或形态筛选", "Filter by domain, status, or form")}</summary>
       <div className="pw-filter">
@@ -70,10 +124,10 @@ export function ReviewWorkspace() {
         </select></label>
       </div>
       </details>
-      {filtered.length ? <ul className="pw-review-list">{filtered.slice(selectedPage * 12, selectedPage * 12 + 12).map(item => <li key={item.id} data-profile={item.slot.spec.profile}>
-        <button type="button" className="pw-select-asset" aria-pressed={chosen?.id === item.id} onClick={() => {
-          replace({ assetId: item.artifact?.assetId ?? null, revisionId: item.artifact?.revisionId ?? null, slotId: item.artifact ? null : item.id, editId: null });
-        }}><span className="pw-review-thumb" aria-hidden="true">{item.artifact?.preview?.kind === "animation"
+      {filtered.length ? <ul className="pw-review-list" ref={listRef}>{filtered.slice(selectedPage * assetsPerPage, (selectedPage + 1) * assetsPerPage).map((item, index) => <li key={item.id} data-profile={item.slot.spec.profile}
+        ref={chosen?.id === item.id ? selectedRef : undefined}>
+        <button type="button" className="pw-select-asset" aria-pressed={chosen?.id === item.id}
+          onClick={() => chooseAsset(selectedPage * assetsPerPage + index)}><span className="pw-review-thumb" aria-hidden="true">{item.artifact?.preview?.kind === "animation"
           ? <FrameStrip artifact={item.artifact} count={1} />
           : <Thumb fileId={item.artifact?.fileId} icon={profileIcon(item.slot.spec.profile)} />}</span>
           <span className="pw-fill"><strong>{item.slot.spec.name}</strong><small>
@@ -82,21 +136,18 @@ export function ReviewWorkspace() {
           </small></span>
           <State value={item.hasCandidate ? "candidate" : item.editing ? "running" : item.status} /></button>
       </li>)}</ul> : <Empty message={summary ? t("没有可验收的匹配结果。", "No matching results to review.") : offline ? t("无法读取验收数据。", "Review data unavailable.") : t("正在读取验收队列…", "Loading review queue…")} />}
-      {filtered.length > 12 && <div className="pw-actions">
-        <button type="button" className="outline" disabled={!selectedPage} onClick={() => setPage(selectedPage - 1)}>{t("上一页", "Previous")}</button>
-        <span>{selectedPage + 1} / {Math.ceil(filtered.length / 12)}</span>
-        <button type="button" className="outline" disabled={(selectedPage + 1) * 12 >= filtered.length} onClick={() => setPage(selectedPage + 1)}>{t("下一页", "Next")}</button>
+      {pageCount > 1 && <div className="pw-actions pw-review-pages">
+        <button type="button" className="outline" disabled={!selectedPage} onClick={() => changePage(selectedPage - 1)}>{t("上一页", "Previous")}</button>
+        <span aria-live="polite">{selectedPage + 1} / {pageCount}</span>
+        <button type="button" className="outline" disabled={selectedPage + 1 >= pageCount} onClick={() => changePage(selectedPage + 1)}>{t("下一页", "Next")}</button>
       </div>}
-  </Panel>;
-  return <>
-    <PageHeading icon="sparkles" title={t("预览与验收", "Preview and review")}>
-      {t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
-    </PageHeading>
-    {chosen ? <ReviewDetail key={chosen.id} item={chosen} queue={queue} /> : queue}
+    </Panel>
+    {chosen && <div className="pw-review-detail"><ReviewDetail key={chosen.id} item={chosen} /></div>}
+    </div>
   </>;
 }
 
-function ReviewDetail({ item, queue }: { item: Variant; queue: ReactNode }) {
+function ReviewDetail({ item }: { item: Variant }) {
   const { t, locale, base, projectId, summary, refresh, localTools } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
   const output = item.artifact;
@@ -210,8 +261,7 @@ function ReviewDetail({ item, queue }: { item: Variant; queue: ReactNode }) {
 
   return <>
     <div className="pw-review-workbench">
-      <div className="pw-review-canvas">
-        <section className="pw-panel pw-preview-stage" aria-label={t("素材预览", "Asset preview")}>
+      <section className="pw-panel pw-preview-stage" aria-label={t("素材预览", "Asset preview")}>
         <div className="pw-preview-toolbar">
           <div className="pw-segments" role="group" aria-label={t("预览模式", "Preview mode")}>
             <button type="button" aria-pressed={view === "asset" || !scene} onClick={() => setView("asset")}><Icon name="package" />{t("素材", "Asset")}</button>
@@ -225,9 +275,7 @@ function ReviewDetail({ item, queue }: { item: Variant; queue: ReactNode }) {
           image={{ ...source, title: output!.title }} src={media(projectId, fileId)}
           preview={preview} t={copy[locale]} studio={studioCopy[locale]} reviewControls /></div>
           : <Empty message={t("这项变体还没有登记的产物。", "This variant has no registered output.")} />}
-        </section>
-        {queue}
-      </div>
+      </section>
       <Panel title={t("验收详情", "Review details")} icon="shield" id="quality" className="pw-review-inspector">
         <div className="pw-review-selected" data-profile={item.slot.spec.profile}><Thumb icon={profileIcon(item.slot.spec.profile)} /><div>
           <h3>{[item.slot.spec.name, item.slot.spec.variant.label].filter((value, index, labels) => labels.indexOf(value) === index).join(" · ")}</h3>
@@ -238,7 +286,7 @@ function ReviewDetail({ item, queue }: { item: Variant; queue: ReactNode }) {
         <RunQualityDetail slot={{ id: item.slot.id, name: item.slot.spec.name, label: item.slot.spec.variant.label, artifact: output, error: item.error }}
           quality={{ report: qa, failed: Boolean(qaError) }} t={copy[locale]} ui={studioCopy[locale]}
           active={item.status === "running"} runUrl={runUrl} refresh={() => setVersion(value => value + 1)}
-          onRepair={run => replace({ runId: run.jobId, batchId: null, assetId: null })} />
+          onRepair={run => replace({ runId: run.jobId, batchId: null, assetId: null, slotId: null })} />
         {output && item.status === "passed" && !item.hasCandidate && <NextAction section="delivery" query={deliver}>
           {t("进入交付", "Go to delivery")}
         </NextAction>}
