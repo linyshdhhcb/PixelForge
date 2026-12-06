@@ -10,9 +10,10 @@ type Props = {
   preview?: AssetPreviewData;
   t: (typeof copy)[keyof typeof copy];
   studio?: StudioCopy;
+  scrub?: boolean;
 };
 
-export function AssetPreview({ image, src, preview, t, studio }: Props) {
+export function AssetPreview({ image, src, preview, t, studio, scrub = false }: Props) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [tiled, setTiled] = useState(false);
@@ -45,8 +46,10 @@ export function AssetPreview({ image, src, preview, t, studio }: Props) {
 
   const [x, y, w, h] = frame?.rect ?? [0, 0, image.width, image.height];
   const crop = !!frame && (preview?.kind !== "tiles" || tiled);
-  const fitted = previewSize / (Math.max(w, h) * (tiled ? 3 : 1));
-  const scale = zoom === "fit" ? fitted : Number(zoom);
+  const extent = crop ? Math.max(w, h) : Math.max(image.width, image.height);
+  const fitted = previewSize / (extent * (tiled ? 3 : 1));
+  const fitScale = fitted >= 1 ? Math.floor(fitted) : fitted;
+  const scale = zoom === "fit" ? fitScale : Number(zoom);
   const cells = tiled ? 9 : 1;
   const artwork = <div className="transparency">
     {crop ? <div className="pixel-crop" role="img" aria-label={image.title}
@@ -55,7 +58,7 @@ export function AssetPreview({ image, src, preview, t, studio }: Props) {
         <img alt="" src={src} style={{ width: image.width * scale, height: image.height * scale, left: -x * scale, top: -y * scale }} />
       </div>)}
     </div> : studio ? <img alt={image.title} src={src} width={image.width} height={image.height}
-      style={{ width: image.width * (zoom === "fit" ? previewSize / Math.max(image.width, image.height) : scale), height: "auto" }} />
+      style={{ width: image.width * scale, height: "auto" }} />
       : <img alt={image.title} src={src} width={192} height={192} />}
   </div>;
   const canvas = studio ? <div className="pf-detail-preview-surface">
@@ -105,6 +108,9 @@ export function AssetPreview({ image, src, preview, t, studio }: Props) {
             {currentStage && `${t.phases[currentStage.stage]} · `}
             {t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
           </span>
+          {scrub && preview.frames.length > 1 && <input className="pw-frame-scrubber" type="range" min={0} max={preview.frames.length - 1}
+            value={index} aria-label={t.frame} aria-valuetext={`${index + 1} / ${preview.frames.length}`}
+            onChange={event => { setPlaying(false); setIndex(Number(event.target.value)); }} />}
         </div>
       )}
       {studio && preview.kind === "animation" && preview.frames.length > 1 && <div className="pf-detail-frames" role="group" aria-label={studio.animationFrames}>

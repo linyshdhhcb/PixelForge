@@ -1,0 +1,157 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { copy } from "../prop-copy";
+import { studioCopy } from "../studio-copy";
+import { RunPicker, type Job, type RunSummary } from "../studio-runs";
+import { post } from "../workspace-api";
+import { WorkspaceIcon as Icon } from "../workspace-icon";
+import { useProjectWorkspace } from "./shell";
+import { useRunEvents } from "./run-events";
+import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, Timeline, useProjectQuery, useRemote } from "./ui";
+
+export function Production() {
+  const { t, base, projectId, summary, lastSummary, offline, refresh, locale, localTools, date } = useProjectWorkspace();
+  const { query, replace } = useProjectQuery();
+  const [filter, setFilter] = useState("all");
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const batch = summary?.batch;
+  const job = summary?.jobs.find(item => item.id === query.get("runId")) ?? summary?.jobs.at(-1);
+  const { data } = useRemote<{ job: Job }>(job ? `${base}/jobs/${job.id}` : null, 0, summary?.running ? 1700 : 0);
+  const current = data?.job;
+  const running = summary?.running ?? false;
+  const focusedEvents = useRunEvents(job && (!batch || query.has("runId")) ? base + "/generation/asset-runs/" + job.id : null, running);
+  const events = focusedEvents?.length ? focusedEvents : summary?.events ?? [];
+  const reviewQuery = scopeQuery(summary);
+  const stages = [["list-check", t("确认计划", "Scope confirmed")], ["bolt", t("生成", "Generate")],
+    ["shield", t("质量检测", "Quality checks")], ["package", t("发布", "Publish")]] as const;
+  const jobStage = current?.stage ?? job?.stage;
+  const step = !job || job.state === "queued" ? 0 : job.state === "succeeded" || jobStage === "publish" ? 3
+    : jobStage === "process" ? 2 : 1;
+  const filtered = summary?.variants.filter(item => filter === "all" || item.status === filter) ?? [];
+  const canRetry = batch ? ["blocked", "cancelled"].includes(batch.state) && job?.state !== "running" : current?.actions.canRetry;
+  const canCancel = batch ? running && batch.state !== "cancelled" : current?.actions.canCancel;
+
+  async function act(action: "retry" | "cancel") {
+    if (action === "cancel" && !window.confirm(t("取消剩余生产？已登记的结果会保留。", "Cancel remaining production? Registered results will be kept."))) return;
+    const charge = action === "retry" && (current?.actions.retryMayCharge || job?.state === "needs_attention" || (batch?.state === "cancelled" && problem === "submission_uncertain"));
+    if (charge && !window.confirm(t("上次模型调用可能已计费，确认重试？", "The previous model call may have been charged. Retry?"))) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      if (batch) await post(base + "/generation/batches/" + batch.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge) });
+      else if (job) await post(base + "/jobs/" + job.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge) });
+      refresh();
+    } catch (error) { setProblem(errorCode(error)); }
+    finally { setBusy(false); }
+  }
+
+  const navigation = summary ?? lastSummary;
+  const pickers = navigation && <div className="pw-actions pw-pipeline-controls">
+    {navigation.batches.length > 0 && <label className="pw-field">{t("生产批次", "Production batch")}
+      <select name="batch" value={query.get("batchId") ?? navigation.batch?.id ?? ""} onChange={event => replace({ batchId: event.target.value || null, runId: null, planId: null })}>
+        <option value="">{t("最近记录", "Latest activity")}</option>
+        {navigation.batches.map(item => <option key={item.id} value={item.id}>{date(item.createdAt)} · {item.count} {t("变体", "variants")}</option>)}
+      </select></label>}
+    <RunPicker runs={navigation.runs as RunSummary[]} value={navigation.runs.find(item => item.id === (query.get("runId") ?? job?.id))?.statusUrl}
+      disabled={busy || running} locale={locale} t={copy[locale]} ui={studioCopy[locale]} select={url => {
+        const run = navigation.runs.find(item => item.statusUrl === url);
+        if (run) replace({ batchId: null, planId: null, runId: run.id });
+      }} />
+    {localTools && <Link className="outline" href={"/studio/logs?" + new URLSearchParams({ project: projectId, ...(job && { jobId: job.id }) })}>
+      <Icon name="clipboard" />{t("查看日志", "View logs")}</Link>}
+  </div>;
+
+  return <>
+    <div className="pw-panel pw-pipeline">
+      <PageHeading icon="network" title={t("生产流水线", "Production pipeline")} actions={pickers}>
+        {t("跟踪变体生成、执行记录及待恢复的任务。", "Track variant generation, activity, and recoverable runs.")}
+      </PageHeading>
+      {summary && (job || batch) && <>
+        <ol className="pw-stages" aria-label={t("生产阶段", "Production stages")}>{stages.map(([icon, label], index) =>
+          <li key={icon} data-state={index === step ? "current" : index < step ? "complete" : "waiting"} aria-current={index === step ? "step" : undefined}>
+            <Icon name={icon} />{label}</li>)}</ol>
+        <div id="run-history" className="pw-progress pw-accent">
+          <Icon name="layers" /><strong>{summary.totals.generated} / {summary.totals.planned}</strong><span>{t("已生成", "Generated")}</span>
+          <progress max={Math.max(1, summary.totals.planned)} value={summary.totals.generated} aria-label={t("已生成变体", "Generated variants")} />
+          <div className="pw-progress-stripes" aria-hidden="true" style={{ gridTemplateColumns: `${summary.totals.generated}fr ${Math.max(0, summary.totals.planned - summary.totals.generated)}fr` }}><span /><span /></div>
+          <State value={query.has("runId") ? job?.state ?? "queued" : batch?.state ?? job?.state ?? "queued"} />
+        </div>
+        {(canCancel || canRetry) && <div className="pw-actions">
+          {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
+          {canRetry && <button className="outline" type="button" disabled={busy} onClick={() => void act("retry")}>{t("恢复生产", "Resume production")}</button>}
+        </div>}
+        {(problem || errorCode(batch?.error) || errorCode(job?.error)) &&
+          <Notice code={problem || errorCode(batch?.error) || errorCode(job?.error)} />}
+      </>}
+    </div>
+    {!summary ? (offline ? null : <p role="status">{t("正在读取生产状态…", "Loading production…")}</p>)
+      : !job && !batch ? <Panel title={t("生产队列", "Production queue")} icon="layers">
+        <Empty image="production-empty" message={t("确认范围后，任务会进入生产队列。", "Confirm the scope to queue production.")}>
+          <NextAction section="scope">{t("查看范围", "View scope")}</NextAction>
+        </Empty></Panel> : <>
+        <Panel title={t("生产队列", "Production queue")} icon="layers" description={t(summary.groups.length + " 个资产组", summary.groups.length + " asset groups")}
+          className="pw-queue" aside={<label className="pw-field">{t("状态", "Status")}
+          <select name="queue-status" value={filter} onChange={event => setFilter(event.target.value)}>
+            <option value="all">{t("全部", "All")}</option><option value="queued">{t("排队", "Queued")}</option>
+            <option value="running">{t("执行中", "Running")}</option><option value="passed">{t("已完成", "Completed")}</option>
+            <option value="failed">{t("失败", "Failed")}</option><option value="blocked">{t("受阻", "Blocked")}</option>
+          </select></label>}>
+          {summary.groups.map(group => {
+            const variants = filtered.filter(item => item.slot.spec.profile === group.id);
+            if (!variants.length) return null;
+            const active = variants.some(item => item.status === "running");
+            const animation = variants.find(item => item.artifact?.preview?.kind === "animation")?.artifact;
+            const state = group.failed ? "blocked" : group.generated === group.planned ? "succeeded" :
+              active ? "running" : running ? "queued" : "draft";
+            return <details className="pw-unit pw-queue-group" key={group.id} open={active ? true : undefined} data-active={active}>
+              <summary><Thumb fileId={group.fileIds[0]} icon={profileIcon(group.id)} /><span className="pw-fill"><strong>{profileLabel(group.id, t)}</strong>
+                <small>{variants.slice(0, 2).map(item => item.slot.spec.name).filter((value, index, names) => names.indexOf(value) === index).join(" · ")}</small></span>
+                <div className="pw-group-progress"><div><strong>{group.generated} / {group.planned}</strong><State value={state} /></div>
+                  <progress max={Math.max(1, group.planned)} value={group.generated} aria-label={t("资产组进度", "Asset group progress")} /></div>
+                {group.fileIds.length > 1 && <span className="pw-thumbs pw-queue-thumbs">{group.fileIds.slice(1).map(id => <Thumb key={id} fileId={id} />)}</span>}
+              </summary>
+              <ul className="pw-rows pw-unit-body">{variants.map(item => <li className="pw-row" key={item.id}>
+                <Thumb fileId={item.artifact?.fileId} /><div className="pw-fill"><strong>{item.slot.spec.name}</strong><p>{item.slot.spec.variant.label}</p></div>
+                <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}
+                  query={new URLSearchParams([...reviewQuery, ["assetId", item.artifact.assetId], ["revisionId", item.artifact.revisionId]])}>
+                  {t("预览", "Preview")}</NextAction>}
+                {item.error != null && <code>{errorCode(item.error)}</code>}
+              </li>)}</ul>
+              {animation && <div className="pw-unit-body pw-queue-sample"><small>{t("组预览", "Group preview")}</small>
+                <FrameStrip artifact={animation} /></div>}
+            </details>;
+          })}
+          {filtered.length === 0 && <Empty message={t("没有匹配此状态的变体。", "No variants match this status.")} />}
+        </Panel>
+        <Panel title={t("执行记录", "Execution timeline")} icon="clipboard" description={t("批次关键事件 · 最新在上", "Batch events · Newest first")}>
+          {events.length ? <><Timeline events={events.slice(0, 6)} variants={summary.variants} previews />
+            {events.length > 6 && <details><summary>{t("查看更早的记录", "Show earlier events")} · {events.length - 6}</summary>
+              <Timeline events={events.slice(6)} variants={summary.variants} previews /></details>}</> :
+            <p>{t("等待 Worker 领取首个任务。", "Waiting for the worker to claim the first run.")}</p>}
+        </Panel>
+        <div className="pw-split pw-equal-panels">
+        <Panel title={t("批次历史", "Batch history")} icon="layers" className="pw-history">
+          <ul className="pw-rows">{summary.batches.map(item => <li className="pw-row" key={item.id}>
+            <Link className="pw-fill" aria-current={batch?.id === item.id ? "true" : undefined}
+              href={"?batchId=" + encodeURIComponent(item.id)}><Icon name={batch?.id === item.id ? "play" : "clock"} />{date(item.createdAt)} · {item.count} {t("变体", "variants")}</Link>
+            <State value={item.state} /></li>)}</ul>
+          {!summary.batches.length && <p>{t("暂无整项目批次，可在上方选择单次执行记录。", "No project batches yet. Select an individual run above.")}</p>}
+          {batch && <ul className="pw-rows">{summary.jobs.map(item => <li className="pw-row" key={item.id}>
+            <Link className="pw-fill" href={"?batchId=" + encodeURIComponent(batch.id) + "&runId=" + encodeURIComponent(item.id)}>
+              {t("子任务", "Run")} {item.ordinal + 1} · <code>{item.id}</code></Link><State value={item.state} /></li>)}</ul>}
+        </Panel>
+        <Panel title={t("待处理事项", "Follow-up items")} icon="list-check">
+          {summary.totals.pending > 0 && <div className="pw-callout"><strong>{summary.totals.pending} {t("项待验收", "pending review")}</strong>
+            <p>{t("检查已生成素材及其质量报告。", "Check the generated assets and their quality reports.")}</p></div>}
+          {summary.totals.failed > 0 && <div className="pw-callout"><strong>{summary.totals.failed} {t("项需要复检", "need a recheck")}</strong>
+            <p>{t("在验收中查看失败项与可恢复的范围。", "Open review to inspect failed assets and the repair scope.")}</p></div>}
+          {!summary.totals.pending && !summary.totals.failed && <p>{t("当前没有待处理的验收或修复。", "There are no pending reviews or repairs.")}</p>}
+          {summary.totals.generated > 0 && <NextAction section="review" query={reviewQuery}>{t("验收已生成素材", "Review generated assets")}</NextAction>}
+        </Panel>
+        </div>
+      </>}
+  </>;
+}

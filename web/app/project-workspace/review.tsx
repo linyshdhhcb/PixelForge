@@ -1,0 +1,358 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { SlotOutput } from "../../../src/contracts/asset-plan";
+import type { QualityReport } from "../../../src/contracts/library-view";
+import { AssetPreview } from "../asset-preview";
+import { copy } from "../prop-copy";
+import { RunQualityDetail } from "../run-quality-panel";
+import { studioCopy } from "../studio-copy";
+import { post } from "../workspace-api";
+import { WorkspaceIcon as Icon } from "../workspace-icon";
+import { media, useProjectWorkspace } from "./shell";
+import type { EditPlan, Revision, Variant } from "./types";
+import { Empty, errorCode, Metrics, NextAction, Notice, PageHeading, Panel, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "./ui";
+
+const primaryRaster = (revision?: Revision | null) =>
+  revision?.files.find(file => file.fileKey === "prop") ?? revision?.files.find(file => file.mime === "image/png");
+
+export function ReviewWorkspace() {
+  const { t, summary, offline } = useProjectWorkspace();
+  const { query, replace } = useProjectQuery();
+  const profile = query.get("profile") ?? "all";
+  const filter = query.get("status") ?? "all";
+  const form = query.get("form") ?? "all";
+  const [page, setPage] = useState(0);
+  const available = summary?.variants ?? [];
+  const filtered = available.filter(item => {
+    if (profile !== "all" && item.slot.spec.profile !== profile) return false;
+    if (form !== "all" && item.slot.spec.form !== form) return false;
+    if (filter === "pending") return item.hasCandidate || item.status === "pending";
+    if (filter === "editing") return Boolean(item.editing);
+    return filter === "all" || item.status === filter;
+  });
+  const assetId = query.get("assetId");
+  const slotId = query.get("slotId");
+  const chosen = available.find(item => assetId ? item.artifact?.assetId === assetId : slotId === item.id) ??
+    filtered.find(item => item.artifact) ?? filtered[0];
+  const selectedPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 12) - 1));
+  const chooseFilter = (filters: Record<string, string>) => {
+    setPage(0);
+    replace({ ...filters, assetId: null, slotId: null, revisionId: null, editId: null });
+  };
+  const quickFilters = <div className="pw-segments pw-review-filters" role="group" aria-label={t("验收筛选", "Review filter")}>
+    <button type="button" aria-pressed={filter === "pending"} onClick={() => chooseFilter({ status: filter === "pending" ? "all" : "pending" })}>
+      <Icon name="clock" />{t("待处理", "Pending")} {summary?.totals.pending ?? 0}</button>
+    <button type="button" aria-pressed={filter === "passed"} onClick={() => chooseFilter({ status: filter === "passed" ? "all" : "passed" })}>
+      <Icon name="check-round" />{t("已通过", "Approved")} {summary?.totals.passed ?? 0}</button>
+  </div>;
+  const queue = <>
+      <div className="pw-filter">
+        <label className="pw-field">{t("领域", "Domain")}<select name="domain" value={profile} onChange={event => chooseFilter({ profile: event.target.value })}>
+          <option value="all">{t("所有领域", "All domains")}</option>
+          {summary?.groups.map(group => <option key={group.id} value={group.id}>{profileLabel(group.id, t)}</option>)}
+        </select></label>
+        <label className="pw-field">{t("验收状态", "Review state")}<select name="status" value={filter} onChange={event => chooseFilter({ status: event.target.value })}>
+          <option value="all">{t("全部", "All")}</option><option value="pending">{t("待人工确认", "Awaiting adoption")}</option>
+          <option value="passed">{t("已通过", "Approved")}</option><option value="editing">{t("修改中", "Editing")}</option><option value="failed">{t("待复检", "Needs recheck")}</option>
+        </select></label>
+        <label className="pw-field">{t("形态", "Form")}<select name="form" value={form} onChange={event => chooseFilter({ form: event.target.value })}>
+          <option value="all">{t("全部", "All")}</option><option value="still">{t("静态", "Static")}</option><option value="clip">{t("动态", "Animated")}</option>
+          <option value="layout">{t("地图", "Maps")}</option><option value="tile">{t("瓦片", "Tiles")}</option>
+        </select></label>
+      </div>
+      {filtered.length ? <ul className="pw-review-list">{filtered.slice(selectedPage * 12, selectedPage * 12 + 12).map(item => <li key={item.id}>
+        <button type="button" className="pw-select-asset" aria-pressed={chosen?.id === item.id} onClick={() => {
+          replace({ assetId: item.artifact?.assetId ?? null, revisionId: item.artifact?.revisionId ?? null, slotId: item.artifact ? null : item.id, editId: null });
+        }}><Thumb fileId={item.artifact?.fileId} /><span className="pw-fill"><strong>{item.slot.spec.name}</strong><small>{item.slot.spec.variant.label}</small></span>
+          <State value={item.hasCandidate ? "candidate" : item.editing ? "running" : item.status} /></button>
+      </li>)}</ul> : <Empty message={summary ? t("没有可验收的匹配结果。", "No matching results to review.") : offline ? t("无法读取验收数据。", "Review data unavailable.") : t("正在读取验收队列…", "Loading review queue…")} />}
+      {filtered.length > 12 && <div className="pw-actions">
+        <button type="button" className="outline" disabled={!selectedPage} onClick={() => setPage(selectedPage - 1)}>{t("上一页", "Previous")}</button>
+        <span>{selectedPage + 1} / {Math.ceil(filtered.length / 12)}</span>
+        <button type="button" className="outline" disabled={(selectedPage + 1) * 12 >= filtered.length} onClick={() => setPage(selectedPage + 1)}>{t("下一页", "Next")}</button>
+      </div>}
+  </>;
+  return <>
+    <PageHeading icon="sparkles" title={t("预览与验收", "Preview and review")}>
+      {t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
+    </PageHeading>
+    {summary && <Metrics totals={summary.totals} />}
+    {chosen ? <ReviewDetail key={chosen.id} item={chosen} queue={queue} filters={quickFilters} /> :
+      <Panel title={t("验收队列", "Review queue")} icon="clipboard">{summary && quickFilters}{queue}</Panel>}
+  </>;
+}
+
+function ReviewDetail({ item, queue, filters }: { item: Variant; queue: ReactNode; filters: ReactNode }) {
+  const { t, locale, base, projectId, summary, refresh, localTools } = useProjectWorkspace();
+  const { query, replace } = useProjectQuery();
+  const output = item.artifact;
+  const asset = output ? base + "/assets/" + output.assetId : null;
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [request, setRequest] = useState<EditPlan | null>(null);
+  const instructionField = useRef<HTMLTextAreaElement>(null);
+  const [view, setView] = useState<"asset" | "scene">("asset");
+  const [message, setMessage] = useState("");
+  const [filterPolling, setPolling] = useState(true);
+  const runUrl = item.runId ? base + "/generation/asset-runs/" + item.runId : undefined;
+  const { data: qa, error: qaError } = useRemote<QualityReport>(runUrl ? runUrl + "/qa" : null, version);
+  const plans = useRemote<{ plans: EditPlan[] }>(asset ? asset + "/revision-plans" : null, version, filterPolling ? 2300 : 0);
+  const revisions = useRemote<{ revisions: Revision[] }>(asset ? asset + "/revisions" : null, version);
+  const explicit = query.get("editId");
+  const plan = plans.data?.plans.find(item => explicit && item.id === explicit) ?? request ??
+    plans.data?.plans.find(item => item.sourceRevisionId === output?.revisionId && item.state !== "draft");
+  const state = plans.data?.plans.find(item => item.id === plan?.id) ?? plan;
+  const candidate = state?.candidate ?? revisions.data?.revisions.find(revision => revision.status === "candidate" && revision.predecessorId === output?.revisionId);
+  const original = candidate ? revisions.data?.revisions.find(revision => revision.id === candidate.predecessorId) : null;
+  const selected = revisions.data?.revisions.find(revision => revision.id === query.get("revisionId") && revision.status === "approved");
+  const visibleFile = primaryRaster(selected)?.id ?? output?.fileId;
+  const preview = output?.preview;
+  const source = preview?.kind === "layers" ? output?.auxiliary?.find(entry => entry.key === "layers") ?? output : output;
+  const fileId = preview?.kind === "layers" ? source?.fileId : visibleFile;
+  const frameCount = preview?.kind === "animation" ? preview.frames.length : 1;
+  const localEdit = output && item.slot.spec.form !== "tile" && item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
+  const deliver = scopeQuery(summary);
+  const scene = summary?.variants.find(variant => variant.artifact && variant.slot.spec.form === "layout")?.artifact?.fileId ?? summary?.coverFileId;
+  const statuses = [
+    ["alert", summary?.variants.filter(variant => variant.status === "failed" || variant.status === "blocked").length ?? 0, t("待复检", "Needs recheck"), "recheck"],
+    ["edit", summary?.variants.filter(variant => variant.editing).length ?? 0, t("修改中", "Editing"), "editing"],
+    ["person", summary?.variants.filter(variant => variant.hasCandidate).length ?? 0, t("待人工确认", "Awaiting adoption"), "confirm"],
+  ] as const;
+  if (output) { deliver.set("assetId", output.assetId); deliver.set("revisionId", output.revisionId); }
+
+  useEffect(() => {
+    const active = state?.state === "queued" || state?.state === "running";
+    setPolling(active || !plans.data);
+    if (state?.candidate && !revisions.data?.revisions.some(item => item.id === state.candidate?.id)) {
+      setVersion(value => value + 1);
+    }
+  }, [state?.state, state?.candidate, plans.data, revisions.data]);
+
+  async function perform(action: () => Promise<void>) {
+    setBusy(true); setProblem("");
+    try { await action(); } catch (error) { setProblem(errorCode(error)); }
+    finally { setBusy(false); }
+  }
+
+  function previewRevision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!output || !asset) return;
+    const data = new FormData(event.currentTarget);
+    const region = data.get("bounded") ? Object.fromEntries(["x", "y", "width", "height"].map(key => [key, Number(data.get(key))])) : undefined;
+    void perform(async () => {
+      const targetColor = String(data.get("target-color") ?? "").trim();
+      const result = await post<EditPlan>(asset + "/revision-plans", {
+        sourceRevisionId: output.revisionId, instruction: data.get("instruction"), protect: data.get("protect"),
+        ...(targetColor && { targetColor }),
+        ...(region && { region }), ...(frameCount > 1 && { frames: [Number(data.get("first")), Number(data.get("last"))] }),
+      });
+      setRequest(result);
+      replace({ editId: result.id });
+    });
+  }
+
+  function confirm() {
+    if (!asset || !plan) return;
+    void perform(async () => {
+      const next = await post<EditPlan>(asset + "/revision-plans/" + plan.id + "/confirm", { digest: plan.digest });
+      setRequest(next);
+      if (instructionField.current) instructionField.current.value = "";
+      setVersion(value => value + 1); setPolling(true);
+    });
+  }
+
+  function decide(decision: "approve" | "reject") {
+    if (!asset || !output || !candidate) return;
+    void perform(async () => {
+      const result = await post<{ revision: Revision; affectedDependents: unknown[] }>(asset + "/reviews", {
+        revisionId: candidate.id, decision, expectedActiveRevisionId: output.revisionId,
+        reason: decision === "reject" ? "Retain original after comparison" : null,
+      });
+      setRequest(null);
+      if (state) replace({ editId: state.id, revisionId: decision === "approve" ? candidate.id : output.revisionId });
+      setMessage(decision === "approve"
+        ? t("候选已采用。受影响依赖数 " + result.affectedDependents.length, "Candidate adopted. Affected dependencies " + result.affectedDependents.length)
+        : t("已保留原版。", "Original retained."));
+      setVersion(value => value + 1); refresh();
+    });
+  }
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!asset || !output) return;
+    const file = new FormData(event.currentTarget).get("png");
+    if (!(file instanceof File) || !file.size || file.size > 700_000 || file.type !== "image/png") {
+      setProblem("validation_failed"); return;
+    }
+    await perform(async () => {
+      const png = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      await post(asset + "/revision-imports", { sourceRevisionId: output.revisionId, png });
+      setVersion(value => value + 1); refresh();
+    });
+  }
+
+  return <>
+    <div className="pw-panel pw-review-workbench">
+      <div className="pw-review-canvas">
+        <div className="pw-preview-toolbar">
+          <div className="pw-segments" role="group" aria-label={t("预览模式", "Preview mode")}>
+            <button type="button" aria-pressed={view === "asset" || !scene} onClick={() => setView("asset")}><Icon name="package" />{t("素材", "Asset")}</button>
+            {scene && <button type="button" aria-pressed={view === "scene"} onClick={() => setView("scene")}><Icon name="mountains" />{t("场景", "Scene")}</button>}
+          </div>
+          <State value={item.status} />
+        </div>
+        {view === "scene" && scene ? <figure className="pw-review-scene"><img src={media(projectId, scene)} alt={t("项目场景产物", "Project scene output")}
+          width={768} height={432} /></figure> : source && fileId ? <div className="pw-review-media"><AssetPreview key={fileId}
+          image={{ ...source, title: output!.title }} src={media(projectId, fileId)}
+          preview={preview} t={copy[locale]} studio={studioCopy[locale]} scrub /></div>
+          : <Empty message={t("这项变体还没有登记的产物。", "This variant has no registered output.")} />}
+      </div>
+      <Panel title={t("验收详情", "Review details")} icon="shield" id="quality" className="pw-review-inspector">
+        {filters}
+        <div className="pw-review-selected"><Thumb fileId={fileId} /><div>
+          <h3>{[item.slot.spec.name, item.slot.spec.variant.label].filter((value, index, labels) => labels.indexOf(value) === index).join(" · ")}</h3>
+          <p>{item.slot.spec.size} × {item.slot.spec.size} px
+            {preview?.kind === "animation" && ` · ${frameCount} ${t("帧", "frames")}`}
+            {item.slot.spec.variant.direction && " · " + item.slot.spec.variant.direction}</p>
+        </div></div>
+        <RunQualityDetail slot={{ id: item.slot.id, name: item.slot.spec.name, label: item.slot.spec.variant.label, artifact: output, error: item.error }}
+          quality={{ report: qa, failed: Boolean(qaError) }} t={copy[locale]} ui={studioCopy[locale]}
+          active={item.status === "running"} runUrl={runUrl} refresh={() => setVersion(value => value + 1)}
+          onRepair={run => replace({ runId: run.jobId, batchId: null, assetId: null })} />
+        {!localEdit && output && <p>{t("这类资产需要专用修改引擎。可在范围页调整需求并重新生成。", "This asset needs a specialized edit engine. Adjust the scope to regenerate it.")}</p>}
+        {localEdit && <section className="pw-review-editor">
+          <form className="pw-form" onSubmit={previewRevision} aria-busy={busy}>
+            <label className="pw-field">{t("修改要求", "Edit request")}
+              <textarea ref={instructionField} name="instruction" rows={3} required minLength={3} maxLength={1000} placeholder={t("例如，把绿色披风改成深蓝…", "For example, make the green cape navy…")} />
+            </label>
+            <details className="pw-editor-options"><summary>{t("保留要求与修改范围", "Preserve details and set edit bounds")}</summary>
+            <label className="pw-field">{t("保留要求", "Protect")}<input name="protect" maxLength={400}
+              placeholder={t("例如，保留帽子与轮廓…", "For example, keep the hat and silhouette…")} /></label>
+            <label className="pw-field">{t("固定目标色（可选）", "Exact target color (optional)")}
+              <input name="target-color" type="text" autoComplete="off" spellCheck={false} pattern="#[0-9a-fA-F]{6}" maxLength={7} placeholder="#164B9A" /></label>
+            <p>{t("当前变体 · 支持局部像素换色，保留透明通道与帧时长。", "Current variant · Local recoloring preserves alpha and frame timings.")}</p>
+            {frameCount > 1 && <div className="pw-filter">
+              <label className="pw-field">{t("起始帧", "First frame")}<input name="first" type="number" min={1} max={frameCount} defaultValue={1} required /></label>
+              <label className="pw-field">{t("结束帧", "Last frame")}<input name="last" type="number" min={1} max={frameCount} defaultValue={frameCount} required /></label>
+            </div>}
+            <details><summary>{t("限定像素区域", "Limit the pixel region")}</summary>
+              <label className="pw-check"><input name="bounded" type="checkbox" />{t("应用像素区域", "Use pixel region")}</label>
+              <div className="pw-filter">{(["x", "y", "width", "height"] as const).map(key => <label className="pw-field" key={key}>
+                {{ x: "X", y: "Y", width: t("宽度", "Width"), height: t("高度", "Height") }[key]}
+                <input name={key} type="number" min={key.length === 1 ? 0 : 1} max={1024}
+                  defaultValue={key.length === 1 ? 0 : preview?.frames[0]?.rect[key === "width" ? 2 : 3] ?? item.slot.spec.size} /></label>)}</div>
+            </details>
+            </details>
+            <button type="submit" className="primary" disabled={busy || state?.state === "running" || state?.state === "queued"}>
+              <Icon name="sparkles" />{t("交给 Agent 修改", "Edit with Agent")}</button>
+          </form>
+          {plan && state?.state === "draft" && <div className="pw-callout">
+            <strong>{plan.snapshot.instruction}</strong><p>{plan.snapshot.protect}</p>
+            <dl className="pw-facts">
+              <div><dt>{t("来源修订", "Source revision")}</dt><dd><code>{plan.sourceRevisionId}</code></dd></div>
+              <div><dt>{t("范围", "Scope")}</dt><dd>{[plan.snapshot.direction ?? "", plan.snapshot.action ?? "", plan.snapshot.frameCount + t(" 帧", " frames")].filter(Boolean).join(" · ")}</dd></div>
+              {plan.snapshot.targetColor && <div><dt>{t("固定目标色", "Exact target color")}</dt><dd><code>{plan.snapshot.targetColor}</code></dd></div>}
+              <div><dt>{t("依赖修订", "Dependencies")}</dt><dd>{plan.snapshot.dependencyIds.length}</dd></div>
+              <div><dt>{t("模型调用上限", "Model calls")}</dt><dd>{plan.snapshot.modelRuns}</dd></div>
+            </dl>
+            <button type="button" className="primary" disabled={busy} onClick={confirm}>{t("确认生成候选", "Confirm candidate generation")}</button>
+          </div>}
+        </section>}
+        {output && item.status === "passed" && <NextAction section="delivery" query={deliver} primary={false}>{t("进入交付", "Go to delivery")}</NextAction>}
+        {localTools && localEdit && frameCount === 1 && asset && output && <details className="pw-divider">
+          <summary>{t("外部编辑与导入", "External edit and import")}</summary>
+          <p><a href={media(projectId, output.fileId) + "/download?format=png"} download>{t("下载源 PNG", "Download source PNG")}</a></p>
+          <form className="pw-form" onSubmit={upload}><label className="pw-field">{t("选择相同画布的 PNG", "Choose PNG of the same dimensions")}
+            <input name="png" type="file" accept="image/png" required /></label>
+            <button type="submit" className="outline" disabled={busy}>{t("导入候选", "Import candidate")}</button>
+          </form></details>}
+        <details className="pw-divider pw-review-queue" open={query.has("status") || query.has("profile") ? true : undefined}>
+          <summary><Icon name="layers" />{t("验收队列", "Review queue")}</summary>{queue}
+        </details>
+      </Panel>
+    </div>
+    <Panel title={t("人工验收", "Manual review")} icon="person" className="pw-manual-review"
+      description={t("检查 Agent 修订结果并确认最终版本。", "Inspect Agent edits and confirm the final revision.")}>
+      <div className="pw-review-status">{statuses.map(([icon, value, label, status]) => <div key={status} data-status={status}>
+        <span><Icon name={icon} />{label}</span><strong>{value}</strong></div>)}</div>
+    </Panel>
+    {state && state.state !== "draft" && <div className="pw-notice" role="status">
+      <State value={state.state} /> <strong>{t("Agent 修改", "Agent revision")}</strong>
+      {state.jobId && ["failed", "needs_attention"].includes(state.state) && <button className="outline" type="button" disabled={busy} onClick={() => {
+        const charge = state.state === "needs_attention";
+        if (!charge || window.confirm(t("上次调用可能已计费，确认重试？", "The prior request may have been charged. Retry?"))) {
+          void perform(async () => { await post(base + "/jobs/" + state.jobId + "/retry", { acknowledgePossibleCharge: charge }); setPolling(true); setVersion(value => value + 1); });
+        }
+      }}>{t("重试修改", "Retry edit")}</button>}
+    </div>}
+    {(problem || errorCode(state?.error)) && <Notice code={problem || errorCode(state?.error)} />}
+    {message && <p className="pw-notice" role="status">{message}</p>}
+    {candidate && output && primaryRaster(candidate) && <Panel title={t("修订对比", "Compare revisions")} icon="layers" accent aside={<State value={candidate.status} />}>
+      <div className="pw-review-comparison">
+        <div><Compare key={candidate.id} output={output} original={primaryRaster(original)?.id ?? output.fileId} candidate={primaryRaster(candidate)!.id} /></div>
+        <div className="pw-review-decision">
+          <p>{candidate.technicalReport?.workspaceEdit?.machinePassed ? t("候选通过像素与格式复检", "Candidate passed pixel and format checks") : t("候选需要完成复检", "Candidate requires validation")}
+            {candidate.technicalReport?.workspaceEdit?.changedPixels ? " · " + candidate.technicalReport.workspaceEdit.changedPixels + t(" 个像素已修改", " pixels changed") : ""}</p>
+          {candidate.status === "candidate" && <div className="pw-actions">
+            <button type="button" className="primary" disabled={busy || !candidate.technicalReport?.workspaceEdit?.machinePassed}
+              onClick={() => decide("approve")}><Icon name="check" />{t("采用候选", "Adopt candidate")}</button>
+            <button type="button" className="outline" disabled={busy} onClick={() => decide("reject")}>{t("保留原版", "Keep original")}</button>
+            <button type="button" className="outline" disabled={busy} onClick={() => { setRequest(null); replace({ editId: null }); instructionField.current?.focus(); }}>{t("继续修改", "Continue editing")}</button>
+          </div>}
+          {candidate.status === "approved" && <NextAction section="delivery" query={new URLSearchParams([...scopeQuery(summary),
+            ["assetId", output.assetId], ["revisionId", candidate.id]])}>{t("交付采用的修订", "Deliver adopted revision")}</NextAction>}
+        </div>
+      </div>
+    </Panel>}
+    {output && <Link className="pw-inline-link" href={"/library?" + new URLSearchParams({ project: projectId, asset: output.assetId, revision: output.revisionId })}>{t("在资产库查看记录", "View in asset library")}</Link>}
+  </>;
+}
+
+function Compare({ output, original, candidate }: { output: SlotOutput; original: string; candidate: string }) {
+  const { t, projectId } = useProjectWorkspace();
+  const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [zoom, setZoom] = useState(4);
+  const [mobileVersion, setMobileVersion] = useState(0);
+  const frames = output.preview?.kind === "animation" ? output.preview.frames : [];
+  const current = frames[frame];
+  useEffect(() => {
+    if (!playing || !current) return;
+    const timer = setTimeout(() => setFrame(index => (index + 1) % frames.length), current.durationMs ?? 100);
+    return () => clearTimeout(timer);
+  }, [current, frames.length, playing]);
+  const [x, y, width, height] = current?.rect ?? [0, 0, output.width, output.height];
+  const factor = Math.min(zoom, Math.max(1, Math.floor(288 / Math.max(width, height))));
+  const style = {
+    width: width * factor, aspectRatio: `${width} / ${height}`,
+    backgroundSize: `${100 * output.width / width}% ${100 * output.height / height}%`,
+    backgroundPosition: `${width === output.width ? 0 : x / (output.width - width) * 100}% ${height === output.height ? 0 : y / (output.height - height) * 100}%`,
+  };
+  return <>
+    <div className="pw-segments pw-compare-switch" role="group" aria-label={t("对比版本", "Comparison version")}>
+      {[t("查看原版", "Show original"), t("查看候选", "Show candidate")].map((label, index) => <button key={label} type="button"
+        aria-pressed={mobileVersion === index} onClick={() => setMobileVersion(index)}>{label}</button>)}
+    </div>
+    <div className="pw-compare">{[[original, t("原版", "Original")], [candidate, t("Agent 候选", "Candidate")]].map(([id, label], index) =>
+      <figure key={label} className="pw-compare-image" data-mobile-visible={mobileVersion === index}><figcaption>{label}</figcaption>
+        <div className="pw-pixel-frame" role="img" aria-label={label} style={{ ...style, backgroundImage: `url("${media(projectId, id)}")` }} />
+      </figure>)}</div>
+    <div className="pw-filter">
+      <label className="pw-field">{t("同步缩放", "Shared zoom")}<select name="zoom" value={zoom} onChange={event => setZoom(Number(event.target.value))}>
+        {[1, 2, 4, 8].map(value => <option key={value} value={value}>{value}×</option>)}</select></label>
+      {frames.length > 1 && <><button type="button" className="outline" onClick={() => setPlaying(value => !value)}>
+        {playing ? t("暂停对比", "Pause comparison") : t("同步播放", "Play both")}</button>
+        <label className="pw-field pw-fill">{t("比较帧", "Compare frame")} {frame + 1}/{frames.length}
+          <input name="comparison-frame" type="range" min={0} max={frames.length - 1} value={frame}
+            onChange={event => { setPlaying(false); setFrame(Number(event.target.value)); }} /></label></>}
+    </div>
+  </>;
+}
