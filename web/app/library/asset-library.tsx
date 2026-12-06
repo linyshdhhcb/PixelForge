@@ -10,7 +10,15 @@ import { useWorkspace } from "../workspace-shell";
 import { AssetInspector } from "./asset-inspector";
 import { copy, families, familyLabel, formLabel, statusLabel, useLibraryRequest } from "./library-data";
 
-const filterKeys = ["q", "family", "form", "status", "tag", "page"] as const;
+const filterKeys = ["q", "family", "motion", "form", "status", "tag", "page"] as const;
+
+function libraryHref(query: URLSearchParams) {
+  return query.size ? "/library?" + query : "/library";
+}
+
+function validProject(value: string | null) {
+  return value && projectIdPattern.test(value) ? value : "";
+}
 
 function coverStyle(src: string, { width, height, rect: [x, y, w, h] }: LibraryCoverFrame) {
   return {
@@ -31,9 +39,10 @@ export function AssetLibrary() {
   const [refresh, setRefresh] = useState(0);
   const [projectRefresh, setProjectRefresh] = useState(0);
   const projects = useLibraryRequest<{ projects: Project[] }>("/api/v1/projects", projectRefresh);
-  const project = params.get("project") ?? projects.data?.projects[0]?.id ?? "";
-  const projectId = projectIdPattern.test(project) ? project : "";
-  const explicitAsset = params.get("asset");
+  const projectId = validProject(params.get("project"));
+  const explicitAsset = projectId ? params.get("asset") : null;
+  const catalogProject = explicitAsset && params.has("catalogProject")
+    ? validProject(params.get("catalogProject")) : projectId;
   const view = params.get("view") === "list" ? "list" : "grid";
   const filters = new URLSearchParams();
   for (const key of filterKeys) {
@@ -41,15 +50,17 @@ export function AssetLibrary() {
     if (value) filters.set(key, value);
   }
   const prefix = "/api/v1/projects/" + encodeURIComponent(projectId);
-  const results = useLibraryRequest<LibraryPageView>(projectId ? prefix + "/assets/search?" + filters : null, refresh);
-  const selection = explicitAsset ?? results.data?.assets[0]?.id;
+  const search = new URLSearchParams(filters);
+  if (catalogProject) search.set("projectId", catalogProject);
+  const results = useLibraryRequest<LibraryPageView>("/api/v1/assets/search?" + search, refresh);
   const listParams = new URLSearchParams(filters);
-  if (projectId) listParams.set("project", projectId);
+  if (catalogProject) listParams.set("project", catalogProject);
   if (view === "list") listParams.set("view", view);
-  const listUrl = "/library?" + listParams;
+  const listUrl = libraryHref(listParams);
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
   useEffect(() => {
-    if (!explicitAsset || !window.matchMedia("(max-width: 1000px)").matches) return;
+    if (!explicitAsset) return;
     const panel = document.getElementById("asset-detail");
     panel?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: "start" });
@@ -57,34 +68,21 @@ export function AssetLibrary() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const next = new URLSearchParams({ project: projectId });
+    const next = new URLSearchParams();
     if (view === "list") next.set("view", view);
     for (const [key, value] of new FormData(event.currentTarget)) {
       if (typeof value === "string" && value.trim()) next.set(key, value.trim());
     }
-    router.push("/library?" + next, { scroll: false });
+    router.push(libraryHref(next), { scroll: false });
   }
 
-  const hasFilters = filterKeys.some(key => key !== "page" && filters.has(key));
-  const reset = new URLSearchParams({ project: projectId });
+  const hasFilters = Boolean(catalogProject) || filterKeys.some(key => key !== "page" && filters.has(key));
+  const reset = new URLSearchParams();
   if (view === "list") reset.set("view", view);
 
   return <main className="pf-studio pf-studio-main pf-library">
     <header className="pf-library-header">
       <h1>{t.title}</h1>
-      <label className="pf-library-project">
-        <span className="pf-detail-sr">{t.project}</span><Icon name="folder" />
-        <select value={projectId} disabled={!projects.data}
-          onChange={event => {
-            const next = new URLSearchParams({ project: event.target.value });
-            if (view === "list") next.set("view", view);
-            router.push("/library?" + next);
-          }}>
-          <option value="">{t.choose}</option>
-          {projectId && !projects.data?.projects.some(entry => entry.id === projectId) && <option value={projectId}>{projectId}</option>}
-          {projects.data?.projects.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select>
-      </label>
       <Link className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
         <Icon name="upload" />{t.importRig}
       </Link>
@@ -92,12 +90,9 @@ export function AssetLibrary() {
     {projects.failed && <div className="pf-library-message"><p role="alert">{t.failed}</p>
       <button className="outline" type="button" onClick={() => setProjectRefresh(value => value + 1)}>{t.retry}</button>
     </div>}
-    {!projectId ? (!projects.failed && <div className="pf-library-panel pf-library-placeholder">
-      <Icon name="folder" /><p role="status">{!projects.data ? t.loading : projects.data.projects.length ? t.choose : t.noProjects}</p>
-      {projects.data && !projects.data.projects.length && <Link className="outline" href="/studio">{t.browseProjects}</Link>}
-    </div>) : <div className="pf-library-layout" data-inspecting={Boolean(explicitAsset)}>
-      <section className="pf-library-panel pf-library-results" aria-label={t.search}>
-        <form key={projectId + "?" + filters} className="pf-library-filters" onSubmit={submit}>
+    <div className="pf-library-layout" data-inspecting={Boolean(explicitAsset)}>
+      <section className="pf-library-results" aria-label={t.search}>
+        <form key={catalogProject + "?" + filters} className="pf-library-panel pf-library-filters" onSubmit={submit}>
           <div className="pf-library-search">
             <label>
               <span className="pf-detail-sr">{t.name}</span><Icon name="search" />
@@ -106,6 +101,15 @@ export function AssetLibrary() {
             <button className="outline" type="submit">{t.search}</button>
           </div>
           <div className="pf-library-facets">
+            <label>{t.project}<select name="project" defaultValue={catalogProject} disabled={!projects.data}>
+              <option value="">{t.allProjects}</option>
+              {catalogProject && !projects.data?.projects.some(entry => entry.id === catalogProject) &&
+                <option value={catalogProject}>{catalogProject}</option>}
+              {projects.data?.projects.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </select></label>
+            <label>{t.motion}<select name="motion" defaultValue={filters.get("motion") ?? ""}>
+              <option value="">{t.all}</option><option value="static">{t.stillMedia}</option><option value="animated">{t.animatedMedia}</option>
+            </select></label>
             <label>{t.family}<select name="family" defaultValue={filters.get("family") ?? ""}>
               <option value="">{t.all}</option>{families.map(family => <option key={family} value={family}>{familyLabel(family, locale)}</option>)}
             </select></label>
@@ -113,24 +117,24 @@ export function AssetLibrary() {
               <option value="">{t.all}</option>{(["still", "clip", "tile", "layout"] as const).map(form => <option key={form} value={form}>{t[form]}</option>)}
             </select></label>
             <label>{t.status}<select name="status" defaultValue={filters.get("status") ?? ""}>
-              <option value="">{t.all}</option>{(["approved", "candidate", "rejected", "empty"] as const).map(status => <option key={status} value={status}>{statusLabel(t, status)}</option>)}
+              <option value="">{t.all}</option>{(["approved", "candidate", "rejected"] as const).map(status => <option key={status} value={status}>{statusLabel(t, status)}</option>)}
             </select></label>
             <label>{t.tag}<input name="tag" maxLength={48} defaultValue={filters.get("tag") ?? ""} placeholder={t.all} /></label>
           </div>
         </form>
+        <div className="pf-library-panel pf-library-records">
         {results.failed ? <div className="pf-library-message"><p role="alert">{t.failed}</p>
           <button className="outline" type="button" onClick={() => setRefresh(value => value + 1)}>{t.retry}</button>
         </div> : !results.data ? <p role="status">{t.loading}</p> : <>
           <div className="pf-library-results-toolbar">
             <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {t.results}</p>
-            {hasFilters && <Link className="pf-library-clear" href={"/library?" + reset} scroll={false}>{t.clear}</Link>}
+            {hasFilters && <Link className="pf-library-clear" href={libraryHref(reset)} scroll={false}>{t.clear}</Link>}
             <div className="pf-library-view" role="group" aria-label={t.view}>
               {(["grid", "list"] as const).map(mode => {
                 const query = new URLSearchParams(params);
-                if (!query.has("project")) query.set("project", projectId);
                 if (mode === "grid") query.delete("view");
                 else query.set("view", mode);
-                return <Link className="outline" key={mode} href={"/library?" + query} scroll={false} prefetch={false}
+                return <Link className="outline" key={mode} href={libraryHref(query)} scroll={false} prefetch={false}
                   aria-current={view === mode ? "true" : undefined} aria-label={t[mode]} title={t[mode]}>
                   <Icon name={mode} />
                 </Link>;
@@ -140,28 +144,44 @@ export function AssetLibrary() {
           {results.data.assets.length ? <ul className="pf-library-grid" data-view={view}>
             {results.data.assets.map(asset => {
               const query = new URLSearchParams(listParams);
+              query.set("catalogProject", catalogProject || "all");
+              query.set("project", asset.projectId);
               query.set("asset", asset.id);
               const form = formLabel(t, asset.form);
-              const cover = asset.coverFileId ? prefix + "/media/" + encodeURIComponent(asset.coverFileId) : null;
+              const cover = asset.coverFileId ? "/api/v1/projects/" + encodeURIComponent(asset.projectId)
+                + "/media/" + encodeURIComponent(asset.coverFileId) : null;
+              const created = new Date(asset.createdAt);
+              const motion = asset.motion === "animated" ? t.animatedMedia : asset.motion === "static" ? t.stillMedia : null;
               return <li key={asset.id}>
-                <Link href={"/library?" + query} prefetch={false} scroll={false} aria-current={selection === asset.id ? "true" : undefined}>
+                <Link href={libraryHref(query)} prefetch={false} scroll={false} aria-current={explicitAsset === asset.id ? "true" : undefined}>
                   <span className="pf-library-art">
                     {cover && asset.coverFrame ? <span className="pf-library-poster" aria-hidden="true" style={coverStyle(cover, asset.coverFrame)} />
                       : cover ? <img alt="" width={192} height={144} loading="lazy" src={cover} />
                       : <Icon name="package" />}
-                    {selection === asset.id && <span className="pf-library-mark"><Icon name="check-round" /></span>}
+                    {motion && <span className="pf-library-motion" data-motion={asset.motion}>
+                      <Icon name={asset.motion === "animated" ? "play" : "image"} />{motion}
+                    </span>}
                   </span>
                   <span className="pf-library-card-copy">
                     <strong>{asset.name}</strong>
-                    <small>{familyLabel(asset.family, locale)}{form && " · " + form}</small>
-                    {view === "list" && <small className="pf-library-card-status">{statusLabel(t, asset.status)}</small>}
+                    <small title={asset.projectName}><Icon name="folder" />{asset.projectName}</small>
+                    {!Number.isNaN(created.getTime()) && <small>
+                      <Icon name="clock" /><time dateTime={asset.createdAt} title={t.date}>{dateFormat.format(created)}</time>
+                    </small>}
+                    <small className="pf-library-card-meta">
+                      <span>{familyLabel(asset.family, locale)}{form && " · " + form}</span>
+                      <span data-state={asset.status}>{statusLabel(t, asset.status)}</span>
+                    </small>
                   </span>
                 </Link>
               </li>;
             })}
-          </ul> : <p className="pf-library-placeholder">{t.empty}</p>}
+          </ul> : <div className="pf-library-placeholder">
+            <Icon name={hasFilters ? "search" : "package"} /><p>{hasFilters ? t.empty : t.noAssets}</p>
+            {!hasFilters && <Link className="outline" href="/studio">{t.browseProjects}</Link>}
+          </div>}
           {(results.data.page > 1 || results.data.page * results.data.limit < results.data.total) &&
-            <nav className="pf-library-pages" aria-label={t.title}>
+            <nav className="pf-library-pages" aria-label={t.pagination}>
               {results.data.page > 1 && <Link className="outline" href={"/library?" + new URLSearchParams({
                 ...Object.fromEntries(listParams), page: String(results.data.page - 1),
               })}>{t.previous}</Link>}
@@ -171,12 +191,10 @@ export function AssetLibrary() {
               })}>{t.next}</Link>}
             </nav>}
         </>}
+        </div>
       </section>
-      {selection ? <AssetInspector key={projectId + "/" + selection} prefix={prefix} projectId={projectId} id={selection} t={t}
-        back={listUrl} onChanged={() => setRefresh(value => value + 1)} />
-        : <aside className="pf-library-panel pf-library-inspector pf-library-placeholder">
-          <Icon name="image" /><p>{t.selectAsset}</p>
-        </aside>}
-    </div>}
+      {explicitAsset && <AssetInspector key={projectId + "/" + explicitAsset} prefix={prefix} projectId={projectId} id={explicitAsset} t={t}
+        back={listUrl} onChanged={() => setRefresh(value => value + 1)} />}
+    </div>
   </main>;
 }

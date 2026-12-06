@@ -1,9 +1,18 @@
 import { expect, test } from "@playwright/test";
 import { recentProject } from "./studio-fixture";
 
-test("资产库可以筛选、播放、对比修订并下载选中版本", async ({ page, isMobile }) => {
+test("资产库跨项目分页、筛选、预览动画、对比修订并下载", async ({ page, isMobile }, testInfo) => {
   const { id } = recentProject;
+  const another = { ...recentProject, id: "prj_gallery", name: "雾港图鉴" };
   const assetId = "ast_test_scout";
+  const details = { status: "approved", createdAt: "2026-12-05T09:30:00.000Z" };
+  const scout = { ...details, id: assetId, projectId: id, projectName: recentProject.name,
+    name: "发条侦察兵", family: "character", kind: "clip", form: "clip", motion: "animated", coverFileId: "fil_rev_new",
+    coverFrame: { width: 32, height: 16, rect: [0, 0, 16, 16] } };
+  const bottle = { ...details, id: "ast_glass", projectId: another.id, projectName: another.name,
+    name: "琥珀瓶", family: "item", kind: "consumable", form: "still", motion: "static", coverFileId: "fil_glass" };
+  const map = { ...details, id: "ast_map", projectId: another.id, projectName: another.name,
+    name: "雾港地图", family: "map", kind: "tilemap", form: "layout", motion: "static", coverFileId: "fil_map" };
   const revisions = ["rev_new", "rev_old"].map((revisionId, index) => ({
     id: revisionId, number: 2 - index, status: "approved", styleRevisionId: null, origin: "generation",
     payload: { action: "wave" }, payloadDigest: "a".repeat(64), technicalReport: null,
@@ -12,16 +21,17 @@ test("资产库可以筛选、播放、对比修订并下载选中版本", async
       { id: "meta_" + revisionId, role: "metadata", mime: "application/json", metadata: {} },
     ],
   }));
-  await page.route("**/api/v1/projects**", async route => {
+  await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/api/v1/projects") return route.fulfill({ json: { projects: [recentProject] } });
-    if (url.pathname.endsWith("/assets/search")) {
-      const match = url.searchParams.get("q") === "侦察" && url.searchParams.get("family") === "character" &&
-        url.searchParams.get("form") === "clip" && url.searchParams.get("status") === "approved";
-      return route.fulfill({ json: { total: match ? 1 : 0, page: 1, limit: 20,
-        assets: match ? [{ id: assetId, name: "发条侦察兵", family: "character",
-          kind: "clip", status: "approved", form: "clip", coverFileId: "fil_rev_new",
-          coverFrame: { width: 32, height: 16, rect: [0, 0, 16, 16] } }] : [] } });
+    if (url.pathname === "/api/v1/projects") return route.fulfill({ json: { projects: [recentProject, another] } });
+    if (url.pathname === "/api/v1/assets/search") {
+      const filter = url.searchParams;
+      const limit = 2;
+      const page = Number(filter.get("page") ?? 1);
+      const matching = [scout, bottle, map].filter(asset =>
+        (!filter.get("q") || asset.name.includes(filter.get("q")!)) &&
+        (["projectId", "family", "form", "status", "motion"] as const).every(key => !filter.get(key) || filter.get(key) === asset[key]));
+      return route.fulfill({ json: { total: matching.length, page, limit, assets: matching.slice((page - 1) * limit, page * limit) } });
     }
     if (url.pathname.includes("/media/meta_")) {
       return route.fulfill({ json: { preview: { kind: "animation", playback: "loop", frames: [
@@ -33,26 +43,51 @@ test("资产库可以筛选、播放、对比修订并下载选中版本", async
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
       return route.fulfill({ contentType: "image/png", body: png });
     }
+    if (url.pathname !== `/api/v1/projects/${id}/assets/${assetId}`) return route.fallback();
     return route.fulfill({ json: {
       asset: { id: assetId, name: "发条侦察兵", approvedRevisionId: revisions[0]!.id },
       revisions, tags: [], lineage: {},
     } });
   });
-  await page.goto(`/library?project=${id}`);
+  await page.goto("/library");
   await expect(page.getByRole("heading", { name: "资产库" })).toBeVisible();
+  const results = page.getByRole("region", { name: "检索资产" });
+  await expect(results.getByRole("status")).toHaveText("3 项资产");
+  const scoutCard = page.getByRole("link", { name: /发条侦察兵/ });
+  const bottleCard = page.getByRole("link", { name: /琥珀瓶/ });
+  await expect(scoutCard.getByText("动态", { exact: true })).toBeVisible();
+  await expect(bottleCard.getByText("静态", { exact: true })).toBeVisible();
+  await expect(bottleCard.getByText(another.name)).toBeVisible();
+  await expect(bottleCard.locator("time")).toHaveAttribute("datetime", details.createdAt);
+  await expect(page.locator("#asset-detail")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("library-catalog.png"), fullPage: true });
+  await page.getByRole("link", { name: "下一页" }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(page.getByRole("link", { name: /雾港地图/ })).toBeVisible();
+  await expect(scoutCard).toHaveCount(0);
+  await page.getByRole("link", { name: "上一页" }).click();
+  await expect(scoutCard).toBeVisible();
   const search = page.getByRole("searchbox", { name: "资产名称或 ID" });
+  await page.getByRole("combobox", { name: "所属项目" }).selectOption(another.id);
+  await page.getByRole("combobox", { name: "素材类型" }).selectOption("static");
+  await page.getByRole("button", { name: "检索资产" }).click();
+  await expect(results.getByRole("status")).toHaveText("2 项资产");
+  await expect(scoutCard).toHaveCount(0);
+  await page.getByRole("link", { name: "清除筛选" }).click();
+  await expect(scoutCard).toBeVisible();
   await search.fill("侦察");
+  await page.getByRole("combobox", { name: "素材类型" }).selectOption("animated");
   await page.getByRole("combobox", { name: "类别" }).selectOption("character");
   await page.getByRole("combobox", { name: "产物形态" }).selectOption("clip");
   await page.getByRole("combobox", { name: "状态" }).selectOption("approved");
   if (isMobile) await page.getByRole("button", { name: "检索资产" }).tap();
   else await search.press("Enter");
-  const results = page.getByRole("region", { name: "检索资产" });
   await expect(results.getByRole("status")).toHaveText(/1 项资产/);
   await page.getByRole("link", { name: "列表视图" }).click();
   await expect(page.locator(".pf-library-grid")).toHaveAttribute("data-view", "list");
   await page.getByRole("link", { name: /发条侦察兵/ }).click();
   await expect(page.getByRole("heading", { name: "发条侦察兵" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("project")).toBe(id);
   if (isMobile) await expect(results).toBeHidden();
   else await expect(results).toBeVisible();
   const scrubber = page.getByRole("slider", { name: "帧", exact: true });
@@ -75,12 +110,11 @@ test("资产库可以筛选、播放、对比修订并下载选中版本", async
   expect(fileResponse.ok()).toBe(true);
   expect(new URL(fileResponse.url()).searchParams.get("format")).toBe("gif");
   expect((await download).suggestedFilename()).toBe("pixelforge-rev_old.gif");
-  if (isMobile) {
-    await page.getByRole("link", { name: "返回资产库" }).click();
-    await expect(results).toBeVisible();
-    await expect(search).toHaveValue("侦察");
-    await expect(page.getByRole("combobox", { name: "类别" })).toHaveValue("character");
-  }
+  await page.getByRole("link", { name: "返回资产库" }).click();
+  await expect(results).toBeVisible();
+  await expect(search).toHaveValue("侦察");
+  await expect(page.getByRole("combobox", { name: "类别" })).toHaveValue("character");
+  await expect(page.getByRole("combobox", { name: "所属项目" })).toHaveValue("");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 

@@ -4,7 +4,7 @@ import { api } from "../workspace-api";
 export type Labels = typeof copy["en"] | typeof copy["zh-CN"];
 export const copy = {
   "zh-CN": {
-    title: "资产库", project: "项目", choose: "请选择项目", name: "资产名称或 ID", family: "类别",
+    title: "资产库", project: "所属项目", allProjects: "全部项目", name: "资产名称或 ID", family: "类别",
     status: "状态", tag: "标签", form: "产物形态", all: "全部", search: "检索资产", results: "项资产",
     empty: "当前条件没有匹配资产。", failed: "读取失败，请重试。", loading: "正在读取…", previous: "上一页",
     next: "下一页", back: "返回资产库", revision: "修订", compare: "对照修订", origin: "来源",
@@ -16,12 +16,13 @@ export const copy = {
     reviewFailed: "审核未保存。修订可能已变化，请重试。", style: "生效的风格合同", parameters: "资产规格与数据",
     layers: "下载图层 PNG", atlas: "下载图集 PNG",
     importRig: "导入骨骼模型", clear: "清除筛选", retry: "重试", grid: "网格视图", list: "列表视图",
-    view: "资产展示方式", selectAsset: "选择素材查看详情", noProjects: "还没有项目。创建项目后，已登记的素材会出现在这里。",
+    view: "资产展示方式", noAssets: "素材生成并登记后会出现在这里。", pagination: "资产分页",
+    motion: "素材类型", stillMedia: "静态", animatedMedia: "动态", date: "创建时间",
     browseProjects: "查看项目", fileUnavailable: "此修订的图片无法读取。", selectedRevision: "查看修订",
     revisionOptions: "修订与对比", noOlderRevision: "只有一个修订", tags: "管理标签",
   },
   en: {
-    title: "Asset library", project: "Project", choose: "Choose a project", name: "Asset name or ID", family: "Category",
+    title: "Asset library", project: "Project", allProjects: "All projects", name: "Asset name or ID", family: "Category",
     status: "Status", tag: "Tag", form: "Output type", all: "All", search: "Search assets", results: "assets",
     empty: "No assets match these filters.", failed: "Could not load the library. Try again.", loading: "Loading…", previous: "Previous",
     next: "Next", back: "Back to library", revision: "Revision", compare: "Compare revision", origin: "Origin",
@@ -33,7 +34,8 @@ export const copy = {
     reviewFailed: "Review could not be saved. The revision may have changed. Try again.", style: "Effective style contract", parameters: "Asset specification and data",
     layers: "Download layers PNG", atlas: "Download atlas PNG",
     importRig: "Import rigged model", clear: "Clear filters", retry: "Retry", grid: "Grid view", list: "List view",
-    view: "Asset view", selectAsset: "Select an asset to see its details", noProjects: "Assets appear here once you create a project and register its outputs.",
+    view: "Asset view", noAssets: "Generated assets appear here once registered.", pagination: "Asset pages",
+    motion: "Media type", stillMedia: "Static", animatedMedia: "Animated", date: "Created",
     browseProjects: "View projects", fileUnavailable: "The image for this revision could not be loaded.", selectedRevision: "Selected revision",
     revisionOptions: "Revisions and comparison", noOlderRevision: "Only one revision", tags: "Manage tags",
   },
