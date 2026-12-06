@@ -1,0 +1,142 @@
+import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
+import type { z } from "zod";
+import type { WorkspaceQuery } from "@/contracts/project-workspace";
+import { getProject } from "../catalog/catalog";
+import type { Db } from "../db/connection";
+import { DomainFailure } from "../errors";
+import { parseJson } from "../util";
+import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, type SlotCheckpoint } from "./asset-harness";
+import { listBatches, readBatch } from "./workspace-batches";
+
+type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
+type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string };
+type Registered = { id: string; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; file_id: string | null;
+  sha256: string | null; bytes: number | null; metadata_file_id: string | null; metadata_sha256: string | null; metadata_bytes: number | null };
+
+function outputs(db: Db, projectId: string, ids: string[]) {
+  const reports = db.all<Registered>(`WITH RECURSIVE descendants(id) AS (
+    SELECT value FROM json_each(:ids)
+    UNION
+    SELECT r.id FROM asset_revisions r JOIN descendants n ON r.predecessor_id = n.id
+      WHERE r.project_id = :p AND json_type(r.technical_report_json, '$.workspaceEdit') = 'object'
+  ) SELECT r.id, r.asset_id, r.status, r.number, r.predecessor_id,
+    json_extract(r.technical_report_json, '$.workspaceEdit') AS edit,
+    f.id AS file_id, f.blob_sha256 AS sha256, b.bytes, m.id AS metadata_file_id,
+    m.blob_sha256 AS metadata_sha256, mb.bytes AS metadata_bytes
+  FROM descendants d JOIN asset_revisions r ON r.id = d.id AND r.project_id = :p
+  JOIN assets a ON a.id = r.asset_id AND a.archived_at IS NULL
+  LEFT JOIN revision_files f ON f.id = (SELECT x.id FROM revision_files x JOIN blobs z ON z.sha256 = x.blob_sha256
+    WHERE x.revision_id = r.id AND z.mime = 'image/png' ORDER BY (x.role = 'normalized') DESC, x.idx LIMIT 1)
+  LEFT JOIN blobs b ON b.sha256 = f.blob_sha256
+  LEFT JOIN revision_files m ON m.revision_id = r.id AND m.file_key = 'metadata'
+  LEFT JOIN blobs mb ON mb.sha256 = m.blob_sha256
+  ORDER BY r.number`, { p: projectId, ids: JSON.stringify(ids) });
+  const byId = new Map(reports.map(row => [row.id, row]));
+  const children = new Map<string, Registered[]>();
+  for (const row of reports) {
+    if (!row.predecessor_id || !row.edit) continue;
+    const branch = children.get(row.predecessor_id) ?? [];
+    branch.push(row);
+    children.set(row.predecessor_id, branch);
+  }
+  return { byId, children };
+}
+
+function applyRevision(output: SlotOutput, revision: Registered): SlotOutput {
+  if (output.revisionId === revision.id) return output;
+  return { ...output, revisionId: revision.id, fileId: revision.file_id!, sha256: revision.sha256!, bytes: revision.bytes!,
+    metadataFileId: revision.metadata_file_id ?? undefined, metadataSha256: revision.metadata_sha256 ?? undefined,
+    metadataBytes: revision.metadata_bytes ?? undefined };
+}
+
+const counters = (): Counts => ({ planned: 0, generated: 0, passed: 0, pending: 0, failed: 0 });
+
+export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQuery>) {
+  const { project, plan: latest, runs } = readProjectWorkspace(db, projectId);
+  const batches = listBatches(db, projectId, false);
+  const requestedRun = query.runId ? db.get<{ id: string; request_json: string; state: string; created_at: string; batchId: string | null }>(`
+    SELECT j.id, j.request_json, j.state, j.created_at, b.batch_id AS batchId FROM jobs j
+      LEFT JOIN workspace_batch_jobs b ON b.job_id = j.id
+      WHERE j.id = :id AND j.project_id = :project AND j.kind = 'generation' AND (json_extract(j.request_json, '$.type') IS NULL OR json_extract(j.request_json, '$.type') = 'asset-plan/1')`,
+    { id: query.runId, project: projectId }) : undefined;
+  if (query.runId && !requestedRun) throw new DomainFailure("not_found", "Run not found in this project.");
+  if (query.batchId && requestedRun && query.batchId !== requestedRun.batchId) {
+    throw new DomainFailure("not_found", "The run is outside this batch.");
+  }
+  const batchId = query.batchId ?? requestedRun?.batchId ??
+    (!query.runId && !query.planId && batches[0] && (!runs[0] || batches[0].createdAt >= runs[0].createdAt || runs[0].id ===
+      db.get<{ job_id: string }>("SELECT job_id FROM workspace_batch_jobs WHERE batch_id = :id ORDER BY ordinal DESC LIMIT 1",
+        { id: batches[0].id })?.job_id) ? batches[0].id : null);
+  const batch = batchId ? readBatch(db, projectId, batchId) : null;
+  const run = requestedRun ?? (!batch ? runs.find(item => item.planId && (!query.planId || query.planId === item.planId)) : undefined);
+  const planId = query.planId ?? batch?.snapshot.selections[0]?.planId ??
+    (requestedRun ? AssetRunRequest.safeParse(JSON.parse(requestedRun.request_json)).data?.planId : (run && "planId" in run ? run.planId : latest?.planId));
+  const plan = planId ? { planId, ...lookupAssetPlan(db, projectId, planId) } : null;
+  const scopeRun = run ? db.get<{ request_json: string }>("SELECT request_json FROM jobs WHERE id = :id", { id: run.id }) : null;
+  const runInput = AssetRunRequest.safeParse(parseJson(scopeRun?.request_json)).data;
+  const jobs = batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: null, stage: null }] : []);
+  const logical = batch?.snapshot.logical ?? (plan?.plan.slots
+    .filter(slot => slot.requirement !== "excluded" && (!runInput || runInput.slots.includes(slot.id)))
+    .map(slot => ({ id: slot.id, planId: plan.planId, slot, ordinal: 0, automatic: false })) ?? []);
+  const jobIds = jobs.map(job => job.id);
+  const rows = db.all<Part>(`SELECT job_id, part_key, processed_json, error_json, remote_state FROM job_parts
+    WHERE job_id IN (SELECT value FROM json_each(:jobs))`, { jobs: JSON.stringify(jobIds) });
+  const parts = new Map(rows.map(row => [`${row.job_id}/${row.part_key}`, row]));
+  const picked = new Map(jobs.map(job => [job.ordinal, job]));
+  const stopped = jobs.find(job => ["failed", "cancelled", "needs_attention"].includes(job.state));
+  const records = logical.map(logicalSlot => {
+    const job = picked.get(logicalSlot.ordinal);
+    const part = job && parts.get(`${job.id}/${logicalSlot.slot.id}`);
+    return { ...logicalSlot, job, part, original: parseJson<SlotCheckpoint>(part?.processed_json)?.output ?? null };
+  });
+  const { byId, children } = outputs(db, projectId, records.flatMap(row => row.original?.revisionId ? [row.original.revisionId] : []));
+  const editing = new Set(db.all<{ asset_id: string }>(`SELECT p.asset_id FROM workspace_revision_plans p JOIN jobs j ON j.id = p.job_id
+    WHERE p.project_id = :p AND j.state IN ('queued', 'running')`, { p: projectId }).map(row => row.asset_id));
+  const totals = counters();
+  const groupIndex = new Map<string, Counts & { id: PlanSlot["spec"]["profile"]; fileIds: string[] }>();
+  const variants = records.map(({ id, planId: originPlan, slot, job, part, original, automatic, ordinal }) => {
+    const first = original && byId.get(original.revisionId);
+    let approved: Registered | null = first?.status === "approved" ? first : null;
+    let hasCandidate = false;
+    const queue = first ? [first] : [];
+    for (const revision of queue) {
+      if (revision.status === "approved" && (!approved || revision.number >= approved.number)) approved = revision;
+      if (revision.status === "candidate") hasCandidate = true;
+      queue.push(...(children.get(revision.id) ?? []));
+    }
+    const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
+    const status = artifact ? approved ? "passed" : "pending" : part?.error_json || job?.state === "failed" ? "failed"
+      : batch?.state === "cancelled" || job?.state === "cancelled" ? "cancelled"
+      : slot.blockedBy.length || batch?.state === "blocked" && !job || stopped && ordinal > stopped.ordinal ? "blocked"
+      : job?.state === "running" ? "running" : "queued";
+    const group = groupIndex.get(slot.spec.profile) ?? { ...counters(), id: slot.spec.profile, fileIds: [] };
+    groupIndex.set(slot.spec.profile, group);
+    for (const count of [totals, group]) {
+      count.planned++;
+      if (artifact) count.generated++;
+      if (status === "passed") count.passed++;
+      if (status === "pending" || hasCandidate) count.pending++;
+      if (status === "failed" || status === "blocked") count.failed++;
+    }
+    if (artifact && group.fileIds.length < 4 && !group.fileIds.includes(artifact.fileId)) group.fileIds.push(artifact.fileId);
+    return { id, planId: originPlan, slot, status, artifact, originalRevisionId: original?.revisionId ?? null, hasCandidate, editing: Boolean(artifact && editing.has(artifact.assetId)), automatic,
+      runId: job?.id ?? null, error: parseJson(part?.error_json) };
+  });
+  const events = db.all<{ seq: number; kind: string; slot_id: string | null; details_json: string | null; created_at: string }>(`
+    SELECT seq, kind, slot_id, details_json, created_at FROM asset_plan_events
+    WHERE job_id IN (SELECT value FROM json_each(:jobs)) ORDER BY seq DESC LIMIT 30`, { jobs: JSON.stringify(jobIds) })
+    .map((row): RunEvent => ({ seq: row.seq, kind: row.kind, slotId: row.slot_id, details: parseJson(row.details_json), createdAt: row.created_at }));
+  const cover = db.get<{ id: string }>(`SELECT f.id FROM assets a JOIN revision_files f ON f.revision_id = a.approved_revision_id
+    JOIN blobs b ON b.sha256 = f.blob_sha256 WHERE a.project_id = :p AND a.archived_at IS NULL AND b.mime = 'image/png'
+    AND EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id AND t.tag = 'cover') ORDER BY a.updated_at DESC LIMIT 1`, { p: projectId });
+  const running = Boolean(batch && ["queued", "running"].includes(batch.state)) || jobs.some(job => ["running", "queued"].includes(job.state));
+  const next = !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
+    : totals.pending ? "review" : totals.passed ? "delivery" : "production";
+  return { project, latest, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
+    batch: batch && { id: batch.id, state: batch.state, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
+      reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },
+    batches, jobs, runs, variants, groups: [...groupIndex.values()],
+    totals, events, coverFileId: cover?.id ?? null, running, next };
+}
+
+export type WorkspaceSummary = ReturnType<typeof workspaceSummary>;

@@ -1,0 +1,288 @@
+import type { z } from "zod";
+import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
+import type { BatchSelection } from "@/contracts/project-workspace";
+import { canonicalDigest } from "@/domain/canonical-json";
+import { getProject } from "../catalog/catalog";
+import type { Db } from "../db/connection";
+import { DomainFailure, toDomainError } from "../errors";
+import type { WorkerDeps } from "../jobs/context";
+import { currentObservation, newTraceId, observe } from "../observability";
+import { executionById } from "../runtime-settings";
+import { iso, newId, parseJson } from "../util";
+import { AssetRunRequest, lookupAssetPlan, requestPlanRun, resolvePlanSelection, type SlotCheckpoint } from "./asset-harness";
+
+interface Chunk {
+  planId: string;
+  digest: string;
+  slotIds: string[];
+  external: Record<string, number>;
+  modelRuns: number;
+  outputBytes: number;
+}
+
+interface Snapshot {
+  styleRevisionId: string;
+  executionId: string | null;
+  selections: { planId: string; slotIds: string[] }[];
+  logical: { id: string; planId: string; slot: PlanSlot; automatic: boolean; ordinal: number }[];
+  chunks: Chunk[];
+  estimatedModelRuns: number;
+  reservedModelRuns: number;
+  reservedBytes: number;
+}
+
+interface BatchRow {
+  id: string;
+  project_id: string;
+  digest: string;
+  snapshot_json: string;
+  state: "draft" | "confirmed" | "cancelled";
+  public_proxy: number;
+  trace_id: string;
+  last_error_json: string | null;
+  created_at: string;
+  confirmed_at: string | null;
+}
+
+function rowFor(db: Db, projectId: string, batchId: string) {
+  const row = db.get<BatchRow>("SELECT * FROM workspace_batches WHERE id = :id AND project_id = :project",
+    { id: batchId, project: projectId });
+  if (!row) throw new DomainFailure("not_found", "Production batch not found in this project.");
+  return row;
+}
+
+function jobsFor(db: Db, batchId: string) {
+  return db.all<{ ordinal: number; id: string; state: string; stage: string; error_json: string | null }>(
+    `SELECT b.ordinal, j.id, j.state, j.stage, j.error_json FROM workspace_batch_jobs b JOIN jobs j ON j.id = b.job_id
+      WHERE b.batch_id = :id ORDER BY b.ordinal`, { id: batchId });
+}
+
+function summaryState(row: BatchRow, jobs: ReturnType<typeof jobsFor>, count: number) {
+  if (row.state !== "confirmed") return row.state;
+  if (jobs.some(job => job.state === "queued" || job.state === "running")) return "running";
+  if (row.last_error_json || jobs.some(job => ["failed", "needs_attention", "cancelled"].includes(job.state))) return "blocked";
+  return jobs.length === count ? "succeeded" : "queued";
+}
+
+export function readBatch(db: Db, projectId: string, batchId: string) {
+  const row = rowFor(db, projectId, batchId);
+  const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+  const jobs = jobsFor(db, batchId);
+  return {
+    id: row.id, digest: row.digest, traceId: row.trace_id, createdAt: row.created_at, confirmedAt: row.confirmed_at,
+    state: summaryState(row, jobs, snapshot.chunks.length), error: parseJson(row.last_error_json), snapshot,
+    jobs: jobs.map(job => ({ ordinal: job.ordinal, id: job.id, state: job.state, stage: job.stage, error: parseJson(job.error_json) })),
+  };
+}
+
+export function listBatches(db: Db, projectId: string, drafts = true) {
+  getProject(db, projectId);
+  return db.all<BatchRow>(`SELECT * FROM workspace_batches WHERE project_id = :project
+    AND (:drafts = 1 OR state <> 'draft') ORDER BY created_at DESC, rowid DESC LIMIT 30`,
+    { project: projectId, drafts: drafts ? 1 : 0 }).map(row => {
+    const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+    return { id: row.id, createdAt: row.created_at, state: summaryState(row, jobsFor(db, row.id), snapshot.chunks.length),
+      count: snapshot.logical.length, planIds: snapshot.selections.map(item => item.planId) };
+  });
+}
+
+export function createBatch(studio: WorkerDeps, projectId: string, input: z.infer<typeof BatchSelection>, publicProxy: boolean) {
+  getProject(studio.db, projectId);
+  const selections = [...input.selections].sort((a, b) => a.planId.localeCompare(b.planId));
+  if (new Set(selections.map(item => item.planId)).size !== selections.length) {
+    throw new DomainFailure("validation_failed", "Select each source plan once.");
+  }
+
+  const chunks: Chunk[] = [];
+  let estimatedModelRuns = 0;
+  const logical: Snapshot["logical"] = [];
+  const logicalIds = new Set<string>();
+  let styleRevisionId: string | undefined;
+  let executionId: string | null = null;
+
+  for (const selection of selections) {
+    const { view, slots } = resolvePlanSelection(studio.db, projectId, selection);
+    const { plan } = view;
+    if (styleRevisionId && (styleRevisionId !== plan.styleRevisionId || executionId !== view.executionId || !executionId)) {
+      throw new DomainFailure("revision_conflict", "Source plans must use the same frozen style and execution settings.");
+    }
+    styleRevisionId = plan.styleRevisionId;
+    executionId = view.executionId;
+    if (executionId) executionById(studio, executionId, publicProxy);
+
+    const requested = new Set(selection.slotIds);
+    const owners = new Map<string, number>();
+    const maxVariants = Math.min(24, plan.budget.maxVariants);
+    const newChunk = (): Chunk => ({ planId: selection.planId, digest: plan.digest, slotIds: [], external: {}, modelRuns: 0, outputBytes: 0 });
+    let chunk = newChunk();
+    function reserve() {
+      if (!chunk.slotIds.length) return;
+      estimatedModelRuns += chunk.modelRuns;
+      chunk.modelRuns = Math.min(plan.budget.maxModelRuns, chunk.modelRuns * 2);
+      chunks.push(chunk);
+    }
+    for (const slot of slots) {
+      const engine = slot.engine!;
+      if (engine.modelRuns > plan.budget.maxModelRuns || engine.outputBytes > plan.budget.maxOutputBytes) {
+        throw new DomainFailure("budget_exceeded", "A variant exceeds its plan budget. Replan the variant.", { slotId: slot.id });
+      }
+      if (chunk.slotIds.length >= maxVariants || chunk.modelRuns + engine.modelRuns > plan.budget.maxModelRuns ||
+          chunk.outputBytes + engine.outputBytes > plan.budget.maxOutputBytes) {
+        reserve();
+        chunk = newChunk();
+      }
+      const id = `${slot.spec.profile}/${slot.id}`;
+      if (logicalIds.has(id)) {
+        throw new DomainFailure("validation_failed", "Selected plans overlap on a logical variant. Select one version of that variant.", { slotId: slot.id });
+      }
+      logicalIds.add(id);
+      const ordinal = chunks.length;
+      for (const dependency of slot.dependencies) {
+        const owner = owners.get(dependency);
+        if (owner === undefined) throw new DomainFailure("coverage_incomplete", "The plan dependency order is invalid.");
+        if (owner !== ordinal) chunk.external[dependency] = owner;
+      }
+      owners.set(slot.id, ordinal);
+      logical.push({ id, planId: selection.planId, slot, ordinal, automatic: !requested.has(slot.id) });
+      chunk.slotIds.push(slot.id);
+      chunk.modelRuns += engine.modelRuns;
+      chunk.outputBytes += engine.outputBytes;
+    }
+    reserve();
+  }
+  if (!styleRevisionId || !chunks.length || logical.length > 384 || chunks.length > 64) {
+    throw new DomainFailure("budget_exceeded", "A batch can hold at most 384 variants and 64 production runs.");
+  }
+  if (publicProxy && chunks.length > 1) throw new DomainFailure("capability_missing", "Multi-run batches are available in the local workspace.");
+  const snapshot: Snapshot = {
+    styleRevisionId, executionId, chunks, logical,
+    selections: selections.map(item => ({ planId: item.planId, slotIds: [...new Set(item.slotIds)].sort() })),
+    estimatedModelRuns,
+    reservedModelRuns: chunks.reduce((sum, chunk) => sum + chunk.modelRuns, 0),
+    reservedBytes: chunks.reduce((sum, chunk) => sum + Math.max(1024, chunk.outputBytes), 0),
+  };
+  const digest = canonicalDigest(snapshot);
+  const id = newId("bat");
+  const row = studio.db.transaction(() => {
+    studio.db.run(`INSERT INTO workspace_batches (id, project_id, digest, snapshot_json, state, public_proxy, trace_id, created_at)
+      VALUES (:id, :project, :digest, :snapshot, 'draft', :publicProxy, :trace, :now)
+      ON CONFLICT(project_id, digest) DO NOTHING`,
+    { id, project: projectId, digest, snapshot: JSON.stringify(snapshot), publicProxy: publicProxy ? 1 : 0,
+      trace: currentObservation()?.fields.traceId ?? newTraceId(), now: iso(studio.clock.now()) });
+    return studio.db.get<{ id: string }>("SELECT id FROM workspace_batches WHERE project_id = :p AND digest = :d", { p: projectId, d: digest })!;
+  });
+  return readBatch(studio.db, projectId, row.id);
+}
+
+function assertBatchAccess(studio: WorkerDeps, row: BatchRow, publicProxy: boolean) {
+  if (!publicProxy) return;
+  const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+  if (!row.public_proxy || snapshot.chunks.length > 1) throw new DomainFailure("capability_missing", "This batch requires the local workspace.");
+  if (snapshot.executionId) executionById(studio, snapshot.executionId, true);
+}
+
+export function confirmBatch(studio: WorkerDeps, projectId: string, batchId: string, digest: string, publicProxy: boolean) {
+  studio.db.transaction(() => {
+    const row = rowFor(studio.db, projectId, batchId);
+    assertBatchAccess(studio, row, publicProxy);
+    if (row.digest !== digest || row.state === "cancelled") throw new DomainFailure("revision_conflict", "Preview the current batch before confirming.");
+    if (row.state === "confirmed") return;
+    const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+    if (getProject(studio.db, projectId).activeStyleRevisionId !== snapshot.styleRevisionId) {
+      throw new DomainFailure("revision_conflict", "The active style changed. Replan and preview the new scope.");
+    }
+    studio.db.run("UPDATE workspace_batches SET state = 'confirmed', confirmed_at = :now WHERE id = :id",
+      { id: batchId, now: iso(studio.clock.now()) });
+    observe("batch.confirmed", { batchId, slots: snapshot.logical.length, modelRuns: snapshot.reservedModelRuns, outputBytes: snapshot.reservedBytes });
+  });
+  attemptSchedule(studio, batchId);
+  return readBatch(studio.db, projectId, batchId);
+}
+
+function scheduleBatch(studio: WorkerDeps, batchId: string) {
+  studio.db.transaction(() => {
+    const db = studio.db;
+    const row = db.get<BatchRow>("SELECT * FROM workspace_batches WHERE id = :id AND state = 'confirmed'", { id: batchId });
+    if (!row || row.last_error_json) return;
+    const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+    const jobs = jobsFor(db, batchId);
+    if (jobs.some(job => job.state !== "succeeded")) return;
+    const chunk = snapshot.chunks[jobs.length];
+    if (!chunk) return;
+    const upstreamJobs = Object.fromEntries(Object.entries(chunk.external).map(([slotId, ordinal]) => [slotId, jobs[ordinal]!.id]));
+    for (const [slotId, jobId] of Object.entries(upstreamJobs)) upstreamOutput(db, row.project_id, jobId, chunk.planId, slotId);
+    const { job } = requestPlanRun(studio, row.project_id, chunk, `batch:${batchId}:${jobs.length}`, Boolean(row.public_proxy),
+        { upstreamJobs, outputBytes: Math.max(1024, chunk.outputBytes), traceId: row.trace_id });
+      db.run("INSERT INTO workspace_batch_jobs (batch_id, project_id, ordinal, job_id) VALUES (:batch, :p, :ordinal, :job)",
+        { batch: batchId, p: row.project_id, ordinal: jobs.length, job: job.id });
+
+  });
+}
+
+function attemptSchedule(studio: WorkerDeps, batchId: string) {
+  try {
+    scheduleBatch(studio, batchId);
+  } catch (error) {
+    const failure = toDomainError(error);
+    if (failure.code === "budget_exceeded" && failure.message === "The trial job queue is full") return;
+    studio.db.run("UPDATE workspace_batches SET last_error_json = :error WHERE id = :id AND state = 'confirmed'",
+      { id: batchId, error: JSON.stringify(failure.toJSON()) });
+    const row = studio.db.get<BatchRow>("SELECT * FROM workspace_batches WHERE id = :id", { id: batchId });
+    if (row) studio.telemetry.write("system", "job.failed", { projectId: row.project_id, traceId: row.trace_id },
+      { batchId, code: failure.code, stage: "prepare" }, "error");
+  }
+}
+
+export function scheduleWorkspaceBatches(studio: WorkerDeps) {
+  const pending = studio.db.all<{ id: string }>(`SELECT b.id FROM workspace_batches b
+    WHERE b.state = 'confirmed' AND b.last_error_json IS NULL
+      AND json_array_length(b.snapshot_json, '$.chunks') > (SELECT COUNT(*) FROM workspace_batch_jobs j WHERE j.batch_id = b.id)
+      AND NOT EXISTS (SELECT 1 FROM workspace_batch_jobs x JOIN jobs j ON j.id = x.job_id WHERE x.batch_id = b.id AND j.state <> 'succeeded')
+    ORDER BY b.confirmed_at LIMIT 16`);
+  for (const batch of pending) attemptSchedule(studio, batch.id);
+}
+
+export function changeBatch(studio: WorkerDeps, projectId: string, batchId: string, action: "cancel" | "retry", publicProxy: boolean, acknowledgePossibleCharge = false) {
+  studio.db.transaction(() => {
+    const row = rowFor(studio.db, projectId, batchId);
+    assertBatchAccess(studio, row, publicProxy);
+    const jobs = jobsFor(studio.db, batchId);
+    if (row.state === "draft" || (action === "cancel" && row.state !== "confirmed")) {
+      throw new DomainFailure("validation_failed", "Confirm the batch before changing production state.");
+    }
+    if (action === "cancel") {
+      if (summaryState(row, jobs, (JSON.parse(row.snapshot_json) as Snapshot).chunks.length) === "succeeded") {
+        throw new DomainFailure("validation_failed", "This batch has already finished.");
+      }
+      studio.db.run("UPDATE workspace_batches SET state = 'cancelled' WHERE id = :id", { id: batchId });
+      for (const job of jobs) if (["queued", "running", "needs_attention"].includes(job.state)) studio.queue.requestCancel(projectId, job.id);
+    } else {
+      const failed = jobs.find(job => ["cancelled", "failed", "needs_attention"].includes(job.state));
+      if (row.state === "cancelled" && jobs.some(job => job.state === "running")) {
+        throw new DomainFailure("validation_failed", "Wait for the worker to acknowledge cancellation before resuming.");
+      }
+      if (!failed && !row.last_error_json && row.state !== "cancelled") {
+        throw new DomainFailure("validation_failed", "No stopped run is available to retry.");
+      }
+      if (failed) studio.queue.retry(projectId, failed.id, { acknowledgePossibleCharge, resumeCancelled: true });
+      studio.db.run("UPDATE workspace_batches SET last_error_json = NULL, state = 'confirmed' WHERE id = :id", { id: batchId });
+    }
+  });
+  observe("batch.changed", { batchId, outcome: action === "retry" ? "started" : "cancelled" });
+  if (action === "retry") attemptSchedule(studio, batchId);
+  return readBatch(studio.db, projectId, batchId);
+}
+
+export function upstreamOutput(db: Db, projectId: string, sourceJobId: string, planId: string, slotId: string): SlotOutput {
+  const row = db.get<{ request_json: string; processed_json: string | null }>(`SELECT j.request_json, p.processed_json
+    FROM jobs j JOIN job_parts p ON p.job_id = j.id WHERE j.id = :job AND j.project_id = :project
+    AND j.state = 'succeeded' AND p.part_key = :slot AND p.remote_state = 'completed'`, { job: sourceJobId, project: projectId, slot: slotId });
+  const input = AssetRunRequest.safeParse(parseJson(row?.request_json));
+  const output = parseJson<SlotCheckpoint>(row?.processed_json)?.output;
+  const registered = output && db.get("SELECT 1 FROM asset_revisions WHERE id = :id AND project_id = :project AND status = 'approved'",
+    { id: output.revisionId, project: projectId });
+  if (!input.success || input.data.planId !== planId || !input.data.slots.includes(slotId) || !output || !registered) {
+    throw new DomainFailure("coverage_incomplete", "The frozen upstream variant has no approved output.", { slotId });
+  }
+  return output;
+}

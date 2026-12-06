@@ -496,10 +496,10 @@ export class JobQueue {
    * Nova tentativa explícita. Partes com envio incerto só voltam a ser enviadas
    * se o artista reconhecer a possível nova cobrança.
    */
-  retry(projectId: string, jobId: string, opts: { acknowledgePossibleCharge?: boolean } = {}): JobRow {
+  retry(projectId: string, jobId: string, opts: { acknowledgePossibleCharge?: boolean; resumeCancelled?: boolean } = {}): JobRow {
     return this.db.transaction(() => {
       const job = this.getForProject(projectId, jobId);
-      if (job.state !== "failed" && job.state !== "needs_attention") {
+      if (job.state !== "failed" && job.state !== "needs_attention" && !(opts.resumeCancelled && job.state === "cancelled")) {
         throw new DomainFailure("validation_failed", tx(`Job em estado ${job.state} não pode ser retomado`, `A job in state ${job.state} cannot be resumed`), undefined, job.id);
       }
       const risky = this.parts(job.id).filter((p) => p.remote_state === "uncertain" || p.remote_state === "sending");

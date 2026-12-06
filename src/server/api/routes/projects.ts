@@ -6,6 +6,7 @@ import {
   createProject, getProject, getStyleRevision, listProjects, publishStyleRevision,
 } from "../../catalog/catalog";
 import { readJson } from "../../http";
+import { styleReferences } from "../../generation/workspace-style";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
 
@@ -33,7 +34,8 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     const body = readJson(req, StyleBody);
     return { style: publishStyleRevision(studio.db, studio.clock, req.params.projectId, body) };
   });
-  app.get<{ Params: ProjectRoute["Params"] & { revisionId: string } }>(`${project}/style/:revisionId`, ({ params }) => ({
-    style: getStyleRevision(studio.db, params.projectId, params.revisionId),
-  }));
+  app.get<{ Params: ProjectRoute["Params"] & { revisionId: string } }>(`${project}/style/:revisionId`, ({ params }) => {
+    const style = getStyleRevision(studio.db, params.projectId, params.revisionId);
+    return { style, references: styleReferences(studio.db, params.projectId, style.payload) };
+  });
 }

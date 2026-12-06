@@ -1,4 +1,5 @@
 import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../../errors";
@@ -7,6 +8,11 @@ import { CreateExportInput, exportFilePath, getExport, listExports, requestExpor
 import type { Studio } from "../../studio";
 import { readJson } from "../../http";
 import type { ExportRoute, ProjectRoute } from "./types";
+
+async function hasPackage(path: string, expectedBytes: number | null) {
+  const file = await stat(path).catch(() => null);
+  return Boolean(file?.isFile() && file.size === expectedBytes);
+}
 
 export function registerExportRoutes(app: FastifyInstance, studio: Studio): void {
   const project = "/api/v1/projects/:projectId";
@@ -27,14 +33,18 @@ export function registerExportRoutes(app: FastifyInstance, studio: Studio): void
       .header("location", `/api/v1/projects/${req.params.projectId}/exports/${result.export.id}`)
       .send(result);
   });
-  app.get<ExportRoute>(exportItem, ({ params: { projectId, exportId } }) => ({
-    export: getExport(studio.db, projectId, exportId),
-  }));
-  app.get<ExportRoute>(`${exportItem}/download`, ({ params: { projectId, exportId } }, reply) => {
+  app.get<ExportRoute>(exportItem, async ({ params: { projectId, exportId } }) => {
+    const view = getExport(studio.db, projectId, exportId);
+    const downloadAvailable = view.state === "ready" && await hasPackage(exportFilePath(studio.config.paths.exports, view), view.bytes);
+    return { export: { ...view, downloadAvailable } };
+  });
+  app.get<ExportRoute>(`${exportItem}/download`, async ({ params: { projectId, exportId } }, reply) => {
     const view = getExport(studio.db, projectId, exportId);
     if (view.state !== "ready") {
       throw new DomainFailure("not_found", tx("Pacote ainda não está pronto", "Package is not ready yet"));
     }
+    const path = exportFilePath(studio.config.paths.exports, view);
+    if (!await hasPackage(path, view.bytes)) throw new DomainFailure("not_found", "The package is no longer available in storage.");
     const job = view.jobId ? studio.queue.getForProject(projectId, view.jobId) : undefined;
     if (job?.trace_id) addObservationFields({ jobId: job.id, traceId: job.trace_id });
     observe("export.download", { exportId, format: "zip", sha256: view.zipSha256, outputBytes: view.bytes, outcome: "ok" });
@@ -44,6 +54,6 @@ export function registerExportRoutes(app: FastifyInstance, studio: Studio): void
       "content-disposition": `attachment; filename="${view.fileName}"`,
       etag: `"${view.zipSha256}"`,
       "x-content-type-options": "nosniff",
-    }).send(createReadStream(exportFilePath(studio.config.paths.exports, view)));
+    }).send(createReadStream(path));
   });
 }

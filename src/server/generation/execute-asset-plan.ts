@@ -13,6 +13,7 @@ import { recordGeneratedProp, stageProp } from "./publish-prop";
 import { executionById } from "../runtime-settings";
 import { imageIdentity } from "./image-engine";
 import { publishRiggedMotion } from "./publish-rigged-motion";
+import { upstreamOutput } from "./workspace-batches";
 
 export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
@@ -29,6 +30,9 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const slots = input.slots.map(id => byId.get(id)!);
   const parts = new Map(ctx.queue.ensureParts(ctx.attempt, input.slots.map(partKey => ({ partKey }))).map(part => [part.part_key, part]));
   const output = new Map<string, SlotOutput>();
+  for (const [slotId, jobId] of Object.entries(input.upstreamJobs ?? {})) {
+    output.set(slotId, upstreamOutput(ctx.db, projectId, jobId, input.planId, slotId));
+  }
   let spent = [...parts.values()].reduce((sum, part) => sum + part.submit_count, 0);
   let outputBytes = 0;
   const event = (kind: EventName, slotId?: string, details?: Record<string, unknown>) => {
@@ -268,8 +272,8 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   }
 
   ctx.queue.succeed(ctx.attempt, () => {
-    event("run.completed", undefined, { completed: output.size, modelRuns: spent, outputBytes });
-    return { planId: input.planId, digest: input.digest, artifacts: [...output].map(([slotId, artifact]) => ({ slotId, ...artifact })),
+    event("run.completed", undefined, { completed: input.slots.length, modelRuns: spent, outputBytes });
+    return { planId: input.planId, digest: input.digest, artifacts: input.slots.map(slotId => ({ slotId, ...output.get(slotId)! })),
       modelRuns: spent, outputBytes };
   });
 }

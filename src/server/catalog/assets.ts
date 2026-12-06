@@ -6,6 +6,7 @@ import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import { type Clock, iso, newId, parseJson } from "../util";
 import { getProject } from "./projects";
+import { observe } from "../observability";
 import { getBlob, recordBlob, type BlobRecord } from "./blobs";
 
 interface AssetRow {
@@ -319,8 +320,13 @@ export function reviewRevision(db: Db, clock: Clock, input: ReviewInput): Review
         expectedActiveRevisionId: input.expectedActiveRevisionId,
       });
     }
-    const now = iso(clock.now());
     const previous = asset.approvedRevisionId;
+    const edit = parseJson<{ workspaceEdit?: { machinePassed: boolean; sourceRevisionId: string } }>(revision.technical_report_json)?.workspaceEdit;
+    if (edit && input.decision === "approve" &&
+      (!edit.machinePassed || edit.sourceRevisionId !== previous || revision.status !== "candidate")) {
+      throw new DomainFailure("revision_conflict", "Only a verified candidate based on the current revision can be adopted.");
+    }
+    const now = iso(clock.now());
 
     if (input.decision === "reject") {
       if (revision.id === previous) throw new DomainFailure("validation_failed", tx("A revisão ativa não pode ser reprovada; promova outra antes", "The active revision cannot be rejected; promote another one first"));
@@ -346,6 +352,7 @@ export function reviewRevision(db: Db, clock: Clock, input: ReviewInput): Review
             { prev: previous },
           )
         : [];
+    if (edit) observe("revision.reviewed", { assetId: asset.id, revisionId: revision.id, outcome: input.decision === "reject" ? "cancelled" : "passed" });
     return { asset: getAsset(db, input.projectId, asset.id), revision: getRevision(db, input.projectId, revision.id), affectedDependents };
   });
 }

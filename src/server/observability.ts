@@ -14,7 +14,8 @@ const names = [
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
-  "qa.repair_queued", "asset.download", "export.download",
+  "qa.repair_queued", "asset.download", "export.download", "export.confirmed",
+  "revision.planned", "revision.candidate", "revision.reviewed", "batch.confirmed", "batch.changed",
 ] as const;
 export type EventName = typeof names[number];
 const allowedNames = new Set<string>(names);
@@ -55,7 +56,7 @@ function sanitize(input: Attributes): Observation["attributes"] {
       else if (key === "route" && /^\/api\/v1(?:\/[a-zA-Z0-9_:-]+)*$/.test(value) && value.length <= 128) output[key] = value;
       else if (["modelFingerprint", "sha256"].includes(key) && /^[0-9a-f]{64}$/.test(value)) output[key] = value;
       else if (key === "engine" && /^(?:pixelbolt|tilemap|openbone|image-provider)\/[0-9][0-9.]+(?:\+[a-z.-]+\d+)?$|^(?:agent-layout|image-provider)\/\d+$/.test(value)) output[key] = value;
-      else if (["revisionId", "fileId", "assetId", "exportId"].includes(key) && /^[a-z]{2,4}_[A-Za-z0-9]{1,64}$/.test(value)) output[key] = value;
+      else if (["revisionId", "fileId", "assetId", "exportId", "batchId"].includes(key) && /^[a-z]{2,4}_[A-Za-z0-9]{1,64}$/.test(value)) output[key] = value;
     }
   }
   return output;

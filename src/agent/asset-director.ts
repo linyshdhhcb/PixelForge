@@ -12,6 +12,7 @@ const instruction = [
   "Classify by the supplied profiles, even for assets with no active renderer. Do not downgrade a character, tile, scene or effect to a prop.",
   "Asset and variant keys must be stable short lowercase ASCII. Use explicit variants for requested prop colors. If unambiguous, map requested colors to hex.",
   "The renderer will draw original geometry. Archetype is a semantic object or species name, never a catalog lookup. Capture viewpoint, silhouette, anatomy, construction, materials, focal details, and motion explicitly. Preserve unusual requirements even when unsupported.",
+  "Use the optional unit name to group related assets when the brief identifies a shared character, environment or delivery unit.",
   "Use direction-action keys such as n-walk to mark optional or explicitly omitted combinations. Keep a requested combination in the inventory even if the engine lacks it; the compiler marks availability.",
   "For one static view such as three-quarter, frontal, top-down or side view, describe the viewpoint in description. Do not set directions or actions unless the user requests compass-facing variants, character actions, or a directional impact effect.",
   "Use dependsOn only for actual dependencies on other inventory assets. Ask about materially ambiguous details.",

@@ -131,7 +131,7 @@ test("backfills traces and safe workflow events from an existing database", () =
   const old = new Db(":memory:");
   try {
     const migrations = loadMigrations();
-    migrate(old, migrations.slice(0, -1));
+    migrate(old, migrations.filter(migration => migration.version < 13));
     const project = createProject(old, studio.clock, { name: "Existing project" });
     const now = iso(studio.clock.now());
     old.run("INSERT INTO asset_plans (id, project_id, style_revision_id, locale, plan_json, created_at) VALUES ('apn_old', :project, :style, 'en', '{}', :now)",

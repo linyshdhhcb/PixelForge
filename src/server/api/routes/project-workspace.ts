@@ -1,0 +1,78 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { Id } from "@/contracts/common";
+import { BatchConfirmation, BatchSelection, RevisionPlanInput, WorkspaceQuery, WorkspaceRecovery } from "@/contracts/project-workspace";
+import { StylePayload } from "@/contracts/style";
+import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDelivery } from "../../export/workspace-delivery";
+import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/workspace-batches";
+import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../generation/workspace-revisions";
+import { styleImpact, styleVersions } from "../../generation/workspace-style";
+import { workspaceSummary } from "../../generation/workspace-summary";
+import { HttpError, readJson } from "../../http";
+import { getProject } from "../../catalog/catalog";
+import { localSettingsOnly } from "../../runtime-settings";
+import type { Studio } from "../../studio";
+import type { AssetRoute, ProjectRoute } from "./types";
+
+type BatchRoute = { Params: ProjectRoute["Params"] & { batchId: string } };
+type RevisionPlanRoute = { Params: AssetRoute["Params"] & { revisionPlanId: string } };
+
+function queryOf<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new HttpError(400, "validation_failed", "Invalid project workspace query.");
+  return result.data;
+}
+
+const publicTrial = (req: FastifyRequest) => req.headers["x-pixelforge-public-proxy"] === "1";
+
+export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
+  const project = "/api/v1/projects/:projectId";
+  const generation = project + "/generation";
+  const batches = generation + "/batches";
+  const asset = project + "/assets/:assetId";
+  app.get<ProjectRoute>(generation + "/workspace-summary", req => workspaceSummary(studio.db, req.params.projectId, queryOf(WorkspaceQuery, req.query)));
+  app.get<ProjectRoute>(generation + "/plans", ({ params }) => {
+    getProject(studio.db, params.projectId);
+    return { plans: studio.db.all<{ id: string; createdAt: string; styleRevisionId: string; prompt: string | null }>(`SELECT id, created_at AS createdAt, style_revision_id AS styleRevisionId, prompt
+      FROM asset_plans WHERE project_id = :p ORDER BY created_at DESC, rowid DESC LIMIT 30`, { p: params.projectId }) };
+  });
+  app.get<ProjectRoute>(batches, ({ params }) => ({ batches: listBatches(studio.db, params.projectId) }));
+  app.post<ProjectRoute>(batches, (req, reply) => reply.code(201).send(createBatch(studio, req.params.projectId, readJson(req, BatchSelection), publicTrial(req))));
+  for (const suffix of ["", "/preview"]) {
+    app.get<BatchRoute>(batches + "/:batchId" + suffix, ({ params }) => readBatch(studio.db, params.projectId, params.batchId));
+  }
+  app.post<BatchRoute>(batches + "/:batchId/confirm", (req, reply) => {
+    const { projectId, batchId } = req.params;
+    return reply.code(202).send(confirmBatch(studio, projectId, batchId, readJson(req, BatchConfirmation).digest, publicTrial(req)));
+  });
+  for (const action of ["cancel", "retry"] as const) {
+    app.post<BatchRoute>(batches + "/:batchId/" + action, req => changeBatch(studio, req.params.projectId, req.params.batchId,
+      action, publicTrial(req), readJson(req, WorkspaceRecovery).acknowledgePossibleCharge));
+  }
+
+  app.get<ProjectRoute>(project + "/style-revisions", ({ params, query }) => styleVersions(studio.db, params.projectId,
+    queryOf(z.object({ before: z.coerce.number().int().positive().optional() }), query).before));
+  app.post<ProjectRoute>(project + "/style-impact", req => styleImpact(studio.db, req.params.projectId,
+    readJson(req, z.strictObject({ from: Id, to: Id.optional(), draft: StylePayload.optional(), planId: Id.optional() }))));
+
+  app.get<AssetRoute>(asset + "/revision-plans", ({ params }) => ({
+    plans: listRevisionPlans(studio.db, params.projectId, params.assetId),
+  }));
+  app.post<AssetRoute>(asset + "/revision-plans", async (req, reply) => reply.code(201).send(await prepareRevision(studio,
+    req.params.projectId, req.params.assetId, readJson(req, RevisionPlanInput), publicTrial(req))));
+  app.post<RevisionPlanRoute>(asset + "/revision-plans/:revisionPlanId/confirm", (req, reply) => {
+    const { projectId, assetId, revisionPlanId } = req.params;
+    return reply.code(202).send(confirmRevision(studio, projectId, assetId, revisionPlanId, readJson(req, BatchConfirmation).digest, publicTrial(req)));
+  });
+  app.post<AssetRoute>(asset + "/revision-imports", async (req, reply) => {
+    localSettingsOnly(publicTrial(req));
+    const { sourceRevisionId, png } = readJson(req, z.strictObject({
+      sourceRevisionId: Id, png: z.string().min(16).max(950_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    }));
+    return reply.code(201).send(await submitManualRevision(studio, req.params.projectId, req.params.assetId, sourceRevisionId, png));
+  });
+  app.post<ProjectRoute>(project + "/exports/preview", req => previewDelivery(studio, req.params.projectId, readJson(req, DeliverySelection)));
+  app.post<ProjectRoute>(project + "/exports/confirm", async (req, reply) => {
+    return reply.code(202).send(await submitDelivery(studio, req.params.projectId, readJson(req, DeliveryConfirmation)));
+  });
+}

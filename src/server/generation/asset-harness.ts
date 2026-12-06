@@ -26,6 +26,7 @@ export const AssetRunRequest = z.strictObject({
   locale: z.enum(PROP_LOCALES),
   planner: z.strictObject({ id: z.string(), fingerprint: z.string().length(64) }),
   executionId: z.string().length(64).optional(),
+  upstreamJobs: z.record(Id, Id).optional(),
 });
 export type AssetRunRequest = z.infer<typeof AssetRunRequest>;
 
@@ -97,6 +98,7 @@ export function readProjectWorkspace(db: Db, projectId: string) {
   const runs = db.all<{ id: string; state: string; created_at: string; plan_id: string | null; kind: string | null }>(
     `SELECT id, state, created_at, json_extract(request_json, '$.planId') AS plan_id, json_extract(request_json, '$.type') AS kind
      FROM jobs WHERE project_id = :project AND kind = 'generation'
+     AND COALESCE(json_extract(request_json, '$.type'), '') <> 'workspace-revision/1'
      ORDER BY created_at DESC, rowid DESC LIMIT 20`, { project: projectId },
   ).map(row => ({ id: row.id, state: row.state, createdAt: row.created_at, planId: row.plan_id,
     statusUrl: `/api/v1/projects/${projectId}/${row.kind === "asset-plan/1" ? "generation/asset-runs" : "jobs"}/${row.id}` }));
@@ -163,16 +165,15 @@ export function addRunEvent(db: Db, jobId: string, now: string, kind: string, sl
     { job: jobId, kind, slot: slotId ?? null, details: details === undefined ? null : JSON.stringify(details), now });
 }
 
-export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string, publicProxy = false) {
-  const view = lookupAssetPlan(studio.db, projectId, input.planId);
-  addObservationFields({ projectId, planId: input.planId, ...(view.traceId && { traceId: view.traceId }) });
+export function resolvePlanSelection(db: Db, projectId: string, input: PlanSubmission, upstreamJobs: Record<string, string> = {}) {
+  const view = lookupAssetPlan(db, projectId, input.planId);
   const { plan } = view;
   if (plan.digest !== input.digest) throw new DomainFailure("revision_conflict", tx("Confirme a versão atual do plano", "Confirm the current plan revision"));
   const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
   const selected = new Set<string>();
 
   function include(id: string) {
-    if (selected.has(id)) return;
+    if (selected.has(id) || Object.hasOwn(upstreamJobs, id)) return;
     const slot = byId.get(id);
     if (!slot || slot.requirement === "excluded" || slot.blockedBy.length || !slot.engine) {
       throw new DomainFailure("capability_missing", tx("Variante indisponível", "Selected variant is unavailable"), { slotId: id, reasons: slot?.blockedBy });
@@ -186,6 +187,15 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
   }
   input.slotIds.forEach(include);
   const slots = plan.slots.filter(slot => selected.has(slot.id));
+  return { view, slots };
+}
+
+export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string, publicProxy = false,
+    options?: { upstreamJobs: Record<string, string>; outputBytes: number; traceId: string }) {
+  const { view, slots } = resolvePlanSelection(studio.db, projectId, input, options?.upstreamJobs);
+  const { plan } = view;
+  const traceId = options?.traceId ?? view.traceId;
+  addObservationFields({ projectId, planId: input.planId, ...(traceId && { traceId }) });
   const modelRuns = input.modelRuns ?? plan.budget.maxModelRuns;
   const execution = view.executionId ? executionById(studio, view.executionId, publicProxy) : undefined;
   const planner = execution?.production === "image" ? imageIdentity(execution) : activePlannerModel(execution);
@@ -193,9 +203,10 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
     throw new DomainFailure("revision_conflict", tx("O modelo mudou desde o planejamento", "The model changed after this plan was created"));
   }
   const request: AssetRunRequest = { type: "asset-plan/1", planId: input.planId, digest: plan.digest,
-    slots: slots.map(slot => slot.id), modelRuns, outputBytes: plan.budget.maxOutputBytes, locale: view.locale, planner, ...(view.executionId && { executionId: view.executionId }) };
+    slots: slots.map(slot => slot.id), modelRuns, outputBytes: options?.outputBytes ?? plan.budget.maxOutputBytes, locale: view.locale, planner,
+    ...(view.executionId && { executionId: view.executionId }), ...(options && { upstreamJobs: options.upstreamJobs }) };
 
-  const result = studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey, traceId: view.traceId ?? undefined,
+  const result = studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey, traceId: traceId ?? undefined,
     apply: jobId => {
       const estimates = slots.map(slot => ({ slot, cached: getCachedOutput(studio.db, projectId, slotCacheKey(slot, request)) }));
       const recipeKeys = new Set<string>();
@@ -210,7 +221,7 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
         if (!getSharedRecipe(studio.db, projectId, key)) modelEstimate += slot.engine!.modelRuns;
       }
       if (modelRuns > plan.budget.maxModelRuns || modelEstimate > modelRuns || slots.length > plan.budget.maxVariants ||
-          byteEstimate > plan.budget.maxOutputBytes) {
+          byteEstimate > request.outputBytes || request.outputBytes > plan.budget.maxOutputBytes) {
         throw new DomainFailure("budget_exceeded", tx("A seleção excede o orçamento do plano", "Selected work exceeds the plan budget"),
           { modelEstimate, byteEstimate, variants: slots.length, budget: plan.budget });
       }

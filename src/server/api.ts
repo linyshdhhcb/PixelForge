@@ -12,6 +12,7 @@ import { registerRigImportRoutes } from "./api/routes/rig-import";
 
 import { observeHttp } from "./api/observability-hooks";
 import { registerObservabilityRoutes } from "./api/routes/observability";
+import { registerWorkspaceRoutes } from "./api/routes/project-workspace";
 import { registerRuntimeSettingsRoutes } from "./api/routes/runtime-settings";
 
 export function buildApi(studio: Studio, { logger = false }: { logger?: boolean } = {}) {
@@ -27,6 +28,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
   registerAssetRoutes(app, studio);
   registerRigImportRoutes(app, studio);
   registerGenerationRoutes(app, studio);
+  registerWorkspaceRoutes(app, studio);
   registerJobRoutes(app, studio);
   registerExportRoutes(app, studio);
   registerRuntimeSettingsRoutes(app, studio);

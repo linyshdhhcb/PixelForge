@@ -56,6 +56,7 @@ export const AssetRequest = z.strictObject({
   description: z.string().trim().min(1).max(300), size: z.number().int().min(1).max(1024).optional(),
   glyphs: z.string().min(1).max(48).optional(),
   effect: EffectLook.optional(),
+  unit: z.string().trim().min(1).max(64).optional(),
   layout: FarmLayout.optional(),
   variants: z.array(Variant).max(12).default([]),
   directions: z.array(PlanDirection).max(8).default([]),
@@ -104,6 +105,8 @@ export interface AssetSpec {
   color?: string;
   form: "still" | "clip" | "tile" | "layout";
   description: string;
+  unit?: string;
+  frameCount?: number;
   glyphs?: string;
   effect?: EffectLook;
   layout?: FarmLayout;

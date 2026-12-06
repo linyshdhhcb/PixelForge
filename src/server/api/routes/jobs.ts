@@ -2,7 +2,7 @@ import { observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AssetRunRequest } from "../../generation/asset-harness";
-import { executionById } from "../../runtime-settings";
+import { executionById, localSettingsOnly } from "../../runtime-settings";
 import { parseJson } from "../../util";
 import { readJson } from "../../http";
 import { jobView } from "../../services";
@@ -19,7 +19,14 @@ export function registerJobRoutes(app: FastifyInstance, studio: Studio): void {
   function assertPublicRun(projectId: string, jobId: string, publicProxy: boolean) {
     if (!publicProxy) return;
     const existing = studio.queue.getForProject(projectId, jobId);
-    const request = AssetRunRequest.safeParse(parseJson(existing.request_json));
+    const raw = parseJson<{ type?: string }>(existing.request_json);
+    if (raw?.type === "workspace-revision/1") {
+      const row = studio.db.get<{ execution_id: string }>("SELECT execution_id FROM workspace_revision_plans WHERE job_id = :id AND project_id = :p",
+        { id: jobId, p: projectId });
+      if (!row) localSettingsOnly(true);
+      else executionById(studio, row.execution_id, true);
+    }
+    const request = AssetRunRequest.safeParse(raw);
     if (request.success && request.data.executionId) executionById(studio, request.data.executionId, true);
   }
   app.post<JobRoute>(`${job}/cancel`, ({ params: { projectId, jobId }, headers }) => {

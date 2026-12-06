@@ -4,6 +4,7 @@ import { canonicalDigest } from "@/domain/canonical-json";
 import { defaultStyle } from "@/domain/style-presets";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
+import { validateStyleReferences } from "../generation/workspace-style";
 import { type Clock, iso, newId } from "../util";
 
 interface ProjectRow {
@@ -115,6 +116,7 @@ export function publishStyleRevision(db: Db, clock: Clock, projectId: string, in
     if (project.activeStyleRevisionId !== input.expectedActiveStyleRevisionId) {
       throw new DomainFailure("revision_conflict", tx("O guia de estilo mudou em outra aba; recarregue antes de salvar", "The style guide changed in another tab; reload before saving"));
     }
+    validateStyleReferences(db, projectId, style);
     const digest = canonicalDigest(style);
     if (project.activeStyleRevisionId && getStyleRevision(db, projectId, project.activeStyleRevisionId).payloadDigest === digest) {
       return getStyleRevision(db, projectId, project.activeStyleRevisionId); // nada mudou

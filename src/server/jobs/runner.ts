@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ErrorCode, JobKind } from "@/contracts";
 import { DomainFailure, toDomainError } from "../errors";
 import { exportHandler } from "../export/exports";
+import { scheduleWorkspaceBatches } from "../generation/workspace-batches";
 import { generateStaticProp } from "../generation/static-props";
 import { runRigBake } from "../rig-import/service";
 import { elapsedMs, errorCode, newTraceId, observe, runObserved } from "../observability";
@@ -44,6 +45,7 @@ export class JobRunner {
   /** Reserva e executa um job. `false` quando a fila está vazia. */
   async runOnce(): Promise<boolean> {
     const { queue, telemetry } = this.deps;
+    scheduleWorkspaceBatches(this.deps);
     const claimed = queue.claim(this.options.workerId);
     if (!claimed) return false;
     const { job, attempt } = claimed;

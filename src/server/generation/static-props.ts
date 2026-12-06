@@ -1,6 +1,7 @@
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../errors";
 import type { JobHandler } from "../jobs/context";
+import { executeWorkspaceRevision } from "./workspace-revisions";
 import { executeAssetPlan } from "./execute-asset-plan";
 
 export function legacyGenerationDisabled(): never {
@@ -10,6 +11,9 @@ export function legacyGenerationDisabled(): never {
 
 export const generateStaticProp: JobHandler = async (ctx) => {
   const input: unknown = JSON.parse(ctx.job.request_json);
-  if (input && typeof input === "object" && "type" in input && input.type === "asset-plan/1") return executeAssetPlan(ctx, input);
+  if (input && typeof input === "object" && "type" in input) {
+    if (input.type === "asset-plan/1") return executeAssetPlan(ctx, input);
+    if (input.type === "workspace-revision/1") return executeWorkspaceRevision(ctx, input);
+  }
   legacyGenerationDisabled();
 };
