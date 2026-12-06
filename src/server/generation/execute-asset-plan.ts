@@ -265,7 +265,8 @@ export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
         SET revision_id = excluded.revision_id, output_json = excluded.output_json`,
         { project: projectId, digest: cacheKey, revision: result.revisionId, output: JSON.stringify(result) });
       change(part, { remote_state: "completed", processed_json: JSON.stringify({ output: result }), error_json: null },
-        existing ? "slot.reused" : "slot.published", { revisionId: result.revisionId, sha256: result.sha256 });
+        existing ? "slot.reused" : "slot.published", { revisionId: result.revisionId, sha256: result.sha256,
+          ...(result.preview?.kind === "animation" && { frameCount: result.preview.frames.length }) });
       return result;
     }), "worker", { engine: loggedEngine }));
     useOutput(slot, artifact);
