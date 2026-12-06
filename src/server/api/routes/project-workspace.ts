@@ -8,6 +8,7 @@ import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "
 import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../generation/workspace-revisions";
 import { styleImpact, styleVersions } from "../../generation/workspace-style";
 import { workspaceSummary } from "../../generation/workspace-summary";
+import { readAgentReplies } from "../../generation/agent-replies";
 import { HttpError, readJson } from "../../http";
 import { getProject } from "../../catalog/catalog";
 import { localSettingsOnly } from "../../runtime-settings";
@@ -31,6 +32,12 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   const batches = generation + "/batches";
   const asset = project + "/assets/:assetId";
   app.get<ProjectRoute>(generation + "/workspace-summary", req => workspaceSummary(studio.db, req.params.projectId, queryOf(WorkspaceQuery, req.query)));
+  app.get<ProjectRoute>(generation + "/workspace-replies", (req, reply) => {
+    const selection = queryOf(WorkspaceQuery.extend({
+      planningActivityId: z.uuid().optional(), planningPending: z.literal("1").optional(),
+    }), req.query);
+    return reply.header("cache-control", "no-store").send(readAgentReplies(studio.db, studio.clock, req.params.projectId, selection));
+  });
   app.get<ProjectRoute>(generation + "/plans", ({ params }) => {
     getProject(studio.db, params.projectId);
     return { plans: studio.db.all<{ id: string; createdAt: string; styleRevisionId: string; prompt: string | null }>(`SELECT id, created_at AS createdAt, style_revision_id AS styleRevisionId, prompt

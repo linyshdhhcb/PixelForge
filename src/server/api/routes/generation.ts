@@ -20,6 +20,7 @@ function idempotencyKey(value: string | string[] | undefined): string {
 }
 
 const AssetPlanInput = PlanBrief.extend({ intent: AssetIntent.optional() });
+const PlanningActivity = z.uuid();
 const Cursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };
 type RunRoute = { Params: ProjectRoute["Params"] & { jobId: string }; Querystring: { after?: string } };
@@ -30,7 +31,10 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
   app.get(`${base}/capabilities`, () => ({ engines: engineCapabilities() }));
   app.post<ProjectRoute>(`${base}/asset-plans`, async (req, reply) => {
     const { intent, ...brief } = readJson(req, AssetPlanInput);
-    const view = await createAssetPlan(studio, req.params.projectId, brief, intent, req.headers["x-pixelforge-public-proxy"] === "1");
+    const projectId = req.params.projectId;
+    const publicProxy = req.headers["x-pixelforge-public-proxy"] === "1";
+    const activity = PlanningActivity.safeParse(req.headers["x-pixelforge-planning-activity"]).data;
+    const view = await createAssetPlan(studio, projectId, brief, intent, publicProxy, activity);
     return reply.code(201).send(view);
   });
   app.get<PlanRoute>(`${base}/asset-plans/:planId`, req => lookupAssetPlan(studio.db, req.params.projectId, req.params.planId));

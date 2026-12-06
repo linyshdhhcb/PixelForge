@@ -14,9 +14,15 @@ import { executionById } from "../runtime-settings";
 import { imageIdentity } from "./image-engine";
 import { publishRiggedMotion } from "./publish-rigged-motion";
 import { upstreamOutput } from "./workspace-batches";
+import { withAgentReplyScope } from "./agent-replies";
 
-export async function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
+export function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
+  return withAgentReplyScope({ db: ctx.db, clock: ctx.clock, projectId: ctx.job.project_id, planId: input.planId, attempt: ctx.attempt },
+    () => runAssetPlan(ctx, input));
+}
+
+async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
   const projectId = ctx.job.project_id;
   const { plan, previousPlanId, executionId } = lookupAssetPlan(ctx.db, projectId, input.planId);
   if (input.executionId && input.executionId !== executionId) {

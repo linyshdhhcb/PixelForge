@@ -10,7 +10,7 @@ import { type Clock, iso } from "./util";
 
 const names = [
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.compile", "model.session", "model.request",
-  "model.list", "agent.probe", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested",
+  "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",

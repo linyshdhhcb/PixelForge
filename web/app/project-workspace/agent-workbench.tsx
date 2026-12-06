@@ -11,6 +11,7 @@ import { ImageDownloads } from "../studio-downloads";
 import { post } from "../workspace-api";
 import { WorkspaceIcon as Icon } from "../workspace-icon";
 import { media, useProjectWorkspace } from "./shell";
+import { WorkbenchReplies } from "./workbench-replies";
 import type { EditPlan, Variant } from "./types";
 import { Empty, errorCode, FrameStrip, Notice, profileIcon, profileLabel, scopeQuery, State, Thumb } from "./ui";
 
@@ -116,6 +117,7 @@ export function AgentWorkbench() {
               <Link href={projectLink(projectId, "scope", scoped)}>{t("查看资产范围", "Review production scope")}</Link>
             </ActivityStep>
           </>}
+          <WorkbenchReplies />
           {earlier.length > 0 && <ActivityStep icon="clock">
             <details className="aw-history">
               <summary>{t("较早的生产事件", "Earlier production events")} · {formatNumber.format(earlier.length)}</summary>
@@ -289,7 +291,7 @@ function WorkbenchComposer({ target, clearTarget }: { target: Variant | null; cl
     </Link>}
     <div className="aw-compose-field">
       <Icon name="sparkles" />
-      <textarea ref={field} name="instruction" rows={2} autoComplete="off" value={draft} maxLength={target ? 1000 : undefined}
+      <textarea ref={field} name="instruction" rows={2} autoComplete="off" value={draft} disabled={!summary} maxLength={target ? 1000 : undefined}
         aria-label={t("工作台提示词", "Workbench prompt")}
         placeholder={target ? t("描述这个素材需要如何修改…", "Describe how this asset should change…")
           : t("补充素材需求…", "Describe additional assets…")}

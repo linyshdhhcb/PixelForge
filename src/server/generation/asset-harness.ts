@@ -18,6 +18,7 @@ import { iso, newId, parseJson } from "../util";
 import { engineCandidates, lockedEngine, routeEngine } from "./engines";
 import { executionById, freezeExecution } from "../runtime-settings";
 import { imageIdentity, imageRoute } from "./image-engine";
+import { withAgentReplyScope } from "./agent-replies";
 
 export const AssetRunRequest = z.strictObject({
   type: z.literal("asset-plan/1"), planId: Id, digest: z.string().length(64), slots: z.array(Id).min(1).max(24),
@@ -43,11 +44,12 @@ export function lookupAssetPlan(db: Db, projectId: string, planId: string) {
   };
 }
 
-export function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false) {
+export function createAssetPlan(studio: Studio, projectId: string, brief: PlanBrief, intentInput?: unknown, publicProxy = false, activityId?: string) {
   const project = getProject(studio.db, projectId);
   const planId = newId("apn");
-  const run = () => measure("plan.create", () => persistAssetPlan(studio, project, planId, brief, intentInput, publicProxy),
-    "agent", { executor: intentInput === undefined ? undefined : "structured" });
+  const run = () => withAgentReplyScope({ db: studio.db, clock: studio.clock, projectId, planId, activityId }, () =>
+    measure("plan.create", () => persistAssetPlan(studio, project, planId, brief, intentInput, publicProxy),
+      "agent", { executor: intentInput === undefined ? undefined : "structured" }));
   if (!currentObservation()) return runObserved(studio.telemetry, "agent", { projectId, planId }, run);
   addObservationFields({ projectId, planId });
   return run();

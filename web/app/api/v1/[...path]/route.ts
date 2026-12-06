@@ -2,7 +2,7 @@ import { MAX_RIG_SOURCE_BYTES } from "../../../../../src/contracts/rig-import";
 import { workspaceActivity } from "./workspace-activity";
 
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
-const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match"];
+const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match", "x-pixelforge-planning-activity"];
 const responseHeaders = [
   "content-type", "content-length", "content-disposition", "content-security-policy", "x-content-type-options",
   "etag", "cache-control", "location", "x-pixelforge-trace-id", "x-pixelforge-request-id",
@@ -69,9 +69,10 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   }
   try {
     if (request.method === "GET" && path.length === 4 && path[0] === "projects" &&
-        path[2] === "generation" && path[3] === "workspace-activity") {
-      upstream.pathname = `/api/v1/projects/${path[1]}/generation/workspace-summary`;
-      return await workspaceActivity(upstream, headers, request.signal);
+        path[2] === "generation" && (path[3] === "workspace-activity" || path[3] === "workspace-reply-stream")) {
+      const replies = path[3] === "workspace-reply-stream";
+      upstream.pathname = `/api/v1/projects/${path[1]}/generation/${replies ? "workspace-replies" : "workspace-summary"}`;
+      return await workspaceActivity(upstream, headers, request.signal, replies ? 250 : 1500);
     }
     const result = await fetch(upstream, {
       method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: request.signal,

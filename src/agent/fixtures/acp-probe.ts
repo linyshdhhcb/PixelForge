@@ -32,7 +32,19 @@ for await (const line of createInterface({ input: process.stdin })) {
       const token = JSON.parse(body.slice(body.lastIndexOf("\n") + 1)).token;
       const { tools } = await client.listTools();
       if (tools.length !== 1) throw Error("Expected a single tool");
-      const answer = await client.callTool({ name: tools[0]!.name, arguments: { token } });
+      const emit = (sessionId: string, sessionUpdate: string, text: string) => reply({
+        method: "session/update", params: { sessionId, update: { sessionUpdate, content: { type: "text", text } } },
+      });
+      const stream = process.argv.includes("--stream-replies");
+      if (stream) {
+        emit("local-test", "agent_thought_chunk", "PRIVATE-THOUGHT");
+        emit("different", "agent_message_chunk", "OTHER-SESSION");
+        emit("local-test", "agent_message_chunk", "I will ");
+        emit("local-test", "agent_message_chunk", "design a lantern.");
+      }
+      const answer = await client.callTool({ name: tools[0]!.name, arguments: stream ? {
+        summary: "A lantern", assets: [{ key: "lantern", name: "Lantern", profile: "prop", description: "A small lantern" }],
+      } : { token } });
       if (answer.isError) throw Error("Probe failed");
     } finally { await client.close(); }
     if (!process.argv.includes("--hang-after-result")) reply({ id: rpc.id, result: { stopReason: "end_turn" } });

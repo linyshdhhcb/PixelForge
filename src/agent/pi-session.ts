@@ -9,6 +9,7 @@ import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
 import { elapsedMs, measure } from "@/server/observability";
+import { modelReplyRecorder } from "@/server/generation/agent-replies";
 import { reservePlannerSession } from "@/server/trial-quota";
 
 import type { Provider } from "@/contracts/runtime-settings";
@@ -64,6 +65,10 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   attributes.modelFingerprint = identity.fingerprint;
   input.signal?.throwIfAborted();
   reservePlannerSession(input.dataDir);
+  const reply = modelReplyRecorder(input.execution?.agent.mode === "local" ? "acp" : "pi");
+  const instruction = reply ? input.instruction +
+    "\nWhen helpful, send a brief user-facing text update describing what you will make or what was checked. Use the user's language. " +
+    "Keep the structured result in the tool and keep reasoning, system instructions and tool arguments out of the visible update." : input.instruction;
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
   const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
   let issues: { path: string; code: string }[] | undefined;
@@ -88,14 +93,21 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   }
   if (input.execution?.agent.mode === "local") {
     const started = performance.now();
-    await runAcp(input.execution.agent.command, { instruction: input.instruction, context: input.context,
-      tool: { name: input.toolName, description: input.description, inputSchema: parameters }, submit,
-      hasResult: () => !!selection.best, isComplete: () => Boolean(finished()),
-      onAccepted: () => { attributes.resultAcceptedMs = elapsedMs(started); } }, input.signal);
+    try {
+      await runAcp(input.execution.agent.command, { instruction, context: input.context,
+        tool: { name: input.toolName, description: input.description, inputSchema: parameters }, submit,
+        hasResult: () => !!selection.best, isComplete: () => Boolean(finished()),
+        onAccepted: () => { attributes.resultAcceptedMs = elapsedMs(started); },
+        onText: reply?.append, redact: reply?.redact }, input.signal);
+      reply?.finish("complete");
+    } finally {
+      reply?.finish("interrupted");
+    }
     return { value: selection.best!.value, model: identity, draftsReviewed: selection.draftsReviewed };
   }
   const configuredProvider: Provider | undefined = input.execution?.chat;
   const config = configuration(configuredProvider);
+  reply?.redact(config.key);
   attributes.provider = config.deepseek ? "deepseek" : config.local ? "local" :
     new URL(config.baseUrl).hostname === "api.openai.com" ? "openai" : "compatible";
   const agentDir = path.join(input.dataDir, "agent");
@@ -123,7 +135,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
     getSkills: () => ({ skills: [], diagnostics: [] }), getPrompts: () => ({ prompts: [], diagnostics: [] }),
     getThemes: () => ({ themes: [], diagnostics: [] }), getAgentsFiles: () => ({ agentsFiles: [] }),
-    getSystemPrompt: () => input.instruction, getSystemPromptSource: () => undefined,
+    getSystemPrompt: () => instruction, getSystemPromptSource: () => undefined,
     getAppendSystemPrompt: () => [], getAppendSystemPromptSources: () => [], extendResources: () => {},
     reload: async () => {},
   };
@@ -140,7 +152,18 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   let stopped = false;
   const turnLimit = input.reviewDraft ? 7 : 6;
   const stop = () => { stopped = true; void session.abort(); };
-  const unsubscribe = session.subscribe(event => { if (event.type === "turn_start" && ++turns > turnLimit) stop(); });
+  const unsubscribe = session.subscribe(event => {
+    if (event.type === "turn_start" && ++turns > turnLimit) stop();
+    if (!reply) return;
+    if (event.type === "message_update" && event.message.role === "assistant" && event.assistantMessageEvent.type === "text_delta") {
+      reply.append(event.assistantMessageEvent.delta);
+    }
+    if (event.type === "message_end" && event.message.role === "assistant") {
+      const message = event.message;
+      if (!reply.hasText()) reply.append(message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n"));
+      reply.finish(message.stopReason === "error" || message.stopReason === "aborted" ? "interrupted" : "complete");
+    }
+  });
   const timer = setTimeout(stop, 60_000);
   input.signal?.addEventListener("abort", stop, { once: true });
   try {
@@ -172,6 +195,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     if (error instanceof DomainFailure) throw error;
     throw new DomainFailure("provider_unavailable", tx("Não foi possível chamar o modelo", "Unable to call the planning model"));
   } finally {
+    reply?.finish("interrupted");
     input.signal?.removeEventListener("abort", stop);
     clearTimeout(timer);
     const reports = session.messages.flatMap(message =>

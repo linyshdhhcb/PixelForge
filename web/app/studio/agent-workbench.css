@@ -130,6 +130,19 @@
 .aw-history summary { cursor: pointer; color: var(--pw-muted); }
 .aw-history ul { padding-inline-start: 16px; margin-block: 6px 0; }
 .aw-history small { display: block; }
+.aw-replies .aw-reply {
+  margin-block: 7px;
+  padding: 9px 12px;
+  border-inline-start: 2px solid #456886;
+  border-radius: 0 8px 8px 0;
+  background: #18253a;
+}
+.aw-replies .aw-reply[data-state="streaming"] { border-inline-start-color: var(--pw-cyan); }
+.aw-reply header { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.aw-reply header :is(time, span), .aw-reply-state { color: var(--pw-muted); font-size: .8125rem; }
+.aw-reply-state:empty { display: none; }
+.aw-reply-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.aw-reply-caret { display: inline-block; width: 2px; height: 1em; margin-inline-start: 3px; vertical-align: -.12em; background: var(--pw-cyan); }
 .aw-live:not(:empty) { margin-block: 13px; color: var(--pw-cyan); font-size: .875rem; }
 .aw-preview {
   display: grid;

@@ -43,8 +43,10 @@ type Task = {
   hasResult: () => boolean;
   isComplete?: () => boolean;
   onAccepted?: () => void;
+  onText?: (delta: string) => void;
+  redact?: (secret: string) => void;
 };
-type RpcFields = { id?: number | string | null; result?: unknown; error?: unknown; method?: string };
+type RpcFields = { id?: number | string | null; result?: unknown; error?: unknown; method?: string; params?: unknown };
 type Initialization = { protocolVersion?: number; agentInfo?: { name?: string; version?: string };
   agentCapabilities?: { mcpCapabilities?: { http?: boolean; sse?: boolean } } };
 
@@ -55,6 +57,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
   signal?.throwIfAborted();
   const cwd = await mkdtemp(path.join(os.tmpdir(), "pixelforge-acp-"));
   const token = randomBytes(32).toString("hex");
+  task.redact?.(token);
   const complete = task.isComplete ?? task.hasResult;
   const submitted = Promise.withResolvers<void>();
   let finishAfterResult: ReturnType<typeof setTimeout> | undefined;
@@ -107,6 +110,13 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     let message: RpcFields;
     try { message = JSON.parse(line) as RpcFields; } catch { return; }
     if (!message || typeof message !== "object") return;
+    if (message.method === "session/update" && message.id === undefined && activeSession) {
+      const params = message.params as { sessionId?: unknown; update?: { sessionUpdate?: unknown; content?: { type?: unknown; text?: unknown } } } | null;
+      const update = params?.update;
+      if (params?.sessionId === activeSession && update?.sessionUpdate === "agent_message_chunk" &&
+          update.content?.type === "text" && typeof update.content.text === "string") task.onText?.(update.content.text);
+      return;
+    }
     if (message.method && message.id !== undefined && message.id !== null) {
       if (message.method === "session/request_permission") {
         send({ id: message.id, result: { outcome: { outcome: "cancelled" } } });

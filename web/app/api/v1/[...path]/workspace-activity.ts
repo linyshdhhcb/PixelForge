@@ -1,4 +1,4 @@
-export async function workspaceActivity(upstream: URL, headers: Headers, requestSignal: AbortSignal) {
+export async function workspaceActivity(upstream: URL, headers: Headers, requestSignal: AbortSignal, activeInterval = 1500) {
   const connection = new AbortController();
   const signal = AbortSignal.any([requestSignal, connection.signal]);
   const read = () => fetch(upstream, { headers, cache: "no-store", redirect: "manual", signal });
@@ -30,7 +30,7 @@ export async function workspaceActivity(upstream: URL, headers: Headers, request
           stream.enqueue(encoder.encode(": keep-alive\n\n"));
           heartbeat = Date.now();
         }
-        timer = setTimeout(update, summary.running ? 1500 : 4500);
+        timer = setTimeout(update, summary.running ? activeInterval : 4500);
       }
 
       async function update() {
