@@ -17,14 +17,21 @@ const courier = (key: string) => ({
   description: "Pixel courier", color: "#24613a",
 });
 
-test("workspace migration preserves the existing project and style", () => {
+test("workspace migrations preserve existing projects, styles and prompts while allowing long prompts", () => {
   const db = new Db(":memory:");
   const clock = { now: () => new Date("2026-12-06T00:00:00Z") };
   try {
     migrate(db, loadMigrations().filter(item => item.version < 14));
     const project = createProject(db, clock, { name: "Existing workspace" });
+    db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, locale, plan_json, created_at, prompt)
+      VALUES ('apn_existing', :project, :style, 'en', '{}', :created, 'Existing brief')`,
+    { project: project.id, style: project.activeStyleRevisionId, created: clock.now().toISOString() });
     migrate(db);
     expect(getProject(db, project.id)).toEqual(project);
+    expect(db.get("SELECT prompt FROM asset_plans WHERE id = 'apn_existing'")).toEqual({ prompt: "Existing brief" });
+    const longPrompt = "Plan another asset.\n".repeat(500);
+    db.run("UPDATE asset_plans SET prompt = :prompt WHERE id = 'apn_existing'", { prompt: longPrompt });
+    expect(db.get("SELECT prompt FROM asset_plans WHERE id = 'apn_existing'")).toEqual({ prompt: longPrompt });
     expect(db.all("SELECT * FROM workspace_batches")).toEqual([]);
     expect(db.all("PRAGMA foreign_key_check")).toEqual([]);
   } finally { db.close(); }

@@ -170,7 +170,7 @@ export function HomeDashboard() {
               <p className="pf-lead">{t.lead}</p>
               <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                 <Icon name="sparkles" className="pf-brief-icon" />
-                <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} maxLength={1200} rows={4} disabled={blocked}
+                <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked}
                   onChange={event => setCustomPrompt(event.target.value === preset ? null : event.target.value)} />
                 <div className="pf-brief-actions">
                   {imageConfigured && <label className="pf-brief-production">
@@ -181,7 +181,6 @@ export function HomeDashboard() {
                       <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
                     </select>
                   </label>}
-                  <span>{prompt.length} / 1,200</span>
                   {(briefTarget || requestedProject) && <button className="pf-brief-cancel" type="button" disabled={briefBusy} onClick={stopEditing}>{t.stopEditing}</button>}
                   <button className="pf-primary" type="submit" disabled={blocked || !prompt.trim()}><Icon name="sparkles" />{briefTarget ? t.updatePlan : t.start}<Icon name="arrow" /></button>
                 </div>

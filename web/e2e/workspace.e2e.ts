@@ -106,10 +106,15 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }, 
     await delayedPlan;
     await route.fallback();
   });
-  await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(brief);
+  const longBrief = brief + "\n" + "请保持透明背景、统一光源和角色落点。\n".repeat(500) + "最后核对所有产物的修订。";
+  const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  await editor.fill(longBrief);
+  await expect(editor).toHaveValue(longBrief);
+  await expectNoHorizontalOverflow(page);
+  await testInfo.attach("首页长需求编辑器", { body: await page.screenshot(), contentType: "image/png" });
   const planRequest = page.waitForRequest(request => request.url().endsWith("/generation/asset-plans") && request.method() === "POST");
   await page.getByRole("button", { name: "创建项目" }).click();
-  expect((await planRequest).postDataJSON()).toMatchObject({ prompt: brief, locale: "zh-CN" });
+  expect((await planRequest).postDataJSON()).toMatchObject({ prompt: longBrief, locale: "zh-CN" });
   try {
     await expect(page).toHaveURL(new RegExp(`/studio/projects/${createdProjectId}/scope$`));
     await expect(page.getByRole("status").filter({ hasText: "正在规划资产与变体" })).toBeVisible();

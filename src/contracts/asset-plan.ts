@@ -76,7 +76,7 @@ const Budget = z.strictObject({
   maxOutputBytes: z.number().int().min(1024).max(16 * 1024 * 1024).default(1024 * 1024),
 });
 export const PlanBrief = z.strictObject({
-  prompt: z.string().trim().min(1).max(1200), locale: z.enum(PROP_LOCALES),
+  prompt: z.string().trim().min(1), locale: z.enum(PROP_LOCALES),
   budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
   palette: Subset.optional(),
   previousPlanId: Id.optional(),

@@ -29,9 +29,11 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
         { key: "cat", name: "Cat", profile: "character", production: "spritekiln", description: "A small cat", directions: ["N"], actions: ["idle"] },
       ],
     };
-    const brief = { prompt: "Gold and blue bottles and a small cat", locale: "en", intent };
+    const prompt = "Gold and blue bottles and a small cat.\n" + "Use a shared style and transparent sprites.\n".repeat(220) + "Keep the cat north-facing.";
+    const brief = { prompt, locale: "en", intent };
     const create = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: `${route}/asset-plans`, payload });
     expect((await create({ ...brief, tool: "shell", projectPath: "../private" })).statusCode).toBe(422);
+    expect((await create({ ...brief, prompt: " \n " })).statusCode).toBe(422);
     const planned = await create(brief);
     expect(planned.statusCode).toBe(201);
     const { planId, plan, traceId } = planned.json();
