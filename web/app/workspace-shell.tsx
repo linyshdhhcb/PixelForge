@@ -50,7 +50,8 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const menuButton = useRef<HTMLButtonElement>(null);
   const hash = useSyncExternalStore(watchHash, () => window.location.hash, () => "");
   const t = copy[locale];
-  const current = pathname === "/studio" ? "projects" : pathname === "/" ? "home" : null;
+  const projectDetail = pathname.startsWith("/studio/projects/");
+  const current = (pathname === "/studio" || pathname.startsWith("/studio/projects/")) ? "projects" : pathname === "/" ? "home" : null;
 
   useEffect(() => {
     let preferred: Locale = navigator.language.startsWith("zh") ? "zh-CN" : "en";
@@ -132,7 +133,8 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
           <div className="pf-sidebar-art" aria-hidden="true" />
         </aside>
         <div className="pf-page">
-          <header className="pf-toolbar">
+          <header className="pf-toolbar" data-project-detail={projectDetail || undefined}>
+            {projectDetail && <div id="workspace-project-location" className="pf-project-location" />}
             <form className="pf-search" onSubmit={submitSearch} role="search">
               <Icon name="search" />
               <input ref={search} type="search" aria-label={t.search} value={query} onChange={event => setQuery(event.target.value)} placeholder={t.search} />
