@@ -6,8 +6,15 @@
   padding: clamp(20px, 3vw, 42px);
   color: var(--pf-ink);
 }
-.pf-settings-heading h1 { margin: 0 0 9px; font-size: clamp(26px, 3vw, 42px); text-wrap: balance; }
+.pf-page-banner.pf-settings-heading {
+  --pf-banner-image: url("/studio/agent-settings-banner.webp");
+  --pf-banner-y: 52%;
+  display: grid;
+  align-items: center;
+}
+.pf-settings-heading h1 { margin: 0 0 6px; font-size: clamp(26px, 2.35vw, 34px); text-wrap: balance; }
 .pf-settings-heading p, .pf-config-panel p { margin: 0; max-width: 68ch; color: var(--pf-muted); line-height: 1.6; }
+.pf-settings-heading p { max-width: 50ch; }
 .pf-config-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .pf-config-panel {
   min-width: 0;
@@ -64,4 +71,7 @@
 @media (max-width: 570px) {
   .pf-config-fields { grid-template-columns: minmax(0, 1fr); }
   .pf-settings { gap: 15px; padding: 16px; }
+  .pf-page-banner.pf-settings-heading {
+    --pf-banner-shade: linear-gradient(90deg, #101422f7 0%, #101422dd 53%, #1014228a 100%);
+  }
 }

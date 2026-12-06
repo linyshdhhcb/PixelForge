@@ -42,7 +42,9 @@ export default function SettingsPage() {
   }
 
   return <main id="settings-main" className="pf-settings">
-    <header className="pf-settings-heading"><h1>{t.title}</h1><p>{t.intro}</p></header>
+    <header className="pf-settings-heading pf-page-banner">
+      <div><h1>{t.title}</h1><p>{t.intro}</p></div>
+    </header>
     {failure ? <p role="alert">{failure === "capability_missing" ? t.localOnly : t.error}</p>
       : configuration ? <>
         <AgentSettings stored={configuration.agent} t={t} onSave={async agent => { await update({ agent }); }} />

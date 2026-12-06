@@ -41,7 +41,7 @@ function StudioProjects() {
 
   return (
     <main className="pf-studio pf-studio-main">
-      <header className="pf-studio-heading pf-stage-heading">
+      <header className="pf-studio-heading pf-stage-heading pf-page-banner pf-projects-banner">
         <h1 id="studio-projects-title">{ui.title}</h1>
         <Link className={projects?.length ? "outline" : "primary"} href="/#create">{ui.createAtHome}</Link>
       </header>

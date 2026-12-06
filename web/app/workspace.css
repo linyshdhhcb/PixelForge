@@ -26,6 +26,24 @@
   display: grid;
   grid-template-columns: var(--pf-rail) minmax(0, 1fr);
 }
+.pf-page-banner {
+  --pf-banner-shade: linear-gradient(90deg, #101422fa 0%, #101422ed 28%, #10142262 62%, #10142216 100%);
+  min-height: clamp(106px, 9vw, 148px);
+  min-width: 0;
+  padding: 14px clamp(12px, 1.65vw, 24px);
+  border: 1px solid var(--pf-border);
+  border-radius: 10px;
+  background:
+    var(--pf-banner-shade),
+    var(--pf-bg) var(--pf-banner-image) center var(--pf-banner-y, 50%) / cover no-repeat;
+}
+@media (max-width: 600px) {
+  .pf-page-banner {
+    min-height: 120px;
+    background-position: center, right var(--pf-banner-y, 50%);
+    background-size: cover, 120% auto;
+  }
+}
 .pf-sidebar a { color: inherit; text-decoration: none; }
 .pf-icon { display: inline-block; width: 22px; height: 22px; flex: 0 0 auto; vertical-align: middle; }
 .pf-sidebar {
