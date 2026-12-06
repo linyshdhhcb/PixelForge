@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { z } from "zod";
 import { tx } from "@/i18n/locales";
+import { animationFitsPixelBudget, ANIMATION_PIXEL_BUDGET } from "@/lib/media/animation-budget";
 import { Rect } from "@/contracts/common";
 import { HttpError } from "../http";
 import type { Studio } from "../studio";
@@ -13,12 +14,12 @@ export const MediaDownload = z.object({
 
 export const downloadMime = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg", svg: "image/svg+xml",
   json: "application/json", gif: "image/gif" };
-const pixelLimit = 4_194_304;
+const pixelLimit = ANIMATION_PIXEL_BUDGET;
 const svgShapeLimit = 131_072;
 const animationPreview = z.object({
   kind: z.literal("animation"),
   playback: z.enum(["once", "loop"]).default("loop"),
-  frames: z.array(z.object({ rect: Rect, durationMs: z.int().min(1).max(65_535).default(100) })).min(2).max(128),
+  frames: z.array(z.object({ rect: Rect, durationMs: z.int().min(1).max(65_535).default(100) })).min(2),
 });
 
 function tooLarge() {
@@ -45,7 +46,7 @@ export async function exportAnimationGif(studio: Studio, projectId: string, file
   if (!parsed.success) throw unsupportedAnimation();
   const { frames, playback } = parsed.data.preview;
   const [, , width, height] = frames[0]!.rect;
-  if (width * height * frames.length > pixelLimit) throw tooLarge();
+  if (!animationFitsPixelBudget(width, height, frames.length)) throw tooLarge();
 
   const image = sharp(studio.blobs.pathFor(sha256), { limitInputPixels: false });
   const { width: atlasWidth, height: atlasHeight } = await image.metadata();
@@ -65,7 +66,7 @@ export async function exportAnimationGif(studio: Studio, projectId: string, file
     }
     // GIF stores centiseconds. Round cumulative time to limit drift.
     elapsed += durationMs;
-    const hold = Math.max(20, Math.round(elapsed / 10) * 10 - encoded);
+    const hold = Math.max(10, Math.round(elapsed / 10) * 10 - encoded);
     encoded += hold;
     return hold;
   });

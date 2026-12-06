@@ -112,7 +112,7 @@ export const MotionPayload = z
     action: Slug,
     /** Pose da imagem de referência, separada das poses-alvo. */
     referencePose: PoseJoints,
-    poses: z.array(Pose).min(1).max(64),
+    poses: z.array(Pose).min(1),
     loop: z.boolean(),
     jointSocketMap: z.array(JointSocketLink),
   })

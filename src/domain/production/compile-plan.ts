@@ -135,7 +135,8 @@ export function compilePlan(input: {
       const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
         : (asset.production === "npc" || asset.production === "creature") && (variant.expression || variant.action === "idle") ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
-        description: asset.description, ...(asset.unit && { unit: asset.unit }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
+        description: asset.description, ...(asset.unit && { unit: asset.unit }),
+        ...(asset.frameCount && form === "clip" && variant.effectStage !== "sequence" && { frameCount: asset.frameCount }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
         ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }),
         ...(asset.production === "farm-map" && { layout: asset.layout }) };
       const blockedBy: PlanBlocker[] = [];

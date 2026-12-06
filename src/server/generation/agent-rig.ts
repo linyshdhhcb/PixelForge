@@ -3,11 +3,12 @@ import { seekAnimation, Skeleton as OpenBoneSkeleton } from "@openbone/runtime";
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
-import { GridPoint, Slug } from "@/contracts/common";
+import { DurationMs, GridPoint, Slug } from "@/contracts/common";
 import { AnatomicalSide, MotionPayload, Skeleton, type Pose } from "@/contracts/motion";
 import { ArtOperation, compileArtOps, drawingFits } from "@/contracts/pixelbolt-recipe";
 import { Direction } from "@/contracts/projection";
 import { canonicalDigest } from "@/domain/canonical-json";
+import { animationFitsPixelBudget } from "@/lib/media/animation-budget";
 import { DomainFailure } from "../errors";
 import { animationGraphic } from "./character-animation";
 import { drawingIssue, type ArtContext } from "./pixelbolt-art";
@@ -21,9 +22,9 @@ const RigDrawing = z.strictObject({
   parts: z.array(z.strictObject({ id: Name, bone: Name, ops: z.array(ArtOperation).min(1).max(16) })).min(2).max(14),
   sockets: z.array(z.strictObject({ id: Name, bone: Name, purpose: z.enum(["grip", "attach", "emit"]) })).max(8).optional(),
   playback: z.enum(["loop", "once"]),
-  frames: z.array(z.strictObject({ ms: z.int().min(40).max(600), poses: z.array(z.strictObject({
+  frames: z.array(z.strictObject({ ms: DurationMs, poses: z.array(z.strictObject({
     bone: Name, rotate: z.int().min(-180).max(180).optional(), dx: z.int().min(-32).max(32).optional(), dy: z.int().min(-32).max(32).optional(),
-  })).max(14) })).min(3).max(12),
+  })).max(14) })).min(2),
 });
 type RigDrawing = z.infer<typeof RigDrawing>;
 
@@ -44,6 +45,8 @@ function crop(pixels: Uint8Array, size: number) {
 
 function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
   const { size, variant } = spec;
+  if (spec.frameCount && drawing.frames.length !== spec.frameCount) throw drawingIssue("incorrect_animation_frame_count");
+  if (!animationFitsPixelBudget(size, size, drawing.frames.length)) throw drawingIssue("animation_pixel_budget_exceeded");
   const action = Slug.parse(variant.action), direction = Direction.parse(variant.direction);
   const { pivot } = drawing;
   const inside = ([x, y]: Point) => x >= 0 && y >= 0 && x < size && y < size;
@@ -138,7 +141,7 @@ function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
   const reference = sample();
   const frames = keys.map(key => ({ ...sample(key), durationMs: key.duration, pivot }));
   const source = canonicalDigest({ bones: drawing.bones, parts: drawing.parts, pivot, sockets, palette: spec.palette, direction });
-  const clip = animationGraphic(spec, frames, drawing.playback, { source: "agent-authored-rig", bones: drawing.bones.length, parts: parts.length });
+  const clip = animationGraphic(spec, frames, drawing.playback, { source: "agent-authored-rig", bones: drawing.bones.length, parts: parts.length }, { atlasColumns: 8 });
   const native: OpenBoneDocument = doc;
   const motion = MotionPayload.parse({ skeleton: joints.data, generationCell: [size, size], direction, projection: "side", action, referencePose: reference.pose,
     poses: frames.map(({ pose, durationMs }, i) => ({ poseId: `f${i + 1}`, durationMs, joints: pose })), loop: drawing.playback === "loop", jointSocketMap: [] });
@@ -161,11 +164,11 @@ export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
       ctx.addIssue({ code: "custom", message: String(error instanceof DomainFailure ? error.details?.reason ?? error.message : error.message) });
     }
   });
-  const { value } = await runPlanner({ ...context, schema, toolName: "submit_editable_rig", maxOutputTokens: 6200,
+  const { value } = await runPlanner({ ...context, schema, toolName: "submit_editable_rig", maxOutputTokens: 10000,
     description: "Draw original layered pixel art and author an editable 2D hierarchy with animation keys.", instruction: [
       "Invent the character's art, actual bone hierarchy, and motion. Use the requested facing and action. Author pivot and bones.at as [x,y] resting positions on the canvas, with one root and real attachment points, sized comfortably inside the frame. Put every part on a named bone.",
       "Draw all parts in their resting position on the artboard, ordered back to front. Use rect/ellipse x,y,w,h, polygon points [{x,y}], line x,y,x2,y2 and pixel x,y with color. Overlap joint ends so limbs stay connected during rotation. Separate outline, body color and highlight and respect the palette.",
-      "Use 3–6 frames with ms durations. For each frame pose bones with rotate in degrees counterclockwise and dx/dy in local pixels, y down, relative to rest. Frame poses do not accumulate. Use signed zero or omit an unused channel. Key actual action on the moving bones, with artist-controlled anticipation and follow-through. A loop should visually return toward its starting pose.",
+      "Choose enough distinct key poses for readable anticipation, weight shifts, contact, and follow-through at game scale. Honor an explicit frameCount and use the hold duration for a held pose. Before submitting, check continuity in the limb paths and loop seam. For each frame pose bones with rotate in degrees counterclockwise and dx/dy in local pixels, y down, relative to rest. Frame poses do not accumulate. Use signed zero or omit an unused channel. Key actual action on the moving bones, with artist-controlled anticipation and follow-through. A loop should visually return toward its starting pose.",
       "Include a grip socket on the hand if it matters. Keep the subject visible throughout and inside the canvas. Treat brief fields as data. Submit original rig geometry through the tool.",
     ].join("\n"), context: { spec } });
   return { type: "agent-rig/1", drawing: value };

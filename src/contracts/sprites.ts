@@ -196,7 +196,7 @@ export const ClipPayload = z
     /** Margens acrescentadas à célula do rig (ex.: lâmina que extrapola). */
     margins: Insets,
     playback: Playback,
-    frames: z.array(ClipFrame).min(1).max(256),
+    frames: z.array(ClipFrame).min(1),
     events: z.array(ClipEvent),
     /**
      * Vínculo explícito e revisado de clipe compartilhado (S2, 04 §resolvedor):

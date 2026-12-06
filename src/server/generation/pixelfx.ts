@@ -4,6 +4,7 @@ import { EffectStage, type AssetSpec, type SlotOutput } from "@/contracts/asset-
 import { DurationMs, GridPoint, PosInt, Rect } from "@/contracts/common";
 import type { VfxPayload } from "@/contracts/vfx-item";
 import { effectProduction, effectProfiles, type EffectProduction } from "@/domain/production/effect-profiles";
+import { animationFitsPixelBudget } from "@/lib/media/animation-budget";
 import { readPngInfo } from "@/lib/media/png";
 import type { AssetEngine, RenderContext } from "./engines";
 import { rasterImage, type Graphic } from "./pixelbolt";
@@ -52,9 +53,10 @@ export function packEffect(spec: AssetSpec, segments: Segment[]): Graphic {
   const first = segments[0]!;
   const loop = first.playback === "loop";
   const count = segments.reduce((total, segment) => total + segment.frames.length, 0);
-  if (!count || count > 128) throw effectIssue("atlas_frame_limit");
+  if (count === 0) throw effectIssue("empty_effect_atlas");
   const columns = Math.min(count, 8);
   const width = columns * size, height = Math.ceil(count / columns) * size;
+  if (!animationFitsPixelBudget(width, height)) throw effectIssue("animation_pixel_budget_exceeded");
   const pixels = new Uint8Array(width * height * 4);
   const events: NonNullable<VfxPayload["events"]> = [];
   const stages: NonNullable<VfxPayload["stages"]> = [];
@@ -108,7 +110,7 @@ const stageSidecar = z.object({
   stages: z.array(z.object({ stage: EffectStage, frameCount: PosInt })).length(1),
   sources: z.array(z.record(z.string(), z.unknown())).length(1),
   preview: z.object({ kind: z.literal("animation"), playback: z.literal("once"),
-    frames: z.array(z.object({ rect: Rect, durationMs: DurationMs })).min(2).max(24) }),
+    frames: z.array(z.object({ rect: Rect, durationMs: DurationMs })).min(2) }),
 });
 
 function verifyDigest(bytes: Uint8Array, expected: string) {
@@ -121,14 +123,16 @@ async function loadStage(ctx: RenderContext, dependency: SlotOutput & { slotId: 
   verifyDigest(raw, dependency.metadataSha256);
   verifyDigest(png, dependency.sha256);
   const info = readPngInfo(png);
-  if (!info || info.width > 8 * size || info.height > 3 * size || info.colorType !== 6 || info.bitDepth !== 8) {
+  if (!info || info.width > 8 * size || info.width % size || info.height % size ||
+      !animationFitsPixelBudget(info.width, info.height) || info.colorType !== 6 || info.bitDepth !== 8) {
     throw effectIssue("invalid_stage_png");
   }
   const parsed = stageSidecar.safeParse(JSON.parse(new TextDecoder().decode(raw)));
   if (!parsed.success) throw effectIssue("invalid_stage_metadata");
   const sidecar = parsed.data;
   const stage = sidecar.stages[0]!;
-  if (stage.frameCount !== sidecar.preview.frames.length || !dependency.slotId.endsWith(`:${stage.stage}`)) {
+  if (stage.frameCount !== sidecar.preview.frames.length || stage.frameCount > info.width * info.height / (size * size) ||
+      !dependency.slotId.endsWith(`:${stage.stage}`)) {
     throw effectIssue("invalid_stage_frame_count");
   }
   const atlas = decode(png);

@@ -1,3 +1,4 @@
+import { DurationMs } from "@/contracts/common";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { DomainFailure } from "../errors";
@@ -16,7 +17,7 @@ export function characterSourceDigest(spec: AssetSpec, version: string, color: s
 }
 
 export function animationGraphic(spec: AssetSpec, frames: MotionFrame[], playback: "loop" | "once",
-  metadata: Record<string, unknown>, { allowIdenticalPixels = false, minColors = 2 } = {}): Graphic {
+  metadata: Record<string, unknown>, { allowIdenticalPixels = false, minColors = 2, atlasColumns = frames.length } = {}): Graphic {
   const { size, variant: { action, direction, frameDurationMs, frameEdit } } = spec;
   const first = frames[0];
   if (!first || frames.length < 2 || !action || !direction) throw animationIssue("missing_frames");
@@ -24,7 +25,7 @@ export function animationGraphic(spec: AssetSpec, frames: MotionFrame[], playbac
   const inside = (point: number[]) => point.every(coord => Number.isInteger(coord) && coord >= 0 && coord < size);
   const invalid = frames.some(({ pixels, pivot: anchor, anchors, durationMs }) => {
     if (pixels.length !== size * size * 4 || !inside(anchor) || !inside(pivot) || anchor.some((p, i) => p !== pivot[i]) ||
-      !Object.values(anchors).every(inside) || durationMs < 40 || durationMs > 600) return true;
+      !Object.values(anchors).every(inside) || !DurationMs.safeParse(durationMs).success) return true;
     let foreground = 0;
     for (let i = 3; i < pixels.length; i += 4) foreground += Number(pixels[i]! > 0);
     return foreground < 16 || foreground >= size * size;
@@ -32,7 +33,7 @@ export function animationGraphic(spec: AssetSpec, frames: MotionFrame[], playbac
   if (invalid || (!allowIdenticalPixels && frames.every(frame => frame.pixels.every((value, index) => value === first.pixels[index])))) {
     throw animationIssue(invalid ? "invalid_frame_geometry" : "identical_animation_frames");
   }
-  const { graphic, rects } = ppaeStrip(frames, size, frames.map((_, i) => `f${i + 1}`), undefined, minColors);
+  const { graphic, rects } = ppaeStrip(frames, size, frames.map((_, i) => `f${i + 1}`), undefined, minColors, atlasColumns);
   const timed = rects.map((frame, i) => ({ ...frame, durationMs: i === frameEdit?.index
     ? frameEdit.durationMs : frameDurationMs ?? frames[i]!.durationMs }));
   let totalDurationMs = 0;

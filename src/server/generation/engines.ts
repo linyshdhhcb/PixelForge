@@ -99,11 +99,28 @@ const additionalEngines: AssetEngine[] = [
     supports: spec => matches(spec, rigCapability) && Boolean(spec.variant.action && spec.variant.direction) && !spec.variant.outfit,
     estimate: () => ({ modelRuns: 1, outputBytes: 160 * 1024 }), prepare: planAgentRig, generate: renderAgentRig, inspect: agentArtEngine.inspect },
 ];
-const engines = [...additionalEngines, agentArtEngine];
+const adaptiveAnimationEngine: AssetEngine = {
+  ...agentArtEngine,
+  version: PIXELBOLT_ENGINE + "+agent-art.2",
+  capabilities: () => capabilities.filter(capability => capability.form === "clip"),
+  supports: spec => spec.form === "clip" && agentArtEngine.supports(spec),
+  estimate: spec => ({
+    modelRuns: spec.variant.effectStage === "sequence" ? 0 : 1,
+    outputBytes: Math.max(
+      (spec.variant.effectStage === "sequence" ? 256 : spec.size >= 128 ? 224 : spec.size >= 64 ? 128 : 80) * 1024,
+      Math.ceil((spec.frameCount ?? 0) * spec.size * spec.size / 2),
+    ),
+  }),
+};
+const originalRigEngine = additionalEngines.find(engine => engine.id === "openbone")!;
+const engines = [adaptiveAnimationEngine, ...additionalEngines.map(engine =>
+  engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine];
 
 export function engineCapabilities(production: "agent" | "image" = "agent") {
   const selected = production === "image" ? [imageAssetEngine] : engines;
-  return selected.flatMap(engine => engine.capabilities().map(capability => ({ id: engine.id, version: engine.version, ...capability })));
+  return selected.flatMap(engine => engine.capabilities()
+    .filter(capability => engine !== agentArtEngine || capability.form !== "clip")
+    .map(capability => ({ id: engine.id, version: engine.version, ...capability })));
 }
 
 export function routeEngine(spec: AssetSpec): EngineChoice | null {
@@ -117,6 +134,6 @@ export function engineCandidates(spec: AssetSpec): EngineChoice[] {
 }
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {
-  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine] : engines;
+  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine] : [...engines, originalRigEngine];
   return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
 }

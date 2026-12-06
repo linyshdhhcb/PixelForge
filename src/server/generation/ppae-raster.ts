@@ -59,15 +59,20 @@ export function withPalette(pixels: Uint8Array, palette: AssetSpec["palette"]) {
   return pixels;
 }
 
-export function ppaeStrip(frames: readonly ImageFrame[], size: number, names: readonly string[], durationMs?: number, minColors = 2) {
-  const width = size * frames.length;
-  const pixels = new Uint8Array(width * size * 4);
+export function ppaeStrip(frames: readonly ImageFrame[], size: number, names: readonly string[], durationMs?: number, minColors = 2,
+    atlasColumns = frames.length) {
+  const columns = Math.min(atlasColumns, frames.length);
+  const width = size * columns;
+  const height = size * Math.ceil(frames.length / columns);
+  const pixels = new Uint8Array(width * height * 4);
   const rects: PreviewFrame[] = frames.map((frame, index) => {
+    const x = (index % columns) * size;
+    const y = Math.floor(index / columns) * size;
     for (let row = 0; row < size; row++) {
       const start = row * size * 4;
-      pixels.set(frame.pixels.subarray(start, start + size * 4), (row * width + index * size) * 4);
+      pixels.set(frame.pixels.subarray(start, start + size * 4), ((y + row) * width + x) * 4);
     }
-    return { name: names[index]!, rect: [index * size, 0, size, size], durationMs };
+    return { name: names[index]!, rect: [x, y, size, size], durationMs };
   });
-  return { graphic: rasterImage(pixels, width, size, { allowOpaque: true, minColors }), rects };
+  return { graphic: rasterImage(pixels, width, height, { allowOpaque: true, minColors }), rects };
 }

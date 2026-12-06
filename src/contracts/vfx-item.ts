@@ -35,7 +35,7 @@ export const VfxPayload = z
     blendMode: BlendMode,
     /** Política de alfa; VFX pode preservar alfa parcial. */
     alpha: z.enum(["binary", "partial"]).optional(),
-    frames: z.array(SequenceFrame).min(1).max(256),
+    frames: z.array(SequenceFrame).min(1),
     stages: z.array(z.strictObject({
       stage: EffectStage, firstFrame: NonNegInt, frameCount: PosInt, durationMs: DurationMs, sourceRevisionId: Id.optional(),
     })).min(1).max(5).optional(),

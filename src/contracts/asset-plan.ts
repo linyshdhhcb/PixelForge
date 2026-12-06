@@ -57,6 +57,7 @@ export const AssetRequest = z.strictObject({
   glyphs: z.string().min(1).max(48).optional(),
   effect: EffectLook.optional(),
   unit: z.string().trim().min(1).max(64).optional(),
+  frameCount: z.int().positive().optional(),
   layout: FarmLayout.optional(),
   variants: z.array(Variant).max(12).default([]),
   directions: z.array(PlanDirection).max(8).default([]),
