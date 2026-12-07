@@ -45,6 +45,7 @@ __pycache__/
 /artifacts/qa/**/*.jpg
 /artifacts/qa/**/*.jpeg
 /artifacts/qa/**/*.webp
+/artifacts/qa/**/*.gif
 /artifacts/qa/**/*.zip
 /artifacts/qa/**/*.json
 /artifacts/qa/**/*.svg
