@@ -84,7 +84,10 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         if (stop.signal.aborted) return;
         setRecord({ key: scopeKey, data: result });
         setProblem("");
-        if (result.running || section === "review") poll = setTimeout(read, 2200);
+        const inventory = result.projectInventory;
+        const tracksProject = (section === "overview" || section === "production") && inventory?.autoRun &&
+          inventory.generated + inventory.blocked < inventory.expected;
+        if (result.running || tracksProject || section === "review") poll = setTimeout(read, 2200);
       } catch (error) {
         if (stop.signal.aborted) return;
         setProblem((error as Error).message);

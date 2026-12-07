@@ -265,7 +265,7 @@ const deliveryRows = "FROM release_items i JOIN release_groups g ON g.project_id
   + "WHERE i.project_id=:project AND (:number IS NULL OR i.group_number=:number)";
 
 type Item = { name: string; key: string; group_number: number; required: number; generated: number; accepted: number; blocked: number; rework: number };
-function items(studio: Studio, projectId: string, number: number | null = null) {
+function items(studio: Pick<Studio, "db">, projectId: string, number: number | null = null) {
   return studio.db.all<Item>(`SELECT i.name, i.key, i.group_number, COUNT(s.slot_id) required, COUNT(r.id) generated,
     COUNT(*) FILTER (WHERE art.decision='approved') accepted, COUNT(*) FILTER (WHERE art.decision='rework') rework,
     COUNT(*) FILTER (WHERE r.id IS NULL AND (s.ordinal<0 OR (g.error_code IS NOT NULL AND g.next_attempt_at IS NULL)
@@ -284,6 +284,11 @@ function counts(rows: Item[]): ReleaseCounts {
     if (row.rework) total.rework++;
   }
   return total;
+}
+
+export function releaseProgress(db: Studio["db"], projectId: string) {
+  const inventory = db.get<{ auto_run: number }>("SELECT auto_run FROM release_inventories WHERE project_id=:p", { p: projectId });
+  return inventory ? { ...counts(items({ db }, projectId)), autoRun: Boolean(inventory.auto_run) } : null;
 }
 
 export function releaseOverview(studio: Studio, projectId: string, number?: number): ReleaseOverview {

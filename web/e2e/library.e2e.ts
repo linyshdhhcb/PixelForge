@@ -116,6 +116,11 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   await expect(page.getByRole("combobox", { name: "类别" })).toHaveValue("character");
   await expect(page.getByRole("combobox", { name: "所属项目" })).toHaveValue("");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.goto("/library?project=" + another.id);
+  const projectFilter = page.getByRole("combobox", { name: "所属项目" });
+  await expect(projectFilter).toBeEnabled();
+  await expect(projectFilter).toHaveValue(another.id);
+  await expect(results.getByRole("status")).toHaveText("2 项资产");
 });
 
 test("技能只占一张卡，完整序列与指定阶段分别下载对应修订", async ({ page }, testInfo) => {

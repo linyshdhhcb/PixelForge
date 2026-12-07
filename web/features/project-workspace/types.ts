@@ -1,6 +1,7 @@
 import type { ExecutionTiming } from "../../../src/contracts/execution-timing";
 import type { PlanIR, PlanSlot, SlotOutput } from "../../../src/contracts/asset-plan";
 import type { StylePayload } from "../../../src/contracts/style";
+import type { ReleaseCounts } from "../../../src/contracts/release";
 import type { RetryBudget } from "../../../src/contracts/project-workspace";
 
 export type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
@@ -27,6 +28,8 @@ export type WorkspaceSummary = {
   groups: Group[];
   production?: { running: number; waiting: number };
   totals: Counts;
+  projectInventory?: (ReleaseCounts & { autoRun: boolean }) | null;
+  libraryAssetCount?: number;
   retryBudget?: RetryBudget | null;
   events: { seq: number; kind: string; slotId: string | null; createdAt: string }[];
   runs: Run[];

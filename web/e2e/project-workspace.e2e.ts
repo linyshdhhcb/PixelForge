@@ -6,6 +6,12 @@ import { fixtureSummary, mockStudioApi, plan, recentProject } from "./studio-fix
 test("六个项目页面拥有独立地址、选中状态、旧链接映射与响应式正文", async ({ page }, info) => {
   await mockStudioApi(page);
   const root = "/studio/projects/" + recentProject.id;
+  await page.route("**/generation/workspace-summary?*", route => route.fulfill({
+    json: fixtureSummary(recentProject, {
+      projectInventory: { autoRun: false, expected: 2, planned: 2, generated: 2, accepted: 0, blocked: 0, rework: 0 },
+      libraryAssetCount: 3,
+    }),
+  }));
   await page.route("**/style/sty_browser", route => route.fulfill({ json: { style: {
     id: "sty_browser", number: 1, payload: defaultStyle(), payloadDigest: "a".repeat(64), createdAt: recentProject.lastActivityAt,
   } } }));
@@ -25,6 +31,11 @@ test("六个项目页面拥有独立地址、选中状态、旧链接映射与�
     await expect(page).toHaveURL(new RegExp(root + "/" + route + "$"));
     await expect(tab).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    if (route === "overview") {
+      await expect(page.getByText("生成完成", { exact: true })).toBeVisible();
+      await expect(page.getByText("资产库素材 3", { exact: true })).toBeVisible();
+      await expect(page.getByText(/发布清单已生成 2 \/ 2 · 美术通过 0/)).toBeVisible();
+    }
     const location = page.getByRole("navigation", { name: "当前位置" });
     await expect(location.getByText(recentProject.name)).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
@@ -211,6 +222,7 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
   let completed = false;
   await page.route("**/generation/workspace-summary?*", route => route.fulfill({json:fixtureSummary(recentProject,{
     totals,variants,
+    projectInventory: { autoRun:true, expected:30, planned:27, generated:15, accepted:12, blocked:0, rework:0 },
     batch:completed ? {...batch,state:"succeeded",execution:{durationMs:324220,activeSince:null}} : batch,
     running:!completed,groups:[{id:variants[0]!.slot.spec.profile,...totals,fileIds:[]}],
     jobs:[{id:"job_safe",ordinal:1,state:"failed",stage:"submit",error:{code:"provider_balance"}},
@@ -219,7 +231,9 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
   })}));
   await page.goto("/studio/projects/"+recentProject.id+"/production?batchId=bat_parallel");
   await expect(page.getByText("正在生产 2 项 · 等待上游 1 项")).toBeVisible();
+  await expect(page.getByText("发布清单已生成 15 / 30", {exact:false})).toBeVisible();
   await expect(page.getByRole("alert").filter({hasText:"模型服务的用量额度已用完"})).toBeVisible();
+  await expect(page.getByRole("progressbar", {name:"当前批次已生成变体"})).toHaveAttribute("max", "3");
   await expect(page.locator(".pw-stages [data-state=current]")).toHaveCount(2);
   const runtime = page.locator(".pw-execution-overview");
   await expect(runtime).toContainText("批次历时");

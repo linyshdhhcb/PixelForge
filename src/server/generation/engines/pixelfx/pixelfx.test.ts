@@ -91,6 +91,11 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     const grouped = (await api.inject(catalog + "&groupSkills=1&limit=1&page=4")).json();
     expect(grouped).toMatchObject({ total: 4, page: 4 });
     expect(grouped.assets).toHaveLength(1);
+    expect((await api.inject("/api/v1/projects")).json().projects).toContainEqual(expect.objectContaining({
+      id: project.id, assetCount: grouped.total,
+    }));
+    expect((await api.inject(`/api/v1/projects/${project.id}/generation/workspace-summary`)).json())
+      .toMatchObject({ libraryAssetCount: grouped.total });
     const stageQuery = outputs.get("frost:release")!.assetId;
     expect((await api.inject(catalog + "&groupSkills=1&q=" + stageQuery)).json()).toMatchObject({
       total: 1, assets: [{ id: sequence.assetId, name: "Frost Nova" }],

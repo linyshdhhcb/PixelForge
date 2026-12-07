@@ -3,11 +3,13 @@ import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import type { z } from "zod";
 import type { WorkspaceQuery } from "@/contracts/project-workspace";
 import { getProject } from "../catalog/catalog";
+import { countLibraryAssets } from "../catalog/library-membership";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import { parseJson } from "../util";
 import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, type SlotCheckpoint } from "../generation/planning/asset-harness";
 import { listBatches, readBatch } from "../generation/execution/workspace-batches";
+import { releaseProgress } from "../release/release-service";
 import { remainingRetryBudget } from "../jobs/retry-budget";
 import type { JobRow } from "../jobs/queue";
 
@@ -167,6 +169,8 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const running = Boolean(batch && ["queued", "running"].includes(batch.state)) || jobs.some(job => ["running", "queued"].includes(job.state));
   const next = !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
+  const projectInventory = releaseProgress(db, projectId);
+  const libraryAssetCount = countLibraryAssets(db, projectId);
   const stoppedRun = !batch && run && ["failed", "needs_attention"].includes(run.state) ? scopeRun : null;
   return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
     batch: batch && { id: batch.id, state: batch.state, execution: batch.execution, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
@@ -178,7 +182,7 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
       published: totals.generated, remaining: totals.planned - totals.generated,
     },
     batches, jobs, runs, variants, groups: [...groupIndex.values()],
-    totals, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
+    totals, projectInventory, libraryAssetCount, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
     events, coverFileId: cover?.id ?? null, running, next };
 }
 

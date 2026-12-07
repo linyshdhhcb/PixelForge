@@ -19,7 +19,12 @@ export function Overview() {
   const localized = description && (locale === "zh-CN" ? /\p{Script=Han}/u.test(description) : !/\p{Script=Han}/u.test(description));
   const brief = summary.latest?.prompt && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
   const cover = summary.coverFileId ? media(projectId, summary.coverFileId) : artwork + "river-workshop.webp";
-  const projectState = summary.batch?.state ?? (summary.running ? "running" : summary.totals.pending ? "pending" : summary.next === "delivery" ? "ready" : "draft");
+  const inventory = summary.projectInventory;
+  const projectState = inventory ? (inventory.accepted === inventory.expected ? "ready"
+    : inventory.generated >= inventory.expected ? "generated"
+      : inventory.autoRun || summary.running ? "running" : "paused")
+    : (summary.batch?.state ?? (summary.running ? "running" : summary.totals.pending ? "pending" : summary.next === "delivery" ? "ready" : "draft"));
+  const scope = summary.batch ? t("当前批次", "Selected batch") : t("当前计划", "Selected plan");
 
   return <>
     <header className="pw-hero">
@@ -29,7 +34,9 @@ export function Overview() {
         <div>
           <State value={projectState} />
           <h1>{summary.project.name}</h1>
-          {summary.groups.length > 0 && <p>{summary.groups.length} {t("个资产领域", "asset domains")} · {summary.totals.planned} {t("个计划变体", "planned variants")}</p>}
+          <p>{t("资产库素材", "Assets in library")} {summary.libraryAssetCount ?? 0}</p>
+          {inventory ? <p>{t("发布清单已生成", "Release inventory generated")} {inventory.generated} / {inventory.expected}
+            {" · "}{t("美术通过", "Art approved")} {inventory.accepted}</p> : null}
         </div>
         <NextAction section={summary.next} query={summary.next === "scope" ? undefined : query}>
           {nextLabel}
@@ -42,8 +49,10 @@ export function Overview() {
         : t("提交需求后，Agent 会在这里归纳目标并规划资产。", "Once you submit a brief, the Agent will summarize the goals and plan the assets here.")}</p>
       {brief && <details className="pw-secondary-disclosure"><summary>{t("查看原始需求", "View original brief")}</summary><p>{brief}</p></details>}
     </Panel>
-    <Panel title={t("资产构成", "Asset breakdown")} icon="layers"
-      aside={plan && <NextAction section="scope" query={query} primary={false}>{t("查看资产计划", "View asset plan")}</NextAction>}>
+    <Panel title={t("资产构成", "Asset breakdown")} description={summary.groups.length ? scope : undefined} icon="layers"
+      aside={summary.libraryAssetCount ? <Link className="outline" href={"/library?" + new URLSearchParams({ project: projectId })}>
+        {t("查看全部项目素材", "View all project assets")}
+      </Link> : plan && <NextAction section="scope" query={query} primary={false}>{t("查看资产计划", "View asset plan")}</NextAction>}>
       {summary.groups.length ? <ul className="pw-domain-shelf">{summary.groups.map(group => {
         const variants = summary.variants.filter(item => item.slot.spec.profile === group.id);
         const representative = variants.find(item => item.artifact)?.artifact;

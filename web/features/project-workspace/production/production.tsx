@@ -116,11 +116,16 @@ export function Production() {
             aria-current={!batchView && index === step && running ? "step" : undefined}>
             <Icon name={icon} />{label}</li>)}</ol>
         <div id="run-history" className="pw-progress pw-accent">
-          <Icon name="layers" /><strong>{summary.totals.generated} / {summary.totals.planned}</strong><span>{t("已生成", "Generated")}</span>
-          <progress max={Math.max(1, summary.totals.planned)} value={summary.totals.generated} aria-label={t("已生成变体", "Generated variants")} />
+          <Icon name="layers" /><strong>{summary.totals.generated} / {summary.totals.planned}</strong><span>{batchView ? t("当前批次已生成", "Selected batch generated") : t("当前子任务已生成", "Selected run generated")}</span>
+          <progress max={Math.max(1, summary.totals.planned)} value={summary.totals.generated} aria-label={batchView
+            ? t("当前批次已生成变体", "Selected batch generated variants") : t("当前子任务已生成变体", "Selected run generated variants")} />
           <div className="pw-progress-stripes" aria-hidden="true" style={{ gridTemplateColumns: `${summary.totals.generated}fr ${Math.max(0, summary.totals.planned - summary.totals.generated)}fr` }}><span /><span /></div>
           <State value={pipelineState ?? "queued"} />
         </div>
+        {(summary.projectInventory || Boolean(summary.libraryAssetCount)) && <p>
+          {summary.projectInventory && <>{t("发布清单已生成", "Release inventory generated")} {summary.projectInventory.generated} / {summary.projectInventory.expected}{" · "}</>}
+          {Boolean(summary.libraryAssetCount) && <>{t("资产库素材", "Assets in library")} {summary.libraryAssetCount}{" · "}</>}
+          <Link href={"/library?" + new URLSearchParams({ project: projectId })}>{t("查看全部项目素材", "View all project assets")}</Link></p>}
         {timing && <div className="pw-execution-duration pw-execution-overview"
           title={batchView ? t("从首个子任务启动到最后一次执行结束，含批次中途等待。", "From the first run start to the last run finish, including waits between runs.")
             : t("累计实际执行时间，排除排队和重试间隔。", "Cumulative execution time, excluding queue and retry delays.")}>

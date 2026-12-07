@@ -43,6 +43,9 @@ export function AssetLibrary() {
   const explicitAsset = projectId ? params.get("asset") : null;
   const catalogProject = explicitAsset && params.has("catalogProject")
     ? validProject(params.get("catalogProject")) : projectId;
+  const availableProjects = projects.data?.projects ?? [];
+  const projectOptions = catalogProject && !availableProjects.some(entry => entry.id === catalogProject)
+    ? [{ id: catalogProject, name: catalogProject }, ...availableProjects] : availableProjects;
   const view = params.get("view") === "list" ? "list" : "grid";
   const filters = new URLSearchParams();
   for (const key of filterKeys) {
@@ -104,9 +107,7 @@ export function AssetLibrary() {
           <div className="pf-library-facets">
             <label>{t.project}<select name="project" defaultValue={catalogProject} disabled={!projects.data}>
               <option value="">{t.allProjects}</option>
-              {catalogProject && !projects.data?.projects.some(entry => entry.id === catalogProject) &&
-                <option value={catalogProject}>{catalogProject}</option>}
-              {projects.data?.projects.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              {projectOptions.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
             </select></label>
             <label>{t.motion}<select name="motion" defaultValue={filters.get("motion") ?? ""}>
               <option value="">{t.all}</option><option value="static">{t.stillMedia}</option><option value="animated">{t.animatedMedia}</option>

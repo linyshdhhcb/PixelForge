@@ -7,6 +7,7 @@ import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import type { Studio } from "../studio";
 import { assetLineage, getAsset, getRevision, listRevisions } from "./assets";
+import { libraryMembership } from "./library-membership";
 import { getProject } from "./projects";
 
 const coverRect = z.tuple([z.int().nonnegative(), z.int().nonnegative(), z.int().positive(), z.int().positive()]);
@@ -28,16 +29,7 @@ function frameCrop(crop: string | null, width: number | null, height: number | n
 export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<typeof LibrarySearch>,
     existingOnly = false, groupSkills = false): LibraryPageView {
   if (projectId) getProject(db, projectId);
-  const view = `WITH skill_stages AS (
-    SELECT owner.id AS skillId, stage.asset_id AS stageId
-    FROM assets owner
-    JOIN asset_revisions sequence ON sequence.id = owner.approved_revision_id AND sequence.project_id = owner.project_id
-    JOIN revision_edges edge ON edge.from_revision_id = sequence.id AND edge.project_id = owner.project_id AND edge.role = 'stage-source'
-    JOIN asset_revisions stage ON stage.id = edge.to_revision_id AND stage.project_id = owner.project_id
-    WHERE :groupSkills = 1 AND (:project IS NULL OR owner.project_id = :project)
-      AND owner.family = 'vfx' AND owner.archived_at IS NULL AND sequence.status = 'approved'
-      AND json_extract(sequence.technical_report_json, '$.spec.variant.effectStage') = 'sequence'
-  ), items AS (
+  const view = `WITH ${libraryMembership}, items AS (
     SELECT a.id, CASE WHEN EXISTS (SELECT 1 FROM skill_stages s WHERE s.skillId = a.id)
       THEN COALESCE(NULLIF(json_extract(r.technical_report_json, '$.spec.name'), ''), a.name)
       ELSE a.name END AS name, a.family, a.kind, a.created_at AS createdAt, a.updated_at AS updatedAt,
@@ -50,13 +42,9 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
       (SELECT f.id FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256
        WHERE f.revision_id = r.id AND b.mime = 'image/png'
        ORDER BY CASE f.role WHEN 'normalized' THEN 0 WHEN 'preview' THEN 1 ELSE 2 END, f.idx, f.id LIMIT 1) AS coverFileId
-    FROM assets a JOIN projects p ON p.id = a.project_id
-    LEFT JOIN asset_revisions r ON r.project_id = a.project_id AND r.id = COALESCE(a.approved_revision_id,
-      (SELECT rr.id FROM asset_revisions rr WHERE rr.asset_id = a.id ORDER BY rr.number DESC LIMIT 1))
-    WHERE (:project IS NULL OR a.project_id = :project) AND a.archived_at IS NULL
-      AND (:existingOnly = 0 OR r.id IS NOT NULL)
-      AND NOT EXISTS (SELECT 1 FROM skill_stages s WHERE s.stageId = a.id)
-      AND (:family IS NULL OR a.family = :family)
+    FROM library_members a JOIN projects p ON p.id = a.project_id
+    LEFT JOIN asset_revisions r ON r.id = a.library_revision_id
+    WHERE (:family IS NULL OR a.family = :family)
       AND (:q = '' OR instr(lower(a.name), lower(:q)) > 0 OR a.id = :q OR EXISTS (
         SELECT 1 FROM skill_stages s JOIN assets member ON member.id = s.stageId
         WHERE s.skillId = a.id AND (member.id = :q OR instr(lower(member.name), lower(:q)) > 0)))

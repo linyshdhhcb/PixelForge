@@ -123,7 +123,7 @@
 .pw-thumb-frame { display: block; background-repeat: no-repeat; image-rendering: pixelated; }
 .pw-state { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 8px; border: 1px solid currentColor; font-size: .8125rem; color: var(--pw-muted); white-space: nowrap; }
 .pw-state .pf-icon { width: 15px; height: 15px; }
-.pw-state:is([data-state="passed"],[data-state="approved"],[data-state="ready"],[data-state="succeeded"]) { color: #adf397; background: #2c754227; }
+.pw-state:is([data-state="passed"],[data-state="approved"],[data-state="ready"],[data-state="succeeded"],[data-state="generated"]) { color: #adf397; background: #2c754227; }
 .pw-state:is([data-state="pending"],[data-state="candidate"],[data-state="needs_attention"]) { color: var(--pw-violet); background: #7751a826; }
 .pw-state[data-state="running"] { color: var(--pw-cyan); background: #2c757527; }
 .pw-state:is([data-state="blocked"],[data-state="failed"]) { color: #ffb89b; background: #9455382c; }
