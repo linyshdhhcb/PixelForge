@@ -41,8 +41,9 @@ export function HomeDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
-  const [briefError, setBriefError] = useState(false);
+  const [briefError, setBriefError] = useState("");
   const createRequest = useRef<AbortController | null>(null);
+  const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const t = homeCopy[locale];
   const preset = genre === null ? "" : typeof genre === "number" ? t.other[genre]?.prompt ?? "" : t.cards[genre].prompt;
@@ -66,7 +67,7 @@ export function HomeDashboard() {
         setCustomPrompt(pending ?? plan?.prompt ?? plan?.plan.intent.summary ?? "");
         input.current?.focus({ preventScroll: true });
       }).catch(() => {
-        if (!controller.signal.aborted) setBriefError(true);
+        if (!controller.signal.aborted) setBriefError("request");
       }).finally(() => {
         if (!controller.signal.aborted) setBriefLoading(false);
       });
@@ -108,7 +109,7 @@ export function HomeDashboard() {
   function stopEditing() {
     setBriefTarget(null);
     setRequestedProject(null);
-    setBriefError(false);
+    setBriefError("");
     setGenre(null);
     setProduction(undefined);
     setCustomPrompt(null);
@@ -125,27 +126,42 @@ export function HomeDashboard() {
     const controller = new AbortController();
     createRequest.current = controller;
     setSubmitting(true);
-    setBriefError(false);
-    let target = briefTarget;
+    setBriefError("");
+    const brief = { prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
     try {
-      if (!target) {
+      let project = briefTarget;
+      let autoProduction: boolean | undefined;
+      if (project) {
+        ({ autoProduction } = await post<{ autoProduction: boolean }>(
+          `/api/v1/projects/${project.id}/release/intake`, brief, undefined, controller.signal));
+      } else {
         const suggested = theme && t.cards[theme].prompt === draftPrompt ? t.cards[theme].name : undefined;
         const name = suggested ?? (draftPrompt.trim().split(/[。！？.!?\n]/, 1)[0]?.slice(0, 60) || "PixelForge");
-        const { project } = await post<{ project: Project }>("/api/v1/projects", { name }, undefined, controller.signal);
-        target = project;
+        const payload = { name, brief };
+        const signature = JSON.stringify(payload);
+        if (lastSubmission.current?.payload !== signature) {
+          lastSubmission.current = { payload: signature, key: crypto.randomUUID() };
+        }
+        ({ project, autoProduction } = await post<{ project: Project; autoProduction?: boolean }>(
+          "/api/v1/projects/launch", payload, lastSubmission.current.key, controller.signal));
       }
       if (controller.signal.aborted) return;
-      startProjectPlanning(target.id, {
-        prompt: draftPrompt, locale, previousPlanId: target.previousPlanId, productionMode: production,
-      });
-      router.push(projectLink(target.id, "scope"));
-    } catch {
+      if (!autoProduction) startProjectPlanning(project.id, brief);
+      router.push(projectLink(project.id, "scope") + (autoProduction ? "#release-inventory" : ""));
+    } catch (error) {
       if (controller.signal.aborted) return;
-      setBriefError(true);
+      setBriefError(error instanceof Error ? error.message : "request");
       setSubmitting(false);
       createRequest.current = null;
     }
   }
+
+  const submitError = briefError === "coverage_incomplete" || briefError === "validation_failed"
+    ? (locale === "zh-CN" ? "请核对清单数量、编号和每行的名称与规格。" : "Check the list count, numbering, and each item's name and brief.")
+    : briefError === "revision_conflict"
+      ? (locale === "zh-CN" ? "此项目已有发布清单。请在项目中查看进度，或新建项目提交另一份清单。" :
+        "This project already has a release inventory. View its progress or create a project for a different list.")
+      : propCopy[locale].requestError;
 
   const key = query.trim().toLocaleLowerCase(locale);
   const matches = (value: string) => value.toLocaleLowerCase(locale).includes(key);
@@ -189,7 +205,7 @@ export function HomeDashboard() {
                 </div>
               </form>
               {briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
-              {briefError && <p className="pf-brief-status" data-error role="alert">{propCopy[locale].requestError}</p>}
+              {briefError && <p className="pf-brief-status" data-error role="alert">{submitError}</p>}
               <div className="pf-genres" role="group" aria-label={t.genres}>
                 {themes.map((theme, i) => (
                   <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={() => selectGenre(theme)}>

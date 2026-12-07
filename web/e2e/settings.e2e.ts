@@ -94,7 +94,7 @@ test("home passes the explicit still-image mode when an Image model is configure
     if (path === "/api/v1/settings") return route.fulfill({ json: {
       revision: "image", chat: null, image: { modelId: "image-configured" }, agent: { mode: "builtin" },
     } });
-    if (path === "/api/v1/projects") return route.fulfill({ json: request.method() === "POST" ?
+    if (path === "/api/v1/projects" || path === "/api/v1/projects/launch") return route.fulfill({ json: request.method() === "POST" ?
       { project: { id: "prj_imagetest", name: "Pixel sprite" } } : { projects: [] } });
     if (path.endsWith("/generation/asset-plans")) {
       selected = request.postDataJSON();

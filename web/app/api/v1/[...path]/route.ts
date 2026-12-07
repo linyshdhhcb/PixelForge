@@ -49,8 +49,8 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
   if (!readOnly && request.body) {
     const isRigUpload = request.method === "POST" && path.length === 3 && path[0] === "projects" && path[2] === "rig-sources" &&
       headers.get("content-type") === "application/octet-stream";
-    const isReleaseInventory = request.method === "POST" && path.length === 4 &&
-      path[0] === "projects" && path[2] === "release" && path[3] === "inventory";
+    const isReleaseInventory = request.method === "POST" && path[0] === "projects" &&
+      ((path.length === 2 && path[1] === "launch") || (path.length === 4 && path[2] === "release" && ["inventory", "intake"].includes(path[3]!)));
     const limit = isRigUpload ? MAX_RIG_SOURCE_BYTES : isReleaseInventory ? MAX_RELEASE_REQUEST_BYTES : 1024 * 1024;
     const reader = request.body.getReader();
     const chunks: Uint8Array[] = [];

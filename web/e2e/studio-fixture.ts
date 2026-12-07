@@ -84,7 +84,7 @@ export async function mockStudioApi(page: Page) {
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
-    if (path === "/api/v1/projects") {
+    if (path === "/api/v1/projects" || path === "/api/v1/projects/launch") {
       if (method === "GET") return route.fulfill({ json: { projects } });
       if (method === "POST") {
         const project = { ...recentProject, id: createdProjectId, name: request.postDataJSON().name };
@@ -120,6 +120,7 @@ export async function mockStudioApi(page: Page) {
         next: done ? "delivery" : active ? "production" : "scope" });
       return route.fulfill({ json: report });
     }
+    if (path.endsWith("/release/intake") && method === "POST") return route.fulfill({ json: { autoProduction: false } });
     if (path.endsWith("/generation/plans") && method === "GET") return route.fulfill({ json: { plans: [] } });
     if (path.endsWith("/style-revisions")) return route.fulfill({ json: { versions: [], next: null } });
     if (path.endsWith("/exports")) return route.fulfill({ json: { exports: [] } });
