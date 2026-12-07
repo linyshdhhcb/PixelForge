@@ -7,7 +7,7 @@ export interface LibraryPageView {
   assets: { id: string; name: string; family: string; kind: string; createdAt: string; updatedAt: string;
     projectId: string; projectName: string; motion: "static" | "animated" | null;
     revisionId: string | null; status: string; form: string | null; coverFileId: string | null;
-    coverFrame?: LibraryCoverFrame }[];
+    coverFrame?: LibraryCoverFrame; coverAnimationFileId?: string }[];
   total: number;
   page: number;
   limit: number;

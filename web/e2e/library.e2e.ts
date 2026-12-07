@@ -8,7 +8,7 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   const details = { status: "approved", createdAt: "2026-12-05T09:30:00.000Z" };
   const scout = { ...details, id: assetId, projectId: id, projectName: recentProject.name,
     name: "发条侦察兵", family: "character", kind: "clip", form: "clip", motion: "animated", coverFileId: "fil_rev_new",
-    coverFrame: { width: 32, height: 16, rect: [0, 0, 16, 16] } };
+    coverFrame: { width: 32, height: 16, rect: [0, 0, 16, 16] }, coverAnimationFileId: "meta_rev_new" };
   const bottle = { ...details, id: "ast_glass", projectId: another.id, projectName: another.name,
     name: "琥珀瓶", family: "item", kind: "consumable", form: "still", motion: "static", coverFileId: "fil_glass" };
   const map = { ...details, id: "ast_map", projectId: another.id, projectName: another.name,
@@ -57,6 +57,17 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   const bottleCard = page.getByRole("link", { name: /琥珀瓶/ });
   await expect(scoutCard.getByText("动态", { exact: true })).toBeVisible();
   await expect(bottleCard.getByText("静态", { exact: true })).toBeVisible();
+  const poster = scoutCard.locator(".pf-library-poster img");
+  await poster.scrollIntoViewIfNeeded();
+  await expect.poll(() => poster.evaluate(image => image.getAnimations()[0]?.effect?.getComputedTiming().currentIteration ?? -1))
+    .toBeGreaterThanOrEqual(2);
+  await expect(bottleCard.locator("img")).toHaveCount(1);
+  expect(await bottleCard.locator("img").evaluate(image => image.getAnimations().length)).toBe(0);
+  await page.getByRole("button", { name: "暂停预览" }).click();
+  await expect.poll(() => poster.evaluate(image => image.getAnimations()[0]?.playState)).toBe("paused");
+  await page.getByRole("button", { name: "继续预览" }).click();
+  await poster.scrollIntoViewIfNeeded();
+  await expect.poll(() => poster.evaluate(image => image.getAnimations()[0]?.playState)).toBe("running");
   await expect(bottleCard.getByText(another.name)).toBeVisible();
   await expect(bottleCard.locator("time")).toHaveAttribute("datetime", details.createdAt);
   await expect(page.locator("#asset-detail")).toHaveCount(0);
@@ -116,11 +127,19 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   await expect(page.getByRole("combobox", { name: "类别" })).toHaveValue("character");
   await expect(page.getByRole("combobox", { name: "所属项目" })).toHaveValue("");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
   await page.goto("/library?project=" + another.id);
   const projectFilter = page.getByRole("combobox", { name: "所属项目" });
   await expect(projectFilter).toBeEnabled();
   await expect(projectFilter).toHaveValue(another.id);
   await expect(results.getByRole("status")).toHaveText("2 项资产");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/library");
+  await expect(poster).toBeVisible();
+  await poster.scrollIntoViewIfNeeded();
+  await expect(page.getByRole("button", { name: "暂停预览" })).toHaveCount(0);
+  expect(await poster.evaluate(image => image.getAnimations().length)).toBe(0);
 });
 
 test("技能只占一张卡，完整序列与指定阶段分别下载对应修订", async ({ page }, testInfo) => {

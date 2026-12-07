@@ -63,10 +63,15 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
     const total = db.get<{ count: number }>(`${view} SELECT COUNT(*) AS count FROM library ${where}`, params)!.count;
     const page = existingOnly ? Math.min(filter.page, Math.max(1, Math.ceil(total / filter.limit))) : filter.page;
     const assets = db.all<LibraryPageView["assets"][number] & {
-      crop: string | null; coverWidth: number | null; coverHeight: number | null;
+      crop: string | null; coverWidth: number | null; coverHeight: number | null; animationFileId: string | null;
     }>(
       `${view}, results AS (SELECT * FROM library ${where} ORDER BY updatedAt DESC, id LIMIT :limit OFFSET :offset)
        SELECT results.*, json_extract(b.metadata_json, '$.width') AS coverWidth, json_extract(b.metadata_json, '$.height') AS coverHeight,
+         CASE WHEN results.form = 'clip' THEN (
+           SELECT m.id FROM revision_files m JOIN blobs metadata ON metadata.sha256 = m.blob_sha256
+           WHERE m.revision_id = results.revisionId AND m.role = 'metadata' AND metadata.mime = 'application/json'
+           ORDER BY m.idx LIMIT 1
+         ) END AS animationFileId,
          CASE
            WHEN results.form = 'clip' AND json_extract(r.payload_json, '$.frames[0].fileId') = f.file_key
              AND json_type(r.payload_json, '$.frames[0].rect') = 'array'
@@ -82,9 +87,9 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
        LEFT JOIN blobs b ON b.sha256 = f.blob_sha256
        ORDER BY results.updatedAt DESC, results.id`,
       { ...params, limit: filter.limit, offset: (page - 1) * filter.limit });
-    return { assets: assets.map(({ crop, coverWidth, coverHeight, ...item }) => {
+    return { assets: assets.map(({ crop, coverWidth, coverHeight, animationFileId, ...item }) => {
       const coverFrame = frameCrop(crop, coverWidth, coverHeight);
-      return coverFrame ? { ...item, coverFrame } : item;
+      return coverFrame ? { ...item, coverFrame, ...(animationFileId && { coverAnimationFileId: animationFileId }) } : item;
     }), total, page, limit: filter.limit };
   }, "deferred");
 }

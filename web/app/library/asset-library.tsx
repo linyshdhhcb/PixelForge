@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import type { LibraryCoverFrame, LibraryPageView } from "../../../src/contracts/library-view";
+import type { LibraryPageView } from "../../../src/contracts/library-view";
 import { projectIdPattern, type Project } from "../../features/projects/project-session";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
 import { AssetInspector } from "./asset-inspector";
+import { AssetCardPoster } from "./asset-card-poster";
 import { copy, families, familyLabel, formLabel, statusLabel, useLibraryRequest } from "./library-data";
 
 const filterKeys = ["q", "family", "motion", "form", "status", "tag", "page"] as const;
@@ -20,17 +21,6 @@ function validProject(value: string | null) {
   return value && projectIdPattern.test(value) ? value : "";
 }
 
-function coverStyle(src: string, { width, height, rect: [x, y, w, h] }: LibraryCoverFrame) {
-  return {
-    aspectRatio: w + " / " + h,
-    width: "min(100cqw, calc(100cqh * " + (w / h) + "))",
-    backgroundImage: 'url("' + src + '")',
-    backgroundSize: (100 * width / w) + "% " + (100 * height / h) + "%",
-    backgroundPosition: (width === w ? 0 : 100 * x / (width - w)) + "% "
-      + (height === h ? 0 : 100 * y / (height - h)) + "%",
-  };
-}
-
 export function AssetLibrary() {
   const { locale } = useWorkspace();
   const t = copy[locale];
@@ -38,6 +28,8 @@ export function AssetLibrary() {
   const params = useSearchParams();
   const [refresh, setRefresh] = useState(0);
   const [projectRefresh, setProjectRefresh] = useState(0);
+  const [previewsPaused, setPreviewsPaused] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(false);
   const projects = useLibraryRequest<{ projects: Project[] }>("/api/v1/projects", projectRefresh);
   const projectId = validProject(params.get("project"));
   const explicitAsset = projectId ? params.get("asset") : null;
@@ -62,6 +54,14 @@ export function AssetLibrary() {
   if (view === "list") listParams.set("view", view);
   const listUrl = libraryHref(listParams);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setMotionAllowed(!preference.matches);
+    update();
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     if (!explicitAsset) return;
@@ -131,6 +131,10 @@ export function AssetLibrary() {
           <div className="pf-library-results-toolbar">
             <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {t.results}</p>
             {hasFilters && <Link className="pf-library-clear" href={libraryHref(reset)} scroll={false}>{t.clear}</Link>}
+            {motionAllowed && results.data.assets.some(asset => asset.coverAnimationFileId) &&
+              <button type="button" className="outline pf-library-playback" onClick={() => setPreviewsPaused(value => !value)}>
+                {previewsPaused ? t.resumePreviews : t.pausePreviews}
+              </button>}
             <div className="pf-library-view" role="group" aria-label={t.view}>
               {(["grid", "list"] as const).map(mode => {
                 const query = new URLSearchParams(params);
@@ -150,14 +154,15 @@ export function AssetLibrary() {
               query.set("project", asset.projectId);
               query.set("asset", asset.id);
               const form = formLabel(t, asset.form);
-              const cover = asset.coverFileId ? "/api/v1/projects/" + encodeURIComponent(asset.projectId)
-                + "/media/" + encodeURIComponent(asset.coverFileId) : null;
+              const media = "/api/v1/projects/" + encodeURIComponent(asset.projectId) + "/media/";
+              const cover = asset.coverFileId ? media + encodeURIComponent(asset.coverFileId) : null;
+              const animation = asset.coverAnimationFileId ? media + encodeURIComponent(asset.coverAnimationFileId) : undefined;
               const created = new Date(asset.createdAt);
               const motion = asset.motion === "animated" ? t.animatedMedia : asset.motion === "static" ? t.stillMedia : null;
               return <li key={asset.id}>
                 <Link href={libraryHref(query)} prefetch={false} scroll={false} aria-current={explicitAsset === asset.id ? "true" : undefined}>
                   <span className="pf-library-art">
-                    {cover && asset.coverFrame ? <span className="pf-library-poster" aria-hidden="true" style={coverStyle(cover, asset.coverFrame)} />
+                    {cover && asset.coverFrame ? <AssetCardPoster src={cover} crop={asset.coverFrame} metadata={animation} play={motionAllowed && !previewsPaused} />
                       : cover ? <img alt="" width={192} height={144} loading="lazy" src={cover} />
                       : <Icon name="package" />}
                     {motion && <span className="pf-library-motion" data-motion={asset.motion}>

@@ -91,6 +91,7 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     const grouped = (await api.inject(catalog + "&groupSkills=1&limit=1&page=4")).json();
     expect(grouped).toMatchObject({ total: 4, page: 4 });
     expect(grouped.assets).toHaveLength(1);
+    expect(grouped.assets[0]).toMatchObject({ coverAnimationFileId: expect.any(String), coverFrame: { rect: [0, 0, 64, 64] } });
     expect((await api.inject("/api/v1/projects")).json().projects).toContainEqual(expect.objectContaining({
       id: project.id, assetCount: grouped.total,
     }));
