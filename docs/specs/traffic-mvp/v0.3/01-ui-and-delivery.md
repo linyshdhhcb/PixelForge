@@ -14,7 +14,7 @@
 | [02 Agent 与变体编译](02-agent-and-variant-compiler.md) | 可复用 Agent Harness、计划、覆盖、路由和任务合同 | 01 |
 | [03 Pixelbolt](03-pixelbolt-production.md) | 道具、装备、图标、瓦片、UI、字体、背景及流体 | 02 |
 | [04 PPAE](04-ppae-characters-environment.md) | 角色、生物、植被、农作物、建筑等资产与变体 | 02 |
-| [05 动画与骨骼](05-animation-and-rigging.md) | SpriteKiln 和 OpenBone 的多方向、骨骼和动作路径 | 02、04 |
+| [05 动画与骨骼](05-animation-and-rigging.md) | Agent 多方向角色动画、OpenBone 可编辑骨骼及第三方模型导入 | 02、04 |
 | [06 PixelFX](06-pixelfx-effects.md) | 技能特效、粒子、动画阶段与帧事件 | 02 |
 | [07 地图和场景](07-maps-and-scenes.md) | WFC 布局和多类素材的组合交付 | 03、04 |
 | [08 资产库与局部修复](08-library-and-repair.md) | 检索、修订、覆盖质检和定向重跑 | 02、03 至 07 的产物合同 |

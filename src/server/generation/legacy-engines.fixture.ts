@@ -8,7 +8,6 @@ import { SpritePlan } from "@/contracts/sprite-plan";
 import type { Palette } from "@/contracts/style";
 import { ppaeEngine, ppaeMapObjects } from "./ppae";
 import { openboneEngine } from "./openbone";
-import { spritekilnEngine } from "./spritekiln";
 import { pixelfxEngine, pixelfxImpactEngine } from "./pixelfx";
 import { farmMapEngine } from "./farm-map";
 import { spyOn } from "bun:test";
@@ -119,7 +118,7 @@ const farmShore: AssetEngine = {
   },
 };
 
-const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, spritekilnEngine, openboneEngine,
+const engines: readonly AssetEngine[] = [pixelbolt, pixelboltArt, pixelboltCollections, ppaeEngine, openboneEngine,
   pixelfxEngine, pixelfxImpactEngine, farmShore, ppaeMapObjects, farmMapEngine];
 
 export function engineCandidates(spec: AssetSpec): EngineChoice[] {

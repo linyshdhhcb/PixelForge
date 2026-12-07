@@ -1,4 +1,0 @@
-spritekiln==0.4.0
-numpy==2.5.5
-pillow==13.0.0
-PyYAML==6.0.4

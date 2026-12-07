@@ -1,16 +1,16 @@
-# 05｜SpriteKiln、OpenBone 与角色动画
+# 05｜角色动画、OpenBone 与骨骼导入
 
 > PixelForge 引流版 v0.3 · 依赖 [批次 02](02-agent-and-variant-compiler.md) 与 [批次 04](04-ppae-characters-environment.md)
 
 ## 用户完成什么
 
-用户能让 Agent 规划同一角色的方向、待机、行走和扩展动作，在浏览器按方向和动作播放，下载精灵图和动画数据文件。复杂角色能通过合适的骨骼或程序化模型表达动作，材质和视觉身份延续同一个资产。
+用户能让 Agent 规划同一角色的方向、待机、行走和扩展动作，在浏览器按方向和动作播放，下载精灵图和动画数据文件。复杂角色可用 OpenBone 表达关节和动作，材质和视觉身份延续同一个资产。
 
 ## Coding 合同
 
-1. 将 SpriteKiln 作为程序化模型到 2D 及复杂多角度、光照一致性路径的候选。将 OpenBone 作为 2D 骨骼、IK、蒙皮和烘焙路径的候选。两个适配器分别通过 P0 运行与许可闸门，并在真实样例中记录具体分工。
+1. Agent 为多方向动画创作角色像素几何和关键帧。OpenBone 负责可编辑的二维骨骼与动作烘焙。
 2. 使用现有 `character/clip`、骨骼与动作合同，记录 `action`、`direction`、画布、脚底锚点、帧序、帧时长、挂点、事件、回环方式和派生关系。至少四方向的待机与行走共八槽，避免用同一朝向图伪造不同方向。首个复杂角色增加八方向或明确的额外动作样例。
-3. SpriteKiln 运行在受约束的 Python Worker，OpenBone 仅启用验证过的执行与导出能力；命令参数、输入目录、文件访问、时限、资源上限由适配器控制。逐调用固定注入的软件版本及项目资源引用。
+3. Worker 运行经验证的动画生成和导出能力。资产修订记录引擎版本及项目资源引用。
 4. 动作绑定统一角色基础和 Style Contract。帧序与时长由素材合同驱动，Web 播放、下载图集与动画 JSON 使用同一组修订。角色页显示覆盖表、播放开关、方向／动作选择和可读时间。
 5. 静态或动画派生都能回溯父资产。单方向失效只重跑受影响的帧、clip 与图集引用。多方向光照、像素密度、接地、挂点、回环和显著翻转偏差进入质量规则。
 
@@ -19,27 +19,20 @@
 | 编号 | 可复验条件 |
 | --- | --- |
 | PF-05-A | 小猫或 NPC 的四方向待机和行走由真实生成流程产出 8/8，网页逐个播放。对照轮廓、动作、足底锚点和帧时长。 |
-| PF-05-B | 一个多角度复杂角色通过 SpriteKiln 路径得到可验证的方向、帧与光照信息，下载图集可独立打开。 |
+| PF-05-B | 生成一个多角度复杂角色的动画，核对各方向的轮廓、帧序和光照，下载图集可独立打开。 |
 | PF-05-C | 一个 2D 骨骼角色通过 OpenBone 路径烘焙出可播放的动作，验证挂点／事件与精灵图引用。 |
 | PF-05-D | 修改一项动作或方向，已合格的其他槽位摘要保持一致。图集、动画 JSON 与 Web 预览引用批准后的修订。 |
 
-归档两条引擎各自的固定环境、原始输出与规范化结果。记录输出质量与性能，按真实验证公开对应的级别、方向数和动作类型。
+记录每条生成路径的引擎版本、原始输出、规范化结果和耗时。以实测结果说明可交付的方向数与动作类型。
 
 ## 本地启用
 
-OpenBone 随 `bun install --frozen-lockfile` 安装。SpriteKiln 使用独立 Python 3.12 环境。在 Windows 运行以下命令，再启动或重启 API 和 Worker。
-
-```powershell
-py -3.12 -m venv data/engines/spritekiln
-./data/engines/spritekiln/Scripts/python.exe -m pip install -r requirements/spritekiln.txt
-```
-
-Linux 和 macOS 可用 `python3.12 -m venv data/engines/spritekiln` 和 `./data/engines/spritekiln/bin/python -m pip install -r requirements/spritekiln.txt` 创建同结构环境。可在 API 与 Worker 共同配置的环境中设置 `PIXELFORGE_SPRITEKILN_PYTHON` 指向其他绝对解释器路径。API 的 capabilities 在 Python 环境和 SpriteKiln 版本探测通过后列出该引擎。
+Agent 动画与 OpenBone 的依赖随 `bun install --frozen-lockfile` 安装。服务启动与模型配置见 [README](../../../../README.md)。旧版 SpriteKiln 的验收材料收录在历史记录中。
 
 | 引擎 | 首批运行范围 | 上游与授权 |
 | --- | --- | --- |
 | PPAE | 农夫 NPC 的四向静态待机和四帧行走，已有角色能力沿用批次 04 | [批次 04](04-ppae-characters-environment.md) |
-| SpriteKiln 0.4.0 | 64 px 背包探索者。八个角度用各自的相机偏航渲染。适配器报告相机空间光照、每帧法线摘要和挂点。 | [SpriteKiln](https://github.com/LucasJRamos/spritekiln) 的代码为 MIT。此路线使用上游 CC0 模板及其配套部件，背包和配色为本项目定义。 |
+| Agent 动画 | 按角色描述生成多方向帧，输出图集和帧时长等动画数据。 | [Agent 与变体编译](02-agent-and-variant-compiler.md) |
 | OpenBone 0.4.17 | 64 px 发条侦察兵。正向烘焙，西向明确镜像。支持待机和挥手，产物保留手部挂点与事件。 | [OpenBone](https://github.com/UXCentury/open-bone) 的核心与运行时为 MIT。此路线使用本项目定义的骨骼、像素部件和动作。 |
 
 下载同名 PNG 和 JSON，并按 JSON 的帧矩形、帧时长、播放模式及锚点组装动画。通用标记位于 `markers`，可供游戏代码绑定事件。要验证指定方向的时序修改，可在原计划的该方向动作变体上设置 `frameDurationMs`，保留其他变体字段。
@@ -63,7 +56,7 @@ Linux 和 macOS 可用 `python3.12 -m venv data/engines/spritekiln` 和 `./data/
 
 OpenBone 发条侦察兵使用两骨权重驱动手肘覆盖层。角色基础视图、装备 Rig、关节姿态 Motion 分别发布目录修订，Clip 引用实际的 Rig 和 Motion。单帧可调整时长，并在受控范围内微调挥手位置。回归比较修订前后的每帧像素和时长，仅目标帧发生变化。
 
-质检按同一角色、动作和服装比较多方向的前景面积与接地位置。异常是带数值的提示。SpriteKiln 的临时渲染目录兼容 Windows 长路径。
+当时的质检按同一角色、动作和服装比较多方向的前景面积与接地位置，异常带数值提示。当时的 SpriteKiln 适配器也验证了 Windows 长路径。
 
 ## 导入第三方骨骼模型
 

@@ -4,6 +4,7 @@ import { PROP_LOCALES } from "./static-prop";
 import { FarmLayout } from "./farm-layout";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
+// Retain the historical SpriteKiln production value for existing asset plans.
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
   "npc", "creature", "portrait", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
   "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree", "map-object"]);
