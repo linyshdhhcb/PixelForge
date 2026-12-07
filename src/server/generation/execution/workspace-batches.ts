@@ -19,6 +19,7 @@ interface Chunk {
   digest: string;
   slotIds: string[];
   external: Record<string, number>;
+  upstreamJobs?: Record<string, string>;
   modelRuns: number;
   outputBytes: number;
 }
@@ -73,7 +74,9 @@ function nextChunk(db: Db, snapshot: Snapshot, jobs: ReturnType<typeof jobsFor>)
     { ids: JSON.stringify(jobs.map(job => job.id)) }).map(p => p.job_id + "/" + p.part_key));
   return snapshot.logical.find(item => item.ordinal >= 0 && !owners.has(item.ordinal) &&
     item.slot.dependencies.every(dep => {
-      const ordinal = snapshot.chunks[item.ordinal]!.external[dep];
+      const chunk = snapshot.chunks[item.ordinal]!;
+      if (chunk.upstreamJobs?.[dep]) return true;
+      const ordinal = chunk.external[dep];
       return ordinal !== undefined && published.has(owners.get(ordinal)?.id + "/" + dep);
     }))?.ordinal ?? -1;
 }
@@ -131,7 +134,8 @@ function assertRequiredCoverage(plan: PlanIR, included: ReadonlySet<string>) {
   }
 }
 
-export function createBatch(studio: WorkerDeps, projectId: string, input: z.infer<typeof BatchSelection>, publicProxy: boolean) {
+export function createBatch(studio: WorkerDeps, projectId: string, input: z.infer<typeof BatchSelection>, publicProxy: boolean,
+    upstreamJobs: Readonly<Record<string, string>> = {}) {
   getProject(studio.db, projectId);
   const selections = [...input.selections].sort((a, b) => a.planId.localeCompare(b.planId));
   if (new Set(selections.map(item => item.planId)).size !== selections.length) {
@@ -146,7 +150,7 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
   let executionId: string | null = null;
 
   for (const selection of selections) {
-    const { view, slots } = resolvePlanSelection(studio.db, projectId, selection);
+    const { view, slots } = resolvePlanSelection(studio.db, projectId, selection, upstreamJobs);
     const { plan } = view;
     if (styleRevisionId && (styleRevisionId !== plan.styleRevisionId || executionId !== view.executionId || !executionId)) {
       throw new DomainFailure("revision_conflict", "Source plans must use the same frozen style and execution settings.");
@@ -184,6 +188,12 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
       logicalIds.add(id);
       const ordinal = chunks.length;
       for (const dependency of slot.dependencies) {
+        const source = upstreamJobs[dependency];
+        if (source) {
+          upstreamOutput(studio.db, projectId, source, selection.planId, dependency);
+          (chunk.upstreamJobs ??= {})[dependency] = source;
+          continue;
+        }
         const owner = owners.get(dependency);
         if (owner === undefined) throw new DomainFailure("coverage_incomplete", "The plan dependency order is invalid.");
         if (owner !== ordinal) chunk.external[dependency] = owner;
@@ -276,7 +286,7 @@ function scheduleBatch(studio: WorkerDeps, batchId: string) {
       return;
     }
     const jobsByOrdinal = new Map(jobs.map(job => [job.ordinal, job.id]));
-    const upstreamJobs: Record<string,string> = {};
+    const upstreamJobs: Record<string,string> = { ...chunk.upstreamJobs };
     for (const [slotId, ordinal] of Object.entries(chunk.external)) {
       const jobId = jobsByOrdinal.get(ordinal);
       if (jobId) upstreamJobs[slotId] = jobId;
@@ -397,8 +407,17 @@ export function upstreamOutput(db: Db, projectId: string, sourceJobId: string, p
     JOIN revision_files f ON f.revision_id=r.id AND f.id=:file AND f.blob_sha256=:sha
     WHERE r.id=:id AND r.project_id=:project AND r.status='approved' AND r.asset_id=:asset`,
     { id: output.revisionId, project: projectId, asset: output.assetId, file: output.fileId, sha: output.sha256 });
-  if (!input.success || input.data.planId !== planId || !input.data.slots.includes(slotId) || !output || !registered) {
+  if (!input.success || !input.data.slots.includes(slotId) || !output || !registered) {
     throw new DomainFailure("coverage_incomplete", "The frozen upstream variant has no approved output.", { slotId });
+  }
+  if (input.data.planId !== planId) {
+    const source = lookupAssetPlan(db, projectId, input.data.planId);
+    const target = lookupAssetPlan(db, projectId, planId);
+    const digest = source.plan.slots.find(slot => slot.id === slotId)?.digest;
+    if (!digest || target.plan.slots.find(slot => slot.id === slotId)?.digest !== digest ||
+        source.executionId !== target.executionId || source.locale !== target.locale) {
+      throw new DomainFailure("coverage_incomplete", "The approved upstream output does not match the frozen specification.", { slotId });
+    }
   }
   return output;
 }

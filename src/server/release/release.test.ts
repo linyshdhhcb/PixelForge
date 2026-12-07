@@ -267,6 +267,71 @@ test("a mixed inventory submitted from home generates every item across restart 
   } finally { active.mockRestore(); planner.mockRestore(); reopened?.db.close(); await api.close(); original.cleanup(); }
 });
 
+test("a partial release queues valid work and replans only the missing specs with published dependencies", async () => {
+  const studio = makeTestStudio();
+  const identity = { id: "partial-release-fixture", fingerprint: "8".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(identity);
+  const planned: string[][] = [];
+  let repair = false;
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    if (input.toolName === "submit_asset_intent") {
+      const { assigned } = (input.context as { projectScope: { assigned: { key: string; name: string; brief: string; dependsOn: string[] }[] } }).projectScope;
+      planned.push(assigned.map(row => row.key));
+      if (!repair && assigned.some(row => row.key === "release-2")) {
+        throw new DomainFailure("provider_rejected", "Controlled invalid specification");
+      }
+      const assets = assigned.map(row => ({ key: row.key, name: row.name, description: row.brief, dependsOn: row.dependsOn,
+        profile: "prop", size: 32 }));
+      if (repair) {
+        const inconsistent = assets.map(asset => ({ ...asset, color: "#3e7c7a", palette: ["#243640", "#61945f"] }));
+        const validation = input.schema.safeParse({ summary: "Original props", assets: inconsistent });
+        expect(validation.error?.issues[0]?.path).toEqual(["assets", 0, "palette"]);
+      }
+      return { value: input.schema.parse({ summary: "Original props", assets }), model: identity, draftsReviewed: 0 };
+    }
+    expect(input.toolName).toBe("submit_pixel_art");
+    const value = input.schema.parse({ ops: [
+      { op: "rect", x: 6, y: 10, w: 19, h: 14, color: "#183735" },
+      { op: "rect", x: 8, y: 11, w: 14, h: 9, color: "#6db6a9" },
+      { op: "rect", x: 9, y: 12, w: 5, h: 2, color: "#e5fbdf" },
+    ] });
+    return { value, model: identity, draftsReviewed: 1 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Partial release" });
+    saveReleaseInventory(studio, project.id, { expectedCount: 4, locale: "en", productionMode: "agent",
+      brief: "Handle | An original handle\nBlade | An original blade\nSword | An assembled original sword | Depends on: Handle; Blade\nShield | An original shield" });
+    const runner = new JobRunner(studio, { workerId: "partial-release", heartbeatMs: 5_000 });
+    expect(await processNextReleaseGroup(studio)).toBe(true);
+    const first = releaseOverview(studio, project.id);
+    expect(first.groups[0]).toMatchObject({ state: "producing", blocked: 2, canRetryPlanning: false });
+    const batchId = first.groups[0]!.batchId!;
+    while (await runner.runOnce()) { /* Generate the independent assets. */ }
+    expect(releaseOverview(studio, project.id).groups[0]).toMatchObject({ state: "blocked", generated: 2, blocked: 2, canRetryPlanning: true });
+    const revisions = () => studio.db.all<{ id: string }>("SELECT id FROM asset_revisions WHERE project_id=:p ORDER BY id", { p: project.id });
+    const originalRevisions = revisions();
+    expect(originalRevisions).toHaveLength(2);
+    const before = readBatch(studio.db, project.id, batchId);
+    expect(before.jobs.every(job => job.state === "succeeded")).toBe(true);
+
+    repair = true;
+    planned.length = 0;
+    expect(retryReleasePlanning(studio, project.id, 1).groups[0]?.state).toBe("queued");
+    expect(await processNextReleaseGroup(studio)).toBe(true);
+    expect(planned).toEqual([["release-2"]]);
+    const next = releaseOverview(studio, project.id).groups[0]!;
+    expect(next.batchId).not.toBe(batchId);
+    const recovered = readBatch(studio.db, project.id, next.batchId!);
+    expect(recovered.snapshot.logical.map(item => item.slot.spec.key)).toEqual(["release-2", "release-3"]);
+    expect(recovered.snapshot.chunks[0]?.upstreamJobs?.["release-1:default"]).toBe(before.jobs[0]?.id);
+    while (await runner.runOnce()) { /* Resume production for the missing assets. */ }
+    expect(releaseOverview(studio, project.id).counts).toMatchObject({ expected: 4, planned: 4, generated: 4, blocked: 0 });
+    expect(revisions()).toHaveLength(4);
+    expect(revisions()).toEqual(expect.arrayContaining(originalRevisions));
+    expect(await processNextReleaseGroup(studio)).toBe(false);
+  } finally { active.mockRestore(); planner.mockRestore(); studio.cleanup(); }
+});
+
 test("legacy inventories keep waiting until a single whole-inventory start", async () => {
   const studio = makeTestStudio();
   try {

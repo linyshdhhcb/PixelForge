@@ -203,7 +203,7 @@ export async function extractProjectOutline(brief: Pick<PlanBrief, "prompt" | "l
 }
 
 export async function planProjectInventory(brief: PlanBrief, style: StylePayload, dataDir: string, execution: Execution,
-    previous?: z.infer<typeof AssetIntent>, frozenInventory?: AssetInventory) {
+    previous?: z.infer<typeof AssetIntent>, frozenInventory?: AssetInventory, replanKeys?: ReadonlySet<string>) {
   const explicitChecklist = !frozenInventory && readAssetChecklist(brief.prompt);
   const numbered = !frozenInventory && !explicitChecklist && readNumberedAssets(brief.prompt, previous);
   let inventory = frozenInventory || explicitChecklist || numbered || null;
@@ -241,7 +241,12 @@ export async function planProjectInventory(brief: PlanBrief, style: StylePayload
   }
   const inventoryByUnit = Object.fromEntries(identifiers);
   const inventoryNames = Object.fromEntries(entries.flatMap(entry => entry.name ? [[entry.key, entry.name]] : []));
-  const groups = partition(entries);
+  const prior = new Map(previous?.assets.map(asset => [asset.key, asset]));
+  const kept = new Map(entries.flatMap(({ key }) => {
+    const asset = prior.get(key);
+    return replanKeys && !replanKeys.has(key) && asset ? [[key, asset] as const] : [];
+  }));
+  const groups = partition(entries.filter(entry => !kept.has(entry.key)));
   type PlannedGroup = Awaited<ReturnType<typeof directAssetPlan>>;
   const unresolved = new Map<string, AssetRequest>();
   async function planGroup(group: Entry[], index: number): Promise<PlannedGroup[]> {
@@ -284,13 +289,24 @@ export async function planProjectInventory(brief: PlanBrief, style: StylePayload
       results.push(...result.value);
     }
   }
-  const planned = new Map(results.flatMap(result => result.value.assets.map(asset => [asset.key, asset] as const)));
-  const assets = entries.map(entry => {
+  const planned = new Map([...kept, ...results.flatMap(result => result.value.assets.map(asset => [asset.key, asset] as const))]);
+  const assets: AssetRequest[] = entries.map(entry => {
     const asset = (unresolved.get(entry.key) ?? planned.get(entry.key))!;
     return { ...asset, name: entry.name ?? asset.name, unit: entry.unit };
   });
+  if (replanKeys) {
+    const included = new Set(assets.map(asset => asset.key));
+    // A retained map spec can still reference terrain that the previous compiler added.
+    for (const asset of assets) {
+      for (const key of asset.dependsOn) {
+        const implicit = !included.has(key) && prior.get(key);
+        if (implicit) { included.add(key); assets.push(implicit); }
+      }
+    }
+  }
   const questions = [...new Set(results.flatMap(result => result.value.questions))].slice(0, 5);
-  const summary = results[0]?.value.summary ?? (brief.locale === "zh-CN" ? "项目素材规格待规划" : "Project specifications pending");
+  const retainedSummary = replanKeys ? previous?.summary : undefined;
+  const summary = results[0]?.value.summary ?? retainedSummary ?? (brief.locale === "zh-CN" ? "项目素材规格待规划" : "Project specifications pending");
   const requiredVariants = assets.reduce((total, asset) => total + requiredVariantCount(asset, brief.locale), 0);
   if (requiredVariants > PROJECT_VARIANT_LIMIT) throw new DomainFailure("budget_exceeded", "The project exceeds the project variant limit.");
   return { value: { summary, assets, questions }, model: results[0]?.model ?? null, unresolvedAssets: new Set(unresolved.keys()),

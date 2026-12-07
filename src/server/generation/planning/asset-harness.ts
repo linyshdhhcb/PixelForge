@@ -51,6 +51,7 @@ type PlanOptions = {
   inventory: AssetInventory;
   styleRevisionId: string;
   executionId: string;
+  replanKeys?: ReadonlySet<string>;
   attach(view: PlanView): void;
 };
 
@@ -82,7 +83,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
     Boolean(frozen.execution.chat?.modelId) || production === "image";
   const planned = intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
-      frozen.execution, previous?.intent, options?.inventory), "agent")
+      frozen.execution, previous?.intent, options?.inventory, options?.replanKeys), "agent")
     : structuredPlan(ProjectAssetIntent.parse(intentInput), brief.locale);
   let plan: PlanIR;
   try {

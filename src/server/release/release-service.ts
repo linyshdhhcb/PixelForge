@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { extractProjectOutline } from "@/agent/project-inventory";
-import { PlanBrief, PROJECT_ASSET_LIMIT } from "@/contracts/asset-plan";
+import { PlanBrief, PROJECT_ASSET_LIMIT, type PlanIR, type PlanSlot } from "@/contracts/asset-plan";
 import { type ArtReviewInput, type ReleaseCounts, type ReleaseGroupState, type ReleaseInventoryInput, type ReleaseOverview } from "@/contracts/release";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { getAsset, getProject, getRevision, getStyleRevision } from "../catalog/catalog";
@@ -11,9 +11,9 @@ import { currentObservation, errorCode, measure, newTraceId, observe, runObserve
 import { freezeExecution } from "../runtime-settings";
 import type { Studio } from "../studio";
 import { iso, isoAfter, sleep } from "../util";
-import { createAssetPlan } from "../generation/planning/asset-harness";
+import { createAssetPlan, lookupAssetPlan } from "../generation/planning/asset-harness";
 import { groupReleaseChecklist, readReleaseChecklist } from "./release-intake";
-import { confirmBatch, createBatch, readBatch } from "../generation/execution/workspace-batches";
+import { confirmBatch, createBatch, readBatch, upstreamOutput } from "../generation/execution/workspace-batches";
 
 export async function proposeReleaseInventory(studio: Studio, projectId: string, input: ReleaseInventoryInput) {
   getProject(studio.db, projectId);
@@ -72,15 +72,24 @@ export function saveReleaseInventory(studio: Studio, projectId: string, input: R
 type GroupRow = {
   number: number; batch_state?: string | null; active?: number; export_id: string | null;
   plan_id: string | null; batch_id: string | null; lock_token: string | null; lock_at: string | null;
-  error_code: string | null; next_attempt_at: string | null;
+  error_code: string | null; next_attempt_at: string | null; replan_requested: number; unassigned?: number;
 };
 type InventoryRow = {
   project_id: string; style_revision_id: string; execution_id: string | null; trace_id: string | null;
   shared_brief: string; locale: "zh-CN" | "en"; production_mode: "agent" | "image"; auto_run: number;
 };
-type ClaimedGroup = InventoryRow & Pick<GroupRow, "number" | "plan_id" | "batch_id"> & { attempts: number; token: string };
+type ClaimedGroup = InventoryRow & Pick<GroupRow, "number" | "plan_id" | "batch_id" | "batch_state" | "replan_requested"> & { attempts: number; token: string };
 const lockLifetimeMs = 120_000;
 function cutoff(studio: Studio) { return isoAfter(studio.clock, -lockLifetimeMs); }
+
+const activeBatch = `b.state='confirmed' AND (
+  (b.last_error_json IS NULL AND b.schedule_dirty=1 AND json_array_length(b.snapshot_json,'$.chunks') >
+    (SELECT COUNT(*) FROM workspace_batch_jobs WHERE batch_id=b.id))
+  OR EXISTS (SELECT 1 FROM workspace_batch_jobs w JOIN jobs j ON j.id=w.job_id
+    WHERE w.batch_id=b.id AND (j.state IN ('queued','running') OR j.batch_resume>0))
+)`;
+const hasUnassignedSlots = `EXISTS (SELECT 1 FROM release_items i JOIN release_slots s ON s.project_id=i.project_id AND s.item_key=i.key
+  WHERE i.project_id=g.project_id AND i.group_number=g.number AND s.ordinal<0)`;
 
 export function startReleaseProduction(studio: Studio, projectId: string) {
   const enabled = studio.db.transaction(() => {
@@ -100,12 +109,12 @@ export function startReleaseProduction(studio: Studio, projectId: string) {
 export function retryReleasePlanning(studio: Studio, projectId: string, number: number) {
   studio.db.transaction(() => {
     const args = { project: projectId, number, cutoff: cutoff(studio) };
-    const changed = studio.db.run(`UPDATE release_groups
-      SET plan_id=CASE WHEN batch_id IS NULL THEN NULL ELSE plan_id END,
-        attempts=0, error_code=NULL, next_attempt_at=NULL, lock_at=NULL, lock_token=NULL
-      WHERE project_id=:project AND number=:number AND error_code IS NOT NULL AND next_attempt_at IS NULL
+    const changed = studio.db.run(`UPDATE release_groups AS g
+      SET replan_requested=1, attempts=0, error_code=NULL, next_attempt_at=NULL, lock_at=NULL, lock_token=NULL
+      WHERE project_id=:project AND number=:number AND next_attempt_at IS NULL
+        AND (error_code IS NOT NULL OR (replan_requested=0 AND ${hasUnassignedSlots}))
         AND (lock_at IS NULL OR lock_at<=:cutoff)
-        AND (batch_id IS NULL OR EXISTS (SELECT 1 FROM workspace_batches b WHERE b.id=batch_id AND b.state='draft'))
+        AND NOT EXISTS (SELECT 1 FROM workspace_batches b WHERE b.id=g.batch_id AND ${activeBatch})
         AND EXISTS (SELECT 1 FROM release_inventories i WHERE i.project_id=:project AND i.auto_run=1)`, args);
     if (!changed.changes) throw new DomainFailure("revision_conflict", "This group does not have stopped planning to resume.");
   });
@@ -113,23 +122,17 @@ export function retryReleasePlanning(studio: Studio, projectId: string, number: 
   return releaseOverview(studio, projectId, number);
 }
 
-const activeBatch = `b.state='confirmed' AND (
-  (b.last_error_json IS NULL AND b.schedule_dirty=1 AND json_array_length(b.snapshot_json,'$.chunks') >
-    (SELECT COUNT(*) FROM workspace_batch_jobs WHERE batch_id=b.id))
-  OR EXISTS (SELECT 1 FROM workspace_batch_jobs w JOIN jobs j ON j.id=w.job_id
-    WHERE w.batch_id=b.id AND (j.state IN ('queued','running') OR j.batch_resume>0))
-)`;
-
 function claimReleaseGroup(studio: Studio): ClaimedGroup | undefined {
   const db = studio.db;
   const now = iso(studio.clock.now());
   const cutoffAt = cutoff(studio);
   return db.transaction(() => {
-    const row = db.get<Omit<ClaimedGroup, "token">>(`SELECT i.*, g.number, g.plan_id, g.batch_id, g.attempts
+    const row = db.get<Omit<ClaimedGroup, "token">>(`SELECT i.*, g.number, g.plan_id, g.batch_id, g.attempts,
+        g.replan_requested, draft.state AS batch_state
       FROM release_inventories i JOIN release_groups g ON g.project_id=i.project_id
       LEFT JOIN workspace_batches draft ON draft.id=g.batch_id
       WHERE i.auto_run=1 AND (g.lock_at IS NULL OR g.lock_at<=:cutoff)
-        AND (g.plan_id IS NULL OR draft.state='draft')
+        AND (g.plan_id IS NULL OR g.replan_requested=1 OR draft.state='draft')
         AND (g.error_code IS NULL OR g.next_attempt_at<=:now)
         AND NOT EXISTS (SELECT 1 FROM release_groups lease WHERE lease.project_id=i.project_id AND lease.lock_at>:cutoff)
         AND NOT EXISTS (SELECT 1 FROM release_groups waiting JOIN release_inventories owner ON owner.project_id=waiting.project_id
@@ -157,38 +160,87 @@ async function planClaimedGroup(studio: Studio, group: ClaimedGroup) {
     { project: projectId, number: group.number }).map(({ dependencies_json, ...entry }) => ({
       ...entry, unit: "Release " + group.number, dependsOn: JSON.parse(dependencies_json) as string[],
     }));
+  const groupKey = { project: projectId, number: group.number };
+  const assigned = new Map(db.all<{ slot_id: string; job_id: string | null }>(`SELECT s.slot_id,w.job_id FROM release_items i
+    JOIN release_slots s ON s.project_id=i.project_id AND s.item_key=i.key
+    LEFT JOIN workspace_batch_jobs w ON w.batch_id=s.batch_id AND w.ordinal=s.ordinal
+    WHERE i.project_id=:project AND i.group_number=:number AND s.ordinal>=0`, groupKey).map(row => [row.slot_id, row.job_id]));
+  const previous = group.plan_id ? lookupAssetPlan(db, projectId, group.plan_id).plan : undefined;
+  const replanKeys = previous && new Set(previous.slots.filter(slot => slot.requirement === "required" && !assigned.has(slot.id) &&
+    (!slot.engine || slot.blockedBy.some(reason => reason !== "dependency_unavailable"))).map(slot => slot.spec.key));
   const brief = PlanBrief.parse({ prompt: [group.shared_brief, ...entries.map(item => item.name + "｜" + item.brief)].filter(Boolean).join("\n"),
-    locale: group.locale, productionMode: group.production_mode });
+    locale: group.locale, productionMode: group.production_mode, previousPlanId: group.plan_id ?? undefined });
   if (!group.execution_id) throw new DomainFailure("internal", "Release execution settings were not recorded.");
   let batchId: string | null = null;
-  const view = await createAssetPlan(studio, projectId, brief, undefined, false, undefined, {
-    inventory: { entries, shared: group.shared_brief }, styleRevisionId: group.style_revision_id, executionId: group.execution_id,
-    attach(view) {
-      if (!db.get("SELECT 1 FROM release_groups WHERE project_id=:project AND number=:number AND lock_token=:token", args)) {
-        throw new DomainFailure("revision_conflict", "The planning lease has expired.");
-      }
-      const required = view.plan.slots.filter(slot => slot.requirement === "required");
-      const slotIds = required.filter(slot => slot.engine && !slot.blockedBy.length).map(slot => slot.id);
-      const incomplete = required.some(slot => slot.blockedBy.includes("planning_incomplete"));
-      const batch = !incomplete && slotIds.length ? createBatch(studio, projectId, {
-        entireProject: true, selections: [{ planId: view.planId, digest: view.plan.digest, slotIds }],
-      }, false) : null;
-      const groupKey = { project: projectId, number: group.number };
-      db.run("DELETE FROM release_slots WHERE project_id=:project AND item_key IN (SELECT key FROM release_items WHERE project_id=:project AND group_number=:number)", groupKey);
-      const ordinals = new Map(batch?.snapshot.logical.map(row => [row.slot.id, row.ordinal]));
-      for (const slot of required) {
-        db.run("INSERT INTO release_slots VALUES (:project,:key,:slot,:ordinal)", {
-          project: projectId, key: slot.spec.key, slot: slot.id, ordinal: ordinals.get(slot.id) ?? -1,
+  let slots = 0;
+  let ready = 0;
+  let blocked = 0;
+  function attach({ planId, plan }: { planId: string; plan: PlanIR }) {
+    if (!db.get("SELECT 1 FROM release_groups WHERE project_id=:project AND number=:number AND lock_token=:token", args)) {
+      throw new DomainFailure("revision_conflict", "The planning lease has expired.");
+    }
+    const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
+    const upstreamJobs: Record<string, string> = {};
+    const availability = new Map<string, boolean>();
+    function runnable(slot: PlanSlot): boolean {
+      const known = availability.get(slot.id);
+      if (known !== undefined) return known;
+      const job = assigned.get(slot.id);
+      let available = Boolean(slot.engine && !slot.blockedBy.length);
+      if (available && assigned.has(slot.id)) {
+        available = false;
+        if (job) {
+          try {
+            upstreamOutput(db, projectId, job, planId, slot.id);
+            upstreamJobs[slot.id] = job;
+            available = true;
+          } catch (error) {
+            if (!(error instanceof DomainFailure) || error.code !== "coverage_incomplete") throw error;
+          }
+        }
+      } else if (available) {
+        available = slot.dependencies.every(id => {
+          const dependency = byId.get(id);
+          return dependency !== undefined && runnable(dependency);
         });
       }
-      batchId = batch?.id ?? null;
-      db.run(`UPDATE release_groups SET plan_id=:plan, batch_id=:batch, export_id=NULL, error_code=:error
-        WHERE project_id=:project AND number=:number AND lock_token=:token`, {
-        ...args, plan: view.planId, batch: batchId, error: batch ? null : incomplete ? "coverage_incomplete" : "capability_missing",
+      availability.set(slot.id, available);
+      return available;
+    }
+    const required = plan.slots.filter(slot => slot.requirement === "required");
+    slots = plan.slots.length;
+    const slotIds = required.filter(slot => !assigned.has(slot.id) && runnable(slot)).map(slot => slot.id);
+    const batch = slotIds.length ? createBatch(studio, projectId, {
+      entireProject: assigned.size === 0, selections: [{ planId, digest: plan.digest, slotIds }],
+    }, false, upstreamJobs) : null;
+    const itemKeys = new Set(entries.map(entry => entry.key));
+    const ordinals = new Map(batch?.snapshot.logical.map(row => [row.slot.id, row.ordinal]));
+    db.run(`DELETE FROM release_slots WHERE project_id=:project AND ordinal<0
+      AND item_key IN (SELECT key FROM release_items WHERE project_id=:project AND group_number=:number)`, groupKey);
+    for (const slot of required) {
+      if (!itemKeys.has(slot.spec.key) || assigned.has(slot.id)) continue;
+      const ordinal = ordinals.get(slot.id) ?? -1;
+      if (ordinal < 0) blocked++;
+      else ready++;
+      db.run("INSERT INTO release_slots(project_id,item_key,slot_id,ordinal,batch_id) VALUES (:project,:key,:slot,:ordinal,:batch)", {
+        project: projectId, key: slot.spec.key, slot: slot.id, ordinal, batch: ordinal >= 0 ? batch!.id : null,
       });
-    },
+    }
+    batchId = batch?.id ?? null;
+    const error = !batch && blocked ? (assigned.size || required.some(slot => slot.blockedBy.includes("planning_incomplete"))
+      ? "coverage_incomplete" : "capability_missing") : null;
+    db.run(`UPDATE release_groups SET plan_id=:plan, batch_id=COALESCE(:batch,batch_id), export_id=NULL, error_code=:error, replan_requested=0
+      WHERE project_id=:project AND number=:number AND lock_token=:token`, {
+      ...args, plan: planId, batch: batchId, error,
+    });
+  }
+  // Older workers persisted the plan but stopped the whole group. Start its valid work before calling the model again.
+  const reusePlan = previous && !group.batch_id && previous.slots.some(slot => slot.requirement === "required" && slot.engine && !slot.blockedBy.length);
+  if (reusePlan) db.transaction(() => attach({ planId: group.plan_id!, plan: previous }));
+  else await createAssetPlan(studio, projectId, brief, undefined, false, undefined, {
+    inventory: { entries, shared: group.shared_brief }, styleRevisionId: group.style_revision_id, executionId: group.execution_id, replanKeys, attach,
   });
-  observe("release.group_planned", { group: group.number, slots: view.plan.slots.length, outcome: batchId ? "ok" : "blocked" });
+  observe("release.group_planned", { group: group.number, slots, ready, blocked, fallback: Boolean(reusePlan), outcome: ready ? "ok" : "blocked" });
   return batchId;
 }
 
@@ -212,7 +264,7 @@ export async function processNextReleaseGroup(studio: Studio, workerId?: string)
     }, 20_000);
     timer.unref();
     try {
-      const batchId = group.batch_id ?? await planClaimedGroup(studio, group);
+      const batchId = group.batch_state === "draft" ? group.batch_id : await planClaimedGroup(studio, group);
       if (batchId) {
         db.transaction(() => {
           if (!db.get("SELECT 1 FROM release_groups WHERE project_id=:project AND number=:number AND lock_token=:token", args)) return;
@@ -223,6 +275,7 @@ export async function processNextReleaseGroup(studio: Studio, workerId?: string)
             throw new DomainFailure("revision_conflict", "The draft does not use the release's frozen style.");
           }
           confirmBatch(studio, group.project_id, batch.id, batch.digest, false, styleId);
+          db.run("UPDATE release_groups SET replan_requested=0 WHERE project_id=:project AND number=:number AND lock_token=:token", args);
         });
         observe("release.group_enqueued", { group: group.number, batchId, outcome: "ok" });
       }
@@ -254,8 +307,8 @@ export async function runReleaseProduction(studio: Studio, workerId: string, sto
 
 const deliveryRows = "FROM release_items i JOIN release_groups g ON g.project_id=i.project_id AND g.number=i.group_number "
   + "LEFT JOIN release_slots s ON s.project_id=i.project_id AND s.item_key=i.key "
-  + "LEFT JOIN workspace_batch_jobs w ON w.batch_id=g.batch_id AND w.ordinal=s.ordinal "
-  + "LEFT JOIN workspace_batches b ON b.id=g.batch_id LEFT JOIN jobs j ON j.id=w.job_id "
+  + "LEFT JOIN workspace_batch_jobs w ON w.batch_id=s.batch_id AND w.ordinal=s.ordinal "
+  + "LEFT JOIN workspace_batches b ON b.id=s.batch_id LEFT JOIN jobs j ON j.id=w.job_id "
   + "LEFT JOIN job_parts p ON p.job_id=w.job_id AND p.part_key=s.slot_id "
   + "LEFT JOIN asset_revisions original ON original.id=json_extract(p.processed_json,'$.output.revisionId') AND original.project_id=i.project_id "
   + "LEFT JOIN assets a ON a.id=original.asset_id AND a.archived_at IS NULL "
@@ -268,7 +321,7 @@ type Item = { name: string; key: string; group_number: number; required: number;
 function items(studio: Pick<Studio, "db">, projectId: string, number: number | null = null) {
   return studio.db.all<Item>(`SELECT i.name, i.key, i.group_number, COUNT(s.slot_id) required, COUNT(r.id) generated,
     COUNT(*) FILTER (WHERE art.decision='approved') accepted, COUNT(*) FILTER (WHERE art.decision='rework') rework,
-    COUNT(*) FILTER (WHERE r.id IS NULL AND (s.ordinal<0 OR (g.error_code IS NOT NULL AND g.next_attempt_at IS NULL)
+    COUNT(*) FILTER (WHERE r.id IS NULL AND (s.ordinal<0 OR (s.slot_id IS NULL AND g.error_code IS NOT NULL AND g.next_attempt_at IS NULL)
       OR b.state='cancelled' OR b.last_error_json IS NOT NULL OR j.state IN ('cancelled','failed','needs_attention','succeeded')
       OR p.execution_state IN ('failed','blocked','uncertain'))) blocked
     ${deliveryRows} GROUP BY i.key ORDER BY i.ordinal`, { project: projectId, number });
@@ -304,7 +357,7 @@ export function releaseOverview(studio: Studio, projectId: string, number?: numb
       index.get(row.group_number)!.push(row);
     }
     const deadline = cutoff(studio);
-    const groups = studio.db.all<GroupRow>(`SELECT g.*, b.state AS batch_state, (${activeBatch}) AS active FROM release_groups g
+    const groups = studio.db.all<GroupRow>(`SELECT g.*, b.state AS batch_state, (${activeBatch}) AS active, (${hasUnassignedSlots}) AS unassigned FROM release_groups g
       LEFT JOIN workspace_batches b ON b.id = g.batch_id WHERE g.project_id=:project ORDER BY g.number`, args)
       .map(row => {
         const progress = counts(index.get(row.number) ?? []);
@@ -313,11 +366,12 @@ export function releaseOverview(studio: Studio, projectId: string, number?: numb
         if (progress.generated === progress.expected) state = "generated";
         else if (planning) state = "planning";
         else if (row.active) state = "producing";
+        else if (row.replan_requested && (!row.error_code || row.next_attempt_at)) state = "queued";
         else if ((row.error_code && !row.next_attempt_at) || row.batch_state === "confirmed" || row.batch_state === "cancelled" ||
             (row.plan_id && !row.batch_id)) state = "blocked";
         return { number: row.number, planId: row.plan_id, batchId: row.batch_id, batchState: row.batch_state ?? null,
           exportId: row.export_id, ...progress, state, error: row.error_code,
-          canRetryPlanning: autoRun && state === "blocked" && Boolean(row.error_code && (!row.batch_id || row.batch_state === "draft")) };
+          canRetryPlanning: autoRun && state === "blocked" && Boolean(row.error_code || row.unassigned) };
       });
     const selected = number === undefined ? undefined : index.get(number);
     return { autoRun, counts: counts(rows), groups, detail: selected ? { number: number!, items: selected.map(row => ({
