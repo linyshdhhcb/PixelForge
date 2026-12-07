@@ -77,7 +77,9 @@ Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Pi SDK 调用模�
 
 ## 启动与验收
 
-在仓库根目录运行以下命令。
+新环境使用 `node scripts/pixelforge.mjs setup` 完成探测、依赖安装、迁移及 Web、API、Worker 启动。日常使用同一入口的 `start`、`status`、`stop` 和 `restart`。具体用法见 [README](README.md#本地启动)。
+
+手动调试和检查时在仓库根目录运行以下命令。
 
 ```sh
 bun install --frozen-lockfile

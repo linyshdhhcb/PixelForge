@@ -4,32 +4,28 @@ PixelForge 把文字需求转成可下载的像素游戏素材。Agent 规划资
 
 ## 本地启动
 
-准备 Git、Bun 1.4.5 或更高版本，以及 Node.js 20.9 或更高版本。以下命令在仓库根目录执行。
+准备 Git、Node.js 20.9+ 和 Bun 1.4.5+。已有 npm 时，可用 `npm install -g bun@1.4.5` 安装 Bun，然后重新打开终端。以下命令在 Windows PowerShell、macOS 或 Linux 终端的仓库根目录执行。
 
 ```sh
 git clone https://github.com/linyshdhhcb/PixelForge.git
 cd PixelForge
 ```
 
-首次启动时，从示例建立本地配置。
-
-- Windows PowerShell 使用 `Copy-Item .env.example .env`。
-- macOS 或 Linux 使用 `cp .env.example .env`。
-
-```sh
-bun install --frozen-lockfile
-bun run db:migrate
-```
-
-打开三个终端，分别在仓库根目录运行以下命令。
-
-| 服务 | 命令 | 用途 |
+| 场景 | 命令 | 行为 |
 | --- | --- | --- |
-| API | `bun start` | 项目、模型设置和任务接口 |
-| Worker | `bun run worker` | 后台规划、生产和质检 |
-| Web | `bun run web:dev` | 首页与项目工作区 |
+| 环境检查 | `node scripts/pixelforge.mjs doctor` | 检查 Node.js、npm、Git、Bun、SQLite、端口配置和可用磁盘空间 |
+| 克隆后首次启动 | `node scripts/pixelforge.mjs setup` | 建立缺少的 `.env`，按锁文件安装依赖，运行迁移并启动三个服务 |
+| 日常启动 | `node scripts/pixelforge.mjs start` | 根据锁文件和已安装依赖决定是否安装，自动补齐迁移，验证服务就绪 |
+| 查看状态 | `node scripts/pixelforge.mjs status` | 检查 API、Web 转发与本次启动的 Worker 心跳 |
+| 停止 | `node scripts/pixelforge.mjs stop` | 停止本仓库由脚本启动的服务，等待 Worker 结束正在执行的任务 |
+| 重启 | `node scripts/pixelforge.mjs restart` | 先检查新配置，再停止并启动服务，保留项目与队列数据 |
 
-打开 [PixelForge 首页](http://127.0.0.1:3001/) 和 [API 健康检查](http://127.0.0.1:3000/api/v1/health)。API 和 Worker 使用同一个 `PIXELFORGE_DATA_DIR`，默认数据保存在 `data/`，运行日志写入 `logs/`。
+启动成功后打开 [PixelForge 首页](http://127.0.0.1:3001/) 或 [API 健康检查](http://127.0.0.1:3000/api/v1/health)。端口冲突时，可在 `.env` 中修改 `PORT` 和 `PIXELFORGE_WEB_PORT`。保留已有 `PIXELFORGE_API_ORIGIN` 时，将其端口与 `PORT` 对齐。API 和 Worker 共用 `PIXELFORGE_DATA_DIR`，默认数据保存在 `data/`。
+
+- 启动器会保留已有 `.env`。终端找不到 Bun 时，可以在终端将 `PIXELFORGE_BUN` 设为 Bun 可执行文件的绝对路径。
+- API、Worker、Web 和依赖安装的终端输出按启动日期写入 `logs/yyyy-mm-dd/local-*.log`，日志根目录可用 `PIXELFORGE_LOG_DIR` 调整。启动器自身输出位于 `.pixelforge/launcher.log`。
+- `stop` 等待 30 秒后仍可能显示正在停止。等待中的 Worker 会继续收尾。必须中断时使用 `stop --force` 或 `restart --force`，在途任务按现有租约与恢复流程处理。
+- 调试时可使用三个终端分别运行 `bun start`、`bun run worker` 和 `bun run web:dev`。这些手动进程由各自的终端管理。
 
 ## 完成第一次素材交付
 
