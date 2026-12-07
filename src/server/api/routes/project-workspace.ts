@@ -4,7 +4,7 @@ import { Id } from "@/contracts/common";
 import { BatchConfirmation, BatchSelection, RevisionPlanInput, WorkspaceQuery, WorkspaceRecovery } from "@/contracts/project-workspace";
 import { StylePayload } from "@/contracts/style";
 import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDelivery } from "../../export/workspace-delivery";
-import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/workspace-batches";
+import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/execution/workspace-batches";
 import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../generation/workspace-revisions";
 import { styleImpact, styleVersions } from "../../generation/workspace-style";
 import { workspaceSummary } from "../../generation/workspace-summary";

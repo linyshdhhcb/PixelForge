@@ -1,7 +1,7 @@
 import { observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { AssetRunRequest } from "../../generation/asset-harness";
+import { AssetRunRequest } from "../../generation/planning/asset-harness";
 import { executionById, localSettingsOnly } from "../../runtime-settings";
 import { parseJson } from "../../util";
 import { readJson } from "../../http";

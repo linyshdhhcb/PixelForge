@@ -11,9 +11,9 @@ import { currentObservation, errorCode, measure, newTraceId, observe, runObserve
 import { freezeExecution } from "../runtime-settings";
 import type { Studio } from "../studio";
 import { iso, isoAfter, sleep } from "../util";
-import { createAssetPlan } from "./asset-harness";
+import { createAssetPlan } from "./planning/asset-harness";
 import { groupReleaseChecklist, readReleaseChecklist } from "./release-intake";
-import { confirmBatch, createBatch, readBatch } from "./workspace-batches";
+import { confirmBatch, createBatch, readBatch } from "./execution/workspace-batches";
 
 export async function proposeReleaseInventory(studio: Studio, projectId: string, input: ReleaseInventoryInput) {
   getProject(studio.db, projectId);

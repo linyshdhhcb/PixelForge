@@ -6,7 +6,7 @@ import { writeFile } from "node:fs/promises";
 import { buildApi } from "@/server/api";
 import { createProject } from "@/server/catalog/catalog";
 import { makeTestStudio } from "@/server/testing";
-import { useLegacyEngineFixtures } from "@/server/generation/legacy-engines.fixture";
+import { useLegacyEngineFixtures } from "@/server/generation/engines/legacy/legacy-engines.fixture";
 import type { QualityReport, RepairPlanView } from "@/contracts/library-view";
 import { PixelForgeClient, type CommandInput } from "./index";
 

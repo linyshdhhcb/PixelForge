@@ -224,8 +224,8 @@ C09 已通过。在地图 JSON 中选一个包含岸线变化余地、避开门�
 
 ## 相关合同
 
-- [生产引擎能力与实际路由](../../src/server/generation/engines.ts)
+- [生产引擎能力与实际路由](../../src/server/generation/engines/registry.ts)
 - [资产规格与任务预算合同](../../src/contracts/asset-plan.ts)
-- [验收质检与修复范围](../../src/server/generation/run-quality.ts)
+- [验收质检与修复范围](../../src/server/generation/execution/run-quality.ts)
 - [模型与 Agent 设置](../specs/traffic-mvp/v0.3/11-model-and-agent-settings.md)
 - [真实骨骼样例与授权](../../artifacts/qa/rig-import/SOURCES.md)

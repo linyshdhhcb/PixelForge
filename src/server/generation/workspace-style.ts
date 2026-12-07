@@ -3,7 +3,7 @@ import { StylePayload } from "@/contracts/style";
 import { getProject, getRevision, getStyleRevision } from "../catalog/catalog";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
-import { lookupAssetPlan } from "./asset-harness";
+import { lookupAssetPlan } from "./planning/asset-harness";
 
 export function styleVersions(db: Db, projectId: string, before?: number) {
   getProject(db, projectId);

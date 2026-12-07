@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { ArtReviewInput, MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief, ReleaseInventoryInput } from "@/contracts/release";
-import { lookupAssetPlan } from "../../generation/asset-harness";
+import { lookupAssetPlan } from "../../generation/planning/asset-harness";
 import { recognizeReleaseInventory } from "../../generation/release-intake";
 import { exportReleaseGroup, proposeReleaseInventory, readArtReview, releaseManifest, releaseOverview, retryReleasePlanning, saveArtReview, saveReleaseInventory, startReleaseProduction } from "../../generation/release";
 import { HttpError, readJson } from "../../http";

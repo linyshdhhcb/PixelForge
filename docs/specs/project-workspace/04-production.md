@@ -1,6 +1,6 @@
 # 04 生产流水线执行计划
 
-[生产设计稿](../../../ui/project-pages-concepts/04-production.png) · [执行 API](../../../src/server/api/routes/generation.ts) · [队列](../../../src/server/jobs/queue.ts) · [Worker 生成执行器](../../../src/server/generation/execute-asset-plan.ts)
+[生产设计稿](../../../ui/project-pages-concepts/04-production.png) · [执行 API](../../../src/server/api/routes/generation.ts) · [队列](../../../src/server/jobs/queue.ts) · [Worker 生成执行器](../../../src/server/generation/execution/execute-asset-plan.ts)
 
 ## 交付目标
 

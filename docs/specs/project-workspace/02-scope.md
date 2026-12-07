@@ -1,6 +1,6 @@
 # 02 产出范围执行计划
 
-[范围设计稿](../../../ui/project-pages-concepts/02-scope.png) · [计划合同](../../../src/contracts/asset-plan.ts) · [计划与提交服务](../../../src/server/generation/asset-harness.ts)
+[范围设计稿](../../../ui/project-pages-concepts/02-scope.png) · [计划合同](../../../src/contracts/asset-plan.ts) · [计划与提交服务](../../../src/server/generation/planning/asset-harness.ts)
 
 ## 交付目标
 

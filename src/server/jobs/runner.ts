@@ -4,8 +4,8 @@ import path from "node:path";
 import type { ErrorCode, JobKind } from "@/contracts";
 import { DomainFailure, toDomainError } from "../errors";
 import { exportHandler } from "../export/exports";
-import { scheduleWorkspaceBatches } from "../generation/workspace-batches";
-import { generateStaticProp } from "../generation/static-props";
+import { scheduleWorkspaceBatches } from "../generation/execution/workspace-batches";
+import { handleGenerationJob } from "../generation/execution/generation-job-handler";
 import { runRigBake } from "../rig-import/service";
 import { elapsedMs, errorCode, newTraceId, observe, runObserved } from "../observability";
 import { iso, parseJson, sleep } from "../util";
@@ -13,7 +13,7 @@ import { type HandlerContext, type JobHandler, makeCheckpoint, type WorkerDeps }
 import { CancelRequestedError, type Claimed, StaleAttemptError } from "./queue";
 
 export const DEFAULT_HANDLERS: Partial<Record<JobKind, JobHandler>> = {
-  generation: generateStaticProp,
+  generation: handleGenerationJob,
   export: exportHandler,
   ingest: runRigBake,
 };

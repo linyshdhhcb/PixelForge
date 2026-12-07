@@ -8,11 +8,11 @@
 
 | 实际行为 | 对实现的影响 | 源码 |
 | --- | --- | --- |
-| 整项目先形成一份 PlanIR，按预算拆成子任务。父批次调度检测到已有排队或运行的子任务就返回，整项目模式会找下一个可执行块。 | 仅增加 Worker 数量，同一批次仍无法同时运行多个子任务。保留原确认、子任务稳定编号、自动拆批和预算。 | [workspace-batches.ts](../../../src/server/generation/workspace-batches.ts)、[asset-harness.ts](../../../src/server/generation/asset-harness.ts) |
-| `JobRunner.loop` 等待 `runOnce` 返回，Executor 再遍历 `input.slots`。遇到部分错误会结束整个 job。 | 只解开父批次互斥，小计划及同一子任务内部仍串行。并发后单变体错误要隔离，且 job 终结要等已开工的变体写好检查点。 | [runner.ts](../../../src/server/jobs/runner.ts)、[execute-asset-plan.ts](../../../src/server/generation/execute-asset-plan.ts) |
-| 同任务依赖取自执行器内存；跨任务要求源 job 整体成功，并读取指定 `job_parts` 的输出和已批准修订。配方写入时才处理数据库冲突。 | 跨任务必须按具体上游变体和修订解锁。配方去重必须提前到外部调用前，否则同一组状态可能重复付费。 | [workspace-batches.ts](../../../src/server/generation/workspace-batches.ts)、[execute-asset-plan.ts](../../../src/server/generation/execute-asset-plan.ts)、[asset-harness.ts](../../../src/server/generation/asset-harness.ts) |
-| `remote_state=completed` 也会用于已保存配方；渲染、检查、登记和批准发生在后面。变体产物检查点和目录登记用同一个发布事务。 | 放行必须识别已发布的 `SlotOutput`，并校验对应修订和依赖文件。复用现有技术质检后的批准流程；用户随后验收、编辑、采用候选的流程独立。 | [execute-asset-plan.ts](../../../src/server/generation/execute-asset-plan.ts)、[publish-prop.ts](../../../src/server/generation/publish-prop.ts)、[workspace-revisions.ts](../../../src/server/generation/workspace-revisions.ts) |
-| 队列用 SQLite 短事务、租约、心跳、尝试所有权校验和 `submit_count` 恢复任务；健康检查只列一个当前 job ID。生产页默认看最后一个 job 的阶段。 | 保留队列与所有权校验。新增并发执行明细和聚合，解决多个 job、多个变体、多个阶段同时出现时的显示偏差。 | [queue.ts](../../../src/server/jobs/queue.ts)、[connection.ts](../../../src/server/db/connection.ts)、[services.ts](../../../src/server/services.ts)、[production.tsx](../../../web/app/project-workspace/production.tsx) |
+| 整项目先形成一份 PlanIR，按预算拆成子任务。父批次调度检测到已有排队或运行的子任务就返回，整项目模式会找下一个可执行块。 | 仅增加 Worker 数量，同一批次仍无法同时运行多个子任务。保留原确认、子任务稳定编号、自动拆批和预算。 | [workspace-batches.ts](../../../src/server/generation/execution/workspace-batches.ts)、[asset-harness.ts](../../../src/server/generation/planning/asset-harness.ts) |
+| `JobRunner.loop` 等待 `runOnce` 返回，Executor 再遍历 `input.slots`。遇到部分错误会结束整个 job。 | 只解开父批次互斥，小计划及同一子任务内部仍串行。并发后单变体错误要隔离，且 job 终结要等已开工的变体写好检查点。 | [runner.ts](../../../src/server/jobs/runner.ts)、[execute-asset-plan.ts](../../../src/server/generation/execution/execute-asset-plan.ts) |
+| 同任务依赖取自执行器内存；跨任务要求源 job 整体成功，并读取指定 `job_parts` 的输出和已批准修订。配方写入时才处理数据库冲突。 | 跨任务必须按具体上游变体和修订解锁。配方去重必须提前到外部调用前，否则同一组状态可能重复付费。 | [workspace-batches.ts](../../../src/server/generation/execution/workspace-batches.ts)、[execute-asset-plan.ts](../../../src/server/generation/execution/execute-asset-plan.ts)、[asset-harness.ts](../../../src/server/generation/planning/asset-harness.ts) |
+| `remote_state=completed` 也会用于已保存配方；渲染、检查、登记和批准发生在后面。变体产物检查点和目录登记用同一个发布事务。 | 放行必须识别已发布的 `SlotOutput`，并校验对应修订和依赖文件。复用现有技术质检后的批准流程；用户随后验收、编辑、采用候选的流程独立。 | [execute-asset-plan.ts](../../../src/server/generation/execution/execute-asset-plan.ts)、[publish-artifact.ts](../../../src/server/generation/execution/publish-artifact.ts)、[workspace-revisions.ts](../../../src/server/generation/workspace-revisions.ts) |
+| 队列用 SQLite 短事务、租约、心跳、尝试所有权校验和 `submit_count` 恢复任务；健康检查只列一个当前 job ID。生产页默认看最后一个 job 的阶段。 | 保留队列与所有权校验。新增并发执行明细和聚合，解决多个 job、多个变体、多个阶段同时出现时的显示偏差。 | [queue.ts](../../../src/server/jobs/queue.ts)、[connection.ts](../../../src/server/db/connection.ts)、[services.ts](../../../src/server/services.ts)、[production.tsx](../../../web/features/project-workspace/production/production.tsx) |
 
 以整项目自动拆批提交 `4272350` 的源码及回归结果为实施基线。
 
@@ -96,10 +96,10 @@ flowchart LR
 
 | 入口 | 现有行为 |
 | --- | --- |
-| [批次调度](../../../src/server/generation/workspace-batches.ts) | 从冻结快照挑选包含就绪变体的子任务。按批次轮转投放，保留原子任务编号。上游发布和 Job 状态变化会唤醒批次。 |
-| [变体调度](../../../src/server/generation/production-scheduler.ts) · [全局许可](../../../src/server/generation/production-permits.ts) | 就绪变体竞争同一数据目录的 SQLite 许可。按当前尝试持有许可，共享缓存和配方先占位。等待依赖、许可、ACP 身份或限流时可归还 Job 通道。进程恢复后校验旧尝试所有权。 |
-| [依赖解析](../../../src/server/generation/production-dependencies.ts) · [生成与发布](../../../src/server/generation/execute-asset-plan.ts) | 针对具体上游变体冻结修订、文件和散列，验证批准状态、归档状态及文件完整性。原生地图在预留模型调用前校验图集、栅格和构件元数据。模型提交和产物字节分别在事务中扣减。 |
-| [生产页](../../../web/app/project-workspace/production.tsx) · [工作区摘要](../../../src/server/generation/workspace-summary.ts) | 多个生产阶段可同时点亮。可筛选等待上游、退避和待确认项，查看上游素材名称。批次响应给出可恢复 Job 及可能计费的槽位。两者混合时可选择“仅恢复安全子任务”，API 用 `jobIds` 校验恢复范围。已批准产物可在生产过程中进入验收和下载。 |
+| [批次调度](../../../src/server/generation/execution/workspace-batches.ts) | 从冻结快照挑选包含就绪变体的子任务。按批次轮转投放，保留原子任务编号。上游发布和 Job 状态变化会唤醒批次。 |
+| [变体调度](../../../src/server/generation/execution/production-scheduler.ts) · [全局许可](../../../src/server/generation/execution/production-permits.ts) | 就绪变体竞争同一数据目录的 SQLite 许可。按当前尝试持有许可，共享缓存和配方先占位。等待依赖、许可、ACP 身份或限流时可归还 Job 通道。进程恢复后校验旧尝试所有权。 |
+| [依赖解析](../../../src/server/generation/execution/production-dependencies.ts) · [生成与发布](../../../src/server/generation/execution/execute-asset-plan.ts) | 针对具体上游变体冻结修订、文件和散列，验证批准状态、归档状态及文件完整性。原生地图在预留模型调用前校验图集、栅格和构件元数据。模型提交和产物字节分别在事务中扣减。 |
+| [生产页](../../../web/features/project-workspace/production/production.tsx) · [工作区摘要](../../../src/server/generation/workspace-summary.ts) | 多个生产阶段可同时点亮。可筛选等待上游、退避和待确认项，查看上游素材名称。批次响应给出可恢复 Job 及可能计费的槽位。两者混合时可选择“仅恢复安全子任务”，API 用 `jobIds` 校验恢复范围。已批准产物可在生产过程中进入验收和下载。 |
 | [迁移 0017](../../../src/server/db/migrations/0017_parallel_production.sql) · [Worker](../../../src/server/jobs/runner.ts) | 保存变体阶段、冻结输入、已计字节、配置和并发峰值。健康检查保留 `current_job_id` 并返回 `current_job_ids`。批次统计事件为 `batch.progress`。 |
 
 ### 隔离验收

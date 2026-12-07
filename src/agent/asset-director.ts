@@ -5,7 +5,7 @@ import type { StylePayload } from "@/contracts/style";
 import { runPlanner } from "./pi-session";
 import { assetPlanningSkills } from "./asset-planning-skills";
 import type { Execution } from "@/server/runtime-settings";
-import { engineCapabilities } from "@/server/generation/engines";
+import { engineCapabilities } from "@/server/generation/engines/registry";
 
 const instruction = [
   "You are the PixelForge asset director. Turn a brief into an inventory of distinct game assets.",
