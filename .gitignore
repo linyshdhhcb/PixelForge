@@ -52,7 +52,8 @@ __pycache__/
 /artifacts/qa/**/session/
 /artifacts/qa/**/local-data/
 
-# 内部规划草稿与本地评估报告
+# 本地设计归档、内部规划草稿与评估报告
+/ui/archive/
 /plan/
 /reports/
 
