@@ -11,6 +11,7 @@ import { workspaceSummary } from "../../project-workspace/workspace-summary";
 import { readAgentReplies } from "../../generation/agent-replies";
 import { HttpError, readJson } from "../../http";
 import { getProject } from "../../catalog/catalog";
+import { measure } from "../../observability";
 import { localSettingsOnly } from "../../runtime-settings";
 import type { Studio } from "../../studio";
 import type { AssetRoute, ProjectRoute } from "./types";
@@ -31,7 +32,16 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   const generation = project + "/generation";
   const batches = generation + "/batches";
   const asset = project + "/assets/:assetId";
-  app.get<ProjectRoute>(generation + "/workspace-summary", req => workspaceSummary(studio.db, req.params.projectId, queryOf(WorkspaceQuery, req.query)));
+  app.get<ProjectRoute>(generation + "/workspace-summary", req => {
+    const attributes: Record<string, unknown> = {};
+    return measure("workspace.summary", () => {
+      const query = queryOf(WorkspaceQuery, req.query);
+      const summary = workspaceSummary(studio.db, req.params.projectId, query);
+      attributes.scoped = Boolean(query.batchId || query.runId || query.planId);
+      attributes.slots = summary.variants.length;
+      return summary;
+    }, "api", attributes);
+  });
   app.get<ProjectRoute>(generation + "/workspace-replies", (req, reply) => {
     const selection = queryOf(WorkspaceQuery.extend({
       planningActivityId: z.uuid().optional(), planningPending: z.literal("1").optional(),

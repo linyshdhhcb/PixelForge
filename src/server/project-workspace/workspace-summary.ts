@@ -12,6 +12,7 @@ import { listBatches, readBatch } from "../generation/execution/workspace-batche
 import { releaseProgress } from "../release/release-service";
 import { remainingRetryBudget } from "../jobs/retry-budget";
 import type { JobRow } from "../jobs/queue";
+import { readReleaseWorkspace } from "./release-workspace";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };
@@ -57,7 +58,13 @@ function applyRevision(output: SlotOutput, revision: Registered): SlotOutput {
 const counters = (): Counts => ({ planned: 0, generated: 0, passed: 0, pending: 0, failed: 0 });
 
 export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQuery>) {
+  return db.transaction(() => readSummary(db, projectId, query), "deferred");
+}
+
+function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQuery>) {
   const { project, plan: latest, runs } = readProjectWorkspace(db, projectId);
+  const projectInventory = releaseProgress(db, projectId);
+  const projectScope = projectInventory && !query.batchId && !query.runId && !query.planId ? readReleaseWorkspace(db, projectId) : null;
   const batches = listBatches(db, projectId, false);
   const draftBatchId = latest?.plan.projectScope
     ? db.get<{ id: string }>(`SELECT id FROM workspace_batches WHERE project_id = :project AND state = 'draft'
@@ -74,29 +81,30 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     throw new DomainFailure("not_found", "The run is outside this batch.");
   }
   const batchId = query.batchId ?? requestedRun?.batchId ??
-    (!query.runId && !query.planId && batches[0] && (!runs[0] || batches[0].createdAt >= runs[0].createdAt || runs[0].id ===
+    (!projectScope && !query.runId && !query.planId && batches[0] && (!runs[0] || batches[0].createdAt >= runs[0].createdAt || runs[0].id ===
       db.get<{ job_id: string }>("SELECT job_id FROM workspace_batch_jobs WHERE batch_id = :id ORDER BY ordinal DESC LIMIT 1",
         { id: batches[0].id })?.job_id) ? batches[0].id : null);
   const batch = batchId ? readBatch(db, projectId, batchId) : null;
-  const run = requestedRun ?? (!batch ? runs.find(item => item.planId && (!query.planId || query.planId === item.planId)) : undefined);
+  const run = requestedRun ?? (!batch && !projectScope ? runs.find(item => item.planId && (!query.planId || query.planId === item.planId)) : undefined);
   const planId = query.planId ?? batch?.snapshot.selections[0]?.planId ??
     (requestedRun ? AssetRunRequest.safeParse(JSON.parse(requestedRun.request_json)).data?.planId : (run && "planId" in run ? run.planId : latest?.planId));
   const plan = planId ? { planId, ...lookupAssetPlan(db, projectId, planId) } : null;
   const scopeRun = run ? db.get<Pick<JobRow, "id" | "project_id" | "request_json" | "stage" | "error_json" | "additional_model_runs">>(
     "SELECT id, project_id, request_json, stage, error_json, additional_model_runs FROM jobs WHERE id = :id", { id: run.id }) : null;
   const runInput = AssetRunRequest.safeParse(parseJson(scopeRun?.request_json)).data;
-  const jobs = batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: parseJson(scopeRun?.error_json),
+  const jobs = projectScope?.jobs ?? batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: parseJson(scopeRun?.error_json),
     stage: scopeRun?.stage ?? null, execution: readJobExecution(db, run.id) }] : []);
-  const logical = batch?.snapshot.logical ?? (plan?.plan.slots
+  const scopedSlots = batch?.snapshot.logical ?? (plan?.plan.slots
     .filter(slot => slot.requirement !== "excluded" && (!runInput || runInput.slots.includes(slot.id)))
     .map(slot => ({ id: slot.id, planId: plan.planId, slot, ordinal: 0, automatic: false })) ?? []);
+  const logical = projectScope?.logical ?? scopedSlots.map(item => ({ ...item, batchId: null, cancelled: batch?.state === "cancelled" }));
   const jobIds = jobs.map(job => job.id);
   const rows = db.all<Part>(`SELECT job_id, part_key, processed_json, error_json, remote_state, execution_state, execution_stage, wait_for FROM job_parts
     WHERE job_id IN (SELECT value FROM json_each(:jobs))`, { jobs: JSON.stringify(jobIds) });
   const parts = new Map(rows.map(row => [`${row.job_id}/${row.part_key}`, row]));
-  const picked = new Map(jobs.map(job => [job.ordinal, job]));
+  const picked = new Map(jobs.map(job => [`${"batchId" in job ? job.batchId : ""}/${job.ordinal}`, job]));
   const records = logical.map(logicalSlot => {
-    const job = picked.get(logicalSlot.ordinal);
+    const job = picked.get(`${logicalSlot.batchId ?? ""}/${logicalSlot.ordinal}`);
     const part = job && parts.get(`${job.id}/${logicalSlot.slot.id}`);
     return { ...logicalSlot, job, part, original: parseJson<SlotCheckpoint>(part?.processed_json)?.output ?? null };
   });
@@ -106,16 +114,16 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const totals = counters();
   const groupIndex = new Map<string, Counts & { id: PlanSlot["spec"]["profile"]; fileIds: string[] }>();
   const blocked = new Set<string>();
-  const scopeKey = (plan: string, slot: string) => plan + "/" + slot;
-  for (const { planId, slot, job, part, original } of records) {
+  const scopeKey = (plan: string, slot: string) => projectScope ? slot : plan + "/" + slot;
+  for (const { planId, slot, job, part, original, ordinal } of records) {
     if (original && byId.get(original.revisionId)?.file_id) continue;
-    if (original || slot.blockedBy.length || slot.dependencies.some(dep => blocked.has(scopeKey(planId, dep))) ||
+    if (original || slot.blockedBy.length || (projectScope && ordinal < 0) || slot.dependencies.some(dep => blocked.has(scopeKey(planId, dep))) ||
         ["failed","blocked","uncertain"].includes(part?.execution_state ?? "") ||
         job && ["failed","needs_attention","cancelled"].includes(job.state)) blocked.add(scopeKey(planId, slot.id));
   }
   const outputsBySlot = new Set(records.filter(row => row.original && byId.get(row.original.revisionId)?.file_id)
     .map(row => scopeKey(row.planId, row.slot.id)));
-  const variants = records.map(({ id, planId: originPlan, slot, job, part, original, automatic, ordinal }) => {
+  const variants = records.map(({ id, planId: originPlan, slot, job, part, original, automatic, ordinal, batchId, cancelled }) => {
     const first = original && byId.get(original.revisionId);
     let approved: Registered | null = first?.status === "approved" ? first : null;
     let hasCandidate = false;
@@ -127,10 +135,10 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     }
     const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
     const waitingFor = part?.wait_for ?? slot.dependencies.find(dep =>
-      blocked.has(scopeKey(originPlan, dep)) || (batch || job) && !outputsBySlot.has(scopeKey(originPlan, dep)));
+      blocked.has(scopeKey(originPlan, dep)) || (batch || batchId || job) && !outputsBySlot.has(scopeKey(originPlan, dep)));
     const status = artifact ? approved ? "passed" : "pending"
-      : batch?.state === "cancelled" || job?.state === "cancelled" ? "cancelled"
-      : original || slot.blockedBy.length || part?.execution_state === "blocked" || waitingFor && blocked.has(scopeKey(originPlan, waitingFor)) ? "blocked"
+      : cancelled || job?.state === "cancelled" ? "cancelled"
+      : original || slot.blockedBy.length || (projectScope && ordinal < 0) || part?.execution_state === "blocked" || waitingFor && blocked.has(scopeKey(originPlan, waitingFor)) ? "blocked"
       : part?.execution_state === "uncertain" || part?.remote_state === "uncertain" ? "needs_attention"
       : part?.error_json || job?.state === "failed" ? "failed"
       : job?.state === "needs_attention" ? "blocked"
@@ -147,7 +155,7 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
     }
     if (artifact && group.fileIds.length < 4 && !group.fileIds.includes(artifact.fileId)) group.fileIds.push(artifact.fileId);
     return { id, planId: originPlan, slot, status, artifact, originalRevisionId: original?.revisionId ?? null, hasCandidate, editing: Boolean(artifact && editing.has(artifact.assetId)), automatic,
-      stage: part?.execution_stage ?? null, waitingFor: waitingFor ?? null, runId: job?.id ?? null,
+      stage: part?.execution_stage ?? null, waitingFor: waitingFor ?? null, runId: job?.id ?? null, ...(batchId && { batchId }),
       error: original && !artifact ? { code: "coverage_incomplete", message: "The published asset is archived or its revision is unavailable." }
         : parseJson(part?.error_json) };
   });
@@ -166,10 +174,9 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const cover = db.get<{ id: string }>(`SELECT f.id FROM assets a JOIN revision_files f ON f.revision_id = a.approved_revision_id
     JOIN blobs b ON b.sha256 = f.blob_sha256 WHERE a.project_id = :p AND a.archived_at IS NULL AND b.mime = 'image/png'
     AND EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id AND t.tag = 'cover') ORDER BY a.updated_at DESC LIMIT 1`, { p: projectId });
-  const running = Boolean(batch && ["queued", "running"].includes(batch.state)) || jobs.some(job => ["running", "queued"].includes(job.state));
-  const next = !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
+  const running = Boolean(projectScope?.running || batch && ["queued", "running"].includes(batch.state)) || jobs.some(job => ["running", "queued"].includes(job.state));
+  const next = projectScope && running ? "production" : !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
-  const projectInventory = releaseProgress(db, projectId);
   const libraryAssetCount = countLibraryAssets(db, projectId);
   const stoppedRun = !batch && run && ["failed", "needs_attention"].includes(run.state) ? scopeRun : null;
   return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
@@ -177,12 +184,13 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
       concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk, retryBudgets: batch.retryBudgets,
       reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },
     production, coverage: {
-      confirmed: batch || run ? records.filter(item => item.ordinal >= 0).length : 0,
+      confirmed: projectScope || batch || run ? records.filter(item => item.ordinal >= 0).length : 0,
       unsupported: records.filter(item => item.slot.blockedBy.length > 0).length,
       published: totals.generated, remaining: totals.planned - totals.generated,
     },
     batches, jobs, runs, variants, groups: [...groupIndex.values()],
-    totals, projectInventory, libraryAssetCount, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
+    totals, projectInventory, wholeProject: Boolean(projectScope), projectBrief: projectScope?.brief ?? null, projectExecution: projectScope?.execution ?? null,
+    libraryAssetCount, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
     events, coverFileId: cover?.id ?? null, running, next };
 }
 

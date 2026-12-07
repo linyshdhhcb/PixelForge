@@ -11,7 +11,7 @@ import { type Clock, iso } from "./util";
 const names = [
   "release.home_submitted", "release.inventory_saved", "release.production_started", "release.group_claimed", "release.group_planned", "release.group_enqueued",
   "release.group_failed", "release.group_requeued", "release.art_reviewed", "release.export_queued",
-  "project.renamed", "project.deleted", "project.cleanup_failed",
+  "project.renamed", "project.deleted", "project.cleanup_failed", "workspace.summary",
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.compile", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
   "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",

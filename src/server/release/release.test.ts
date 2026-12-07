@@ -262,6 +262,15 @@ test("a mixed inventory submitted from home generates every item across restart 
     const completed = releaseOverview(reopened, project.id);
     expect(completed.counts).toMatchObject({ expected: 25, generated: 25, blocked: 0 });
     expect(completed.groups[0]?.batchId).toBe(batch);
+    const overview = workspaceSummary(reopened.db, project.id, {});
+    expect(overview).toMatchObject({ wholeProject: true, batch: null, next: "delivery", running: false });
+    expect(new Set(overview.variants.map(item => item.batchId))).toEqual(new Set(completed.groups.map(group => group.batchId ?? undefined)));
+    expect(new Set(overview.variants.map(item => item.artifact?.revisionId)).size).toBe(25);
+    expect(overview.totals).toMatchObject({ planned: 25, generated: 25, passed: 25 });
+    const scoped = workspaceSummary(reopened.db, project.id, { batchId: completed.groups[2]!.batchId! });
+    expect(scoped).toMatchObject({ wholeProject: false, totals: { planned: 1, passed: 1 } });
+    const singleRun = workspaceSummary(reopened.db, project.id, { runId: scoped.jobs[0]!.id });
+    expect(singleRun).toMatchObject({ wholeProject: false, totals: { planned: 1, passed: 1 } });
     expect(seen.size).toBe(25);
     expect(await processNextReleaseGroup(reopened)).toBe(false);
   } finally { active.mockRestore(); planner.mockRestore(); reopened?.db.close(); await api.close(); original.cleanup(); }
@@ -326,6 +335,10 @@ test("a partial release queues valid work and replans only the missing specs wit
     expect(recovered.snapshot.chunks[0]?.upstreamJobs?.["release-1:default"]).toBe(before.jobs[0]?.id);
     while (await runner.runOnce()) { /* Resume production for the missing assets. */ }
     expect(releaseOverview(studio, project.id).counts).toMatchObject({ expected: 4, planned: 4, generated: 4, blocked: 0 });
+    const finished = workspaceSummary(studio.db, project.id, {});
+    expect(finished.variants.map(item => item.slot.spec.key)).toEqual(["release-1", "release-2", "release-3", "release-4"]);
+    expect(finished.variants.map(item => item.batchId)).toEqual([batchId, next.batchId!, next.batchId!, batchId]);
+    expect(finished.variants.map(item => item.status)).toEqual(["passed", "passed", "passed", "passed"]);
     expect(revisions()).toHaveLength(4);
     expect(revisions()).toEqual(expect.arrayContaining(originalRevisions));
     expect(await processNextReleaseGroup(studio)).toBe(false);
