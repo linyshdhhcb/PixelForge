@@ -51,6 +51,41 @@ test("整项目规划自动预检并一次确认全部生产任务", async ({ pa
   expect(manualPreflights).toBe(0);
 });
 
+test("首页提交十四项清单直接排队两组，刷新后保留素材进度", async ({ page }, info) => {
+  const project = { ...recentProject, id: createdProjectId, name: "雷雨遗迹" };
+  const list = Array.from({ length: 14 }, (_, index) => `素材 ${index + 1}｜32×32 像素道具`).join("\n");
+  const posts: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST") posts.push(new URL(request.url()).pathname);
+  });
+  await page.route("**/api/v1/projects/launch", route => {
+    expect(route.request().headers()["idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(route.request().postDataJSON().brief).toEqual({ prompt: list, locale: "zh-CN" });
+    return route.fulfill({ status: 201, json: { project, autoProduction: true } });
+  });
+  await page.route(/\/release(?:\?group=\d+)?$/, route => {
+    const counts = { expected: 14, planned: 0, generated: 0, accepted: 0, blocked: 0, rework: 0 };
+    const group = { ...counts, planId: null, batchId: null, batchState: null, exportId: null, state: "queued", error: null, canRetryPlanning: false };
+    const number = Number(new URL(route.request().url()).searchParams.get("group") ?? 1);
+    return route.fulfill({ json: { autoRun: true, counts,
+      groups: [{ ...group, number: 1, expected: 12 }, { ...group, number: 2, expected: 2 }],
+      detail: { number, items: [{ key: "release-" + number, name: number === 2 ? "素材 14" : "素材 1",
+        required: 0, generated: 0, accepted: 0, blocked: false, rework: false }] },
+    } });
+  });
+  await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(list);
+  await page.getByRole("button", { name: "创建项目" }).click();
+  await expect(page).toHaveURL(/\/scope#release-inventory$/);
+  await expect(page.getByRole("progressbar", { name: "全清单生成进度" })).toHaveAttribute("max", "14");
+  await expect(page.getByRole("button", { name: "确认范围并生成" })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("combobox", { name: "发行分组" }).selectOption("2");
+  await expect(page.getByText("素材 14", { exact: true })).toBeVisible();
+  expect(posts).toEqual(["/api/v1/projects/launch"]);
+  await expectNoHorizontalOverflow(page);
+  await info.attach("首页完整清单进度", { body: await page.screenshot(), contentType: "image/png" });
+});
+
 test("工作区导航、项目检索和语言切换", async ({ page, isMobile }, testInfo) => {
   const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
   const search = page.getByRole("searchbox", { name: "搜索项目或模板…" });

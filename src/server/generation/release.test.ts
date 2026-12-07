@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import * as pi from "@/agent/pi-session";
 import { PlanBrief } from "@/contracts/asset-plan";
 import { buildApi } from "../api";
@@ -16,6 +17,55 @@ import { processNextReleaseGroup, releaseManifest, releaseOverview, retryRelease
 import { workspaceSummary } from "./workspace-summary";
 
 const reviewScores = { silhouette: 4, readability: 5, style: 4, motion: 4, impact: 5 };
+
+test("the home project request atomically queues all fourteen named assets and survives a repeated submission", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const planner = spyOn(pi, "runPlanner");
+  try {
+    const names = ["雷核晶体", "青雷穿刺", "裂地龙卷", "余烬爆裂", "霜环禁区", "遗迹护盾", "暴风余痕",
+      "导雷长矛", "雨纹铜钥", "守卫铭牌", "避雷旗", "余电电池", "裂纹石铃", "雷核过载"];
+    const entries = names.map(name => name + "｜原创透明像素素材");
+    entries[13] += "｜依赖：雷核晶体";
+    const header = "制作14项素材，使用俯视角。";
+    const payload = { name: "雷雨遗迹", brief: { prompt: [header, ...entries].join("\n"), locale: "zh-CN" } };
+    const headers = { "idempotency-key": randomUUID(), ...(process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN
+      ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {}) };
+    const create = (body: object, extraHeaders = {}) => api.inject({
+      method: "POST", url: "/api/v1/projects/launch", payload: body, headers: { ...headers, ...extraHeaders },
+    });
+    const incomplete = await create({ ...payload, brief: { ...payload.brief, prompt: [header, ...entries.slice(0, 8)].join("\n") } });
+    expect(incomplete.json()).toMatchObject({ code: "coverage_incomplete", details: { expected: 14, listed: 8 } });
+    const duplicates = await create({ ...payload, brief: { ...payload.brief, prompt: [header, ...entries.slice(0, 13), entries[0]].join("\n") } });
+    expect(duplicates.json().code).toBe("validation_failed");
+    expect(studio.db.get("SELECT count(*) n FROM projects")).toEqual({ n: 0 });
+
+    const first = await create(payload);
+    expect(first.statusCode).toBe(201);
+    expect(first.json().autoProduction).toBe(true);
+    const project = first.json().project;
+    const replay = await create(payload);
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().project.id).toBe(project.id);
+    expect((await create({ ...payload, name: "A different project" })).json().code).toBe("idempotency_conflict");
+    const tracked = releaseOverview(studio, project.id);
+    expect(tracked.counts.expected).toBe(14);
+    expect(tracked.groups.map(group => [group.expected, group.state])).toEqual([[12, "queued"], [2, "queued"]]);
+    expect(releaseManifest(studio, project.id).items.map(item => item.name)).toEqual(names);
+    expect(studio.db.get("SELECT name FROM observability_events WHERE project_id=:project AND name='release.home_submitted'",
+      { project: project.id })).toEqual({ name: "release.home_submitted" });
+    expect(planner).not.toHaveBeenCalled();
+
+    const plain = await create({ name: "A single asset", brief: { prompt: "Draw a blue merchant lantern.", locale: "en" } });
+    expect(plain.statusCode).toBe(201);
+    expect(releaseOverview(studio, plain.json().project.id).counts.expected).toBe(0);
+    const existing = await api.inject({ method: "POST", url: "/api/v1/projects/" + plain.json().project.id + "/release/intake",
+      payload: payload.brief, headers });
+    expect(existing.statusCode).toBe(202);
+    expect(releaseOverview(studio, plain.json().project.id).counts.expected).toBe(14);
+    expect((await create(payload, { "x-pixelforge-public-proxy": "1" })).json().code).toBe("capability_missing");
+  } finally { planner.mockRestore(); await api.close(); studio.cleanup(); }
+});
 
 test("tracks a 3,000-item master inventory across 250 groups without running a model", async () => {
   const studio = makeTestStudio();
@@ -132,8 +182,9 @@ test("release scope, real renderer, revision ratings, export and download use th
   } finally { planner.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup(); }
 });
 
-test("restarts a submitted mixed inventory, preserves exact dependencies and isolates a failed group", async () => {
+test("a mixed inventory submitted from home generates every item across restart and an isolated group failure", async () => {
   const original = makeTestStudio();
+  const api = buildApi(original);
   let reopened: ReturnType<typeof openStudio> | undefined;
   const identity = { id: "release-restart-fixture", fingerprint: "9".repeat(64) };
   const seen = new Set<string>();
@@ -173,12 +224,16 @@ test("restarts a submitted mixed inventory, preserves exact dependencies and iso
     return { value, model: identity, draftsReviewed: 0 };
   });
   try {
-    const project = createProject(original.db, original.clock, { name: "Inventory restart" });
     const brief = [
       ...Array.from({ length: 24 }, (_, i) => `Tool ${i + 1} | Original sprite ${i + 1}`),
       "Impact | A 64px hit flash | Depends on: Tool 1",
     ].join("\n");
-    const saved = saveReleaseInventory(original, project.id, { expectedCount: 25, locale: "en", productionMode: "agent", brief });
+    const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+    const submission = await api.inject({ method: "POST", url: "/api/v1/projects/launch", headers,
+      payload: { name: "Inventory restart", brief: { prompt: brief, locale: "en" } } });
+    expect(submission.statusCode).toBe(201);
+    const project = submission.json().project;
+    const saved = releaseOverview(original, project.id);
     expect(saved.groups.map(group => group.expected)).toEqual([12, 12, 1]);
     expect(releaseOverview(original, project.id, 1).detail?.items.at(-1)?.name).toBe("Impact");
     expect(await processNextReleaseGroup(original)).toBe(true);
@@ -209,7 +264,7 @@ test("restarts a submitted mixed inventory, preserves exact dependencies and iso
     expect(completed.groups[0]?.batchId).toBe(batch);
     expect(seen.size).toBe(25);
     expect(await processNextReleaseGroup(reopened)).toBe(false);
-  } finally { active.mockRestore(); planner.mockRestore(); reopened?.db.close(); original.cleanup(); }
+  } finally { active.mockRestore(); planner.mockRestore(); reopened?.db.close(); await api.close(); original.cleanup(); }
 });
 
 test("legacy inventories keep waiting until a single whole-inventory start", async () => {
