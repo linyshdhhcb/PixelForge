@@ -89,6 +89,7 @@ export function Notice({ code }: { code: string }) {
     coverage_incomplete: t("有缺失或不可交付的依赖。请检查验收结果。", "A dependency is missing or unavailable. Check the review results."),
     validation_failed: t("当前范围或输入未通过校验，请检查后重试。", "The scope or input failed validation. Check it and retry."),
     provider_auth: t("模型认证失败，请检查模型与 Agent 设置。", "Model authentication failed. Check Model and Agent settings."),
+    provider_balance: t("模型服务的用量额度已用完。额度恢复后可续跑失败项。", "The model provider’s usage limit was reached. Resume failed items after it resets."),
   };
   return <p className="pw-notice" role="alert">{copy[code] ?? t("操作失败，请重试。", "The action failed. Try again.")} <code>{code}</code></p>;
 }

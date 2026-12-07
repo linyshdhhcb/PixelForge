@@ -23,6 +23,7 @@ export function Production() {
   const job = summary?.jobs.find(item => item.id === query.get("runId")) ?? summary?.jobs.at(-1);
   const { data } = useRemote<{ job: Job }>(job ? `${base}/jobs/${job.id}` : null, 0, summary?.running ? 1700 : 0);
   const current = data?.job;
+  const requestedRun = query.get("runId");
   const running = summary?.running ?? false;
   const focusedEvents = useRunEvents(job && (!batch || query.has("runId")) ? base + "/generation/asset-runs/" + job.id : null, running);
   const events = focusedEvents?.length ? focusedEvents : summary?.events ?? [];
@@ -40,7 +41,8 @@ export function Production() {
   const stagesInUse = new Set<number>(summary?.variants.filter(item => item.status === "running").map(item => item.stage === "publish" ? 3 : item.stage === "process" ? 2 : 1));
   const working = summary?.production?.running ?? summary?.variants.filter(item => item.status === "running").length ?? 0;
   const waiting = summary?.production?.waiting ?? summary?.variants.filter(item => item.status === "waiting").length ?? 0;
-  const batchCanRetry = batch?.retryableJobIds ? batch.retryableJobIds.length > 0 || Boolean(batch.error) :
+  const retryableJobs = (batch?.retryableJobIds ?? []).filter(id => !requestedRun || id === requestedRun);
+  const batchCanRetry = batch?.retryableJobIds ? retryableJobs.length > 0 || (!requestedRun && Boolean(batch.error)) :
     batch && ["blocked", "cancelled"].includes(batch.state);
   const canRetry = batch ? batchCanRetry : current?.actions.canRetry;
   function stageState(index: number) {
@@ -56,18 +58,33 @@ export function Production() {
   const canCancel = batch ? running && batch.state !== "cancelled" : current?.actions.canCancel;
 
   const chargeRisk = new Set(batch?.chargeRisk?.map(item => item.job_id));
-  const safeJobs = batch?.retryableJobIds?.filter(id => !chargeRisk.has(id)) ?? [];
+  const stoppedJobs = summary?.jobs.filter(item => retryableJobs.includes(item.id));
+  const recoveryError = problem || errorCode(batch?.error) ||
+    (stoppedJobs?.some(item => errorCode(item.error) === "provider_balance") ? "provider_balance" : "") ||
+    errorCode(job?.error) || errorCode(stoppedJobs?.find(item => item.error)?.error);
+  const safeJobs = retryableJobs.filter(id => !chargeRisk.has(id));
+  const retryEstimate = (jobIds?: string[]) => batch
+    ? (batch.retryBudgets ?? []).filter(item => (jobIds ?? retryableJobs).includes(item.jobId))
+      .reduce((total, item) => total + item.additional, 0)
+    : summary?.retryBudget?.additional ?? 0;
+  const additionalNeeded = retryEstimate();
   async function act(action: "retry" | "cancel", jobIds?: string[]) {
     if (action === "cancel" && !window.confirm(t("取消剩余生产？已登记的结果会保留。", "Cancel remaining production? Registered results will be kept."))) return;
-    const charge = action === "retry" && (batch?.chargeRisk ? (jobIds ? jobIds.some(id => chargeRisk.has(id)) : chargeRisk.size > 0) : current?.actions.retryMayCharge || job?.state === "needs_attention" || problem === "submission_uncertain");
-    if (charge && !window.confirm(t("上次模型调用可能已计费，确认重试？", "The previous model call may have been charged. Retry?"))) return;
+    const selected = jobIds ?? (action === "retry" && batch && requestedRun ? [requestedRun] : undefined);
+    const additional = action === "retry" ? retryEstimate(selected) : 0;
+    const charge = action === "retry" && (batch?.chargeRisk ? (selected ? selected.some(id => chargeRisk.has(id)) : chargeRisk.size > 0) :
+      current?.actions.retryMayCharge || job?.state === "needs_attention" || problem === "submission_uncertain");
+    const confirmBudget = additional ? t(`为所选未完成项追加 ${additional} 次模型调用？`, `Allow ${additional} additional model calls for the selected unfinished items?`) : "";
+    const confirmCharge = charge ? t("上次模型调用可能已计费。确认重试？", "The previous model call may have been charged. Retry?") : "";
+    if ((additional || charge) && !window.confirm([confirmBudget, confirmCharge].filter(Boolean).join("\n"))) return;
     setBusy(true);
     setProblem("");
     try {
-      if (batch) await post(base + "/generation/batches/" + batch.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge), jobIds });
-      else if (job) await post(base + "/jobs/" + job.id + "/" + action, { acknowledgePossibleCharge: Boolean(charge) });
+      const recovery = { acknowledgePossibleCharge: Boolean(charge), ...(additional > 0 && { additionalModelRuns: additional }) };
+      if (batch) await post(base + "/generation/batches/" + batch.id + "/" + action, { ...recovery, jobIds: selected });
+      else if (job) await post(base + "/jobs/" + job.id + "/" + action, recovery);
       refresh();
-    } catch (error) { setProblem(errorCode(error)); }
+    } catch (error) { setProblem(errorCode(error)); refresh(); }
     finally { setBusy(false); }
   }
 
@@ -116,8 +133,8 @@ export function Production() {
             onClick={() => void act("retry", safeJobs)}>{t(`仅恢复安全子任务（${safeJobs.length}）`, `Resume safe runs (${safeJobs.length})`)}</button>}
           {canRetry && <button className="outline" type="button" disabled={busy} onClick={() => void act("retry")}>{t("恢复生产", "Resume production")}</button>}
         </div>}
-        {(problem || errorCode(batch?.error) || errorCode(job?.error)) &&
-          <Notice code={problem || errorCode(batch?.error) || errorCode(job?.error)} />}
+        {canRetry && additionalNeeded > 0 && <p>{t(`所选未完成项需追加最多 ${additionalNeeded} 次模型调用。`, `The selected unfinished items need up to ${additionalNeeded} additional model calls.`)}</p>}
+        {recoveryError && <Notice code={recoveryError} />}
       </>}
     </div>
     {!summary ? (offline ? null : <p role="status">{t("正在读取生产状态…", "Loading production…")}</p>)

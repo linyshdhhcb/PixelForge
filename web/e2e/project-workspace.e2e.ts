@@ -206,17 +206,20 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
   }));
   const batch = {id:"bat_parallel",state:"running",createdAt:recentProject.lastActivityAt,traceId:"0".repeat(32),
     error:null,reservedModelRuns:3,reservedBytes:8192,chunkCount:3,
-    execution:{durationMs:0,activeSince:new Date(Date.now()-2000).toISOString()},retryableJobIds:["job_safe","job_risky"],chargeRisk:[{job_id:"job_risky",part_key:"remote"}]};
+    execution:{durationMs:0,activeSince:new Date(Date.now()-2000).toISOString()},retryableJobIds:["job_safe","job_risky"],
+    retryBudgets:[{jobId:"job_safe",unfinished:1,spent:1,limit:1,additional:1}],chargeRisk:[{job_id:"job_risky",part_key:"remote"}]};
   let completed = false;
   await page.route("**/generation/workspace-summary?*", route => route.fulfill({json:fixtureSummary(recentProject,{
     totals,variants,
     batch:completed ? {...batch,state:"succeeded",execution:{durationMs:324220,activeSince:null}} : batch,
     running:!completed,groups:[{id:variants[0]!.slot.spec.profile,...totals,fileIds:[]}],
-    jobs:[{id:"job_parallel",ordinal:0,state:completed?"succeeded":"running",stage:"process",error:null,
-      execution:{durationMs:129500,activeSince:null}}],next:"production",
+    jobs:[{id:"job_safe",ordinal:1,state:"failed",stage:"submit",error:{code:"provider_balance"}},
+      {id:"job_parallel",ordinal:0,state:completed?"succeeded":"running",stage:"process",error:null,
+        execution:{durationMs:129500,activeSince:null}}],next:"production",
   })}));
   await page.goto("/studio/projects/"+recentProject.id+"/production?batchId=bat_parallel");
   await expect(page.getByText("正在生产 2 项 · 等待上游 1 项")).toBeVisible();
+  await expect(page.getByRole("alert").filter({hasText:"模型服务的用量额度已用完"})).toBeVisible();
   await expect(page.locator(".pw-stages [data-state=current]")).toHaveCount(2);
   const runtime = page.locator(".pw-execution-overview");
   await expect(runtime).toContainText("批次历时");
@@ -225,8 +228,12 @@ test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", as
   await info.attach("并行生产首屏", {body:await page.screenshot(),contentType:"image/png"});
   const retryRequest = page.waitForRequest(request => request.url().includes("/generation/batches/bat_parallel/retry") && request.method() === "POST");
   await page.route("**/generation/batches/bat_parallel/retry", route => route.fulfill({json:{}}));
+  page.once("dialog", async dialog => {
+    expect(dialog.message()).toContain("追加 1 次模型调用");
+    await dialog.accept();
+  });
   await page.getByRole("button",{name:/仅恢复安全子任务/}).click();
-  expect((await retryRequest).postDataJSON()).toEqual({acknowledgePossibleCharge:false,jobIds:["job_safe"]});
+  expect((await retryRequest).postDataJSON()).toEqual({acknowledgePossibleCharge:false,additionalModelRuns:1,jobIds:["job_safe"]});
   await page.reload();
   await page.getByRole("combobox",{name:"状态",exact:true}).selectOption("waiting");
   const group = page.locator(".pw-queue-group");
