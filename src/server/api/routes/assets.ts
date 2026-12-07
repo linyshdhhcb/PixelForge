@@ -27,10 +27,10 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
   app.get("/api/v1/assets/search", ({ query }) => {
     const filter = CatalogSearch.safeParse(query);
     if (!filter.success) throw new HttpError(400, "invalid_asset_search", "Invalid library filters");
-    const { projectId, ...criteria } = filter.data;
+    const { projectId, groupSkills, ...criteria } = filter.data;
     if (projectId) addObservationFields({ projectId });
-    return measure("library.search", () => searchLibrary(studio.db, projectId ?? null, criteria, true),
-      "api", { scoped: Boolean(projectId) });
+    return measure("library.search", () => searchLibrary(studio.db, projectId ?? null, criteria, true, groupSkills === "1"),
+      "api", { scoped: Boolean(projectId), groupSkills: groupSkills === "1" });
   });
 
   app.get<AssetListRoute>(`${project}/assets`, ({ params, query }) => {

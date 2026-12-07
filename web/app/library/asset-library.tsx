@@ -51,6 +51,7 @@ export function AssetLibrary() {
   }
   const prefix = "/api/v1/projects/" + encodeURIComponent(projectId);
   const search = new URLSearchParams(filters);
+  search.set("groupSkills", "1");
   if (catalogProject) search.set("projectId", catalogProject);
   const results = useLibraryRequest<LibraryPageView>("/api/v1/assets/search?" + search, refresh);
   const listParams = new URLSearchParams(filters);

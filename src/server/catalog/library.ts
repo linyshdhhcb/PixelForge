@@ -19,10 +19,21 @@ function frameCrop(crop: string | null, width: number | null, height: number | n
 }
 
 export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<typeof LibrarySearch>,
-    existingOnly = false): LibraryPageView {
+    existingOnly = false, groupSkills = false): LibraryPageView {
   if (projectId) getProject(db, projectId);
-  const view = `WITH items AS (
-    SELECT a.id, a.name, a.family, a.kind, a.created_at AS createdAt, a.updated_at AS updatedAt,
+  const view = `WITH skill_stages AS (
+    SELECT owner.id AS skillId, stage.asset_id AS stageId
+    FROM assets owner
+    JOIN asset_revisions sequence ON sequence.id = owner.approved_revision_id AND sequence.project_id = owner.project_id
+    JOIN revision_edges edge ON edge.from_revision_id = sequence.id AND edge.project_id = owner.project_id AND edge.role = 'stage-source'
+    JOIN asset_revisions stage ON stage.id = edge.to_revision_id AND stage.project_id = owner.project_id
+    WHERE :groupSkills = 1 AND (:project IS NULL OR owner.project_id = :project)
+      AND owner.family = 'vfx' AND owner.archived_at IS NULL AND sequence.status = 'approved'
+      AND json_extract(sequence.technical_report_json, '$.spec.variant.effectStage') = 'sequence'
+  ), items AS (
+    SELECT a.id, CASE WHEN EXISTS (SELECT 1 FROM skill_stages s WHERE s.skillId = a.id)
+      THEN COALESCE(NULLIF(json_extract(r.technical_report_json, '$.spec.name'), ''), a.name)
+      ELSE a.name END AS name, a.family, a.kind, a.created_at AS createdAt, a.updated_at AS updatedAt,
       a.project_id AS projectId, p.name AS projectName, r.id AS revisionId,
       COALESCE(r.status, 'empty') AS status,
       COALESCE(json_extract(r.technical_report_json, '$.spec.form'), CASE
@@ -37,9 +48,13 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
       (SELECT rr.id FROM asset_revisions rr WHERE rr.asset_id = a.id ORDER BY rr.number DESC LIMIT 1))
     WHERE (:project IS NULL OR a.project_id = :project) AND a.archived_at IS NULL
       AND (:existingOnly = 0 OR r.id IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM skill_stages s WHERE s.stageId = a.id)
       AND (:family IS NULL OR a.family = :family)
-      AND (:q = '' OR instr(lower(a.name), lower(:q)) > 0 OR a.id = :q)
-      AND (:tag IS NULL OR EXISTS (SELECT 1 FROM asset_tags t WHERE t.project_id = a.project_id AND t.asset_id = a.id AND t.tag = :tag))
+      AND (:q = '' OR instr(lower(a.name), lower(:q)) > 0 OR a.id = :q OR EXISTS (
+        SELECT 1 FROM skill_stages s JOIN assets member ON member.id = s.stageId
+        WHERE s.skillId = a.id AND (member.id = :q OR instr(lower(member.name), lower(:q)) > 0)))
+      AND (:tag IS NULL OR EXISTS (SELECT 1 FROM asset_tags t WHERE t.project_id = a.project_id AND t.tag = :tag
+        AND (t.asset_id = a.id OR EXISTS (SELECT 1 FROM skill_stages s WHERE s.skillId = a.id AND s.stageId = t.asset_id))))
   ), library AS (
     SELECT *, CASE WHEN form = 'clip' THEN 'animated'
       WHEN form IN ('still', 'tile', 'layout') THEN 'static' END AS motion FROM items
@@ -47,7 +62,8 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
   const where = `WHERE (:status IS NULL OR status = :status) AND (:form IS NULL OR form = :form)
     AND (:motion IS NULL OR motion = :motion)`;
   const params = { project: projectId, family: filter.family ?? null, q: filter.q, tag: filter.tag ?? null,
-    status: filter.status ?? null, form: filter.form ?? null, motion: filter.motion ?? null, existingOnly: Number(existingOnly) };
+    status: filter.status ?? null, form: filter.form ?? null, motion: filter.motion ?? null,
+    existingOnly: Number(existingOnly), groupSkills: Number(groupSkills) };
   return db.transaction(() => {
     const total = db.get<{ count: number }>(`${view} SELECT COUNT(*) AS count FROM library ${where}`, params)!.count;
     const page = existingOnly ? Math.min(filter.page, Math.max(1, Math.ceil(total / filter.limit))) : filter.page;

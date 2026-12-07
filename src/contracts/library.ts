@@ -14,6 +14,7 @@ export const LibrarySearch = z.strictObject({
 
 export const CatalogSearch = LibrarySearch.extend({
   projectId: Id.optional(),
+  groupSkills: z.literal("1").optional(),
 });
 
 export const RepairInput = z.strictObject({

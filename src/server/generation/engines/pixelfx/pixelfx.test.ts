@@ -86,6 +86,15 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     expect(data.stages.map((row: { stage: string }) => row.stage)).toEqual(phases);
     expect(data.events.map((row: { name: string }) => row.name)).toEqual(phases);
     expect(data.stages.map((row: { sourceRevisionId: string }) => row.sourceRevisionId)).toEqual(phases.map(phase => outputs.get(`frost:${phase}`)!.revisionId));
+    const catalog = `/api/v1/assets/search?projectId=${project.id}&motion=animated`;
+    expect((await api.inject(catalog)).json().total).toBe(8);
+    const grouped = (await api.inject(catalog + "&groupSkills=1&limit=1&page=4")).json();
+    expect(grouped).toMatchObject({ total: 4, page: 4 });
+    expect(grouped.assets).toHaveLength(1);
+    const stageQuery = outputs.get("frost:release")!.assetId;
+    expect((await api.inject(catalog + "&groupSkills=1&q=" + stageQuery)).json()).toMatchObject({
+      total: 1, assets: [{ id: sequence.assetId, name: "Frost Nova" }],
+    });
     expect(VfxPayload.safeParse(getRevision(studio.db, project.id, sequence.revisionId).payload).success).toBe(true);
     const atlas = decode(await studio.blobs.read(sequence.sha256));
     expect([atlas.width, atlas.height, atlas.channels]).toEqual([sequence.width, sequence.height, 4]);
@@ -128,6 +137,10 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     const repairedData = await dataFor(repaired.get("frost:sequence")!);
     expect(repairedData.events).toEqual(data.events);
     expect(repairedData.stages[2].sourceRevisionId).toBe(repaired.get("frost:impact")?.revisionId);
+    const repairedSequence = repaired.get("frost:sequence")!;
+    expect((await api.inject(catalog + "&groupSkills=1&q=Frost")).json()).toMatchObject({
+      total: 1, assets: [{ id: repairedSequence.assetId, revisionId: repairedSequence.revisionId }],
+    });
     for (const phase of ["charge", "release", "dissipate"]) expect(repaired.get(`frost:${phase}`)).toEqual(outputs.get(`frost:${phase}`));
 
     const fire = await createAssetPlan(studio, project.id, brief, { summary: "Fire", assets: [assets[1]] });
