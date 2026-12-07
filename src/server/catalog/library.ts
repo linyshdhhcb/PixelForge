@@ -1,6 +1,7 @@
 import { Id } from "@/contracts";
+import { EffectStage } from "@/contracts/asset-plan";
 import { LibrarySearch } from "@/contracts/library";
-import type { LibraryCoverFrame, LibraryPageView } from "@/contracts/library-view";
+import type { LibraryCoverFrame, LibraryDetailView, LibraryEffectSequence, LibraryPageView } from "@/contracts/library-view";
 import { z } from "zod";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
@@ -9,6 +10,12 @@ import { assetLineage, getAsset, getRevision, listRevisions } from "./assets";
 import { getProject } from "./projects";
 
 const coverRect = z.tuple([z.int().nonnegative(), z.int().nonnegative(), z.int().positive(), z.int().positive()]);
+const effectSequencePayload = z.object({
+  stages: z.array(z.object({ stage: EffectStage, frameCount: z.int().positive(), sourceRevisionId: Id })).min(2),
+});
+const effectSequenceReport = z.object({
+  spec: z.object({ name: z.string().trim().min(1), variant: z.object({ effectStage: z.literal("sequence") }) }),
+});
 
 function frameCrop(crop: string | null, width: number | null, height: number | null): LibraryCoverFrame | undefined {
   if (!crop || !width || !height || !Number.isInteger(width) || !Number.isInteger(height)) return;
@@ -94,16 +101,31 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
   }, "deferred");
 }
 
-export function libraryAsset(studio: Studio, projectId: string, assetId: string) {
-  return studio.db.transaction(() => ({
-    asset: getAsset(studio.db, projectId, assetId),
-    revisions: listRevisions(studio.db, projectId, assetId),
-    lineage: assetLineage(studio.db, projectId, assetId),
-    tags: studio.db.all<{ tag: string }>(
+export function libraryAsset(studio: Studio, projectId: string, assetId: string): LibraryDetailView {
+  return studio.db.transaction(() => {
+    const asset = getAsset(studio.db, projectId, assetId);
+    const revisions = listRevisions(studio.db, projectId, assetId);
+    const lineage = assetLineage(studio.db, projectId, assetId);
+    const effectSequences: Record<string, LibraryEffectSequence> = {};
+    if (asset.family === "vfx") {
+      for (const revision of revisions) {
+        const source = effectSequenceReport.safeParse(revision.technicalReport);
+        const payload = effectSequencePayload.safeParse(revision.payload);
+        if (!source.success || !payload.success) continue;
+        const links = new Map((lineage[revision.id] ?? []).filter(ref => ref.role === "stage-source").map(ref => [ref.revisionId, ref.assetId]));
+        const stages = payload.data.stages.flatMap(({ stage, frameCount, sourceRevisionId }) => {
+          const assetId = links.get(sourceRevisionId);
+          return assetId ? [{ stage, frameCount, assetId, revisionId: sourceRevisionId }] : [];
+        });
+        if (stages.length) effectSequences[revision.id] = { name: source.data.spec.name, stages };
+      }
+    }
+    const tags = studio.db.all<{ tag: string }>(
       "SELECT tag FROM asset_tags WHERE project_id = :project AND asset_id = :asset ORDER BY tag",
       { project: projectId, asset: assetId },
-    ).map(item => item.tag),
-  }));
+    ).map(item => item.tag);
+    return { asset, revisions, lineage, tags, ...(Object.keys(effectSequences).length ? { effectSequences } : {}) };
+  });
 }
 
 export const RevisionTag = z.string().trim().min(1).max(48);

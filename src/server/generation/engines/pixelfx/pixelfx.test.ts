@@ -95,6 +95,13 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     expect((await api.inject(catalog + "&groupSkills=1&q=" + stageQuery)).json()).toMatchObject({
       total: 1, assets: [{ id: sequence.assetId, name: "Frost Nova" }],
     });
+    const inspectSequence = (asset: SlotOutput) => api.inject(`/api/v1/projects/${project.id}/assets/${asset.assetId}`);
+    expect((await inspectSequence(sequence)).json().effectSequences[sequence.revisionId]).toEqual({
+      name: "Frost Nova", stages: phases.map(stage => {
+        const output = outputs.get(`frost:${stage}`)!;
+        return { stage, assetId: output.assetId, revisionId: output.revisionId, frameCount: output.preview!.frames.length };
+      }),
+    });
     expect(VfxPayload.safeParse(getRevision(studio.db, project.id, sequence.revisionId).payload).success).toBe(true);
     const atlas = decode(await studio.blobs.read(sequence.sha256));
     expect([atlas.width, atlas.height, atlas.channels]).toEqual([sequence.width, sequence.height, 4]);
@@ -141,6 +148,8 @@ test("PixelFX stages publish alpha, timing and approved assembly lineage, then r
     expect((await api.inject(catalog + "&groupSkills=1&q=Frost")).json()).toMatchObject({
       total: 1, assets: [{ id: repairedSequence.assetId, revisionId: repairedSequence.revisionId }],
     });
+    expect((await inspectSequence(repairedSequence)).json().effectSequences[repairedSequence.revisionId].stages[2].revisionId)
+      .toBe(repaired.get("frost:impact")!.revisionId);
     for (const phase of ["charge", "release", "dissipate"]) expect(repaired.get(`frost:${phase}`)).toEqual(outputs.get(`frost:${phase}`));
 
     const fire = await createAssetPlan(studio, project.id, brief, { summary: "Fire", assets: [assets[1]] });

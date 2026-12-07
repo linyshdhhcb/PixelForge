@@ -10,15 +10,19 @@ type Props = {
   preview?: AssetPreviewData;
   t: (typeof copy)[keyof typeof copy];
   studio?: StudioCopy;
+  autoPlay?: boolean;
+  stagePicker?: boolean;
   reviewControls?: boolean;
   scrub?: boolean;
   maxPreviewSize?: number;
   onImageError?: () => void;
 };
 
-export function AssetPreview({ image, src, preview, t, studio, reviewControls = false, scrub = false, maxPreviewSize = 300, onImageError }: Props) {
+export function AssetPreview({ image, src, preview, t, studio, autoPlay = false, stagePicker = true, reviewControls = false, scrub = false,
+    maxPreviewSize = 300, onImageError }: Props) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(() => autoPlay && preview?.kind === "animation" &&
+    preview.playback === "once" && typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [tiled, setTiled] = useState(false);
   const phaseId = useId();
   const viewport = useRef<HTMLDivElement>(null);
@@ -38,6 +42,7 @@ export function AssetPreview({ image, src, preview, t, studio, reviewControls = 
   const total = preview?.frames.reduce((ms, item) => ms + (item.durationMs ?? 100), 0);
   const currentStage = preview?.stages?.findLast(stage => index >= stage.firstFrame);
   const stageCount = preview?.stages?.length ?? 0;
+  const chooseStage = stagePicker && stageCount > 1;
   const overlaySteps = reviewControls && preview?.kind === "animation" && preview.frames.length > 1;
 
   function seek(frameIndex: number) {
@@ -146,9 +151,9 @@ export function AssetPreview({ image, src, preview, t, studio, reviewControls = 
           </button>;
         })}
       </div>}
-      {(stageCount > 1 || (stageCount > 0 && !reviewControls)) && (
+      {(chooseStage || (stageCount > 0 && !reviewControls)) && (
         <div className="preview-tools">
-          {preview.stages && stageCount > 1 && <div className="preview-option">
+          {preview.stages && chooseStage && <div className="preview-option">
             <label htmlFor={phaseId}>{t.phase}</label>
             <select id={phaseId} value={currentStage?.firstFrame} onChange={event => seek(Number(event.target.value))}>
               {preview.stages.map(stage => <option value={stage.firstFrame} key={stage.stage}>{t.phases[stage.stage]}</option>)}

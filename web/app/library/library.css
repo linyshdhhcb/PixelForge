@@ -129,6 +129,16 @@
 .pf-library-state[data-state="approved"] { color: #aee89c; background: #203c2b; }
 .pf-library-state[data-state="candidate"] { color: #e5b7fa; background: #3b294c; }
 .pf-library-state[data-state="rejected"] { color: var(--danger); }
+.pf-library-stages { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border: 1px solid var(--control); border-radius: 8px; }
+.pf-library-stages a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
+  padding-inline: 9px; border: 1px solid transparent; border-radius: 5px; text-decoration: none; color: var(--muted);
+  font-size: var(--pf-type-small); touch-action: manipulation;
+}
+.pf-library-stages a:hover { color: var(--text); background: #1c2940; }
+.pf-library-stages a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pf-library-stages a[aria-current="true"] { color: var(--accent); border-color: var(--accent); background: #17343c; }
+.pf-library-stages a small { font-size: inherit; font-variant-numeric: tabular-nums; }
 .pf-library-revisions, .pf-library-revision { display: grid; min-width: 0; gap: 8px; align-content: start; }
 .pf-library-revisions[data-comparing="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pf-library-revision h3 { font-size: var(--pf-type-small); color: var(--muted); }

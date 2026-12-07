@@ -118,6 +118,83 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
+test("技能只占一张卡，完整序列与指定阶段分别下载对应修订", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const projectId = recentProject.id;
+  const skill = { id: "ast_skill", name: "赤曜熔环", projectId, projectName: recentProject.name, family: "vfx",
+    kind: "burst", form: "clip", motion: "animated", status: "approved", createdAt: recentProject.lastActivityAt,
+    coverFileId: "fil_sequence", coverFrame: { width: 128, height: 16, rect: [0, 0, 16, 16] } };
+  const stages = ["charge", "release", "impact", "dissipate"].map(stage => ({
+    stage, assetId: "ast_" + stage, revisionId: "rev_" + stage, frameCount: 2,
+  }));
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/projects") return route.fulfill({ json: { projects: [recentProject] } });
+    if (url.pathname === "/api/v1/assets/search") {
+      expect(url.searchParams.get("groupSkills")).toBe("1");
+      return route.fulfill({ json: { total: 1, page: 1, limit: 20, assets: [skill] } });
+    }
+    const asset = /\/assets\/ast_(skill|charge|release|impact|dissipate)$/.exec(url.pathname);
+    if (asset) {
+      const part = asset[1] === "skill" ? "sequence" : asset[1];
+      const revision = "rev_" + part;
+      return route.fulfill({ json: {
+        asset: { id: "ast_" + asset[1], name: "赤曜熔环 · " + part, approvedRevisionId: revision },
+        revisions: [{ id: revision, number: 1, status: "approved", styleRevisionId: null, origin: "generation",
+          payload: {}, payloadDigest: "a".repeat(64), technicalReport: null, files: [
+            { id: "fil_" + part, role: "normalized", mime: "image/png", metadata: { width: part === "sequence" ? 128 : 32, height: 16 } },
+            { id: "meta_" + part, role: "metadata", mime: "application/json", metadata: {} },
+          ] }],
+        tags: [], lineage: {},
+        effectSequences: part === "sequence" ? { rev_sequence: { name: skill.name, stages } } : undefined,
+      } });
+    }
+    if (url.pathname.includes("/media/meta_")) {
+      const complete = url.pathname.endsWith("meta_sequence");
+      return route.fulfill({ json: { preview: { kind: "animation", playback: "once",
+        frames: Array.from({ length: complete ? 8 : 2 }, (_, i) => ({
+          name: "frame-" + i, rect: [16 * i, 0, 16, 16], durationMs: 100,
+        })),
+        stages: (complete ? stages : stages.filter(item => url.pathname.endsWith("meta_" + item.stage)))
+          .map((item, index) => ({ stage: item.stage, firstFrame: index * 2, frameCount: 2, durationMs: 200 })),
+      } } });
+    }
+    if (url.pathname.includes("/media/fil_")) return route.fulfill({ contentType: "image/png", body: png });
+    return route.fallback();
+  });
+
+  await page.goto("/library");
+  await expect(page.getByRole("link", { name: /赤曜熔环/ })).toHaveCount(1);
+  await page.getByRole("link", { name: /赤曜熔环/ }).click();
+  const selector = page.getByRole("navigation", { name: "动画范围" });
+  const scrubber = page.getByRole("slider", { name: "帧", exact: true });
+  await expect(selector.getByRole("link", { name: "完整序列" })).toHaveAttribute("aria-current", "true");
+  await expect(scrubber).toHaveAttribute("aria-valuetext", "1 / 8");
+  await expect(page.getByRole("combobox", { name: "阶段", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("skill-sequence.png"), fullPage: true });
+  async function download(part: string) {
+    await expect(page.getByRole("radio", { name: "GIF", exact: true })).toBeChecked();
+    const request = page.waitForResponse(response => response.url().includes("/media/fil_" + part + "/download?"));
+    const file = page.waitForEvent("download");
+    await page.getByRole("button", { name: "下载 GIF 动画", exact: true }).click();
+    expect(new URL((await request).url()).searchParams.get("format")).toBe("gif");
+    expect((await file).suggestedFilename()).toBe("pixelforge-rev_" + part + ".gif");
+  }
+  await download("sequence");
+  await selector.getByRole("link", { name: /释放/ }).click();
+  await expect(page).toHaveURL(/stage=release/);
+  await expect(scrubber).toHaveAttribute("aria-valuetext", "1 / 2");
+  await download("release");
+  await page.reload();
+  await expect(selector.getByRole("link", { name: /释放/ })).toHaveAttribute("aria-current", "true");
+  await expect(scrubber).toHaveAttribute("aria-valuetext", "1 / 2");
+  await page.screenshot({ path: testInfo.outputPath("skill-stage.png"), fullPage: true });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await selector.getByRole("link", { name: "完整序列" }).click();
+  await expect(scrubber).toHaveAttribute("aria-valuetext", "1 / 8");
+});
+
 test("接入页可以重新检查 API、切换客户端并复制项目配置", async ({ page }) => {
   await page.addInitScript(() => {
     let value = "";

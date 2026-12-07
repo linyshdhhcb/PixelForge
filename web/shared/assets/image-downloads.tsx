@@ -5,10 +5,12 @@ import { StudioIcon } from "../ui/studio-icon";
 const formats = { png: "PNG", webp: "WebP", jpeg: "JPEG", svg: "SVG" } as const;
 type Format = keyof typeof formats | "gif";
 
-export function ImageDownloads({ media, name, t, segmented = false, atlas = false, animatedGif = false, gifAsFormat = false }: {
+export function ImageDownloads({ media, name, t, segmented = false, atlas = false, animatedGif = false, gifAsFormat = false,
+    preferGif = false }: {
   media: string; name: string; t: StudioCopy; segmented?: boolean; atlas?: boolean; animatedGif?: boolean; gifAsFormat?: boolean;
+  preferGif?: boolean;
 }) {
-  const [format, setFormat] = useState<Format>("png");
+  const [format, setFormat] = useState<Format>();
   const [background, setBackground] = useState("#ffffff");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -20,7 +22,7 @@ export function ImageDownloads({ media, name, t, segmented = false, atlas = fals
 
   const gifOption = animatedGif && gifAsFormat;
   const options = gifOption ? { ...formats, gif: "GIF" } : formats;
-  const requestedFormat = format === "gif" && !gifOption ? "png" : format;
+  const requestedFormat = format === "gif" && !gifOption ? "png" : format ?? (gifOption && preferGif ? "gif" : "png");
 
   async function save(downloadFormat: Format) {
     setBusy(true);
@@ -60,7 +62,7 @@ export function ImageDownloads({ media, name, t, segmented = false, atlas = fals
           {Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>}
-      {format === "jpeg" && <label>{t.background}<input type="color" value={background} disabled={busy} onChange={event => setBackground(event.target.value)} /></label>}
+      {requestedFormat === "jpeg" && <label>{t.background}<input type="color" value={background} disabled={busy} onChange={event => setBackground(event.target.value)} /></label>}
       <button type="submit" className={segmented ? "outline" : "primary"} disabled={busy}><StudioIcon name="download" />
         {busy ? t.downloading : requestedFormat === "gif" ? t.downloadGif : atlas ? t.downloadAtlas : t.download}</button>
       {failed && <p className="error" role="alert">{t.downloadError}</p>}

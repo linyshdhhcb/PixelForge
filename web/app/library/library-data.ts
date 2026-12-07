@@ -20,6 +20,7 @@ export const copy = {
     motion: "素材类型", stillMedia: "静态", animatedMedia: "动态", date: "创建时间",
     browseProjects: "查看项目", fileUnavailable: "此修订的图片无法读取。", selectedRevision: "查看修订",
     revisionOptions: "修订与对比", noOlderRevision: "只有一个修订", tags: "管理标签",
+    stages: "动画范围", frameUnit: "帧", stageUnavailable: "无法读取此阶段的来源修订。",
   },
   en: {
     title: "Asset library", project: "Project", allProjects: "All projects", name: "Asset name or ID", family: "Category",
@@ -38,6 +39,7 @@ export const copy = {
     motion: "Media type", stillMedia: "Static", animatedMedia: "Animated", date: "Created",
     browseProjects: "View projects", fileUnavailable: "The image for this revision could not be loaded.", selectedRevision: "Selected revision",
     revisionOptions: "Revisions and comparison", noOlderRevision: "Only one revision", tags: "Manage tags",
+    stages: "Animation range", frameUnit: "frames", stageUnavailable: "Could not load the source revision for this stage.",
   },
 } as const;
 export const families = ["character", "item", "equipment", "vfx", "texture", "tileset", "ui", "portrait", "font", "audio", "map"] as const;

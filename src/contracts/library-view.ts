@@ -1,4 +1,5 @@
-import type { PlanSubmission, ProductionBudget } from "./asset-plan";
+import type { EffectStage, PlanSubmission, ProductionBudget } from "./asset-plan";
+import type { z } from "zod";
 
 export type LibraryCoverFrame = { width: number; height: number; rect: [number, number, number, number] };
 
@@ -12,6 +13,11 @@ export interface LibraryPageView {
   limit: number;
 }
 
+export type LibraryEffectSequence = {
+  name: string;
+  stages: { stage: z.infer<typeof EffectStage>; frameCount: number; assetId: string; revisionId: string }[];
+};
+
 export interface LibraryDetailView {
   asset: { id: string; name: string; approvedRevisionId: string | null };
   revisions: {
@@ -21,6 +27,7 @@ export interface LibraryDetailView {
   }[];
   lineage: Record<string, { revisionId: string; assetId: string; assetName: string; number: number; role: string }[]>;
   tags: string[];
+  effectSequences?: Record<string, LibraryEffectSequence>;
 }
 
 export interface QualityFinding {

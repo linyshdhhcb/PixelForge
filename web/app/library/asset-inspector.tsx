@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { AssetPreview as PreviewData } from "../../../src/contracts/asset-plan";
-import type { LibraryDetailView } from "../../../src/contracts/library-view";
+import type { LibraryDetailView, LibraryEffectSequence } from "../../../src/contracts/library-view";
 import type { StylePayload } from "../../../src/contracts/style";
 import { AssetPreview } from "../../shared/assets/asset-preview";
 import { copy as previewCopy } from "../../shared/copy/prop-copy";
@@ -49,14 +49,20 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const selected = data?.revisions.find(revision => revision.id === params.get("revision"))
     ?? data?.revisions.find(revision => revision.id === data.asset.approvedRevisionId) ?? data?.revisions[0];
   const compared = data?.revisions.find(revision => revision.id === params.get("compare") && revision.id !== selected?.id);
+  const sequence = selected && data?.effectSequences?.[selected.id];
+  const stage = sequence?.stages.find(item => item.stage === params.get("stage"));
+  const title = sequence?.name ?? data?.asset.name ?? "";
+  const phases = previewCopy[locale].phases;
   const currentMedia = useRevisionMedia(prefix, selected);
-  const comparedMedia = useRevisionMedia(prefix, compared);
+  const comparedMedia = useRevisionMedia(prefix, stage ? undefined : compared);
   const style = useLibraryRequest<{ style: { payload: StylePayload } }>(
     showStyle && selected?.styleRevisionId ? prefix + "/style/" + selected.styleRevisionId : null);
-  const dependencies = selected ? data?.lineage[selected.id] ?? [] : [];
+  const dependencies = selected ? (data?.lineage[selected.id] ?? []).filter(
+    ref => !sequence?.stages.some(item => item.revisionId === ref.revisionId)) : [];
   const frame = currentMedia.preview?.kind === "animation" ? currentMedia.preview.frames[0] : undefined;
   const drawWidth = frame?.rect[2] ?? currentMedia.file?.metadata.width;
   const drawHeight = frame?.rect[3] ?? currentMedia.file?.metadata.height;
+  const downloads = selected && <RevisionDownloads prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />;
 
   function changeRevision(key: "revision" | "compare", value: string) {
     const next = new URLSearchParams(params);
@@ -66,6 +72,13 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
     else next.delete(key);
     if (key === "revision" && next.get("compare") === value) next.delete("compare");
     router.replace("/library?" + next, { scroll: false });
+  }
+
+  function stageHref(value?: LibraryEffectSequence["stages"][number]["stage"]) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("stage", value);
+    else next.delete("stage");
+    return "/library?" + next;
   }
 
   async function review(decision: "approve" | "reject" | "promote") {
@@ -107,18 +120,28 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
       <button className="outline" type="button" onClick={() => setRefresh(value => value + 1)}>{t.retry}</button>
     </div> : !data ? <p role="status">{t.loading}</p> : <>
       <header className="pf-library-detail-heading">
-        <h2>{data.asset.name}</h2>
+        <h2>{title}</h2>
         {selected && <span className="pf-library-state" data-state={selected.status}>
           <Icon name={selected.status === "approved" ? "check-round" : selected.status === "candidate" ? "clock" : "alert"} />
           {statusLabel(t, selected.status)}
         </span>}
       </header>
-      {selected ? <>
+      {sequence && <nav className="pf-library-stages" aria-label={t.stages}>
+        <Link href={stageHref()} scroll={false} aria-current={!stage || undefined}>{phases.sequence}</Link>
+        {sequence.stages.map(item => <Link key={item.stage} href={stageHref(item.stage)} scroll={false}
+          aria-current={stage?.stage === item.stage || undefined}>
+          {phases[item.stage]} <small>{item.frameCount} {t.frameUnit}</small>
+        </Link>)}
+      </nav>}
+      {stage ? <StageInspector key={stage.revisionId} prefix={prefix} stage={stage} title={title + " · " + phases[stage.stage]} t={t} />
+        : selected ? <>
         <div className="pf-library-revisions" data-comparing={Boolean(compared)}>
-          <RevisionPreview key={selected.id} prefix={prefix} revision={selected} media={currentMedia} title={data.asset.name} t={t}
-            labelled={Boolean(compared)} />
-          {compared && <RevisionPreview key={compared.id} prefix={prefix} revision={compared} media={comparedMedia} title={data.asset.name} t={t} labelled />}
+          <RevisionPreview key={selected.id} prefix={prefix} revision={selected} media={currentMedia} title={title} t={t}
+            labelled={Boolean(compared)} autoPlay={Boolean(sequence && !compared)} stagePicker={!sequence} />
+          {compared && <RevisionPreview key={compared.id} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
+            labelled stagePicker={!sequence} />}
         </div>
+        {sequence && downloads}
         <div className="pf-library-revision-options" role="group" aria-label={t.revisionOptions}>
           <label>{t.selectedRevision}
             <select value={selected.id} onChange={event => changeRevision("revision", event.target.value)}>
@@ -155,18 +178,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
             </li>)}
           </ul> : <p>{t.noDependencies}</p>}
         </details>
-        {selected.status === "approved" ? <div className="pf-library-downloads">
-          {currentMedia.file && <ImageDownloads key={currentMedia.file.id}
-            media={prefix + "/media/" + currentMedia.file.id} name={"pixelforge-" + selected.id} t={studioCopy[locale]} segmented
-            atlas={currentMedia.preview?.kind === "animation"} animatedGif={currentMedia.preview?.kind === "animation" && currentMedia.preview.frames.length > 1} gifAsFormat />}
-          <div className="pf-library-file-links">
-            {currentMedia.metadata && <a href={prefix + "/media/" + currentMedia.metadata.id + "/download?format=json&name=" + selected.id}>{t.metadata}</a>}
-            {selected.files.filter(file => file.role === "atlas" || file.role === "layers").map(file => <a key={file.id}
-              href={prefix + "/media/" + file.id + "/download?format=png&name=" + selected.id + "-" + file.role}>
-              {file.role === "atlas" ? t.atlas : t.layers}
-            </a>)}
-          </div>
-        </div> : <p className="pf-library-muted">{t.blockedExport}</p>}
+        {!sequence && downloads}
         {selected.styleRevisionId && <details className="pf-library-disclosure" onToggle={event => setShowStyle(event.currentTarget.open)}>
           <summary>{t.style}</summary>
           {style.failed ? <p role="alert">{t.failed}</p>
@@ -193,8 +205,45 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   </section>;
 }
 
-function RevisionPreview({ prefix, revision, media, title, t, labelled }: {
-  prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; title: string; t: Labels; labelled: boolean;
+function StageInspector({ prefix, stage, title, t }: {
+  prefix: string; stage: LibraryEffectSequence["stages"][number]; title: string; t: Labels;
+}) {
+  const { data, failed } = useLibraryRequest<LibraryDetailView>(prefix + "/assets/" + encodeURIComponent(stage.assetId));
+  const revision = data?.revisions.find(item => item.id === stage.revisionId);
+  const media = useRevisionMedia(prefix, revision);
+  if (failed || (data && !revision)) return <p role="alert">{t.stageUnavailable}</p>;
+  if (!revision) return <p role="status">{t.loading}</p>;
+  return <>
+    <RevisionPreview prefix={prefix} revision={revision} media={media} title={title} t={t} />
+    <RevisionDownloads prefix={prefix} revision={revision} media={media} t={t} preferGif />
+  </>;
+}
+
+function RevisionDownloads({ prefix, revision, media, t, preferGif = false }: {
+  prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; t: Labels; preferGif?: boolean;
+}) {
+  const { locale } = useWorkspace();
+  if (revision.status !== "approved") return <p className="pf-library-muted">{t.blockedExport}</p>;
+  if (preferGif && media.loading) return <p role="status">{t.loading}</p>;
+  const animation = media.preview?.kind === "animation";
+  const gif = media.preview?.kind === "animation" && media.preview.frames.length > 1;
+  return <div className="pf-library-downloads">
+    {media.file && <ImageDownloads key={media.file.id} media={prefix + "/media/" + media.file.id}
+      name={"pixelforge-" + revision.id} t={studioCopy[locale]} segmented
+      atlas={animation} animatedGif={gif} gifAsFormat preferGif={preferGif} />}
+    <div className="pf-library-file-links">
+      {media.metadata && <a href={prefix + "/media/" + media.metadata.id + "/download?format=json&name=" + revision.id}>{t.metadata}</a>}
+      {revision.files.filter(file => file.role === "atlas" || file.role === "layers").map(file => <a key={file.id}
+        href={prefix + "/media/" + file.id + "/download?format=png&name=" + revision.id + "-" + file.role}>
+        {file.role === "atlas" ? t.atlas : t.layers}
+      </a>)}
+    </div>
+  </div>;
+}
+
+function RevisionPreview({ prefix, revision, media, title, t, labelled = false, autoPlay = false, stagePicker = true }: {
+  prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; title: string; t: Labels;
+  labelled?: boolean; autoPlay?: boolean; stagePicker?: boolean;
 }) {
   const { locale } = useWorkspace();
   const [unavailable, setUnavailable] = useState(false);
@@ -205,7 +254,8 @@ function RevisionPreview({ prefix, revision, media, title, t, labelled }: {
       : media.previewFile && !unavailable ? <AssetPreview
         key={media.previewFile.id} image={{ title: labelled ? title + " · " + caption : title, width: media.width, height: media.height }}
         src={prefix + "/media/" + media.previewFile.id} preview={media.preview} t={previewCopy[locale]}
-        studio={studioCopy[locale]} scrub maxPreviewSize={240} onImageError={() => setUnavailable(true)} />
+        studio={studioCopy[locale]} scrub autoPlay={autoPlay} stagePicker={stagePicker} maxPreviewSize={240}
+        onImageError={() => setUnavailable(true)} />
       : <p className="pf-library-preview-empty">{unavailable ? t.fileUnavailable : t.noPreview}</p>}
   </section>;
 }
