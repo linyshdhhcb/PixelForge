@@ -47,3 +47,11 @@ test("rejects cyclic and foreign references and blocks style conflicts", () => {
   expect(makePlan([{ ...chest, dependsOn: [], variants: [{ key: "red", label: "Red", color: "#ff0000" }] }]).slots[0]?.blockedBy)
     .toEqual(["style_conflict"]);
 });
+
+test("honors explicit NPC idle playback while preserving the default static idle", () => {
+  const npc = { key: "merchant", name: "Merchant", profile: "character", production: "npc", description: "Merchant at the stall" };
+  const idle = { key: "s-idle", label: "South idle", action: "idle", direction: "S" };
+  expect(makePlan([{ ...npc, variants: [idle] }]).slots[0]?.spec.form).toBe("still");
+  expect(makePlan([{ ...npc, variants: [{ ...idle, playback: "loop" }] }]).slots[0]?.spec)
+    .toMatchObject({ form: "clip", variant: { action: "idle", playback: "loop" } });
+});

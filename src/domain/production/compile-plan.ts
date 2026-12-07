@@ -140,7 +140,8 @@ export function compilePlan(input: {
     for (const { variant, requirement } of compiledVariants) {
       const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
         : asset.profile === "character" && asset.production === "portrait" ? "still"
-        : (asset.production === "npc" || asset.production === "creature") && (variant.expression || variant.action === "idle") ? "still" : profile.form;
+        : (asset.production === "npc" || asset.production === "creature") &&
+          (variant.expression || (variant.action === "idle" && !variant.playback)) ? "still" : profile.form;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
         ...(asset.frameCount && form === "clip" && variant.effectStage !== "sequence" && { frameCount: asset.frameCount }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
