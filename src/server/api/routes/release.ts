@@ -1,9 +1,12 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { ArtReviewInput, MAX_RELEASE_REQUEST_BYTES, ReleaseInventoryInput } from "@/contracts/release";
+import { ArtReviewInput, MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief, ReleaseInventoryInput } from "@/contracts/release";
+import { lookupAssetPlan } from "../../generation/asset-harness";
+import { recognizeReleaseInventory } from "../../generation/release-intake";
 import { exportReleaseGroup, proposeReleaseInventory, readArtReview, releaseManifest, releaseOverview, retryReleasePlanning, saveArtReview, saveReleaseInventory, startReleaseProduction } from "../../generation/release";
 import { HttpError, readJson } from "../../http";
-import { localSettingsOnly } from "../../runtime-settings";
+import { executionById, localSettingsOnly } from "../../runtime-settings";
+import { observe } from "../../observability";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
 
@@ -31,6 +34,20 @@ export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
   app.post<ProjectRoute>(release + "/inventory", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
     local(req);
     return reply.code(201).send(saveReleaseInventory(studio, req.params.projectId, readJson(req, ReleaseInventoryInput)));
+  });
+  app.post<ProjectRoute>(release + "/intake", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
+    const brief = readJson(req, ProjectLaunchBrief);
+    const inventory = recognizeReleaseInventory(brief);
+    if (!inventory) return { autoProduction: false };
+    local(req);
+    const { projectId } = req.params;
+    if (!brief.productionMode && brief.previousPlanId) {
+      const previous = lookupAssetPlan(studio.db, projectId, brief.previousPlanId);
+      if (previous.executionId) inventory.productionMode = executionById(studio, previous.executionId).production;
+    }
+    saveReleaseInventory(studio, projectId, inventory);
+    observe("release.home_submitted", { slots: inventory.expectedCount, outcome: "ok" });
+    return reply.code(202).send({ autoProduction: true });
   });
   app.post<ProjectRoute>(release + "/start", (req, reply) => {
     local(req);

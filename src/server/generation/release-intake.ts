@@ -1,6 +1,6 @@
-import { readNumberedAssets } from "@/agent/project-inventory";
-import { PROJECT_ASSET_LIMIT } from "@/contracts/asset-plan";
-import { RELEASE_GROUP_SIZE, type ReleaseInventoryInput } from "@/contracts/release";
+import { readNumberedAssets, requestedAssetCount } from "@/agent/project-inventory";
+import { PROJECT_ASSET_LIMIT, type PlanBrief } from "@/contracts/asset-plan";
+import { MAX_RELEASE_ITEMS, RELEASE_GROUP_SIZE, ReleaseInventoryInput } from "@/contracts/release";
 import { DomainFailure } from "../errors";
 
 function item(name: string, text: string) {
@@ -12,19 +12,53 @@ function item(name: string, text: string) {
   };
 }
 
-export function readReleaseChecklist(input: ReleaseInventoryInput) {
-  const numbered = readNumberedAssets(input.brief);
-  if (numbered) return { shared: numbered.shared, entries: numbered.entries.map(({ name, brief }) => item(name!, brief)) };
+function nameAndBrief(line: string) {
+  const separator = line.search(/[｜|]/);
+  if (separator < 0) return null;
+  return item(line.slice(0, separator).trim().replace(/^[-*+]\s+/, ""), line.slice(separator + 1).trim());
+}
+
+export function readReleaseChecklist(brief: string) {
+  const numbered = readNumberedAssets(brief);
+  if (numbered) {
+    if (numbered.shared.split(/\r?\n/).some(line => nameAndBrief(line)?.name)) {
+      throw new DomainFailure("coverage_incomplete", "Use a consistent list format for all assets.");
+    }
+    return { shared: numbered.shared, entries: numbered.entries.map(({ name, brief }) => item(name!, brief)) };
+  }
   const shared: string[] = [];
   const entries = [];
-  for (const line of input.brief.split(/\r?\n/)) {
-    const separator = line.search(/[｜|]/);
-    if (separator < 0) { if (line.trim()) shared.push(line.trim()); continue; }
-    const entry = item(line.slice(0, separator).trim(), line.slice(separator + 1).trim());
+  for (const line of brief.split(/\r?\n/)) {
+    const entry = nameAndBrief(line);
+    if (!entry) { if (line.trim()) shared.push(line.trim()); continue; }
     if (!entry.name || !entry.brief) throw new DomainFailure("validation_failed", "Each launch inventory item needs a name and a brief.");
     entries.push(entry);
   }
   return { shared: shared.join("\n"), entries };
+}
+
+export function recognizeReleaseInventory(brief: Pick<PlanBrief, "prompt" | "locale" | "productionMode">) {
+  const numbered = readNumberedAssets(brief.prompt);
+  if (!numbered) {
+    const lines = brief.prompt.split(/\r?\n/);
+    const firstEntry = lines.findIndex(line => Boolean(nameAndBrief(line)?.name));
+    if (firstEntry === -1) return null;
+    const candidates = lines.slice(firstEntry).filter(line => nameAndBrief(line)?.name).length;
+    if (candidates < 2 && requestedAssetCount(lines.slice(0, firstEntry).join("\n")) === undefined) return null;
+  }
+  const checklist = readReleaseChecklist(brief.prompt);
+  const listed = checklist.entries.length;
+  const expected = requestedAssetCount(checklist.shared);
+  if (expected !== undefined && listed !== expected) {
+    throw new DomainFailure("coverage_incomplete", "The list does not match the requested item count.", { expected, listed });
+  }
+  const input = ReleaseInventoryInput.safeParse({
+    brief: brief.prompt, locale: brief.locale, expectedCount: listed, productionMode: brief.productionMode,
+  });
+  if (!input.success) {
+    throw new DomainFailure("budget_exceeded", "The release list exceeds the supported inventory size.", { listed, limit: MAX_RELEASE_ITEMS });
+  }
+  return input.data;
 }
 
 export function groupReleaseChecklist(entries: ReturnType<typeof readReleaseChecklist>["entries"]) {

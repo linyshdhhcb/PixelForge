@@ -68,7 +68,7 @@ const numberedEntry = /^\s*([0-9０-９]+)[.．、)）]\s*(.+?)\s*[|｜]\s*(\S.*
 const colonEntry = /^\s*([0-9０-９]+)[.．、)）]\s*([^：:]+?)\s*[：:]\s*(\S.*)\s*$/;
 const assetCount = /(?:以下|下列|(?:生成|制作|交付|需要|给我|总共|共)\s*)\s*([0-9０-９]+)\s*[个项套种]\s*(?:独立\s*)?(?:技能|动效|特效|资产|素材|角色|道具|怪物|图标|动画|瓦片)(?!\s*(?:包|集|套装|系统))|\b(?:following|create|generate|deliver|exactly)\s+([0-9０-９]+)\s+(?:distinct\s+|independent\s+)?(?:skills?|abilities|effects?|assets?|sprites?|characters?|items?|icons?|animations?|tiles?)\b(?!\s+(?:packs?|sets?|bundles?)\b)/i;
 
-function requestedAssetCount(prompt: string, incremental = false) {
+export function requestedAssetCount(prompt: string, incremental = false) {
   // Only read the preamble. An individual asset may request its own count within the list.
   const preamble = prompt.split(/^[ \t]*[0-9０-９]+[.．、)）][ \t]*/m, 1)[0]!;
   const count = assetCount.exec(preamble);

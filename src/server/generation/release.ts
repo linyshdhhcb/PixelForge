@@ -17,7 +17,7 @@ import { confirmBatch, createBatch, readBatch } from "./workspace-batches";
 
 export async function proposeReleaseInventory(studio: Studio, projectId: string, input: ReleaseInventoryInput) {
   getProject(studio.db, projectId);
-  const material = readReleaseChecklist(input);
+  const material = readReleaseChecklist(input.brief);
   if (material.entries.length === input.expectedCount) return { brief: input.brief };
   if (input.expectedCount > PROJECT_ASSET_LIMIT) {
     throw new DomainFailure("budget_exceeded", "Extract prose in smaller groups or paste a complete named inventory.");
@@ -31,7 +31,7 @@ export async function proposeReleaseInventory(studio: Studio, projectId: string,
 }
 
 export function saveReleaseInventory(studio: Studio, projectId: string, input: ReleaseInventoryInput) {
-  const { shared, entries } = readReleaseChecklist(input);
+  const { shared, entries } = readReleaseChecklist(input.brief);
   if (entries.length !== input.expectedCount || entries.some(item => item.name.length > 80 || item.brief.length > 600 || !item.brief)) {
     throw new DomainFailure("coverage_incomplete", "The release inventory must match its declared count and use valid names and briefs.",
       { expected: input.expectedCount, listed: entries.length });
