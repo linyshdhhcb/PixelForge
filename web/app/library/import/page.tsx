@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { RigImport } from "./rig-import";
-import "../../studio/studio.css";
+import "../../../shared/layout/studio.css";
 import "../library.css";
 import "./rig-import.css";
 

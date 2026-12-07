@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RuntimeSettingsInput, RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
-import { api } from "../workspace-api";
-import { useWorkspace } from "../workspace-shell";
+import { api } from "../../shared/api-client";
+import { useWorkspace } from "../../shared/layout/app-shell";
 import { AgentSettings } from "./agent-settings";
 import { ProviderSettings } from "./provider-settings";
 import { settingsCopy } from "./settings-copy";

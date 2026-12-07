@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { defaultStyle } from "../../src/domain/style-presets";
-import type { EditPlan, Revision, Variant } from "../app/project-workspace/types";
+import type { EditPlan, Revision, Variant } from "../features/project-workspace/types";
 import { fixtureSummary, mockStudioApi, plan, recentProject } from "./studio-fixture";
 
 test("六个项目页面拥有独立地址、选中状态、旧链接映射与响应式正文", async ({ page }, info) => {

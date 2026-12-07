@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { Job, RunSummary } from "../app/studio-runs";
+import type { Job, RunSummary } from "../features/project-workspace/production/run-types";
 import { fixtureSummary, recentProject } from "./studio-fixture";
 
 const projectUrl = `/api/v1/projects/${recentProject.id}`;

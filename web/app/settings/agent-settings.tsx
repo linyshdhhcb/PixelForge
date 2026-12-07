@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { AgentCatalogEntry, AgentCommand, AgentSelection } from "../../../src/contracts/runtime-settings";
-import { api, post } from "../workspace-api";
-import { WorkspaceIcon as Icon } from "../workspace-icon";
+import { api, post } from "../../shared/api-client";
+import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { settingsError, type SettingsCopy } from "./settings-copy";
 
 type Source = "installed" | "registry" | "manual";

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../workspace-api";
+import { api } from "../../shared/api-client";
 
 export type Labels = typeof copy["en"] | typeof copy["zh-CN"];
 export const copy = {

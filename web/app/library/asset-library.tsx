@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { LibraryCoverFrame, LibraryPageView } from "../../../src/contracts/library-view";
-import { projectIdPattern, type Project } from "../studio-session";
-import { WorkspaceIcon as Icon } from "../workspace-icon";
-import { useWorkspace } from "../workspace-shell";
+import { projectIdPattern, type Project } from "../../features/projects/project-session";
+import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
+import { useWorkspace } from "../../shared/layout/app-shell";
 import { AssetInspector } from "./asset-inspector";
 import { copy, families, familyLabel, formLabel, statusLabel, useLibraryRequest } from "./library-data";
 

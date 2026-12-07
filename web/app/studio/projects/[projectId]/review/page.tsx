@@ -1,4 +1,4 @@
-import { ReviewWorkspace } from "../../../../project-workspace/review";
+import { ReviewWorkspace } from "../../../../../features/project-workspace/review/review";
 
 export default function Page() {
   return <ReviewWorkspace />;

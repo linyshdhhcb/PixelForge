@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Diagnostics, ObservationPage } from "../../../../src/contracts/observability";
-import { StudioIcon } from "../../studio-shell";
-import { useWorkspace } from "../../workspace-shell";
+import { StudioIcon } from "../../../shared/ui/studio-icon";
+import { useWorkspace } from "../../../shared/layout/app-shell";
 import { copy, eventTitle, type LogCopy, type LogLocale } from "./logs-copy";
 
 const filters = ["level", "source", "traceId", "jobId", "requestId"] as const;

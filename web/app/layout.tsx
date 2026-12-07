@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { DocumentScrollbars } from "./document-scrollbars";
-import { WorkspaceShell } from "./workspace-shell";
+import { DocumentScrollbars } from "../shared/layout/document-scrollbars";
+import { WorkspaceShell } from "../shared/layout/app-shell";
 import "overlayscrollbars/overlayscrollbars.css";
-import "./styles.css";
-import "./workspace.css";
-import "./project-card.css";
+import "../shared/layout/globals.css";
+import "../shared/layout/workspace.css";
+import "../features/projects/project-card.css";
 
 export const metadata: Metadata = {
   title: "PixelForge · AI 游戏资产工厂",

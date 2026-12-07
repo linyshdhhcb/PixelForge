@@ -1,4 +1,4 @@
-import { StyleWorkspace } from "../../../../project-workspace/style";
+import { StyleWorkspace } from "../../../../../features/project-workspace/style";
 
 export default function Page() {
   return <StyleWorkspace />;

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { StudioEntry } from "../studio-projects";
-import "./studio.css";
-import "./project-detail.css";
+import { StudioEntry } from "../../features/projects/project-list";
+import "../../shared/layout/studio.css";
+import "../../features/project-workspace/styles/project-detail.css";
 
 export const metadata: Metadata = { title: "PixelForge · 项目" };
 

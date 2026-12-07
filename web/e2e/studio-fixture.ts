@@ -1,9 +1,9 @@
 import type { Page, Route } from "@playwright/test";
 import { encode } from "fast-png";
 import type { AssetSpec, PlanIR, SlotOutput } from "../../src/contracts/asset-plan";
-import type { Job, RunSummary, Slot } from "../app/studio-runs";
-import type { ProjectSummary } from "../app/studio-session";
-import type { WorkspaceSummary } from "../app/project-workspace/types";
+import type { Job, RunSummary, Slot } from "../features/project-workspace/production/run-types";
+import type { ProjectSummary } from "../features/projects/project-session";
+import type { WorkspaceSummary } from "../features/project-workspace/types";
 
 export const brief = "制作一个 16 像素铜边宝箱，包含关闭和打开状态";
 export const recentProject = {

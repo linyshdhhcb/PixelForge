@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LogsWorkspace } from "./logs-workspace";
-import "../studio.css";
+import "../../../shared/layout/studio.css";
 import "./logs.css";
 
 export const metadata: Metadata = { title: "PixelForge · 执行日志" };

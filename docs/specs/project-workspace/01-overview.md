@@ -1,6 +1,6 @@
 # 01 项目概览执行计划
 
-[概览设计稿](../../../ui/project-pages-concepts/01-overview.png) · [现有项目页](../../../web/app/studio-projects.tsx) · [共享设计规范](../../../DESIGN.md)
+[概览设计稿](../../../ui/project-pages-concepts/01-overview.png) · [现有项目页](../../../web/features/projects/project-list.tsx) · [共享设计规范](../../../DESIGN.md)
 
 ## 交付目标
 

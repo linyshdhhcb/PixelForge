@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { RigBakeResult, RigSourceView } from "../../../../src/contracts/rig-import";
-import { AssetPreview } from "../../asset-preview";
-import { copy as previewCopy } from "../../prop-copy";
-import { studioCopy } from "../../studio-copy";
-import { ImageDownloads } from "../../studio-downloads";
-import { projectIdPattern, type Project } from "../../studio-session";
-import { api, post } from "../../workspace-api";
-import { useWorkspace } from "../../workspace-shell";
+import { AssetPreview } from "../../../shared/assets/asset-preview";
+import { copy as previewCopy } from "../../../shared/copy/prop-copy";
+import { studioCopy } from "../../../shared/copy/studio-copy";
+import { ImageDownloads } from "../../../shared/assets/image-downloads";
+import { projectIdPattern, type Project } from "../../../features/projects/project-session";
+import { api, post } from "../../../shared/api-client";
+import { useWorkspace } from "../../../shared/layout/app-shell";
 
 const labels = {
   "zh-CN": {

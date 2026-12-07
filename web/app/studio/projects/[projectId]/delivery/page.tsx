@@ -1,4 +1,4 @@
-import { Delivery } from "../../../../project-workspace/delivery";
+import { Delivery } from "../../../../../features/project-workspace/delivery";
 
 export default function Page() {
   return <Delivery />;

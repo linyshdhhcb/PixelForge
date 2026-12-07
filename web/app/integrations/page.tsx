@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Project } from "../studio-session";
-import { api } from "../workspace-api";
-import { WorkspaceIcon as Icon } from "../workspace-icon";
-import { useWorkspace } from "../workspace-shell";
-import "../studio/studio.css";
+import type { Project } from "../../features/projects/project-session";
+import { api } from "../../shared/api-client";
+import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
+import { useWorkspace } from "../../shared/layout/app-shell";
+import "../../shared/layout/studio.css";
 import "./integrations.css";
 
 const strings = {
