@@ -6,8 +6,8 @@ import { getProject } from "../catalog/catalog";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import { parseJson } from "../util";
-import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, type SlotCheckpoint } from "./planning/asset-harness";
-import { listBatches, readBatch } from "./execution/workspace-batches";
+import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, type SlotCheckpoint } from "../generation/planning/asset-harness";
+import { listBatches, readBatch } from "../generation/execution/workspace-batches";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };

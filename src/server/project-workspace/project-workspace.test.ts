@@ -9,8 +9,8 @@ import { createProject, getProject, getStyleRevision, publishStyleRevision } fro
 import { Db } from "../db/connection";
 import { loadMigrations, migrate } from "../db/migrate";
 import { makeTestStudio } from "../testing";
-import { createAssetPlan } from "./planning/asset-harness";
-import { useLegacyEngineFixtures } from "./engines/legacy/legacy-engines.fixture";
+import { createAssetPlan } from "../generation/planning/asset-harness";
+import { useLegacyEngineFixtures } from "../generation/engines/legacy/legacy-engines.fixture";
 
 const courier = (key: string) => ({
   key, name: key, profile: "character", production: "npc", archetype: "villager_farmer", size: 32,

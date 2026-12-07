@@ -4,7 +4,7 @@ import { canonicalDigest } from "@/domain/canonical-json";
 import { defaultStyle } from "@/domain/style-presets";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
-import { validateStyleReferences } from "../generation/workspace-style";
+import { validateStyleReferences } from "../project-workspace/workspace-style";
 import { type Clock, iso, newId } from "../util";
 
 interface ProjectRow {

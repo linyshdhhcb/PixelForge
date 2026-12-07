@@ -1,7 +1,7 @@
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../../errors";
 import type { JobHandler } from "../../jobs/context";
-import { executeWorkspaceRevision } from "../workspace-revisions";
+import { executeWorkspaceRevision } from "../../project-workspace/workspace-revisions";
 import { executeAssetPlan } from "./execute-asset-plan";
 
 export function legacyGenerationDisabled(): never {

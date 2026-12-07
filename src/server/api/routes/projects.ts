@@ -11,9 +11,9 @@ import {
   createProject, getProject, getStyleRevision, listProjects, publishStyleRevision,
 } from "../../catalog/catalog";
 import { HttpError, readJson } from "../../http";
-import { recognizeReleaseInventory } from "../../generation/release-intake";
-import { saveReleaseInventory } from "../../generation/release";
-import { styleReferences } from "../../generation/workspace-style";
+import { recognizeReleaseInventory } from "../../release/release-intake";
+import { saveReleaseInventory } from "../../release/release-service";
+import { styleReferences } from "../../project-workspace/workspace-style";
 import { localSettingsOnly } from "../../runtime-settings";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";

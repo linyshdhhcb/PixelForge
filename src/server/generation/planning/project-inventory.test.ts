@@ -12,7 +12,7 @@ import { makeTestStudio } from "../../testing";
 import { DomainFailure } from "../../errors";
 import { createAssetPlan } from "./asset-harness";
 import { confirmBatch, createBatch, readBatch, scheduleWorkspaceBatches } from "../execution/workspace-batches";
-import { workspaceSummary } from "../workspace-summary";
+import { workspaceSummary } from "../../project-workspace/workspace-summary";
 
 test("one complete checklist plans every asset, normalizes map inputs and previews a split production batch", async () => {
   const studio = makeTestStudio();

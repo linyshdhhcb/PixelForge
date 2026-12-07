@@ -23,7 +23,11 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 | --- | --- |
 | `src/server/catalog/` | 按项目与样式、资产与修订、Blob、上传与媒体职责拆分的目录服务。 |
 | `src/server/api/routes/` | 按项目、资产、任务、导出职责拆分的 Fastify 路由。 |
-| `src/server/`、`src/worker/` | SQLite、内容寻址存储、任务队列、租约、审核与现有导出适配器。 |
+| `src/server/db/`、`src/server/jobs/`、`src/worker/` | SQLite、任务队列、租约与 Worker 入口。 |
+| `src/server/generation/planning/` | 资产规划、输入规范化与批次提交。 |
+| `src/server/generation/execution/` | 变体调度、依赖解锁、质检与产物发布。 |
+| `src/server/generation/engines/` | 引擎注册及按类别组织的适配器。 |
+| `src/server/project-workspace/`、`src/server/release/` | 项目工作区状态、风格与修订，及整项目发布清单。 |
 | `src/contracts/`、`src/domain/`、`schemas/v1/` | 现有资产合同、样式合同、清单校验和前述模块依赖的纯规则。 |
 | `src/server/main.ts`、`src/server/api.ts` | Fastify 启动入口与路由装配，具体路由位于 `src/server/api/routes/`。 |
 | `scripts/migrate.ts` | 初始化及升级 SQLite。 |
@@ -35,6 +39,7 @@ Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Pi SDK 调用模�
 - 优先复用适合的开源模块与 SDK。新增依赖前核对许可证、维护状态和实际集成需求。
 - 后端使用 Bun 1.4.5+、Fastify 5 和 Bun 内置 SQLite 3.51.3+。依赖通过 `bun.lock` 锁定，TypeScript 由 Bun 直接运行。
 - Web、MCP、CLI 和 SDK 共用服务层。机器可读 ID、错误码、状态与显示语言独立。语言包按键维护。
+- Web 路由入口放在 `web/app/`。跨路由的业务组件和样式按功能放在 `web/features/`，单一路由专用代码可与路由同放。跨功能复用的布局、基础组件和请求客户端放在 `web/shared/`。目录全图见[仓库目录整理执行计划](docs/specs/repository-structure-migration.md)。
 - Web 沿用 `ui/` 的完整版视觉，所有导航、操作、类别及状态图标通过独立 SVG 文件引用。
 - API 与 Worker 共用 `PIXELFORGE_DATA_DIR`。保留租约、检查点和幂等语义，记录输入和产物散列。
 - 保持 SQLite 事务短小。网络调用、文件处理和引擎运行放在事务外。新增顺序迁移，保留已应用迁移历史。

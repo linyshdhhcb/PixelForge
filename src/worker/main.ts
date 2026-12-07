@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { runReleaseProduction } from "@/server/generation/release";
+import { runReleaseProduction } from "@/server/release/release-service";
 import { JobRunner, reconcileStaging } from "@/server/jobs/runner";
 import { errorCode, newTraceId } from "@/server/observability";
 import { openStudio } from "@/server/studio";

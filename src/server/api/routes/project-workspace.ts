@@ -5,9 +5,9 @@ import { BatchConfirmation, BatchSelection, RevisionPlanInput, WorkspaceQuery, W
 import { StylePayload } from "@/contracts/style";
 import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDelivery } from "../../export/workspace-delivery";
 import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/execution/workspace-batches";
-import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../generation/workspace-revisions";
-import { styleImpact, styleVersions } from "../../generation/workspace-style";
-import { workspaceSummary } from "../../generation/workspace-summary";
+import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../project-workspace/workspace-revisions";
+import { styleImpact, styleVersions } from "../../project-workspace/workspace-style";
+import { workspaceSummary } from "../../project-workspace/workspace-summary";
 import { readAgentReplies } from "../../generation/agent-replies";
 import { HttpError, readJson } from "../../http";
 import { getProject } from "../../catalog/catalog";

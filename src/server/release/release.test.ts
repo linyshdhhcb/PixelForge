@@ -11,10 +11,10 @@ import { JobRunner } from "../jobs/runner";
 import { openStudio } from "../studio";
 import { makeTestStudio } from "../testing";
 import { isoAfter } from "../util";
-import { createAssetPlan } from "./planning/asset-harness";
-import { createBatch, readBatch } from "./execution/workspace-batches";
-import { processNextReleaseGroup, releaseManifest, releaseOverview, retryReleasePlanning, saveReleaseInventory, startReleaseProduction } from "./release";
-import { workspaceSummary } from "./workspace-summary";
+import { createAssetPlan } from "../generation/planning/asset-harness";
+import { createBatch, readBatch } from "../generation/execution/workspace-batches";
+import { processNextReleaseGroup, releaseManifest, releaseOverview, retryReleasePlanning, saveReleaseInventory, startReleaseProduction } from "./release-service";
+import { workspaceSummary } from "../project-workspace/workspace-summary";
 
 const reviewScores = { silhouette: 4, readability: 5, style: 4, motion: 4, impact: 5 };
 
