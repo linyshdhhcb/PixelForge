@@ -55,7 +55,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   for (const action of ["cancel", "retry"] as const) {
     app.post<BatchRoute>(batches + "/:batchId/" + action, req => {
       const body = readJson(req, WorkspaceRecovery);
-      return changeBatch(studio, req.params.projectId, req.params.batchId, action, publicTrial(req), body.acknowledgePossibleCharge, body.jobIds);
+      const isPublic = publicTrial(req);
+      if (body.additionalModelRuns) localSettingsOnly(isPublic);
+      return changeBatch(studio, req.params.projectId, req.params.batchId, action, isPublic,
+        body.acknowledgePossibleCharge, body.jobIds, body.additionalModelRuns);
     });
   }
 

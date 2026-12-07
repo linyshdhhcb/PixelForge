@@ -13,7 +13,7 @@ const names = [
   "release.group_failed", "release.group_requeued", "release.art_reviewed", "release.export_queued",
   "project.renamed", "project.deleted", "project.cleanup_failed",
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.compile", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
-  "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested",
+  "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
@@ -44,7 +44,7 @@ const enumFields: Record<string, Set<string>> = {
   provider: new Set(["deepseek", "openai", "compatible", "local", "acp"]),
   executor: new Set(["pi", "acp", "image", "structured", "builtin", "local"]),
   format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip"]),
-  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory"]),
+  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted"]),
   code: errors,
 };
 

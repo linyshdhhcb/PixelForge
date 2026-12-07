@@ -160,6 +160,42 @@ test("a definite rate limit defers without occupying capacity and resumes only a
   } finally { prepare.mockRestore(); studio.cleanup(); }
 });
 
+test("targeted recovery reserves only missing model calls and retains a published checkpoint", async () => {
+  const studio = makeTestStudio();
+  const project = createProject(studio.db, studio.clock, { name: "Resume with budget" });
+  const { planId, plan } = await createAssetPlan(studio, project.id,
+    PlanBrief.parse({ prompt: "A jade pendant and a bronze token", locale: "en", budget: { maxModelRuns: 2 } }),
+    { summary: "Two relics", assets: ["pendant", "token"].map(key => ({ key, name: key, profile: "prop", description: key })) });
+  const preview = createBatch(studio, project.id, { selections: [{ planId, digest: plan.digest, slotIds: plan.slots.map(s => s.id) }] }, false);
+  const { jobs: [job] } = confirmBatch(studio, project.id, preview.id, preview.digest, false);
+  const prepare = spyOn(lockedEngine(plan.slots[0]!.engine!, plan.slots[0]!.spec)!, "prepare").mockImplementation(async spec => {
+    if (spec.key === "token") throw new DomainFailure("provider_balance", "Agent quota reached");
+    return recipe;
+  });
+  try {
+    await studio.runner().runOnce();
+    const id = job!.id;
+    const saved = studio.queue.parts(id).find(part => part.execution_state === "published")!;
+    expect(saved.processed_json).toBeTruthy();
+    expect(readBatch(studio.db, project.id, preview.id).retryBudgets).toEqual([
+      { jobId: id, unfinished: 1, spent: 2, limit: 2, additional: 1 },
+    ]);
+    expect(() => changeBatch(studio, project.id, preview.id, "retry", false, false, [id])).toThrow("additional model calls");
+    expect(studio.queue.get(id)?.state).toBe("failed");
+    const original = studio.queue.get(id)?.request_json;
+    changeBatch(studio, project.id, preview.id, "retry", false, false, [id], 1);
+    expect(studio.queue.get(id)?.additional_model_runs).toBe(1);
+    prepare.mockClear().mockResolvedValue(recipe);
+    await studio.runner().runOnce();
+    expect(prepare.mock.calls.map(([spec]) => spec.key)).toEqual(["token"]);
+    expect(studio.queue.get(id)?.state).toBe("succeeded");
+    expect(studio.queue.get(id)?.request_json).toBe(original);
+    const parts = studio.queue.parts(id);
+    expect(parts.find(part => part.part_key === saved.part_key)?.processed_json).toBe(saved.processed_json);
+    expect(parts.reduce((spent, part) => spent + part.submit_count, 0)).toBe(3);
+  } finally { prepare.mockRestore(); studio.cleanup(); }
+});
+
 test("two connections sharing an output only pay once, and simultaneous CAS writes keep the registered bytes", async () => {
   const studio = makeTestStudio();
   const other = openStudio({ config: studio.config, clock: studio.clock });

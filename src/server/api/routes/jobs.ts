@@ -9,7 +9,10 @@ import { jobView } from "../../services";
 import type { Studio } from "../../studio";
 import type { JobRoute } from "./types";
 
-const RetryBody = z.strictObject({ acknowledgePossibleCharge: z.boolean().default(false) });
+const RetryBody = z.strictObject({
+  acknowledgePossibleCharge: z.boolean().default(false),
+  additionalModelRuns: z.int().min(0).max(24).optional(),
+});
 
 export function registerJobRoutes(app: FastifyInstance, studio: Studio): void {
   const job = "/api/v1/projects/:projectId/jobs/:jobId";
@@ -38,9 +41,11 @@ export function registerJobRoutes(app: FastifyInstance, studio: Studio): void {
   app.post<JobRoute>(`${job}/retry`, (req) => {
     const body = readJson(req, RetryBody);
     const { projectId, jobId } = req.params;
-    assertPublicRun(projectId, jobId, req.headers["x-pixelforge-public-proxy"] === "1");
+    const publicProxy = req.headers["x-pixelforge-public-proxy"] === "1";
+    if (body.additionalModelRuns) localSettingsOnly(publicProxy);
+    assertPublicRun(projectId, jobId, publicProxy);
     const result = studio.queue.retry(projectId, jobId, body);
-    observe("job.retry_requested", { kind: result.kind, state: result.state });
+    observe("job.retry_requested", { kind: result.kind, state: result.state, modelRuns: body.additionalModelRuns });
     return { job: jobView(studio, result) };
   });
 }

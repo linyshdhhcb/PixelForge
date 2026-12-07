@@ -15,7 +15,9 @@ export const BatchConfirmation = z.strictObject({
 export const WorkspaceRecovery = z.strictObject({
   jobIds: z.array(Id).min(1).max(PROJECT_VARIANT_LIMIT).optional(),
   acknowledgePossibleCharge: z.boolean().default(false),
+  additionalModelRuns: z.int().min(0).max(PROJECT_VARIANT_LIMIT * 24).optional(),
 });
+export type RetryBudget = { unfinished: number; spent: number; limit: number; additional: number };
 
 const PixelRange = z.strictObject({
   x: z.int().min(0).max(1023), y: z.int().min(0).max(1023),

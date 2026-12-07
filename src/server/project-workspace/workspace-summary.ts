@@ -8,6 +8,8 @@ import { DomainFailure } from "../errors";
 import { parseJson } from "../util";
 import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, type SlotCheckpoint } from "../generation/planning/asset-harness";
 import { listBatches, readBatch } from "../generation/execution/workspace-batches";
+import { remainingRetryBudget } from "../jobs/retry-budget";
+import type { JobRow } from "../jobs/queue";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };
@@ -78,9 +80,11 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const planId = query.planId ?? batch?.snapshot.selections[0]?.planId ??
     (requestedRun ? AssetRunRequest.safeParse(JSON.parse(requestedRun.request_json)).data?.planId : (run && "planId" in run ? run.planId : latest?.planId));
   const plan = planId ? { planId, ...lookupAssetPlan(db, projectId, planId) } : null;
-  const scopeRun = run ? db.get<{ request_json: string }>("SELECT request_json FROM jobs WHERE id = :id", { id: run.id }) : null;
+  const scopeRun = run ? db.get<Pick<JobRow, "id" | "project_id" | "request_json" | "stage" | "error_json" | "additional_model_runs">>(
+    "SELECT id, project_id, request_json, stage, error_json, additional_model_runs FROM jobs WHERE id = :id", { id: run.id }) : null;
   const runInput = AssetRunRequest.safeParse(parseJson(scopeRun?.request_json)).data;
-  const jobs = batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: null, stage: null, execution: readJobExecution(db, run.id) }] : []);
+  const jobs = batch?.jobs ?? (run ? [{ id: run.id, state: run.state, ordinal: 0, error: parseJson(scopeRun?.error_json),
+    stage: scopeRun?.stage ?? null, execution: readJobExecution(db, run.id) }] : []);
   const logical = batch?.snapshot.logical ?? (plan?.plan.slots
     .filter(slot => slot.requirement !== "excluded" && (!runInput || runInput.slots.includes(slot.id)))
     .map(slot => ({ id: slot.id, planId: plan.planId, slot, ordinal: 0, automatic: false })) ?? []);
@@ -163,9 +167,10 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
   const running = Boolean(batch && ["queued", "running"].includes(batch.state)) || jobs.some(job => ["running", "queued"].includes(job.state));
   const next = !plan || !jobs.length ? "scope" : running || totals.failed && !totals.generated ? "production"
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
+  const stoppedRun = !batch && run && ["failed", "needs_attention"].includes(run.state) ? scopeRun : null;
   return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
     batch: batch && { id: batch.id, state: batch.state, execution: batch.execution, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
-      concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk,
+      concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk, retryBudgets: batch.retryBudgets,
       reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },
     production, coverage: {
       confirmed: batch || run ? records.filter(item => item.ordinal >= 0).length : 0,
@@ -173,7 +178,8 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
       published: totals.generated, remaining: totals.planned - totals.generated,
     },
     batches, jobs, runs, variants, groups: [...groupIndex.values()],
-    totals, events, coverFileId: cover?.id ?? null, running, next };
+    totals, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
+    events, coverFileId: cover?.id ?? null, running, next };
 }
 
 export type WorkspaceSummary = ReturnType<typeof workspaceSummary>;

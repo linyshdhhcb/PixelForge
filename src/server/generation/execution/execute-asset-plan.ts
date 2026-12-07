@@ -162,7 +162,9 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
           return null;
         }
         const spent = submitted();
-        if (spent + modelRuns > input.modelRuns) throw new DomainFailure("budget_exceeded", "Model run budget exhausted", { slotId: slot.id, spent });
+        const limit = input.modelRuns + ctx.job.additional_model_runs;
+        if (spent + modelRuns > limit) throw new DomainFailure("budget_exceeded", "Model run budget exhausted",
+          { reason: "model_run_budget_exhausted", slotId: slot.id, spent, limit });
         return change(part, { remote_state: modelRuns > 0 ? "sending" : "not_sent", error_json: null, execution_stage: "prepare",
           processed_json: JSON.stringify({ ...(choice && { engine: choice }) }) },
           "slot.started", { engine: loggedEngine, modelRuns, fallback: slot !== plannedSlot }, modelRuns);

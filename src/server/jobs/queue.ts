@@ -6,6 +6,7 @@ import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import { addObservationFields, currentObservation, newTraceId, observe, type Telemetry } from "../observability";
 import { type Clock, iso, newId, parseJson } from "../util";
+import { assertRetryBudget, remainingRetryBudget } from "./retry-budget";
 
 /**
  * Fila persistida no SQLite (02 §jobs longos, 02a §semântica da fila).
@@ -57,6 +58,7 @@ export interface JobRow {
   updated_at: string;
   finished_at: string | null;
   execution_duration_ms: number;
+  additional_model_runs: number;
 }
 
 export interface PartRow {
@@ -521,7 +523,9 @@ export class JobQueue {
    * Nova tentativa explícita. Partes com envio incerto só voltam a ser enviadas
    * se o artista reconhecer a possível nova cobrança.
    */
-  retry(projectId: string, jobId: string, opts: { acknowledgePossibleCharge?: boolean; resumeCancelled?: boolean } = {}): JobRow {
+  retry(projectId: string, jobId: string, opts: {
+    acknowledgePossibleCharge?: boolean; resumeCancelled?: boolean; additionalModelRuns?: number;
+  } = {}): JobRow {
     return this.db.transaction(() => {
       const job = this.getForProject(projectId, jobId);
       if (job.state !== "failed" && job.state !== "needs_attention" && !(opts.resumeCancelled && job.state === "cancelled")) {
@@ -536,6 +540,8 @@ export class JobQueue {
           job.id,
         );
       }
+      const additional = opts.additionalModelRuns ?? 0;
+      assertRetryBudget(remainingRetryBudget(this.db, job)?.additional ?? 0, additional);
       this.checkCapacity();
       this.db.run(`UPDATE job_parts SET execution_state=NULL, execution_stage=NULL, retry_at=NULL, wait_for=NULL, error_json=NULL
         WHERE job_id=:id AND json_extract(processed_json,'$.output') IS NULL`, { id: job.id });
@@ -547,8 +553,9 @@ export class JobQueue {
       );
       this.db.run(
         `UPDATE jobs SET state = 'queued', batch_resume=0, next_run_at = :now, max_attempts = attempt_count + :extra,
-           cancel_requested_at = NULL, finished_at = NULL, updated_at = :now WHERE id = :id`,
-        { id: job.id, now, extra: this.options.defaultMaxAttempts },
+           cancel_requested_at = NULL, error_json=NULL, finished_at = NULL, updated_at = :now,
+           additional_model_runs=additional_model_runs+:additional WHERE id = :id`,
+        { id: job.id, now, extra: this.options.defaultMaxAttempts, additional },
       );
       return this.mustGet(job.id);
     });

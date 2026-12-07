@@ -7,6 +7,8 @@ import { getProject } from "../../catalog/catalog";
 import type { Db } from "../../db/connection";
 import { DomainFailure, toDomainError } from "../../errors";
 import type { WorkerDeps } from "../../jobs/context";
+import type { JobRow } from "../../jobs/queue";
+import { assertRetryBudget, remainingRetryBudget } from "../../jobs/retry-budget";
 import { currentObservation, newTraceId, observe } from "../../observability";
 import { executionById } from "../../runtime-settings";
 import { iso, newId, parseJson } from "../../util";
@@ -55,8 +57,9 @@ function rowFor(db: Db, projectId: string, batchId: string) {
 }
 
 function jobsFor(db: Db, batchId: string) {
-  return db.all<{ ordinal: number; id: string; state: string; stage: string; error_json: string | null; batch_resume: number } & JobExecutionRow>(
-    `SELECT b.ordinal, j.id, j.state, j.stage, j.error_json, j.batch_resume, ${executionColumns}
+  return db.all<{ ordinal: number; state: string; stage: string; error_json: string | null; batch_resume: number } &
+    Pick<JobRow, "id" | "project_id" | "request_json" | "additional_model_runs"> & JobExecutionRow>(
+    `SELECT b.ordinal, j.id, j.state, j.stage, j.error_json, j.batch_resume, j.project_id, j.request_json, j.additional_model_runs, ${executionColumns}
       FROM workspace_batch_jobs b JOIN jobs j ON j.id = b.job_id ${activeAttempt}
       WHERE b.batch_id = :id ORDER BY b.ordinal`, { id: batchId });
 }
@@ -97,6 +100,10 @@ export function readBatch(db: Db, projectId: string, batchId: string) {
   return {
     execution: batchExecutionTiming(jobs, state),
     concurrencyPeak: row.concurrency_peak, retryableJobIds: stopped.map(job => job.id), chargeRisk,
+    retryBudgets: stopped.flatMap(job => {
+      const budget = remainingRetryBudget(db, job);
+      return budget ? [{ jobId: job.id, ...budget }] : [];
+    }),
     id: row.id, digest: row.digest, traceId: row.trace_id, createdAt: row.created_at, confirmedAt: row.confirmed_at,
     state, error: parseJson(row.last_error_json), snapshot,
     jobs: jobs.map(job => ({ ordinal: job.ordinal, id: job.id, state: job.state, stage: job.stage, execution: jobExecutionTiming(job), error: parseJson(job.error_json) })),
@@ -307,7 +314,17 @@ export function scheduleWorkspaceBatches(studio: WorkerDeps) {
         if (pending) studio.queue.retry(job.project_id, job.id, { acknowledgePossibleCharge:pending.batch_resume===2, resumeCancelled:true });
       });
     }
-    catch (error) { if (toDomainError(error).code === "budget_exceeded") break; throw error; }
+    catch (error) {
+      const issue = toDomainError(error);
+      if (issue.details?.reason === "model_run_budget_exhausted") {
+        studio.db.run("UPDATE jobs SET batch_resume=0 WHERE id=:id", { id: job.id });
+        studio.telemetry.write("worker", "job.retry_blocked", { projectId: job.project_id, jobId: job.id, traceId: newTraceId() },
+          { code: issue.code, reason: issue.details.reason, modelRuns: issue.details.additionalModelRuns }, "warn");
+        continue;
+      }
+      if (issue.code === "budget_exceeded") break;
+      throw error;
+    }
   }
   const pending = studio.db.all<{ id: string }>(`SELECT b.id FROM workspace_batches b
     WHERE b.state = 'confirmed' AND b.last_error_json IS NULL AND b.schedule_dirty=1
@@ -319,7 +336,8 @@ export function scheduleWorkspaceBatches(studio: WorkerDeps) {
   }
 }
 
-export function changeBatch(studio: WorkerDeps, projectId: string, batchId: string, action: "cancel" | "retry", publicProxy: boolean, acknowledgePossibleCharge = false, jobIds?: string[]) {
+export function changeBatch(studio: WorkerDeps, projectId: string, batchId: string, action: "cancel" | "retry", publicProxy: boolean,
+    acknowledgePossibleCharge = false, jobIds?: string[], additionalModelRuns = 0) {
   studio.db.transaction(() => {
     const row = rowFor(studio.db, projectId, batchId);
     assertBatchAccess(studio, row, publicProxy);
@@ -332,6 +350,7 @@ export function changeBatch(studio: WorkerDeps, projectId: string, batchId: stri
       throw new DomainFailure("validation_failed", "Confirm the batch before changing production state.");
     }
     if (action === "cancel") {
+      if (additionalModelRuns) throw new DomainFailure("validation_failed", "Cancellation cannot allocate model calls.");
       if (summaryState(studio.db, row, jobs, JSON.parse(row.snapshot_json) as Snapshot) === "succeeded") {
         throw new DomainFailure("validation_failed", "This batch has already finished.");
       }
@@ -347,19 +366,23 @@ export function changeBatch(studio: WorkerDeps, projectId: string, batchId: stri
       if (!failed.length && !row.last_error_json && row.state !== "cancelled") {
         throw new DomainFailure("validation_failed", "No stopped run is available to retry.");
       }
-      for (const job of failed) {
+      const budgets = failed.map(job => ({ job, additional: remainingRetryBudget(studio.db, job)?.additional ?? 0 }));
+      assertRetryBudget(budgets.reduce((sum, item) => sum + item.additional, 0), additionalModelRuns);
+      for (const { job, additional } of budgets) {
         const risk = studio.queue.parts(job.id).some(part => ["sending","uncertain"].includes(part.remote_state));
         if (risk && !acknowledgePossibleCharge) throw new DomainFailure("submission_uncertain", "Confirm possibly charged submissions before retrying.", { jobId: job.id });
-        try { studio.queue.retry(projectId, job.id, { acknowledgePossibleCharge, resumeCancelled: true }); }
+        try { studio.queue.retry(projectId, job.id, { acknowledgePossibleCharge, resumeCancelled: true, additionalModelRuns: additional }); }
         catch (error) {
-          if (toDomainError(error).code !== "budget_exceeded") throw error;
-          studio.db.run("UPDATE jobs SET batch_resume=:resume WHERE id=:id", { resume: acknowledgePossibleCharge ? 2 : 1, id: job.id });
+          const issue = toDomainError(error);
+          if (issue.code !== "budget_exceeded" || issue.details?.limit === undefined) throw error;
+          studio.db.run("UPDATE jobs SET batch_resume=:resume,additional_model_runs=additional_model_runs+:additional WHERE id=:id",
+            { resume: acknowledgePossibleCharge ? 2 : 1, additional, id: job.id });
         }
       }
       studio.db.run("UPDATE workspace_batches SET last_error_json = NULL, schedule_dirty=1, state = 'confirmed' WHERE id = :id", { id: batchId });
     }
   });
-  observe("batch.changed", { batchId, outcome: action === "retry" ? "started" : "cancelled" });
+  observe("batch.changed", { batchId, outcome: action === "retry" ? "started" : "cancelled", modelRuns: additionalModelRuns });
   if (action === "retry") attemptSchedule(studio, batchId);
   return readBatch(studio.db, projectId, batchId);
 }
