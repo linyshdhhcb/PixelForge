@@ -251,6 +251,41 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
 
+test("整项目受阻时区分未入队的规划和可恢复的生产批次", async ({ page }) => {
+  await mockStudioApi(page);
+  const root = "/studio/projects/" + recentProject.id;
+  const counts = { expected: 30, planned: 30, generated: 25, accepted: 0, blocked: 5, rework: 0 };
+  const latest = { id: "bat_blocked", createdAt: recentProject.lastActivityAt, state: "blocked", count: 12, planIds: ["apn_saved"] };
+  let requeued = false;
+  let runtimeStopped = false;
+  const release = () => ({ autoRun: true, counts, detail: null, groups: [{ ...counts, number: 2, batchId: latest.id,
+    batchState: "confirmed", state: requeued ? "queued" : "blocked", canRetryPlanning: !requeued, error: null,
+    planId: "apn_saved", exportId: null }] });
+  await page.route("**/generation/workspace-summary?*", route => route.fulfill({ json: fixtureSummary(recentProject, {
+    wholeProject: true, libraryAssetCount: 29, projectInventory: { ...counts, autoRun: true }, running: requeued && !runtimeStopped,
+    batches: [latest], recoveryBatches: runtimeStopped ? [latest.id] : [], next: "production",
+  }) }));
+  await page.route("**/release", route => route.fulfill({ json: release() }));
+  await page.route("**/release/groups/2/retry-planning", route => {
+    expect(route.request().method()).toBe("POST");
+    requeued = true;
+    return route.fulfill({ status: 202, json: release() });
+  });
+  const releaseLoaded = () => page.waitForResponse(response => response.url().endsWith("/release") && response.ok());
+  await Promise.all([releaseLoaded(), page.goto(root + "/production")]);
+  const retry = page.getByRole("button", { name: "重试规划", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole("button", { name: "恢复生产", exact: true })).toHaveCount(0);
+  await retry.click();
+  await expect(page.getByText("未完成规划已重新排队。")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+
+  runtimeStopped = true;
+  await Promise.all([releaseLoaded(), page.reload()]);
+  await expect(page.getByRole("link", { name: "前往批次恢复生产" })).toHaveAttribute("href", /production\?batchId=bat_blocked$/);
+  await expect(retry).toHaveCount(0);
+});
+
 test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", async ({page}, info) => {
   await mockStudioApi(page);
   const totals = { planned:3,generated:0,passed:0,pending:0,failed:0 };

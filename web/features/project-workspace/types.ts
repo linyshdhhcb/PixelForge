@@ -32,6 +32,7 @@ export type WorkspaceSummary = {
   wholeProject?: boolean;
   projectBrief?: string | null;
   projectExecution?: ExecutionTiming | null;
+  recoveryBatches?: string[];
   libraryAssetCount?: number;
   retryBudget?: RetryBudget | null;
   events: { seq: number; kind: string; slotId: string | null; createdAt: string }[];

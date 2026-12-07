@@ -81,29 +81,52 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   if (production === "image") imageIdentity(frozen.execution);
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
+  const compile = (intent: AssetIntent, projectScope?: PlanIR["projectScope"], unresolvedAssets?: ReadonlySet<string>) => compilePlan({
+    intent, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
+    palette: brief.palette, locale: brief.locale, budget: brief.budget, route: production === "image" ? imageRoute : routeEngine,
+    candidates: production === "image" ? undefined : engineCandidates, projectScope, unresolvedAssets,
+    planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined,
+  });
+  let replanKeys = options?.replanKeys;
+  if (previous && replanKeys?.size) {
+    // A routing or compiler fix can unblock saved specs without another model call.
+    const unresolved = new Set(previous.slots.filter(slot => slot.blockedBy.includes("planning_incomplete")).map(slot => slot.spec.key));
+    try {
+      const checked = compile(previous.intent, previous.projectScope, unresolved);
+      const required = new Set<string>();
+      const blocked = new Set<string>();
+      for (const slot of checked.slots) {
+        if (slot.requirement !== "required") continue;
+        required.add(slot.spec.key);
+        if (!slot.engine || slot.blockedBy.length) blocked.add(slot.spec.key);
+      }
+      const remaining = new Set([...replanKeys].filter(key => !required.has(key) || blocked.has(key)));
+      if (remaining.size < replanKeys.size) observe("plan.recompiled", { affected: replanKeys.size - remaining.size, outcome: "ok" });
+      replanKeys = remaining;
+    } catch (error) {
+      if (!(error instanceof PlanProblem)) throw error;
+    }
+  }
   const planned = intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
-      frozen.execution, previous?.intent, options?.inventory, options?.replanKeys), "agent")
+      frozen.execution, previous?.intent, options?.inventory, replanKeys), "agent")
     : structuredPlan(ProjectAssetIntent.parse(intentInput), brief.locale);
   let plan: PlanIR;
   try {
-    plan = await measure("plan.compile", () => compilePlan({ intent: planned.value, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
-      palette: brief.palette, locale: brief.locale, budget: brief.budget, route: production === "image" ? imageRoute : routeEngine,
-      candidates: production === "image" ? undefined : engineCandidates,
-      projectScope: planned.projectScope, unresolvedAssets: planned.unresolvedAssets,
-      planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined }), "agent");
+    plan = await measure("plan.compile", () => compile(planned.value, planned.projectScope, planned.unresolvedAssets), "agent");
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
     throw new DomainFailure("validation_failed", tx("O plano tem dependências ou variantes inválidas", "Plan contains invalid dependencies or variants"),
       { reason: error.reason, key: error.key });
   }
   const traceId = currentObservation()!.fields.traceId;
-  const view = { planId, traceId, plan, model: planned.model?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
+  const planner = planned.model ?? (replanKeys?.size === 0 ? preceding?.planner : undefined);
+  const view = { planId, traceId, plan, model: planner?.id ?? null, changes: previous ? changedSlots(previous, plan) : null };
   studio.db.transaction(() => {
     studio.db.run(`INSERT INTO asset_plans (id, project_id, style_revision_id, previous_id, locale, model_id, model_fingerprint, plan_json, created_at, prompt, execution_id, trace_id)
       VALUES (:id, :project, :style, :previous, :locale, :model, :fingerprint, :plan, :now, :prompt, :execution, :trace)`,
       { id: planId, project: projectId, style: style.id, previous: brief.previousPlanId ?? null,
-        locale: brief.locale, model: planned.model?.id ?? null, fingerprint: planned.model?.fingerprint ?? null,
+        locale: brief.locale, model: planner?.id ?? null, fingerprint: planner?.fingerprint ?? null,
         plan: JSON.stringify(plan), now: iso(studio.clock.now()), prompt: brief.prompt, execution: keepSnapshot ? frozen.id : null, trace: traceId });
     options?.attach(view);
   });

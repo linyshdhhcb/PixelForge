@@ -6,6 +6,7 @@ import type { ExecutionTiming } from "../../../../src/contracts/execution-timing
 import { copy } from "../../../shared/copy/prop-copy";
 import { studioCopy } from "../../../shared/copy/studio-copy";
 import { RunPicker } from "./run-picker";
+import { ProjectRecovery } from "./project-recovery";
 import type { Job, RunSummary } from "./run-types";
 import { post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
@@ -140,6 +141,7 @@ export function Production() {
           <Icon name="clock" /><span>{durationLabel}</span><Elapsed timing={timing} locale={locale} />
         </div>}
         {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
+        {wholeProject && localTools && <ProjectRecovery />}
         {(canCancel || canRetry) && <div className="pw-actions">
           {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
           {canRetry && safeJobs.length > 0 && chargeRisk.size > 0 && <button className="outline" type="button" disabled={busy}
@@ -181,6 +183,7 @@ export function Production() {
                 <ul className="pw-rows pw-unit-body">{variants.map(item => <li className="pw-row" key={item.id}>
                   <Thumb fileId={item.artifact?.fileId} /><div className="pw-fill"><strong>{item.slot.spec.name}</strong><p>{item.slot.spec.variant.label}</p></div>
                   {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
+                  {!item.artifact && item.slot.blockedBy.length > 0 && <small>{item.slot.blockedBy.map(code => copy[locale].blockers[code]).join(" · ")}</small>}
                   <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}
                     query={new URLSearchParams([...reviewQuery, ["assetId", item.artifact.assetId], ["revisionId", item.artifact.revisionId]])}>
                     {t("预览", "Preview")}</NextAction>}

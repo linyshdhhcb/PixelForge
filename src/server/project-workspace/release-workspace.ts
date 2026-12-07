@@ -14,7 +14,8 @@ export function readReleaseWorkspace(db: Db, projectId: string) {
     FROM release_items i JOIN release_slots s ON s.project_id=i.project_id AND s.item_key=i.key
     JOIN release_groups g ON g.project_id=i.project_id AND g.number=i.group_number
     WHERE i.project_id=:project ORDER BY i.ordinal,s.rowid`, args);
-  const batches = db.all<{ id: string; state: string; snapshot_json: string; dirty: number }>(`SELECT b.id,b.state,b.snapshot_json,
+  const batches = db.all<{ id: string; state: string; snapshot_json: string; dirty: number; hasError: number }>(`SELECT b.id,b.state,b.snapshot_json,
+    (b.last_error_json IS NOT NULL) AS hasError,
     (b.state='confirmed' AND b.schedule_dirty=1 AND b.last_error_json IS NULL) AS dirty
     FROM workspace_batches b WHERE b.project_id=:project AND b.id IN (
       SELECT g.batch_id FROM release_groups g WHERE g.project_id=:project
@@ -25,8 +26,8 @@ export function readReleaseWorkspace(db: Db, projectId: string) {
     return [batch.id, { ...batch, chunks: snapshot.chunks.length,
       logical: new Map(snapshot.logical.map(entry => [entry.slot.id, entry])) }];
   }));
-  const rows = db.all<{ id: string; batchId: string; ordinal: number; state: string; stage: string; error_json: string | null } & JobExecutionRow>(`
-    SELECT j.id,w.batch_id AS batchId,w.ordinal,j.state,j.stage,j.error_json,${executionColumns}
+  const rows = db.all<{ id: string; batchId: string; ordinal: number; state: string; stage: string; error_json: string | null; batch_resume: number } & JobExecutionRow>(`
+    SELECT j.id,w.batch_id AS batchId,w.ordinal,j.state,j.stage,j.error_json,j.batch_resume,${executionColumns}
     FROM workspace_batch_jobs w JOIN jobs j ON j.id=w.job_id ${activeAttempt}
     WHERE w.project_id=:project AND w.batch_id IN (SELECT value FROM json_each(:batches)) ORDER BY j.created_at,j.rowid`,
   { ...args, batches: JSON.stringify(batches.map(batch => batch.id)) });
@@ -67,6 +68,9 @@ export function readReleaseWorkspace(db: Db, projectId: string) {
     AND (g.error_code IS NULL OR g.next_attempt_at IS NOT NULL)
     AND (g.plan_id IS NULL OR g.replan_requested=1 OR b.state='draft') LIMIT 1`, args);
   const brief = db.get<{ shared_brief: string }>("SELECT shared_brief FROM release_inventories WHERE project_id=:project", args)?.shared_brief;
-  const running = awaitingProduction || Boolean(awaitingPlanning) || jobs.some(job => job.state === "queued" || job.state === "running");
-  return { jobs, logical, running, brief: brief || null, execution: batchExecutionTiming(rows, running ? "running" : "succeeded") };
+  const stoppedJobs = new Set(rows.filter(job => !job.batch_resume && ["failed", "cancelled", "needs_attention"].includes(job.state)).map(job => job.batchId));
+  const recoveryBatches = batches.filter(batch => batch.state === "cancelled" ||
+    (batch.state === "confirmed" && (batch.hasError || stoppedJobs.has(batch.id)))).map(batch => batch.id);
+  const running = awaitingProduction || Boolean(awaitingPlanning) || rows.some(job => job.batch_resume > 0 || job.state === "queued" || job.state === "running");
+  return { jobs, logical, running, brief: brief || null, recoveryBatches, execution: batchExecutionTiming(rows, running ? "running" : "succeeded") };
 }

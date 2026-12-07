@@ -12,6 +12,7 @@ import { openStudio } from "../studio";
 import { makeTestStudio } from "../testing";
 import { isoAfter } from "../util";
 import { createAssetPlan } from "../generation/planning/asset-harness";
+import * as registry from "../generation/engines/registry";
 import { createBatch, readBatch } from "../generation/execution/workspace-batches";
 import { processNextReleaseGroup, releaseManifest, releaseOverview, retryReleasePlanning, saveReleaseInventory, startReleaseProduction } from "./release-service";
 import { workspaceSummary } from "../project-workspace/workspace-summary";
@@ -343,6 +344,53 @@ test("a partial release queues valid work and replans only the missing specs wit
     expect(revisions()).toEqual(expect.arrayContaining(originalRevisions));
     expect(await processNextReleaseGroup(studio)).toBe(false);
   } finally { active.mockRestore(); planner.mockRestore(); studio.cleanup(); }
+});
+
+test("a release blocked by an older engine can recompile saved specs without replanning or redrawing published assets", async () => {
+  const studio = makeTestStudio();
+  const identity = { id: "recompile-fixture", fingerprint: "d".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(identity);
+  const originalRoute = registry.routeEngine;
+  const route = spyOn(registry, "routeEngine").mockImplementation(spec => spec.production === "fence" ? null : originalRoute(spec));
+  const calls: string[] = [];
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    calls.push(input.toolName);
+    if (input.toolName === "submit_asset_intent") {
+      const assets = [{ key: "release-1", name: "Marker", profile: "prop", size: 32, description: "An original marker" },
+        { key: "release-2", name: "Fence", profile: "tile", production: "fence", size: 32, description: "An original bamboo fence" }];
+      return { value: input.schema.parse({ summary: "Farm", assets }), model: identity, draftsReviewed: 0 };
+    }
+    const fence = (input.context as { spec: { production?: string } }).spec.production === "fence";
+    const value = input.schema.parse({ ops: [
+      { op: "rect", x: fence ? 0 : 6, y: 12, w: fence ? 32 : 20, h: 4, color: "#283141" },
+      { op: "rect", x: 13, y: 7, w: 6, h: 17, color: "#826c30" },
+      { op: "rect", x: 15, y: 8, w: 2, h: 14, color: "#ffab2d" },
+    ] });
+    return { value, model: identity, draftsReviewed: 1 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Saved fence plan" });
+    saveReleaseInventory(studio, project.id, { expectedCount: 2, locale: "en", productionMode: "agent",
+      brief: "Marker | Original marker\nFence | Original repeating bamboo fence" });
+    await processNextReleaseGroup(studio);
+    const runner = new JobRunner(studio, { workerId: "saved-plan", heartbeatMs: 5_000 });
+    while (await runner.runOnce()) { /* Finish the original plan's runnable part. */ }
+    const before = workspaceSummary(studio.db, project.id, {});
+    expect(before.variants.map(row => row.status)).toEqual(["passed", "blocked"]);
+    const published = before.variants[0]!.artifact!.revisionId;
+
+    route.mockRestore();
+    calls.length = 0;
+    retryReleasePlanning(studio, project.id, 1);
+    await processNextReleaseGroup(studio);
+    expect(calls).toEqual([]);
+    while (await runner.runOnce()) { /* Generate only the fence under the new engine. */ }
+    expect(calls).toEqual(["submit_pixel_art"]);
+    const after = workspaceSummary(studio.db, project.id, {});
+    expect(after.variants.map(row => row.status)).toEqual(["passed", "passed"]);
+    expect(after.variants[0]!.artifact!.revisionId).toBe(published);
+    expect(after.projectInventory).toMatchObject({ generated: 2, blocked: 0 });
+  } finally { route.mockRestore(); active.mockRestore(); planner.mockRestore(); studio.cleanup(); }
 });
 
 test("legacy inventories keep waiting until a single whole-inventory start", async () => {

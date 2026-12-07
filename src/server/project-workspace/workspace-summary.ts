@@ -190,6 +190,7 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     },
     batches, jobs, runs, variants, groups: [...groupIndex.values()],
     totals, projectInventory, wholeProject: Boolean(projectScope), projectBrief: projectScope?.brief ?? null, projectExecution: projectScope?.execution ?? null,
+    recoveryBatches: projectScope?.recoveryBatches ?? [],
     libraryAssetCount, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
     events, coverFileId: cover?.id ?? null, running, next };
 }
