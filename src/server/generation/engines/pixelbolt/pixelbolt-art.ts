@@ -72,6 +72,7 @@ export async function planArt(spec: AssetSpec, context: ArtContext, review = fal
       const { pixels, silhouette } = renderDrawing(compileArtDrawing(drawing).data, spec, review);
       const result = silhouette ?? reviewPixelDraft(pixels, spec.size);
       if (spec.production === "terrain-texture") return { score: 0, feedback: "The tile's rendered opposite edge rows and columns match. Preserve the edges and refine only the texture inside them." };
+      if (spec.production === "fence") return { score: result.score, feedback: "The fence's opposite edges match. Preserve its connections and refine posts, joints, or lighting in the interior." };
       return { ...result, feedback: isFirst ? `${result.feedback}\nMake a small edit with replacements [{index, operation}] using zero-based indices. To append one operation, use index ${drawing.ops.length} if less than 24.` : result.feedback };
     } }),
     description: "Submit a bounded PixelForge pixel-art drawing and its optional anchor.",
@@ -83,6 +84,7 @@ export async function planArt(spec: AssetSpec, context: ArtContext, review = fal
       "At 16px simplify to major contours and two or three values per material. Use larger canvases for deliberate structure and requested details. Honor the requested view, proportions and negative space.",
       "Polygons must follow the outline in order. Keep every coordinate inside the canvas. Use at most twelve colors and honor any strict palette.",
       spec.production === "terrain-texture" ? "Fill the card. The two opposite edge pixel rows and the two opposite edge pixel columns must match exactly."
+        : spec.production === "fence" ? "Draw one repeatable transparent fence segment. The rail must reach both canvas edges along the requested connection axis. Opposite edge rows and columns must match pixel for pixel, including colors and transparency. For a horizontal fence, keep top and bottom edges empty. Draw posts, joins and details inside the tile."
         : "Keep a clear transparent margin. Make the subject easy to read at native size: fill most of one axis, connect the main body and functional parts, and use small detached groups only as accents.",
       "If anchorRole is grip or mount, provide anchor {role,x,y} at a painted pixel on the actual grip or mount point.",
       review ? "Your first tool call must include the complete ops array. Omit replacements on this first call. Wait for the rendered pixel map. Then submit 1–4 targeted replacements to refine the first drawing, or a complete ops array if it needs redrawing." : "Submit the drawing with ops and finish after acceptance.",
@@ -112,18 +114,35 @@ export async function planChest(spec: AssetSpec, context: ArtContext) {
   return result.value;
 }
 
+function repeatingEdges(pixels: Uint8Array, size: number) {
+  let repeatX = false;
+  let repeatY = false;
+  for (let i = 0; i < size; i++) {
+    const left = i * size * 4;
+    const right = (i * size + size - 1) * 4;
+    const top = i * 4;
+    const bottom = ((size - 1) * size + i) * 4;
+    for (let channel = 0; channel < 4; channel++) {
+      if (pixels[left + channel] !== pixels[right + channel] || pixels[top + channel] !== pixels[bottom + channel]) {
+        throw drawingIssue("tile_edges_do_not_match");
+      }
+    }
+    repeatX ||= Boolean(pixels[left + 3]);
+    repeatY ||= Boolean(pixels[top + 3]);
+  }
+  return { repeatX, repeatY };
+}
+
 function renderDrawing(input: unknown, spec: AssetSpec, checkSilhouette = false) {
   const parsed = ArtRecipe.safeParse(input);
   if (!parsed.success || !drawingFits(parsed.data, spec.size)) throw drawingIssue("invalid_geometry");
   const recipe = parsed.data;
   const [pixels] = renderPixelFrames(spec.size, [{ name: "still", ops: recipe.ops }], spec.palette);
   const seamless = spec.production === "terrain-texture";
-  if (seamless) {
-    const size = spec.size;
-    for (let i = 0; i < size; i++) for (let channel = 0; channel < 4; channel++) {
-      if (pixels![i * 4 + channel] !== pixels![((size - 1) * size + i) * 4 + channel] ||
-          pixels![(i * size) * 4 + channel] !== pixels![(i * size + size - 1) * 4 + channel]) throw drawingIssue("tile_edges_do_not_match");
-    }
+  const fence = spec.production === "fence";
+  const edges = seamless || fence ? repeatingEdges(pixels!, spec.size) : undefined;
+  if (fence && !edges?.repeatX && !edges?.repeatY) {
+    throw drawingIssue("fence_rail_must_reach_opposite_edges");
   }
   const image = seamless ? rasterImage(pixels!, spec.size, spec.size, { allowOpaque: true }) : spriteImage(pixels!, spec.size);
   if (seamless && image.foreground !== spec.size * spec.size) throw drawingIssue("terrain_must_be_opaque");
@@ -133,15 +152,16 @@ function renderDrawing(input: unknown, spec: AssetSpec, checkSilhouette = false)
     throw drawingIssue("anchor_off_sprite");
   }
   if (image.paletteColors > 12) throw drawingIssue("too_many_colors");
-  const silhouette = checkSilhouette && (spec.profile === "prop" || spec.profile === "ui" || spec.profile === "character")
+  const silhouette = checkSilhouette && (fence || spec.profile === "prop" || spec.profile === "ui" || spec.profile === "character")
     ? checkReadableSilhouette(pixels!, spec.size) : undefined;
-  return { pixels: pixels!, image, recipe, silhouette };
+  return { pixels: pixels!, image, recipe, silhouette, fenceEdges: fence ? edges : undefined };
 }
 
 export function renderArt(input: unknown, spec: AssetSpec) {
   const reviewed = input && typeof input === "object" && "draftsReviewed" in input && "drawing" in input ? input : undefined;
-  const { image, recipe } = renderDrawing(reviewed?.drawing ?? input, spec, Boolean(reviewed));
+  const { image, recipe, fenceEdges } = renderDrawing(reviewed?.drawing ?? input, spec, Boolean(reviewed));
   return { ...image, metadata: { ...(recipe.anchor && { anchors: [recipe.anchor] }),
+    ...(fenceEdges && { qa: fenceEdges }),
     ...(reviewed && { draftsReviewed: reviewed.draftsReviewed }) } };
 }
 

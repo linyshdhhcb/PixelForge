@@ -39,7 +39,7 @@ const capabilities: Capability[] = [
   ...([undefined, "chest", "equipment", "vehicle-part", "icon"] as const).map(production => ({ profile: "prop" as const, form: "still" as const, production, sizes })),
   ...([undefined, "icon", "button"] as const).map(production => ({ profile: "ui" as const, form: "still" as const, production, sizes })),
   ...([undefined, "tree", "crop", "building", "interior", "furniture", "decal", "map-object"] as const).map(production => ({ profile: "environment" as const, form: "still" as const, production, sizes })),
-  ...([undefined, "decal", "terrain-texture"] as const).map(production => ({ profile: "tile" as const, form: "tile" as const, production, sizes })),
+  ...([undefined, "decal", "terrain-texture", "fence"] as const).map(production => ({ profile: "tile" as const, form: "tile" as const, production, sizes })),
   ...(["npc", "creature"] as const).flatMap(production => (["still", "clip"] as const).map(form => ({ profile: "character" as const, form, production, sizes }))),
   { profile: "character", form: "clip", sizes },
   { profile: "character", form: "still", production: "portrait", sizes },

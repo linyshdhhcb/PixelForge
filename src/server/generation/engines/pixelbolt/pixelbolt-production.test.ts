@@ -121,6 +121,24 @@ test("checks every compatible horizontal and vertical fence join", () => {
   expect(output.metadata?.qa).toEqual({ matchingJoins: 256 });
 });
 
+test("routes a fence segment to authored art and requires a transparent repeatable seam", async () => {
+  const spec = { ...base, production: "fence" as const, profile: "tile" as const, form: "tile" as const };
+  const choice = routeEngine(spec)!;
+  const engine = lockedEngine(choice, spec)!;
+  const drawing = { type: "art/1", ops: [
+    { op: "rect", x: 0, y: 14, w: 32, h: 3, color: "#283141" },
+    { op: "rect", x: 13, y: 8, w: 5, h: 16, color: "#826c30" },
+    { op: "rect", x: 15, y: 9, w: 1, h: 12, color: "#ffab2d" },
+  ] };
+  const output = await engine.generate({ drawing, draftsReviewed: 1 }, spec, { workDir: "", signal: new AbortController().signal,
+    dependencies: [], readDependency: async () => { throw new Error("unexpected input"); } });
+  expect(output.metadata).toMatchObject({ source: "agent-authored-geometry", qa: { repeatX: true, repeatY: false } });
+  const cropped = { ...drawing, ops: [{ ...drawing.ops[0], w: 31 }, ...drawing.ops.slice(1)] };
+  expect(() => renderArt(cropped, spec)).toThrow(expect.objectContaining({ details: { reason: "tile_edges_do_not_match" } }));
+  const disconnected = { ...drawing, ops: [...drawing.ops.slice(1), { op: "pixel", x: 14, y: 10, color: "#283141" }] };
+  expect(() => renderArt(disconnected, spec)).toThrow(expect.objectContaining({ details: { reason: "fence_rail_must_reach_opposite_edges" } }));
+});
+
 test("reuses a verified chest recipe on a separate confirmation with zero model budget", async () => {
   const studio = makeTestStudio();
   const oldModel = process.env.OPENAI_MODEL;
