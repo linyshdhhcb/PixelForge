@@ -49,3 +49,9 @@ test("updates for a different ACP session cannot keep a stalled turn alive", asy
 test("active ACP progress cannot extend the absolute deadline", async () => {
   await expect(runProgressFixture("--progress-active", 4000, 1100)).rejects.toThrow("maximum duration");
 });
+
+test("reports a local Agent's service quota with a sanitized error", async () => {
+  await expect(runProgressFixture("--quota", 3000, 8000)).rejects.toMatchObject({
+    code: "provider_balance", message: "The local Agent has reached its model usage limit.",
+  });
+});

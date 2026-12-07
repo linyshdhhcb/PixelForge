@@ -135,7 +135,13 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     if (!request) return;
     pending.delete(message.id);
     markProgress();
-    if ("error" in message) request.reject(failure("ACP request failed. Check this Agent's login and MCP support."));
+    if ("error" in message) {
+      const diagnostic = JSON.stringify(message.error) ?? "";
+      const quota = /usage[_ -]?limit[_ -]?(?:reached|exceeded)|hit your usage limit|insufficient_quota/i.test(diagnostic);
+      request.reject(quota
+        ? new DomainFailure("provider_balance", "The local Agent has reached its model usage limit.")
+        : failure("ACP request failed. Check this Agent's login and MCP support."));
+    }
     else request.resolve(message.result);
   }
   child.stdout.on("data", (data: Buffer) => {

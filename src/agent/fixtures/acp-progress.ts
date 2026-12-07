@@ -10,6 +10,12 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ id: request.id, result: { sessionId: "active" } });
   }
   if (request.method !== "session/prompt") continue;
+  if (process.argv.includes("--quota")) {
+    send({ id: request.id, error: { code: -32603, message: "Internal error", data: {
+      message: "You've hit your usage limit", type: "usageLimitExceeded", diagnostic: "private quota diagnostic",
+    } } });
+    continue;
+  }
   const sessionId = process.argv.includes("--progress-other-session") ? "unrelated" : "active";
   const pulse = setInterval(() => send({ method: "session/update", params: {
     sessionId, update: { sessionUpdate: "tool_call_update", status: "in_progress" },
