@@ -136,7 +136,7 @@ function partition(entries: Entry[]) {
   return groups;
 }
 
-function coverageSchema(group: Entry[], inventory: Map<string, Entry>, locale: PlanBrief["locale"]) {
+function coverageSchema(group: Entry[], inventory: Map<string, Entry>, brief: PlanBrief, style: StylePayload) {
   const expected = new Map(group.map(entry => [entry.key, entry]));
   return AssetIntent.superRefine((intent, ctx) => {
     const keys = new Set(intent.assets.map(asset => asset.key));
@@ -159,7 +159,17 @@ function coverageSchema(group: Entry[], inventory: Map<string, Entry>, locale: P
       }
       if (variantKeys.size !== asset.variants.length) ctx.addIssue({ code: "custom", path: ["assets", index, "variants"],
         message: "Give each variant a distinct key." });
-      const actual = requiredVariantCount(asset, locale);
+      if (style.palette.policy === "guided" && !brief.palette && asset.palette) {
+        const palette = new Set(asset.palette.map(color => color.toLowerCase()));
+        const missingColors = [asset.color, ...asset.variants.map(variant => variant.color)]
+          .filter(color => color && !palette.has(color.toLowerCase()));
+        if (missingColors.length) {
+          ctx.addIssue({ code: "custom", path: ["assets", index, "palette"],
+            message: "Include the selected colors in the asset palette: " + [...new Set(missingColors)].join(", ") +
+              ". If the brief asks for anchor colors only, omit the palette field and describe the anchors instead." });
+        }
+      }
+      const actual = requiredVariantCount(asset, brief.locale);
       if (actual === 0) {
         ctx.addIssue({ code: "custom", path: ["assets", index, "variants"],
           message: asset.key + " must retain at least one required deliverable." });
@@ -239,7 +249,7 @@ export async function planProjectInventory(brief: PlanBrief, style: StylePayload
     try {
       const result = await measure("plan.inventory_group", () => directAssetPlan({ ...brief, prompt: shared }, style, dataDir,
         previous && { ...previous, assets: previous.assets.filter(asset => keys.has(asset.key)) }, execution, {
-          scope: { assigned: group, inventoryByUnit, inventoryNames }, schema: coverageSchema(group, byKey, brief.locale),
+          scope: { assigned: group, inventoryByUnit, inventoryNames }, schema: coverageSchema(group, byKey, brief, style),
         }), "agent", { slots: group.length, group: index + 1 });
       return [result];
     } catch (error) {

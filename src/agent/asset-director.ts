@@ -12,6 +12,7 @@ const instruction = [
   "Call submit_asset_intent directly with a compact inventory. Omit unused optional fields. Return labels and questions in the user's locale.",
   "Classify by the supplied profiles, even for assets with no active renderer. Do not downgrade a character, tile, scene or effect to a prop.",
   "Asset and variant keys must be stable short lowercase ASCII. Use explicit variants for requested prop colors. If unambiguous, map requested colors to hex.",
+  "Use a strict palette only when required by the style or brief. When listing an asset palette, include all selected asset and variant colors. Shared anchor colors alone do not forbid supplemental colors.",
   "The renderer will draw original geometry. Archetype is a semantic object or species name, never a catalog lookup. Capture viewpoint, silhouette, anatomy, construction, materials, focal details, and motion explicitly. Preserve unusual requirements even when unsupported.",
   "Use the optional unit name to group related assets when the brief identifies a shared character, environment or delivery unit. Set frameCount only when the user explicitly specifies an exact count for an individual clip or the same count per variant. Leave it unset when the artist can decide. An assembled effect sequence is the sum of the authored stages, so do not copy its total into each stage.",
   "Use direction-action keys such as n-walk to mark optional or explicitly omitted combinations. Keep a requested combination in the inventory even if the engine lacks it; the compiler marks availability.",
