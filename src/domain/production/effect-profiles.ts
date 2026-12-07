@@ -22,7 +22,11 @@ export function compileEffectVariants(production: EffectProduction, input: {
   directions: readonly string[];
 }, locale: "zh-CN" | "en") {
   const profile = effectProfiles[production];
+  const single = input.variants.length === 1 ? input.variants[0] : undefined;
+  const stageAlias = profile.stages.length === 1 && single && !single.effectStage && !EffectStage.safeParse(single.key).success
+    ? single : undefined;
   const overrides = new Map(input.variants.map(variant => [variant.effectStage ?? EffectStage.safeParse(variant.key).data, variant]));
+  if (stageAlias) overrides.set(profile.stages[0], stageAlias);
   const labels = locale === "zh-CN" ? 0 : 1;
   const rows = EffectStage.options.map(stage => {
     const override = overrides.get(stage);
@@ -34,7 +38,7 @@ export function compileEffectVariants(production: EffectProduction, input: {
       requirement: supported ? override?.requirement ?? "required" : "excluded" as const,
     };
   });
-  const extras = input.variants.filter(variant => !variant.effectStage && !EffectStage.safeParse(variant.key).success);
+  const extras = input.variants.filter(variant => variant !== stageAlias && !variant.effectStage && !EffectStage.safeParse(variant.key).success);
   const leaves: Array<{ variant: AssetSpec["variant"]; requirement: (typeof rows)[number]["requirement"] }> =
     [...rows, ...extras.map(({ requirement, ...variant }) => ({ variant, requirement }))];
   const compiled = leaves.filter(row => row.requirement === "required" && row.variant.effectStage);

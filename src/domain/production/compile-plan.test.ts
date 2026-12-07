@@ -55,3 +55,12 @@ test("honors explicit NPC idle playback while preserving the default static idle
   expect(makePlan([{ ...npc, variants: [{ ...idle, playback: "loop" }] }]).slots[0]?.spec)
     .toMatchObject({ form: "clip", variant: { action: "idle", playback: "loop" } });
 });
+
+test("a named single-stage effect compiles to one stable deliverable", () => {
+  for (const [production, key, stage] of [["hit-effect", "harvest", "impact"], ["particle-effect", "pollinate", "sustain"]]) {
+    const effect = { key: "farm-action", name: "Farm action", profile: "effect", production, description: "A farm action", size: 64 };
+    const original = makePlan([effect]).slots.find(slot => slot.requirement === "required");
+    const named = makePlan([{ ...effect, variants: [{ key, label: "Original action" }] }]).slots.filter(slot => slot.requirement === "required");
+    expect(named.map(slot => [slot.id, slot.spec.variant.effectStage, slot.digest])).toEqual([[`farm-action:${stage}`, stage, original?.digest]]);
+  }
+});
