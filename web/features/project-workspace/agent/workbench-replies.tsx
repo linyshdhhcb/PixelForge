@@ -14,7 +14,9 @@ export function WorkbenchReplies() {
   const [savedActivity, setSavedActivity] = useState<string>();
   const [record, setRecord] = useState<{ scope: string; value: AgentReplySnapshot }>();
   const batch = search.get("batchId") ?? summary?.batch?.id;
-  const run = search.get("runId") ?? (!batch ? summary?.jobs[0]?.id : undefined);
+  const current = summary?.wholeProject
+    ? summary.jobs.findLast(job => job.state === "running") ?? summary.jobs.at(-1) : summary?.jobs[0];
+  const run = search.get("runId") ?? (!batch ? current?.id : undefined);
   const plan = search.get("planId") ?? (!batch && !run ? summary?.plan?.planId : undefined);
   const activity = planning?.activityId ?? savedActivity;
   const params = new URLSearchParams();

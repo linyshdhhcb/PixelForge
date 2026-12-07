@@ -206,6 +206,51 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   await expect(frame).toHaveAttribute("aria-valuetext", "1 / 5");
 });
 
+test("自动拆批项目默认汇总全部产物，仍可查看单独批次", async ({ page }) => {
+  await mockStudioApi(page);
+  const root = "/studio/projects/" + recentProject.id;
+  const names = ["早期批次·青玉", "中间批次·铜牌", "最后批次·竹篮"];
+  const variants: Variant[] = names.map((name, i) => {
+    const id = `release-${i + 1}`;
+    const slot = { ...plan.slots[0]!, id, spec: { ...plan.slots[0]!.spec, key: id, name } };
+    const artifact = { assetId: `ast_${id}`, revisionId: `rev_${id}`, fileId: `fil_${id}`, title: name,
+      sha256: "a".repeat(64), bytes: 96, width: 32, height: 32 };
+    return { id, planId: `apn_${id}`, batchId: `bat_${id}`, slot, status: "passed", artifact,
+      originalRevisionId: artifact.revisionId, hasCandidate: false, automatic: false, runId: null, error: null };
+  });
+  const batches = variants.map(item => ({ id: item.batchId!, createdAt: recentProject.lastActivityAt, state: "succeeded", count: 1,
+    planIds: [item.planId] })).reverse();
+  await page.route("**/generation/workspace-summary?*", route => {
+    const selected = new URL(route.request().url()).searchParams.get("batchId");
+    const batch = batches.find(item => item.id === selected);
+    const visible = batch ? variants.filter(item => item.batchId === batch.id) : variants;
+    const totals = { planned: visible.length, generated: visible.length, passed: visible.length, pending: 0, failed: 0 };
+    return route.fulfill({ json: fixtureSummary(recentProject, { wholeProject: !batch, batches, variants: visible, next: "delivery",
+      batch: batch ? { ...batch, traceId: "a".repeat(32), error: null, reservedModelRuns: 1, reservedBytes: 1024, chunkCount: 1 } : null,
+      projectInventory: { autoRun: true, expected: 3, planned: 3, generated: 3, accepted: 0, blocked: 0, rework: 0 },
+      libraryAssetCount: 3, totals, groups: [{ id: "prop", ...totals, fileIds: [] }] }) });
+  });
+  await page.goto(root + "/overview");
+  const breakdown = page.getByRole("link").filter({ hasText: /3 个变体/ });
+  await expect(breakdown).toContainText(names[0]!);
+  await breakdown.click();
+  await expect(page).toHaveURL(/\/review\?profile=prop$/);
+  const review = page.locator(".pw-review-list");
+  for (const name of names) await expect(review.getByText(name, { exact: true })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "项目导航" });
+  await tabs.getByRole("link", { name: "交付", exact: true }).click();
+  await expect(page.locator(".pw-export-selection strong")).toHaveText("3");
+  await tabs.getByRole("link", { name: "生产", exact: true }).click();
+  await expect(page.getByRole("progressbar", { name: "整项目已生成素材" })).toHaveAttribute("value", "3");
+  const batchPicker = page.getByRole("combobox", { name: "生产批次" });
+  await batchPicker.selectOption(batches[0]!.id);
+  await expect(page).toHaveURL(/batchId=bat_release-3$/);
+  await expect(page.getByRole("progressbar", { name: "当前批次已生成变体" })).toHaveAttribute("value", "1");
+  await batchPicker.selectOption("");
+  await expect(page.getByRole("progressbar", { name: "整项目已生成素材" })).toHaveAttribute("value", "3");
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+});
+
 test("并行生产同时显示两个阶段和依赖，刷新后仍可筛选", async ({page}, info) => {
   await mockStudioApi(page);
   const totals = { planned:3,generated:0,passed:0,pending:0,failed:0 };

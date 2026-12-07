@@ -13,7 +13,7 @@ export type Batch = { execution?: ExecutionTiming; retryableJobIds?: string[]; c
   reservedModelRuns: number; reservedBytes: number; chunkCount: number };
 export type Variant = {
   id: string; planId: string; slot: PlanSlot; status: string; artifact: SlotOutput | null;
-  stage?: string | null; waitingFor?: string | null;
+  stage?: string | null; waitingFor?: string | null; batchId?: string;
   originalRevisionId: string | null; hasCandidate: boolean; editing?: boolean; automatic: boolean; runId: string | null; error: unknown;
 };
 export type WorkspaceSummary = {
@@ -29,6 +29,9 @@ export type WorkspaceSummary = {
   production?: { running: number; waiting: number };
   totals: Counts;
   projectInventory?: (ReleaseCounts & { autoRun: boolean }) | null;
+  wholeProject?: boolean;
+  projectBrief?: string | null;
+  projectExecution?: ExecutionTiming | null;
   libraryAssetCount?: number;
   retryBudget?: RetryBudget | null;
   events: { seq: number; kind: string; slotId: string | null; createdAt: string }[];

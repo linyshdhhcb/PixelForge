@@ -15,16 +15,18 @@ export function Overview() {
     review: t("继续验收", "Continue review"), delivery: t("查看交付", "View delivery"),
   }[summary.next];
   const plan = summary.plan ?? summary.latest;
-  const description = plan?.plan.intent.summary;
+  const description = summary.wholeProject ? null : plan?.plan.intent.summary;
   const localized = description && (locale === "zh-CN" ? /\p{Script=Han}/u.test(description) : !/\p{Script=Han}/u.test(description));
-  const brief = summary.latest?.prompt && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
+  const brief = summary.wholeProject ? summary.projectBrief
+    : summary.latest?.prompt && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
   const cover = summary.coverFileId ? media(projectId, summary.coverFileId) : artwork + "river-workshop.webp";
   const inventory = summary.projectInventory;
   const projectState = inventory ? (inventory.accepted === inventory.expected ? "ready"
     : inventory.generated >= inventory.expected ? "generated"
       : inventory.autoRun || summary.running ? "running" : "paused")
     : (summary.batch?.state ?? (summary.running ? "running" : summary.totals.pending ? "pending" : summary.next === "delivery" ? "ready" : "draft"));
-  const scope = summary.batch ? t("当前批次", "Selected batch") : t("当前计划", "Selected plan");
+  const scope = summary.wholeProject ? t("整个项目", "Entire project")
+    : summary.batch ? t("当前批次", "Selected batch") : t("当前计划", "Selected plan");
 
   return <>
     <header className="pw-hero">
@@ -44,10 +46,12 @@ export function Overview() {
       </div>
     </header>
     <Panel title={t("Agent 理解的目标", "Agent’s understanding")} icon="sparkles" className="pw-intent-panel">
-      <p>{localized ? description : plan
+      <p>{summary.wholeProject && inventory ? t(`发布清单包含 ${inventory.expected} 项素材，已规划 ${inventory.planned} 项。`,
+        `The release lists ${inventory.expected} assets, with ${inventory.planned} planned.`) : localized ? description : plan
         ? t("当前计划已将需求转换为可执行的资产规格和变体。", "The current plan translates the brief into asset specifications and variants.")
         : t("提交需求后，Agent 会在这里归纳目标并规划资产。", "Once you submit a brief, the Agent will summarize the goals and plan the assets here.")}</p>
-      {brief && <details className="pw-secondary-disclosure"><summary>{t("查看原始需求", "View original brief")}</summary><p>{brief}</p></details>}
+      {brief && <details className="pw-secondary-disclosure"><summary>{summary.wholeProject ? t("查看项目需求", "View project brief")
+        : t("查看原始需求", "View original brief")}</summary><p>{brief}</p></details>}
     </Panel>
     <Panel title={t("资产构成", "Asset breakdown")} description={summary.groups.length ? scope : undefined} icon="layers"
       aside={summary.libraryAssetCount ? <Link className="outline" href={"/library?" + new URLSearchParams({ project: projectId })}>
@@ -58,12 +62,13 @@ export function Overview() {
         const representative = variants.find(item => item.artifact)?.artifact;
         const names = [...new Set(variants.map(item => item.slot.spec.name))];
         const filters = new URLSearchParams([...query, ["profile", group.id]]);
-        return <li key={group.id} data-profile={group.id}><Link href={projectLink(projectId, "scope", filters)}>
+        const target = summary.wholeProject && representative ? "review" : "scope";
+        return <li key={group.id} data-profile={group.id}><Link href={projectLink(projectId, target, filters)}>
           <div className="pw-domain-art" aria-hidden="true">{representative?.preview?.kind === "animation"
             ? <FrameStrip artifact={representative} count={3} sampleAcrossClip /> : <Thumb fileId={representative?.fileId} icon={profileIcon(group.id)} />}</div>
           <div className="pw-domain-caption"><Icon name={profileIcon(group.id)} /><strong>{profileLabel(group.id, t)}</strong>
             <small>{group.planned} {t("个变体", "variants")}</small></div>
-          {!!names.length && <p>{names.join(" · ")}</p>}
+          {!!names.length && <p>{names.slice(0, 3).join(" · ")}{names.length > 3 && t(` 等 ${names.length} 项`, ` and ${names.length - 3} more`)}</p>}
         </Link></li>;
       })}</ul> : <Empty message={t("项目还没有资产计划。", "This project has no asset plan yet.")} />}
     </Panel>

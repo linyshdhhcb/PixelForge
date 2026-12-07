@@ -53,6 +53,7 @@ export function useProjectQuery() {
 }
 
 export function scopeQuery(summary: WorkspaceSummary | null) {
+  if (summary?.wholeProject) return new URLSearchParams();
   return new URLSearchParams(summary?.batch ? { batchId: summary.batch.id }
     : summary?.jobs[0] ? { runId: summary.jobs[0].id } : undefined);
 }

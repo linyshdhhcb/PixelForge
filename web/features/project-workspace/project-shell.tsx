@@ -112,7 +112,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     if (plan && (page === "scope" || page === "style" || page === "agent")) query.set("planId", plan);
     if (page === "agent" && !agentView) {
       if (section) query.set("workflow", section);
-      if (!batch && !run && !plan) {
+      if (!batch && !run && !plan && !summary?.wholeProject) {
         if (summary?.batch) query.set("batchId", summary.batch.id);
         else if (summary?.jobs[0]) query.set("runId", summary.jobs[0].id);
       }
