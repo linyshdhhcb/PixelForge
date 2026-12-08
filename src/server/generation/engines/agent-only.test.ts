@@ -20,7 +20,7 @@ test("new runs and the worker refuse preset and outdated generation paths", asyn
     const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Potion", locale: "en" }), {
       summary: "Potion", assets: [{ key: "bottle", name: "Bottle", profile: "prop", archetype: "potion", description: "A twisted vial", size: 32 }],
     });
-    expect(plan.slots[0]?.engine?.version).toBe(agentArtEngine.version);
+    expect(plan.slots[0]?.engine?.version).toBe("pixelbolt/0.23.0+agent-art.3");
     const legacyChoice = { ...plan.slots[0]!.engine!, version: "pixelbolt/0.23.0+art.2" };
     const legacyPlan = { ...plan, slots: [{ ...plan.slots[0]!, engine: legacyChoice, engineCandidates: [legacyChoice] }] };
     studio.db.run("UPDATE asset_plans SET plan_json = :plan WHERE id = :id", { id: planId, plan: JSON.stringify(legacyPlan) });

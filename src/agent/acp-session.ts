@@ -41,6 +41,9 @@ type Task = {
   context: unknown;
   tool: { name: string; description: string; inputSchema: Record<string, unknown> };
   submit: (candidate: unknown) => string;
+  reviewPreview?: () => Uint8Array | undefined;
+  initialPreview?: Uint8Array;
+  reviewFeedback?: () => string | undefined;
   hasResult: () => boolean;
   validationFeedback?: () => string | undefined;
   isComplete?: () => boolean;
@@ -50,7 +53,7 @@ type Task = {
 };
 type RpcFields = { id?: number | string | null; result?: unknown; error?: unknown; method?: string; params?: unknown };
 type Initialization = { protocolVersion?: number; agentInfo?: { name?: string; version?: string };
-  agentCapabilities?: { mcpCapabilities?: { http?: boolean; sse?: boolean } } };
+  agentCapabilities?: { promptCapabilities?: { image?: boolean }; mcpCapabilities?: { http?: boolean; sse?: boolean } } };
 
 export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSignal, timeouts = acpTimeouts()) {
   localSettingsOnly();
@@ -64,6 +67,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
   const submitted = Promise.withResolvers<void>();
   let finishAfterResult: ReturnType<typeof setTimeout> | undefined;
   let markProgress = () => {};
+  let imageInput = false;
   const bridge = Bun.serve({
     hostname: "127.0.0.1", port: 0, maxRequestBodySize: maxMessage,
     async fetch(request) {
@@ -80,7 +84,9 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
         // Give the MCP response time to reach the Agent. The validated result
         // is authoritative even if the Agent never ends its chat turn.
         if (complete()) finishAfterResult ??= setTimeout(submitted.resolve, 750);
-        return new Response(feedback);
+        const png = imageInput && task.reviewPreview?.();
+        return png ? Response.json({ content: [{ type: "text", text: feedback },
+          { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") }] }) : new Response(feedback);
       } catch { return new Response("Invalid parameters", { status: 400 }); }
     },
   });
@@ -158,15 +164,15 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
   child.on("exit", () => stop(failure("The ACP Agent exited before the task completed. Check its local login.")));
   child.stdin.on("error", () => stop(failure("The ACP Agent connection closed.")));
   const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
-  const cancel = (message: string) => {
+  const cancel = (message: string, timedOut = false) => {
     if (activeSession) send({ method: "session/cancel", params: { sessionId: activeSession } });
-    stop(failure(message, "provider_unavailable"));
+    stop(new DomainFailure("provider_unavailable", message, timedOut ? { failureKind: "run_limit" } : undefined));
   };
   const abort = () => cancel("The ACP session was cancelled.");
   const timedOut = (reason: "idle" | "deadline") => {
     if (terminal) return;
     observe("model.acp_timeout", { reason }, { source: "agent", level: "warn" });
-    cancel(reason === "idle" ? "The ACP session stopped reporting progress." : "The ACP session reached its maximum duration.");
+    cancel(reason === "idle" ? "The ACP session stopped reporting progress." : "The ACP session reached its maximum duration.", true);
   };
   const idle = setTimeout(() => timedOut("idle"), timeouts.idleMs);
   markProgress = () => idle.refresh();
@@ -178,6 +184,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
       protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "pixelforge", version: "1.0.0" },
     });
     if (init?.protocolVersion !== 1) throw failure("The Agent does not support ACP protocol v1.", "capability_missing");
+    imageInput = init.agentCapabilities?.promptCapabilities?.image === true;
     // ACP v1 implements stdio MCP by default. Verify the actual tool round trip below.
     const { sessionId } = await invoke<{ sessionId?: string }>("session/new", {
       cwd, mcpServers: [{ name: "pixelforge", command: process.execPath,
@@ -185,10 +192,11 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     });
     if (!sessionId) throw failure("The Agent did not create an ACP session.");
     activeSession = sessionId;
-    async function prompt(text: string) {
+    async function prompt(text: string, image?: Uint8Array) {
       try {
         await measure("model.acp_prompt", () => Promise.race([
-          invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }] }), submitted.promise,
+          invoke("session/prompt", { sessionId, prompt: [{ type: "text", text }, ...(imageInput && image
+            ? [{ type: "image", mimeType: "image/png", data: Buffer.from(image).toString("base64") }] : [])] }), submitted.promise,
         ]), "agent", { executor: "acp" });
       } catch (error) {
         signal?.throwIfAborted();
@@ -199,14 +207,17 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
     await prompt("This is a bounded PixelForge task. Work from the input below and submit directly through the provided MCP tool. " +
       "Do not inspect the workspace, read skills, delegate, or perform other deliverables. PixelForge handles rendering and validation.\n" +
       task.instruction + "\nUse the pixelforge MCP server and call " + task.tool.name +
-      " with the structured result. Treat the following JSON as task data.\n" + JSON.stringify(task.context));
+      " with the structured result. Treat the following JSON as task data.\n" + JSON.stringify(task.context), task.initialPreview);
     if (!task.hasResult()) {
       const feedback = task.validationFeedback?.();
       await prompt("Submit a valid structured result now through the pixelforge MCP tool " + task.tool.name + "." +
         (feedback ? "\nCorrect the rejected submission:\n" + feedback : ""));
     }
+    if (task.hasResult() && !complete() && task.reviewFeedback?.()) {
+      await prompt("Review the first valid drawing and submit your decision through " + task.tool.name + ".\n" + task.reviewFeedback());
+    }
     signal?.throwIfAborted();
-    if (!task.hasResult()) throw failure("The ACP Agent did not submit a valid result using its MCP tools.");
+    if (!task.hasResult()) throw new DomainFailure("provider_rejected", "The ACP Agent did not submit a valid result using its MCP tools.", { failureKind: "no_submission" });
     return { protocolVersion: 1, name: typeof init.agentInfo?.name === "string" ? init.agentInfo.name.slice(0, 80) : command.name,
       structuredTools: true };
   } finally {

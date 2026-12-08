@@ -5,6 +5,7 @@ import path from "node:path";
 import { ErrorCode, JobKind, JobStage, JobState } from "@/contracts/job";
 import { tracePattern, type Diagnostics, type EventFields, type LogFilter, type Observation, type ObservationPage, type TimingSummary } from "@/contracts/observability";
 import type { Db, Params } from "./db/connection";
+import { diagnosticPath, drawingReasons, submissionFailures } from "@/contracts/submission-diagnostics";
 import { DomainFailure } from "./errors";
 import { type Clock, iso } from "./util";
 
@@ -13,7 +14,7 @@ const names = [
   "release.group_failed", "release.group_requeued", "release.art_reviewed", "release.export_queued",
   "project.renamed", "project.deleted", "project.cleanup_failed", "workspace.summary",
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.animation_required", "plan.compile", "plan.recompiled", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
-  "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
+  "model.submission_rejected", "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
@@ -26,7 +27,7 @@ type Source = Observation["source"];
 type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
-const numbers = new Set(["httpStatus", "modelRuns", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
+const numbers = new Set(["draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
   "turns", "attempt", "queueMs", "executionDurationMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "blocked", "failed", "peak"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled", "groupSkills", "artReferences"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
@@ -36,6 +37,10 @@ const errors = new Set([
   "unsupported_media", "storage_full", "cancelled", "rate_limited", "invalid_log_filter", "method_not_allowed",
 ]);
 const enumFields: Record<string, Set<string>> = {
+  failureKind: new Set(submissionFailures),
+  drawingReason: new Set(drawingReasons),
+  issueCode: new Set(["custom", "invalid_type", "invalid_union", "invalid_value", "invalid_format", "unrecognized_keys", "too_big", "too_small",
+    "not_multiple_of", "invalid_key", "invalid_element", "tool_schema", "malformed_arguments", "truncated_arguments"]),
   method: new Set(["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"]),
   kind: new Set(JobKind.options),
   outcome: codes,
@@ -55,6 +60,7 @@ function sanitize(input: Attributes): Observation["attributes"] {
     else if (flags.has(key) && typeof value === "boolean") output[key] = value;
     else if (typeof value === "string") {
       if (Object.hasOwn(enumFields, key) && enumFields[key]?.has(value)) output[key] = value;
+      else if (key === "issuePath") output[key] = diagnosticPath(value.split("."));
       else if (key === "code") output[key] = "unknown";
       else if (key === "route" && /^\/api\/v1(?:\/[a-zA-Z0-9_:-]+)*$/.test(value) && value.length <= 128) output[key] = value;
       else if (["modelFingerprint", "sha256"].includes(key) && /^[0-9a-f]{64}$/.test(value)) output[key] = value;
@@ -249,9 +255,10 @@ export async function measure<T>(name: EventName, operation: () => Promise<T> | 
     observe(name, { ...attributes, outcome: "ok" }, { source, durationMs: elapsedMs(start) });
     return result;
   } catch (error) {
-    const providerStatus = error instanceof DomainFailure ? error.details?.providerStatus : undefined;
+    const diagnostic = error instanceof DomainFailure ? error.details : undefined;
     const aborted = error instanceof Error && (error.name === "AbortError" || error.name === "StaleAttemptError");
-    observe(name, { ...attributes, outcome: aborted ? "aborted" : "failed", code: errorCode(error), providerStatus },
+    observe(name, { ...attributes, outcome: aborted ? "aborted" : "failed", code: errorCode(error), providerStatus: diagnostic?.providerStatus,
+      failureKind: diagnostic?.failureKind, submissionAttempts: diagnostic?.submissionAttempts },
       { level: aborted ? "warn" : "error", source, durationMs: elapsedMs(start) });
     throw error;
   }

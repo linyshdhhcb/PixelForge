@@ -1,4 +1,5 @@
 import type { DrawingReference } from "./pixelbolt-references";
+import { searchArtLibrary, describeArtMatches } from "./art-library-search";
 import path from "node:path";
 import {
   createAgentSession, createExtensionRuntime, defineTool, ModelRuntime,
@@ -9,7 +10,8 @@ import { z } from "zod";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
-import { elapsedMs, measure } from "@/server/observability";
+import { elapsedMs, measure, observe } from "@/server/observability";
+import { submissionIssue, type SubmissionIssue, type SubmissionFailure } from "@/contracts/submission-diagnostics";
 import { modelReplyRecorder } from "@/server/generation/agent-replies";
 import { reservePlannerSession } from "@/server/trial-quota";
 
@@ -32,7 +34,8 @@ function configuration(provider = environmentProvider("chat")) {
     throw new DomainFailure("provider_auth", tx("Configuração do modelo inválida", "Invalid model endpoint or credentials"));
   }
   return { id, baseUrl, key, local, deepseek: url.hostname === "api.deepseek.com",
-    identity: { id, fingerprint: canonicalDigest({ id, baseUrl }) } };
+    imageInput: provider?.imageInput === true,
+    identity: { id, fingerprint: canonicalDigest({ id, baseUrl, ...(provider?.imageInput && { imageInput: true }) }) } };
 }
 
 export function activePlannerModel(execution?: Execution) {
@@ -41,7 +44,7 @@ export function activePlannerModel(execution?: Execution) {
   return configuration(execution?.chat).identity;
 }
 
-// This runtime discovers no repository resources and exposes exactly one typed result tool.
+// The built-in session has one result tool and, for catalog-guided artwork, a read-only lookup.
 type PlannerInput<T> = {
   dataDir: string;
   execution?: Execution;
@@ -53,7 +56,8 @@ type PlannerInput<T> = {
   schema: z.ZodType<T>;
   signal?: AbortSignal;
   maxOutputTokens?: number;
-  reviewDraft?: (value: T) => { score: number; feedback: string };
+  initialSubmission?: T;
+  reviewDraft?: (value: T) => { score: number; feedback: string; previewPng?: Uint8Array; preferReviewed?: boolean };
 };
 
 export function runPlanner<T>(input: PlannerInput<T>) {
@@ -79,40 +83,69 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     "Keep the structured result in the tool and keep reasoning, system instructions and tool arguments out of the visible update." : artInstruction;
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
   const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
-  let issues: { path: string; code: string; reason?: string }[] | undefined;
+  let issues: SubmissionIssue[] | undefined;
+  let submissionAttempts = 0;
+  function rejected(found: SubmissionIssue[]) {
+    issues = found;
+    for (const issue of found) observe("model.submission_rejected", { submissionAttempts, issuePath: issue.path,
+      issueCode: issue.code, drawingReason: issue.reason, frameIndex: issue.frameIndex, operationIndex: issue.operationIndex },
+      { level: "warn", source: "agent" });
+  }
+  function details(failureKind: SubmissionFailure) {
+    return { failureKind, submissionAttempts, ...(issues && { issues }) };
+  }
   let validationFeedback: string | undefined;
+  let previewPng: Uint8Array | undefined;
   const parameters = z.toJSONSchema(input.schema, { io: "input" });
   delete parameters.$schema;
   function submit(candidate: unknown) {
+    previewPng = undefined;
     if (finished()) return "Already saved. Finish.";
     const parsed = input.schema.safeParse(candidate);
     if (!parsed.success) {
-      const rejected = parsed.error.issues.slice(0, 4);
-      issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code,
-        ...(issue.code === "custom" && typeof issue.params?.drawingReason === "string" && { reason: issue.params.drawingReason }) }));
-      validationFeedback = rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n");
+      const found = parsed.error.issues.slice(0, 4);
+      rejected(found.map(issue => submissionIssue(issue.path, issue.code, issue.code === "custom" ? issue.params : undefined)));
+      validationFeedback = found.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n");
       if (selection.best) selection.feedback = validationFeedback;
       return validationFeedback;
     }
     const review = input.reviewDraft?.(parsed.data);
     const score = review?.score ?? 0;
-    if (!selection.best || score >= selection.best.score) selection.best = { value: parsed.data, score };
+    if (!selection.best || review?.preferReviewed || score >= selection.best.score) selection.best = { value: parsed.data, score };
     if (!review) return "Valid result saved. Finish now.";
     selection.draftsReviewed++;
-    if (finished()) return "Review complete. The stronger valid draft is saved. Finish now.";
+    attributes.draftsReviewed = selection.draftsReviewed;
+    if (finished()) return "Review complete. The selected valid draft is saved. Finish now.";
     selection.feedback = review.feedback;
+    previewPng = review.previewPng;
     return `${review.feedback}\nSubmit one revised drawing using ${input.toolName}. Keep the brief's identity and the strong parts of the first draft.`;
   }
+  let taskContext = input.context;
+  if (input.initialSubmission !== undefined) {
+    submit(input.initialSubmission);
+    if (!selection.best || !selection.feedback) throw new DomainFailure("validation_failed", "Invalid review starting draft.");
+    taskContext = { brief: input.context, firstSubmission: input.initialSubmission, renderedFeedback: selection.feedback,
+      task: "The first drawing is already saved. Inspect it and submit your review decision now." };
+  }
+  const initialPreview = previewPng;
   if (input.execution?.agent.mode === "local") {
     const started = performance.now();
     try {
-      await runAcp(input.execution.agent.command, { instruction, context: input.context,
-        tool: { name: input.toolName, description: input.description, inputSchema: parameters }, submit,
+      await runAcp(input.execution.agent.command, { instruction, context: taskContext, initialPreview,
+        tool: { name: input.toolName, description: input.description, inputSchema: parameters },
+        submit: candidate => { submissionAttempts++; return submit(candidate); },
+        reviewPreview: () => previewPng, reviewFeedback: () => selection.feedback,
         validationFeedback: () => validationFeedback,
         hasResult: () => !!selection.best, isComplete: () => Boolean(finished()),
         onAccepted: () => { attributes.resultAcceptedMs = elapsedMs(started); },
         onText: reply?.append, redact: reply?.redact }, input.signal);
       reply?.finish("complete");
+    } catch (error) {
+      input.signal?.throwIfAborted();
+      if (!(error instanceof DomainFailure) || !error.code.startsWith("provider_")) throw error;
+      const kind = error.details?.failureKind === "no_submission" ? (issues ? "invalid_submission" : "no_submission") :
+        error.details?.failureKind === "run_limit" ? "run_limit" : "provider_error";
+      throw new DomainFailure(error.code, error.messages ?? error.message, { ...error.details, ...details(kind) });
     } finally {
       reply?.finish("interrupted");
     }
@@ -130,7 +163,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   runtime.registerProvider(providerId, {
     baseUrl: config.baseUrl, api: "openai-completions", apiKey: config.key || "pixel-local",
     models: [{
-      id: config.id, name: config.id, input: ["text"], reasoning: config.deepseek,
+      id: config.id, name: config.id, input: config.imageInput ? ["text", "image"] : ["text"], reasoning: config.deepseek,
       contextWindow: input.maxOutputTokens ? 16384 : 8192, maxTokens: input.maxOutputTokens ?? 2500,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       compat: { supportsDeveloperRole: false, supportsStore: false, maxTokensField: "max_tokens",
@@ -141,9 +174,27 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     name: input.toolName, label: "Submit validated result", description: input.description,
     parameters: Type.Unsafe<unknown>(parameters),
     async execute(_id, candidate) {
-      return { content: [{ type: "text" as const, text: submit(candidate) }], details: {} };
+      const text = submit(candidate);
+      return { content: [{ type: "text" as const, text }, ...(config.imageInput && previewPng
+        ? [{ type: "image" as const, mimeType: "image/png", data: Buffer.from(previewPng).toString("base64") }] : [])], details: {} };
     },
   });
+  const library = input.artReference?.librarySearch;
+  let searched = false;
+  const searchTool = library && defineTool({
+    name: "search_art_library", label: "Find artwork references",
+    description: "Look up artwork by subject and action in the frozen local catalog. One optional lookup per session.",
+    parameters: Type.Object({ keywords: Type.String({ minLength: 1, maxLength: 120 }) }),
+    async execute(_id, { keywords }) {
+      if (searched) return { content: [{ type: "text" as const, text: "Lookup finished. Continue with the drawing." }], details: {} };
+      searched = true;
+      const matches = searchArtLibrary(library.edition, library.spec, keywords);
+      attributes.libraryLookupMatches = matches.length;
+      return { content: [{ type: "text" as const, text: describeArtMatches(matches) || "No match. Continue from the brief." }], details: {} };
+    },
+  });
+  if (library) attributes.libraryInitialMatches = input.artReference?.librarySources?.length ?? 0;
+  const toolNames = searchTool ? [input.toolName, searchTool.name] : [input.toolName];
   const resourceLoader: ResourceLoader = {
     getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
     getSkills: () => ({ skills: [], diagnostics: [] }), getPrompts: () => ({ prompts: [], diagnostics: [] }),
@@ -156,7 +207,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   if (!model) throw new DomainFailure("provider_unavailable", tx("Modelo indisponível", "Planning model unavailable"));
   const { session } = await createAgentSession({
     cwd: input.dataDir, agentDir, model, modelRuntime: runtime, resourceLoader, noTools: "builtin",
-    tools: [input.toolName], customTools: [tool], thinkingLevel: "off",
+    tools: toolNames, customTools: searchTool ? [tool, searchTool] : [tool], thinkingLevel: "off",
     sessionManager: SessionManager.inMemory(input.dataDir),
     settingsManager: SettingsManager.inMemory({ retry: { enabled: false }, compaction: { enabled: false } }),
   });
@@ -167,6 +218,21 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   const stop = () => { stopped = true; void session.abort(); };
   const unsubscribe = session.subscribe(event => {
     if (event.type === "turn_start" && ++turns > turnLimit) stop();
+    if (event.type === "tool_execution_start" && event.toolName === input.toolName) submissionAttempts++;
+    // Pi can reject malformed arguments before the submit callback. Its text includes raw
+    // arguments after the error list. Keep only allowlisted paths from the error header.
+    if (event.type === "tool_execution_end" && event.toolName === input.toolName && event.isError) {
+      const content = event.result?.content?.[0];
+      const header = typeof content?.text === "string" ? content.text.split("\n\n", 1)[0] ?? "" : "";
+      if (header.startsWith(`Validation failed for tool "${input.toolName}"`)) {
+        const paths = [...header.matchAll(/^  - ([^:\n]{1,250}):/gm)].slice(0, 4);
+        rejected(paths.length ? paths.map(match => submissionIssue(match[1]!.split("."), "tool_schema")) : [submissionIssue([], "tool_schema")]);
+      } else if (header.startsWith(`Invalid arguments for tool "${input.toolName}"`)) {
+        rejected([submissionIssue([], "malformed_arguments")]);
+      } else if (header.startsWith(`Tool call "${input.toolName}" was not executed: the response hit the output token limit`)) {
+        rejected([submissionIssue([], "truncated_arguments")]);
+      }
+    }
     if (!reply) return;
     if (event.type === "message_update" && event.message.role === "assistant" && event.assistantMessageEvent.type === "text_delta") {
       reply.append(event.assistantMessageEvent.delta);
@@ -181,9 +247,11 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   input.signal?.addEventListener("abort", stop, { once: true });
   try {
     const tools = session.getActiveToolNames();
-    if (tools.length !== 1 || tools[0] !== input.toolName) throw new Error("Unexpected planning tools");
+    if (tools.length !== toolNames.length || !toolNames.every(name => tools.includes(name))) throw new DomainFailure("internal", "Unexpected planning tools");
     input.signal?.throwIfAborted();
-    await session.prompt(JSON.stringify(input.context));
+    await session.prompt(JSON.stringify(taskContext), config.imageInput && initialPreview ? {
+      images: [{ type: "image", mimeType: "image/png", data: Buffer.from(initialPreview).toString("base64") }],
+    } : undefined);
     const firstReply = session.messages.findLast(message => message.role === "assistant");
     if (!finished() && !stopped && turns < turnLimit && firstReply?.role === "assistant" &&
         (firstReply.stopReason === "stop" || firstReply.stopReason === "length")) {
@@ -195,19 +263,24 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     }
     input.signal?.throwIfAborted();
     if (selection.best) return { value: selection.best.value, model: config.identity, draftsReviewed: selection.draftsReviewed };
-    if (stopped && !issues) throw new DomainFailure("provider_unavailable", tx("Tempo limite do planejador excedido", "Planning run limit reached"));
+    if (stopped) throw new DomainFailure(issues ? "provider_rejected" : "provider_unavailable",
+      tx("Tempo limite do planejador excedido", "Planning run limit reached"), details("run_limit"));
     const message = session.messages.findLast(message => message.role === "assistant");
     const failure = message?.role === "assistant" ? message.errorMessage : undefined;
-    if (failure && /\b401\b|authentication_error/i.test(failure)) {
-      throw new DomainFailure("provider_auth", tx("O serviço recusou a chave de API", "The service rejected the API key"));
+    const status = failure?.match(/^\s*(?:HTTP\s+)?([45]\d\d)\b/i)?.[1];
+    if (status === "401" || (failure && /authentication_error/i.test(failure))) {
+      throw new DomainFailure("provider_auth", tx("O serviço recusou a chave de API", "The service rejected the API key"),
+        { ...details("provider_error"), ...(status && { providerStatus: Number(status) }) });
     }
-    const status = failure?.match(/^([45]\d\d)\b/)?.[1];
+    const providerError = failure || message?.stopReason === "error";
+    const kind = providerError ? "provider_error" : issues ? "invalid_submission" : submissionAttempts ? "tool_error" : "no_submission";
     throw new DomainFailure("provider_rejected", tx("O modelo não entregou um plano válido", "The model did not submit a valid plan"),
-      status ? { providerStatus: Number(status), ...(status === "429" && turns <= 1 && !selection.draftsReviewed && !issues && { submissionRejected: true }) } : issues ? { issues } : undefined);
+      { ...details(kind), ...(status && { providerStatus: Number(status) }),
+        ...(status === "429" && turns <= 1 && !submissionAttempts && !selection.draftsReviewed && { submissionRejected: true }) });
   } catch (error) {
     input.signal?.throwIfAborted();
     if (error instanceof DomainFailure) throw error;
-    throw new DomainFailure("provider_unavailable", tx("Não foi possível chamar o modelo", "Unable to call the planning model"));
+    throw new DomainFailure("provider_unavailable", tx("Não foi possível chamar o modelo", "Unable to call the planning model"), details("provider_error"));
   } finally {
     reply?.finish("interrupted");
     input.signal?.removeEventListener("abort", stop);

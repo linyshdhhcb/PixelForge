@@ -1,4 +1,4 @@
-export function reviewPixelDraft(pixels: Uint8Array, size: number) {
+export function reviewPixelDraft(pixels: Uint8Array, size: number, mapWidth = 16) {
   const cells = size * size;
   const visited = new Uint8Array(cells);
   const colors = new Map<string, { rgb: number[]; count: number; symbol: string }>();
@@ -54,7 +54,7 @@ export function reviewPixelDraft(pixels: Uint8Array, size: number) {
   const footprint = Math.max(right - left + 1, bottom - top + 1) / size;
   const score = 100 - Math.min(30, edge * 4) - Math.min(20, detached * 50) - Math.min(8, isolated * 2)
     - Math.max(0, 0.55 - footprint) * 40 - Math.max(0, 75 - contrast) / 5;
-  const step = Math.max(1, Math.ceil(size / 16));
+  const step = Math.max(1, Math.ceil(size / mapWidth));
   const rows: string[] = [];
   for (let y = 0; y < size; y += step) {
     let row = "";

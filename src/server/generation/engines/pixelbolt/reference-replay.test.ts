@@ -3,9 +3,11 @@ import { readFileSync } from "node:fs";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { ArtRecipe, compileArtDrawing } from "@/contracts/pixelbolt-recipe";
 import { drawingReference, previousReferencePack, referencePack } from "@/agent/pixelbolt-references";
+import { curatedReferencePack } from "@/agent/reference-edition";
 import { referenceDrawing } from "@/agent/reference-drawing";
 import { renderAgentAnimation } from "../animation/agent-animation";
 import { createArtDraftReview, renderArt } from "./pixelbolt-art";
+import { describeVisibleStrokes } from "./stroke-visibility";
 
 const archive = new URL("../../../../../resources/pixelbolt-art/comparison/2026-12-08/", import.meta.url);
 function read(caseId: string, name: string) { return readFileSync(new URL(caseId + "/" + name, archive)); }
@@ -20,14 +22,14 @@ test("both official geometry extracts pass the real submission tool on each supp
     expect(Buffer.from(renderArt(original.recipe, original.spec).png)).toEqual(original.png);
     for (const size of [16, 32, 64]) {
       const spec = { ...original.spec, size };
-      const reference = drawingReference(spec, referencePack)!;
+      const reference = drawingReference(spec, curatedReferencePack)!;
       const drawing = referenceDrawing(kind, spec)!;
       expect(reference.instruction).toContain(JSON.stringify(drawing));
       expect(createArtDraftReview(spec, true, reference).schema.safeParse(drawing).success).toBe(true);
       expect(drawing.ops.every(o => /^#[0-9a-f]{6}$/i.test(o.color))).toBe(true);
     }
     const monochrome: AssetSpec = { ...original.spec, palette: { policy: "strict", colors: ["#ffffff"] } };
-    expect(drawingReference(monochrome, referencePack)?.instruction).not.toContain("validated geometry study");
+    expect(drawingReference(monochrome, curatedReferencePack)?.instruction).not.toContain("validated geometry study");
   }
 });
 
@@ -62,6 +64,23 @@ test("saved approved static geometry round-trips through wire operations and kee
     const compiled = compileArtDrawing(session.currentDrawing(valid)!).data!;
     expect(Buffer.from(renderArt({ ...recipe, drawing: compiled }, spec).png)).toEqual(png);
   }
+});
+
+test("stroke feedback identifies the topmost covering operation and retaining a reviewed draft is explicit", () => {
+  const { spec } = specimen("lantern-true");
+  const ops = [
+    { op: "rect" as const, x: 4, y: 4, w: 20, h: 20, color: "#806040" },
+    { op: "rect" as const, x: 9, y: 9, w: 2, h: 2, color: "#eedc80" },
+    { op: "rect" as const, x: 7, y: 7, w: 5, h: 5, color: "#907050" },
+  ];
+  const session = createArtDraftReview(spec, true, undefined, true);
+  expect(describeVisibleStrokes(ops, spec)).toContain("#1 rect #eedc80 9,9,10,10 0/4 top cover #2 (4px)");
+  expect(session.schema.safeParse({ keepOriginal: true }).success).toBe(false);
+  const first = session.schema.parse({ ops });
+  session.reviewDraft(first);
+  expect(session.schema.safeParse({ replacements: [{ index: 23, operation: ops[0] }] }).success).toBe(false);
+  expect(session.schema.safeParse({ keepOriginal: true, ops }).success).toBe(false);
+  expect(session.currentDrawing(session.schema.parse({ keepOriginal: true }))).toEqual(session.currentDrawing(first));
 });
 
 test("replays both wing studies and both ripple pairs against the same motion check used by the planner", () => {

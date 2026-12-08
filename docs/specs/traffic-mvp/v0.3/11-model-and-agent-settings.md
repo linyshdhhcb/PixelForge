@@ -33,9 +33,23 @@
 1. 启动现有 API、Worker 和 Web。首次升级运行 `bun run db:migrate`。
 2. 在 Web 侧栏打开「模型与 Agent」。内置 Agent 使用 Chat 模型。选择本地 Agent 时，可检测本机启动项、从 ACP Registry 安装，或填写自己的命令。测试通过后保存。
 3. 配置 Image 模型后，在首页选择「图像模型（静态位图）」。用户仍先确认资产计划。图像模型进入同一队列、质量检查、预览和下载。
+
+### Chat 和 ACP 共用的静态配方改稿
+
+普通单体静态素材使用 `pixelbolt/0.23.0+agent-art.3`。首稿通过几何校验后，作者收到像素图的文本表示，以及每一笔的范围、最终可见像素数和覆盖它最多的上层笔画。32×32 画布的文本预览逐像素呈现。作者可以提交局部替换、整稿或 `{"keepOriginal":true}`。第二稿同样要通过几何校验；评审选择不再由边距、对比度等技术分数决定。保存的配方中 `originalDrawing` 与 `drawing` 可分别回放首稿和交付稿。仅保住首稿时 `draftsReviewed` 为 1。
+
+文本反馈对所有 Chat 模型和 ACP Agent 可用。兼容图片输入的 Chat 可在设置 API 的 `chat.imageInput` 指定 `true`；使用环境变量配置的 Chat 对应 `PIXELFORGE_CHAT_IMAGE_INPUT=true`。ACP 根据初始化中声明的 `promptCapabilities.image` 接收 PNG。图片来自同一份首稿的本地渲染。多状态按钮、宝箱和动画各自使用独立流程。
+
+跨模型对照可运行 `bun resources/pixelbolt-art/comparison/review-existing.ts 原件目录 --check`，离线校验原图哈希。将最后一个参数换成新的输出目录即使用当前配置的 Chat 或 ACP 进行真实改稿，可能消耗额度。各组输入同一份原件，脚本保存原图哈希、模型标识、有效稿数和改后成品；该对照不注入额外的参考库。
 4. Base URL 填 API 前缀。Chat 接受 OpenAI Chat Completions 兼容服务，Image 接受 OpenAI Images 兼容服务。模型列表为可选能力。图像测试会产生一次实际供应商请求。
 5. 注册表安装当前支持平台兼容、版本固定且无需注入环境变量的 npm 发行项。其他分发类型可在本机自行安装后使用手动命令。Windows 手动配置应使用真实可执行文件，或将脚本路径单独作为 `node` 的参数。
 6. 安装和启动外部程序用于可信的本地工作区。PixelForge 通过 ACP 声明空的文件与终端能力并拒绝权限请求，ACP 程序仍以本机账户权限运行。密钥随工作区持久化加密，`PIXELFORGE_DATA_DIR/.runtime-settings-key` 是恢复设置和未完成任务所需的本机文件。保留旧配置用于既有计划的重试。
+
+## 内置 DeepSeek 的绘图参考
+
+在项目根目录的 `.env` 设置 `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true`，运行 `node scripts/pixelforge.mjs restart` 后提交新任务。使用官方 DeepSeek API 或模型 ID 含独立标识 `deepseek` 的兼容 Chat 服务时，内置 Agent 会在绘图阶段收到与素材匹配的参考。设为 `false` 或省略变量即可关闭。外部 ACP 与独立 Image 使用各自的生成路径。
+
+提交生成任务时会记录参考版本。要比较开关效果，应在切换后提交相同规格的新任务。重试旧任务会沿用原来的选择。不同参考版本及关闭组分别缓存配方和成品。[配置、实验与复验说明](../../../../resources/pixelbolt-art/README.md)
 
 ## 验收记录
 

@@ -37,7 +37,8 @@ export function environmentProvider(kind: "chat" | "image"): Provider | undefine
   const baseUrl = process.env[prefix + "_BASE_URL"]?.trim();
   if (!baseUrl) return undefined;
   const provider = process.env[prefix + "_PROVIDER"]?.trim() || (URL.parse(baseUrl)?.hostname === "api.deepseek.com" ? "DeepSeek" : "OpenAI compatible");
-  return { provider, modelId, baseUrl, apiKey: process.env[prefix + "_API_KEY"]?.trim() || null };
+  return { provider, modelId, baseUrl, apiKey: process.env[prefix + "_API_KEY"]?.trim() || null,
+    ...(kind === "chat" && process.env.PIXELFORGE_CHAT_IMAGE_INPUT === "true" && { imageInput: true }) };
 }
 
 function encryptionKey(studio: RuntimeStore, initialize = false) {
@@ -92,7 +93,8 @@ function current(studio: RuntimeStore) {
 }
 
 export function providerView(provider: Provider, source: ProviderView["source"]): ProviderView {
-  return { provider: provider.provider, baseUrl: provider.baseUrl, modelId: provider.modelId, hasKey: !!provider.apiKey, source };
+  return { provider: provider.provider, baseUrl: provider.baseUrl, modelId: provider.modelId, hasKey: !!provider.apiKey, source,
+    ...(provider.imageInput !== undefined && { imageInput: provider.imageInput }) };
 }
 
 export function readSettings(studio: RuntimeStore): RuntimeSettingsView {
@@ -110,7 +112,8 @@ function resolveProvider(input: Provider, stored?: Provider, environment?: Provi
   const previousUrl = previous && URL.parse(previous.baseUrl)?.href.replace(/\/+$/, "");
   const apiKey = input.apiKey === undefined && previous && previousUrl === baseUrl &&
       previous.provider.toLowerCase() === input.provider.toLowerCase() ? previous.apiKey : input.apiKey;
-  return { provider: input.provider, modelId: input.modelId, baseUrl, apiKey: apiKey ?? null };
+  const imageInput = input.imageInput ?? (previousUrl === baseUrl && previous?.modelId === input.modelId ? previous.imageInput : undefined);
+  return { provider: input.provider, modelId: input.modelId, baseUrl, apiKey: apiKey ?? null, ...(imageInput !== undefined && { imageInput }) };
 }
 
 export function draftProvider(studio: RuntimeStore, kind: "chat" | "image", input?: Provider) {

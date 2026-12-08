@@ -189,7 +189,9 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
           || (error.code === "provider_rejected" && Number(error.details?.providerStatus) >= 500));
         if (ambiguous) {
           const issue = new DomainFailure("submission_uncertain", tx("Resultado da chamada do modelo é incerto", "The model call outcome is uncertain"),
-            { slotId: slot.id, previousCode: error.code });
+            { slotId: slot.id, previousCode: error.code, ...(error.details?.failureKind ? {
+              failureKind: error.details.failureKind, submissionAttempts: error.details.submissionAttempts,
+              providerStatus: error.details.providerStatus, issues: error.details.issues } : {}) });
           throw issue;
         }
         if (modelRuns && error.details?.providerStatus === 429 && error.details?.submissionRejected === true) {

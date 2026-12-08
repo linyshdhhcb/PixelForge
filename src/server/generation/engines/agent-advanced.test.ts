@@ -73,4 +73,17 @@ test("round-trips the generated native rig and changing a downloaded key changes
   key.value = 45;
   expect(value()).not.toBe(before);
   expect(result.preview?.frames.map(frame => frame.durationMs)).toEqual([100, 110, 100]);
+  const sparse = { ...recipe, drawing: { ...recipe.drawing, frames: recipe.drawing.frames.map(({ poses }, i) =>
+    i === 1 ? { poses, ms: 250 } : { poses }) } };
+  for (const [variant, expected] of [
+    [spec.variant, [100, 250, 100]],
+    [{ ...spec.variant, frameDurationMs: 140, frameEdit: { index: 2, durationMs: 200 } }, [140, 140, 200]],
+  ] as const) {
+    const wave = renderAgentRig(sparse, { ...spec, variant });
+    expect(wave.preview!.frames.map(frame => frame.durationMs)).toEqual([...expected]);
+    expect(wave.riggedMotion!.motion.poses.map(pose => pose.durationMs)).toEqual([...expected]);
+    const native = deserialize(JSON.stringify(wave.metadata)).animations[0]!;
+    expect(native.timelines[0]!.keys.map(key => key.time)).toEqual([0, expected[0] / 1000,
+      (expected[0] + expected[1]) / 1000, expected.reduce((sum, hold) => sum + hold, 0) / 1000]);
+  }
 });

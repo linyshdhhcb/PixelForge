@@ -4,6 +4,7 @@ export const Provider = z.strictObject({
   provider: z.string().trim().min(1).max(80),
   baseUrl: z.string().trim().max(1024).url(),
   modelId: z.string().trim().max(180),
+  imageInput: z.boolean().optional(),
   apiKey: z.string().trim().min(1).max(4096).nullable().optional(),
 });
 export type Provider = z.infer<typeof Provider>;

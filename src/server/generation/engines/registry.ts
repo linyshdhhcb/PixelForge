@@ -122,13 +122,20 @@ const adaptiveAnimationEngine: AssetEngine = {
   }),
 };
 const originalRigEngine = additionalEngines.find(engine => engine.id === "openbone")!;
-const engines = [adaptiveAnimationEngine, ...additionalEngines.map(engine =>
+const visualStillEngine: AssetEngine = {
+  ...agentArtEngine, version: PIXELBOLT_ENGINE + "+agent-art.3",
+  capabilities: () => capabilities.filter(item => item.form === "still" && item.production !== "button" && item.production !== "chest"),
+  supports: spec => spec.form === "still" && spec.production !== "button" && spec.production !== "chest" && agentArtEngine.supports(spec),
+  prepare: (spec, context) => planArt(spec, context, "visual"),
+};
+const engines = [adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
   engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine];
 
 export function engineCapabilities(production: "agent" | "image" = "agent") {
   const selected = production === "image" ? [imageAssetEngine] : engines;
   return selected.flatMap(engine => engine.capabilities()
-    .filter(capability => engine !== agentArtEngine || capability.form !== "clip")
+    .filter(capability => engine !== agentArtEngine || (capability.form !== "clip" &&
+      (capability.form !== "still" || capability.production === "button" || capability.production === "chest")))
     .map(capability => ({ id: engine.id, version: engine.version, ...capability })));
 }
 
