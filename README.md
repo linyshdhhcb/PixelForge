@@ -1,51 +1,211 @@
-# PixelForge
+<p align="center">
+  <img src="web/public/home/mark.svg" width="104" height="104" alt="PixelForge 像素猫标志" />
+</p>
 
-PixelForge 把文字需求转成可下载的像素游戏素材。Agent 规划资产与变体，后台 Worker 生成并质检，Web 工作区提供预览、验收和下载。
+<h1 align="center">PixelForge</h1>
+
+<p align="center"><strong>把游戏素材需求编译成可并行、可恢复的生产计划</strong></p>
+
+<p align="center">
+  <a href="web/package.json"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?style=flat-square&amp;logo=nextdotjs" /></a>
+  <a href="package.json"><img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white" /></a>
+  <a href="package.json"><img alt="Bun 1.4" src="https://img.shields.io/badge/Bun-1.4-25222A?style=flat-square&amp;logo=bun" /></a>
+  <a href="package.json"><img alt="Fastify 5" src="https://img.shields.io/badge/Fastify-5-263242?style=flat-square&amp;logo=fastify" /></a>
+  <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
+</p>
+
+<p align="center">
+  <a href="#技术亮点">技术亮点</a> ·
+  <a href="#本地启动">快速开始</a> ·
+  <a href="#核心页面">界面截图</a> ·
+  <a href="#资产库实录">动态素材</a> ·
+  <a href="#技术栈">技术栈</a> ·
+  <a href="#素材生成引擎">生成引擎</a> ·
+  <a href="#参与贡献">参与贡献</a>
+</p>
+
+PixelForge 是面向游戏开发者和外部 Agent 的开源像素素材工作台。提交一句需求或整套素材清单，系统会规划变体、调度引擎、执行质检并登记可下载的修订。通过 Web、MCP、CLI 或 TypeScript SDK 都能使用这条生产链路，界面支持简体中文和英文。
+
+**开箱即有 8 个示例项目、252 项可下载素材，其中 187 项动态、65 项静态。** 示例覆盖角色、种田、炼丹、法术特效和灵植生长。资产库将同一技能的完整动画和各阶段归到一张卡片，默认显示 **160 张卡片**，详情仍可单独查看和下载各阶段。[查看资产库实录](#资产库实录)
+
+## 技术亮点
+
+**自然语言 → `AssetIntent` → `PlanIR` → 变体依赖调度 → 引擎生成 → 质检与修订交付**
+
+| 技术亮点 | 实际实现 | 源码 |
+| --- | --- | --- |
+| **Asset Harness 统一 Agent 执行** | 内置会话复用 Pi Coding Agent SDK，本地 Agent 通过 ACP 接入。两条路径都使用 `AssetIntent` 合同。用户明确要求动画时，静态规划会被拒绝，错误反馈给 Agent 自动重新规划。 | [Agent 规划](src/agent/asset-director.ts) · [会话入口](src/agent/pi-session.ts) |
+| **变体编译与引擎路由** | 编译器将资产类型、风格、所需变体和依赖编成 `PlanIR`，按规格选择可用引擎。Agent 可提交绘图几何、图层和关键帧，渲染器据此输出像素帧、图集或骨骼产物。 | [变体编译](src/domain/production/compile-plan.ts) · [引擎注册](src/server/generation/engines/registry.ts) |
+| **依赖感知的并行与恢复** | 整套清单一次提交，后台按预算拆批。独立变体可并行，下游等待上游通过质检并登记修订。SQLite 租约和变体检查点支持断点恢复及局部重跑，按计划和输入摘要复用产物。 | [并行调度](docs/specs/project-workspace/07-parallel-production.md) · [变体执行](src/server/generation/execution/execute-asset-plan.ts) |
+| **按修订验收与交付** | 质检核对文件散列、尺寸和动画帧时序。通过后登记修订，素材文件使用 SHA-256 内容寻址存储。用户可审核 Agent 生成的候选修订，预览和下载引用对应版本。 | [产物质检](src/server/generation/execution/run-quality.ts) · [素材存储](src/server/storage/blob-store.ts) |
+| **共用 API 与执行记录** | Web、MCP、CLI 和 SDK 使用同一套项目、任务与素材合同。提交后可按任务 ID 查询进度，Agent 工作台可查看模型回复和产物。API 和 Worker 的结构化日志可用 Trace ID 串起。 | [客户端合同](src/client/index.ts) · [运行日志](docs/specs/traffic-mvp/v0.3/12-logging-and-observability.md) |
+
+**可复验示例** · 初始化包中的「青岚谷·十方异种（动画验收）」由一份提示词生成 **10 段 64×64、25–40 帧的灵植生长动画**。每段在一条时间轴上覆盖播种到枯萎的七个阶段，可在资产库预览，并下载 GIF、PNG 图集和帧时序 JSON。[看实机录屏](#资产库实录)
 
 ## 本地启动
 
-准备 Git、Node.js 20.9+ 和 Bun 1.4.5+。已有 npm 时，可用 `npm install -g bun@1.4.5` 安装 Bun，然后重新打开终端。以下命令在 Windows PowerShell、macOS 或 Linux 终端的仓库根目录执行。
+需要 Git、Node.js 20.9+ 和 Bun 1.4.5+。安装 Bun 后重新打开终端，在仓库根目录运行以下命令。
 
 ```sh
 git clone https://github.com/linyshdhhcb/PixelForge.git
 cd PixelForge
+node scripts/pixelforge.mjs setup
 ```
 
-| 场景 | 命令 | 行为 |
+打开 [PixelForge 首页](http://127.0.0.1:3001/) 或直接进入 [资产库](http://127.0.0.1:3001/library)。首次启动会导入示例项目，浏览和下载示例素材无需配置模型。需要空白工作区时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。
+
+| 操作 | 命令 |
+| --- | --- |
+| 检查运行环境和端口 | `node scripts/pixelforge.mjs doctor` |
+| 日常启动 | `node scripts/pixelforge.mjs start` |
+| 查看 Web、API 和 Worker 状态 | `node scripts/pixelforge.mjs status` |
+| 停止并等待当前任务收尾 | `node scripts/pixelforge.mjs stop` |
+| 重启服务 | `node scripts/pixelforge.mjs restart` |
+
+### 生成第一项素材
+
+1. 在「模型与 Agent」配置支持 OpenAI 兼容接口的 Chat / Coding 模型，或选择已安装并登录的本地 ACP Agent。Image 模型可独立配置。
+2. 用下面的需求在首页创建项目。
+
+   > 为俯视角奇幻游戏制作一盏 32×32 像素铜灯。透明背景，左上受光，保留清晰的提手和灯体轮廓，光芯为暖琥珀色。
+
+3. 在项目的「范围」确认规格和变体，进入「生产」查看进度。批量需求可以按 `名称｜规格` 每行一项提交，由系统后台拆批、排队并处理依赖。
+4. 在「验收」检查素材，在「交付」下载单文件或资源包。
+
+## 核心能力
+
+| 能力 | 用途 |
+| --- | --- |
+| Agent 规划 | 把自然语言转成结构化资产规格，确定视角、方向、动作、状态、动画阶段及依赖 |
+| 多类型生产 | 生成静态道具、图标、角色动画、灵植、游戏特效、瓦片图集、地图及可编辑骨骼等素材 |
+| 后台生产与恢复 | 无依赖的素材可并行生成，下游等待上游通过质检。分批执行并支持局部重跑 |
+| 项目工作区 | 「概览、范围、风格、生产、验收、交付」集中管理计划和交付，可切换到 Agent 工作台查看流式回复、执行进度和产物 |
+| 跨项目资产库 | 按项目、类型和状态检索，动态卡片自动循环预览，详情支持逐帧查看、修订对比与下载 |
+| 交付与自动化 | 输出 PNG、WebP、JPEG、SVG、GIF、精灵图集和时序 JSON 等适用格式，支持资源包和 MCP、CLI、TypeScript SDK 入口 |
+
+## 核心页面
+
+以下截图来自本地运行的示例项目。
+
+[![PixelForge 首页实机截图，提示词编辑器下方显示最近项目](docs/media/home.webp)](docs/media/home.webp)
+
+| 项目列表 | 生产流水线 |
+| --- | --- |
+| [![项目列表中展示项目卡片和进度](docs/media/projects.webp)](docs/media/projects.webp) | [![法术项目的生产流水线及整项目完成度](docs/media/production.webp)](docs/media/production.webp) |
+
+| Agent 工作台 | 预览与验收 |
+| --- | --- |
+| [![Agent 工作台显示执行过程和右侧产物列表](docs/media/agent-workbench.webp)](docs/media/agent-workbench.webp) | [![法术的完整动画、帧时间轴和修订验收选项](docs/media/review.webp)](docs/media/review.webp) |
+
+| 项目交付 |
+| --- |
+| [![项目交付页面展示待下载的灵植素材与交付范围](docs/media/delivery.webp)](docs/media/delivery.webp) |
+
+## 资产库实录
+
+### 第 1 页
+
+![资产库第一页实录，灵植生长动画在卡片中循环播放](docs/media/library-page-1.gif)
+
+### 第 2 页
+
+![资产库第二页下方的动效区，灵植特效在卡片中循环播放](docs/media/library-page-2.gif)
+
+## MCP、CLI 与 SDK
+
+Web、MCP、CLI 和 TypeScript SDK 共用项目服务与素材生产流程。打开 Web 的「MCP 接入」，可以复制面向 Codex 或 Claude Code 的项目配置。MCP 使用本地 stdio，TypeScript SDK 的入口为 [src/client/index.ts](src/client/index.ts)。
+
+```sh
+bun run cli prj_PROJECT project.describe
+```
+
+将 `prj_PROJECT` 替换为实际项目 ID。工具、权限及下载示例见 [MCP、CLI 与 SDK 指南](docs/specs/traffic-mvp/v0.3/09-mcp-and-headless.md)。
+
+## 技术栈
+
+| 层级 | 技术与组件 | 职责 |
 | --- | --- | --- |
-| 环境检查 | `node scripts/pixelforge.mjs doctor` | 检查 Node.js、npm、Git、Bun、SQLite、端口配置和可用磁盘空间 |
-| 克隆后首次启动 | `node scripts/pixelforge.mjs setup` | 建立缺少的 `.env`，按锁文件安装依赖，导入示例项目并启动三个服务 |
-| 日常启动 | `node scripts/pixelforge.mjs start` | 根据锁文件和已安装依赖决定是否安装，自动补齐迁移，验证服务就绪 |
-| 查看状态 | `node scripts/pixelforge.mjs status` | 检查 API、Web 转发与本次启动的 Worker 心跳 |
-| 停止 | `node scripts/pixelforge.mjs stop` | 停止本仓库由脚本启动的服务，等待 Worker 结束正在执行的任务 |
-| 重启 | `node scripts/pixelforge.mjs restart` | 先检查新配置，再停止并启动服务，保留项目与队列数据 |
+| Web | Next.js 16、React 19、TypeScript 6、Radix UI | 工作区、资产库、设置和交互组件 |
+| 后端 | Bun 1.4.5+、Fastify 5、Zod 4 | HTTP API、数据合同和输入校验 |
+| Agent | Pi Coding Agent SDK、ACP、PixelForge Asset Harness | 切换内置与本地 Agent、结构化产出、规划校验和修复 |
+| 生产 | [Pixelbolt、OpenBone、PixelFX、Tilemap、Image Provider](#素材生成引擎) | 按资产类型、产物形态与可用能力路由生产 |
+| 数据与队列 | Bun SQLite、SHA-256 CAS、Worker | 项目与修订元数据、按内容存储文件、任务租约、检查点与并行调度 |
+| 媒体处理 | Sharp、fast-png | 图片编码、精灵图集处理与 GIF 动画导出 |
+| 测试 | Bun Test、Playwright | 后端测试及桌面 Chromium、移动 WebKit 回归 |
+| 外部接入 | MCP TypeScript SDK、CLI、TypeScript 客户端 | 以自动化方式规划、查询、验收和下载素材 |
 
-启动成功后打开 [PixelForge 首页](http://127.0.0.1:3001/) 或 [API 健康检查](http://127.0.0.1:3000/api/v1/health)。端口冲突时，可在 `.env` 中修改 `PORT` 和 `PIXELFORGE_WEB_PORT`。保留已有 `PIXELFORGE_API_ORIGIN` 时，将其端口与 `PORT` 对齐。API 和 Worker 共用 `PIXELFORGE_DATA_DIR`，默认数据保存在 `data/`。
+### 素材生成引擎
 
-首次创建数据库时会从 `starter/initialize.sql` 和 `starter/media.zip` 导入示例项目。打开资产库即可预览和下载示例素材。需要空白工作区时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。已有数据库启动时只执行迁移，不重复导入。
+Agent 绘制模式按资产类型和产物形态分派任务。Agent 提交几何、图层、关键帧或布局，适配器负责渲染和组装。用户也可以在「模型与 Agent」配置独立的 Image 模型生成静态素材。
 
-- 启动器会保留已有 `.env`。终端找不到 Bun 时，可以在终端将 `PIXELFORGE_BUN` 设为 Bun 可执行文件的绝对路径。
-- API、Worker、Web 和依赖安装的终端输出按启动日期写入 `logs/yyyy-mm-dd/local-*.log`，日志根目录可用 `PIXELFORGE_LOG_DIR` 调整。启动器自身输出位于 `.pixelforge/launcher.log`。
-- `stop` 等待 30 秒后仍可能显示正在停止。等待中的 Worker 会继续收尾。必须中断时使用 `stop --force` 或 `restart --force`，在途任务按现有租约与恢复流程处理。
-- 调试时可使用三个终端分别运行 `bun start`、`bun run worker` 和 `bun run web:dev`。这些手动进程由各自的终端管理。
+| 引擎或组件 | 当前用途 | 代表产物 | 实现 |
+| --- | --- | --- | --- |
+| **Pixelbolt** | 栅格化 Agent 绘制的像素几何和关键帧，生成静态素材、逐帧动画和自动瓦片 | 道具、图标、角色动作、灵植生长动画、地形过渡图集 | [引擎注册](src/server/generation/engines/registry.ts) · [逐帧渲染](src/server/generation/engines/animation/agent-animation.ts) |
+| **OpenBone** | 验证 Agent 提交的骨骼层级、图层和动画时间轴，采样生成预览帧 | 可编辑的 2D 角色骨骼及动画图集 | [骨骼适配器](src/server/generation/engines/animation/agent-rig.ts) |
+| **PixelFX 适配器** | 校验和打包特效阶段，将已发布的阶段组装为完整动画。Agent 创作的阶段帧由 Pixelbolt 渲染 | 蓄力、释放、命中、消散及技能完整序列 | [特效打包与组装](src/server/generation/engines/pixelfx/pixelfx.ts) |
+| **PixelForge Tilemap** | 校验 Agent 给出的格网、道路和构件摆放，用上游自动瓦片与地图构件合成地图 | 俯视地图、瓦片数据、分层渲染图 | [地图适配器](src/server/generation/engines/map/agent-map.ts) |
+| **Image Provider** | 调用配置的生图供应商并归一化图片 | 静态道具、界面素材、环境素材 | [生图适配器](src/server/generation/engines/image-engine.ts) |
 
-## 完成第一次素材交付
+通用逐帧动画复用 [PPAE 适配层的图集打包工具](src/server/generation/engines/ppae/ppae-raster.ts)。早期的 [PPAE 角色引擎](src/server/generation/engines/ppae/ppae.ts) 和 [WFC 农场布局](src/server/generation/engines/map/farm-map.ts) 可在[历史验收代码](src/server/generation/engines/legacy/legacy-engines.fixture.ts)中查阅。
 
-1. 打开「模型与 Agent」。使用「内置 Agent」时填写 Chat / Coding 模型的 Base URL、Model ID 和 API Key，测试连接后保存。使用「本地 Agent」时选择已安装并登录的 ACP Agent。首次试跑使用 Agent 绘制。
-2. 回到首页，输入下面的需求并点击「创建项目」。
+## 项目目录
 
-   ```text
-   制作为俯视角奇幻游戏使用的 32×32 像素铜灯道具。透明背景，旧铜灯罩，内芯是暖琥珀光，缩小后仍能辨认提手和灯体。
-   ```
+```text
+PixelForge/
+├─ web/
+│  ├─ app/                    # Next.js 路由、页面和 API 转发
+│  ├─ features/               # 首页、项目列表与项目工作区
+│  ├─ shared/                 # 应用外壳、公共组件与请求逻辑
+│  ├─ public/                 # Logo、SVG 图标和界面图像
+│  └─ e2e/                    # 桌面与移动端 Playwright 回归
+├─ src/
+│  ├─ agent/                  # Pi / ACP 会话与资产规划
+│  ├─ client/                 # MCP Server、CLI 与 TypeScript SDK
+│  ├─ contracts/              # 资产、作业、修订等数据合同
+│  ├─ domain/                 # 变体编译与领域规则
+│  ├─ server/
+│  │  ├─ api/routes/          # Fastify API 路由
+│  │  ├─ catalog/             # 项目、资产和修订目录
+│  │  ├─ db/migrations/       # SQLite 数据库迁移
+│  │  ├─ generation/          # 规划、执行和引擎适配器
+│  │  ├─ jobs/                # 队列、租约和重试
+│  │  ├─ release/             # 整项目清单与自动拆批
+│  │  └─ storage/             # 内容寻址文件存储
+│  └─ worker/                 # 后台任务入口
+├─ schemas/v1/                # 对外 JSON Schema
+├─ starter/                   # 首次启动的示例 SQL 与媒体包
+├─ scripts/                   # 启停、迁移和示例数据导出
+├─ docs/                      # 执行计划、验收案例与 README 实录
+├─ ui/                        # 项目工作区设计参考
+└─ vendor/                    # 随仓库管理的第三方组件
+```
 
-3. 在项目的「范围」页查看规格和变体，预检并确认生成。「生产」页会显示后台进度。
-4. 生成完成后打开「验收」，预览素材并下载 PNG。用图片查看器打开下载文件，检查尺寸和透明背景。
+## 配置与排查
 
-批量生产时，可以在首页粘贴完整清单，每行填写 `名称｜规格`。提交一次后，后台自动拆批、排队和质检，「范围 → 发布清单」显示整份清单的进度。
+| 配置 | 用途 |
+| --- | --- |
+| `PORT` / `PIXELFORGE_WEB_PORT` | API 和 Web 端口，默认为 3000 和 3001 |
+| `PIXELFORGE_DATA_DIR` | API 与 Worker 共用的数据目录，默认为 `data/` |
+| `PIXELFORGE_STARTER_DATA` | 设为 `0` 可跳过首次启动的示例数据 |
+| `PIXELFORGE_GENERATION_CONCURRENCY` | 同时生产的变体数 |
+| `PIXELFORGE_LOG_DIR` | 运行日志目录，默认按日期写入 `logs/yyyy-mm-dd/` |
+| `PIXELFORGE_BUN` | Bun 未加入 PATH 时可设置其可执行文件的绝对路径 |
 
-## 验证与开发
+完整配置见 [.env.example](.env.example)。端口调整后，可以用 [API 健康检查](http://127.0.0.1:3000/api/v1/health) 验证服务。若已设置 `PIXELFORGE_API_ORIGIN`，请与 API 端口对齐。服务日志位于 `logs/yyyy-mm-dd/local-*.log`，启动器日志位于 `.pixelforge/launcher.log`。
 
-- 后端检查使用 `bun run check`。
-- 维护示例工作区时，可从当前已完成的素材生成项目重新生成初始化包，运行 `bun scripts/export-starter.ts`。
-- 首次运行浏览器回归前，使用 `bun run --cwd web playwright install chromium webkit` 安装浏览器，再运行 `bun run --cwd web test:e2e`。
-- 模型配置、更多素材样例和贡献约定见 [模型与 Agent 设置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md)、[验收案例](docs/qa/case.md) 和 [工程协作指南](AGENTS.md)。
+## 参与贡献
+
+欢迎通过 [GitHub Issues](https://github.com/linyshdhhcb/PixelForge/issues) 提交问题和提案。反馈生成问题时，请附上可复现提示词、任务状态和脱敏后的错误信息。提交代码前可参考 [工程协作指南](AGENTS.md) 和 [验收案例](docs/qa/case.md)。
+
+```sh
+bun run check
+bun run --cwd web playwright install chromium webkit
+bun run --cwd web test:e2e
+```
+
+维护示例数据时，从已完成的生成项目运行 `bun scripts/export-starter.ts`，更新 [初始化 SQL 与媒体包](starter/)。更多细节见 [模型与 Agent 配置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md) 和 [项目工作区执行计划](docs/specs/project-workspace/)。
+
+## 许可证
+
+PixelForge 采用 [MIT 许可证](LICENSE)。第三方依赖遵循各自的许可证。
