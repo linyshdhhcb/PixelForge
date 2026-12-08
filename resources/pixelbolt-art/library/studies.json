@@ -1,0 +1,42 @@
+{
+  "building": {
+    "source": "pixelbolt-023:examples/iso-cottage.stack.json",
+    "detail": "The cottage separates its door and pane decals from the building mass. Draw a roof overhang, an exposed side face and the thickness of a recessed opening before adding small material marks. Use only the features appropriate to the brief."
+  },
+  "stone": {
+    "source": "pixelbolt-023:showcase/diorama/art/room.json",
+    "detail": "The diorama gives wall caps, vertical faces and cracked stones separate shapes. Distinguish the lit top plane, darker upright face and deepest inner wall. Leave an unbroken shadow inside a recess so it reads at native size."
+  },
+  "flap": {
+    "source": "pixelbolt-023:showcase/tidewatch/art/recipes/gull.json",
+    "detail": "The gull's flap uses up-0, mid-1, down-2 and mid-3; glide is a different pose. Show a different outer wing contour at the two extremes while preserving body identity. Adapt the poses to the requested view and frame count."
+  },
+  "plant": {
+    "source": "pixelbolt-023:showcase/tidewatch/art/recipes/flora.json",
+    "detail": "The palm groups its silhouette into trunk and distinct fronds; the oak uses leaf masses. Pick the grouping that describes the requested plant and reserve small accent pixels until the main growth direction reads."
+  },
+  "water": {
+    "source": "pixelbolt-023:showcase/diorama/art/room.json",
+    "detail": "The room cycles four water frames inside a stable shore. Keep the containing outline coherent across the loop and use a small number of shifting highlight clusters."
+  },
+  "chest": {
+    "source": "pixelbolt-023:examples/iso-chest.stack.json",
+    "detail": "The lock is a surface detail and the lid rotates about a hinge. Keep the base unchanged between states and give the opened lid a clearly different silhouette."
+  },
+  "rocket": {
+    "source": "neon-voyage:art/rocket.poses.json",
+    "detail": "The rocket defines different banked hull silhouettes. Establish the nose-to-tail axis first, then show a distinct lit flank while banking; keep exhaust separate from the hull."
+  },
+  "healing": {
+    "source": "piexl-fx:assets/Effects/pb-healing-circle-fx.png",
+    "detail": "In the healing-circle sheet a floor arc closes into rings before the upright shaft reaches full height. The shaft falls away while a faint ring remains. Separate the readable build, peak and fade according to the requested frame count."
+  },
+  "burst": {
+    "source": "neon-voyage:art/nova.fx.json",
+    "detail": "The nova distinguishes the bright flash from its wave and sparse sparks. Stage the compact flash first and leave space around the later expanding contour."
+  },
+  "tile": {
+    "source": "pixelbolt-023:examples/shore.autotile.json",
+    "detail": "The shore defines small lily, shell and daisy accents separately from the ground transition. Establish connected edges first; place sparse detail inside the tile where it will not interrupt a seam."
+  }
+}

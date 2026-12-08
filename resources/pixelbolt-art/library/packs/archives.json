@@ -1,0 +1,45 @@
+[
+  {
+    "archive": "pixelbolt-023.zip",
+    "files": 619,
+    "bytes": 16748391,
+    "sha256": "0d6ca4ba920c1861792378327aa2ba0e589742e3d200ac07724f96d2627c6d83"
+  },
+  {
+    "archive": "pixelbolt-main-delta.zip",
+    "files": 22,
+    "bytes": 82152,
+    "sha256": "c72b15f3c4eca97a35b99e49537d753c183615f16e9a73a21900e2cc7482cbbc",
+    "removedFromBase": []
+  },
+  {
+    "archive": "neon-voyage.zip",
+    "files": 55,
+    "bytes": 2409090,
+    "sha256": "bafb06d4a70abbebab2b0c789ce4007da2e05f8ab5765f1223dd2a1cf71b7d5b"
+  },
+  {
+    "archive": "muzzle-pixel-fx.zip",
+    "files": 15,
+    "bytes": 44325,
+    "sha256": "a50dbddb3bc1e448d34cd4ff9d3c9d57f38788db123d04d345a71c725e50c525"
+  },
+  {
+    "archive": "piexl-fx.zip",
+    "files": 140,
+    "bytes": 480554,
+    "sha256": "8f5d87c7bba0cd9862b7a3e720b9bb7202bd2493faf087aecdbec1d5209d0b42"
+  },
+  {
+    "archive": "pocketbolt.zip",
+    "files": 9,
+    "bytes": 51980,
+    "sha256": "b7fe1c881e7a8be3bcd9852e6ce01200612bd92397dee67c7b4889b817c66b38"
+  },
+  {
+    "archive": "asset-curator.zip",
+    "files": 3,
+    "bytes": 9202,
+    "sha256": "b332761c38ff0079375cab7f889c2e63fc15d3ddf5f2b1ae7a9a3c4d455b3cf8"
+  }
+]

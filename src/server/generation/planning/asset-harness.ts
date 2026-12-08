@@ -5,7 +5,7 @@ import { PROP_LOCALES } from "@/contracts/static-prop";
 import { planProjectInventory, type AssetInventory } from "@/agent/project-inventory";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import { selectedReferencePack } from "@/agent/pixelbolt-references";
-import { previousReferencePack, referencePack } from "@/agent/reference-edition";
+import { previousReferencePack, validatedReferencePack, curatedReferencePack, isCatalogEdition, type CatalogEdition } from "@/agent/reference-edition";
 import { activePlannerModel } from "@/agent/pi-session";
 import { changedSlots, compilePlan, PlanProblem, requiredVariantCount } from "@/domain/production/compile-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -28,7 +28,8 @@ export const AssetRunRequest = z.strictObject({
   outputBytes: z.number().int().min(1024).max(16 * 1024 * 1024),
   locale: z.enum(PROP_LOCALES),
   planner: z.strictObject({ id: z.string(), fingerprint: z.string().length(64) }),
-  artReferences: z.enum([previousReferencePack, referencePack]).optional(),
+  artReferences: z.union([z.enum([previousReferencePack, validatedReferencePack, curatedReferencePack]),
+    z.custom<CatalogEdition>(isCatalogEdition)]).optional(),
   executionId: z.string().length(64).optional(),
   batchId: Id.optional(),
   upstreamOrdinals: z.record(Id, z.number().int().nonnegative()).optional(),

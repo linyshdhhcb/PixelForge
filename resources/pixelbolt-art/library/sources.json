@@ -1,0 +1,242 @@
+[
+  {
+    "id": "pixelbolt-023",
+    "repository": "skulitom/Pixelbolt",
+    "commit": "14805e63264908630597cdb8091ef6eb7d4e868f",
+    "ref": "v0.23.0",
+    "label": "Pixelbolt 0.23.0 官方素材",
+    "license": "MIT，附带来源保留各自声明",
+    "include": [
+      "LICENSE",
+      "README.md",
+      "examples/*",
+      "showcase/*",
+      "docs/images/*",
+      "skills/pixelbolt-pixel-art/*",
+      "docs/agent-craft.md"
+    ],
+    "localOnly": false,
+    "previews": [
+      "docs/images/diorama/room.png",
+      "showcase/tidewatch/game/gallery/gull-flap.png",
+      "showcase/midnight-ramen/night-shift.gif"
+    ]
+  },
+  {
+    "id": "pixelbolt-main-delta",
+    "repository": "skulitom/Pixelbolt",
+    "commit": "e66e33d4559d271990649ed874abb12ea9c3e476",
+    "ref": "main",
+    "label": "官方 main 相对 0.23.0 的新增与修改",
+    "license": "MIT，附带来源保留各自声明",
+    "include": [
+      "LICENSE",
+      "README.md",
+      "examples/*",
+      "showcase/*",
+      "docs/images/*",
+      "skills/pixelbolt-pixel-art/*",
+      "docs/agent-craft.md"
+    ],
+    "localOnly": false,
+    "overlay": "pixelbolt-023"
+  },
+  {
+    "id": "neon-voyage",
+    "repository": "skulitom/NeonRocketGame",
+    "commit": "1defb40993fe88b03c551e33aa1e964b7321960a",
+    "ref": "main",
+    "label": "Neon Voyage 游戏美术",
+    "license": "MIT",
+    "include": [
+      "LICENSE",
+      "README.md",
+      "art/*",
+      "assets/*",
+      "media/*"
+    ],
+    "localOnly": false,
+    "previews": [
+      "media/rocket.png"
+    ]
+  },
+  {
+    "id": "muzzle-pixel-fx",
+    "repository": "adrianpiecek/bemowo-survivors",
+    "commit": "70390a1aaed49beffc00bdf753dcab1dfa1c503f",
+    "ref": "main",
+    "label": "Bemowo Survivors 内附的 Skulitom 特效包",
+    "license": "CC0-1.0",
+    "include": [
+      "assets/muzzle-flash-pixel-fx-v1/*"
+    ],
+    "localOnly": false,
+    "previews": [
+      "assets/muzzle-flash-pixel-fx-v1/previews/fx-muzzle-shot-4x.gif"
+    ]
+  },
+  {
+    "id": "piexl-fx",
+    "repository": "FanZeros/piexlFx",
+    "commit": "ce51572c53362463b391beb2a230403b788e057c",
+    "ref": "main",
+    "label": "FanZeros 的 Pixelbolt 输出与随包早期演示",
+    "license": "MIT（仅列出的 Pixelbolt 素材）",
+    "include": [
+      "README.md",
+      "assets/Effects/pb-*",
+      "assets/Licenses/Pixelbolt.txt",
+      "vendor/Pixelbolt/LICENSE",
+      "vendor/Pixelbolt/demo/*"
+    ],
+    "localOnly": false,
+    "previews": [
+      "assets/Effects/pb-healing-circle-fx.png"
+    ]
+  },
+  {
+    "id": "roguelike",
+    "repository": "ach3h/element-roguelike",
+    "commit": "cf604379fad669349387e56ca39139c296688e37",
+    "ref": "main",
+    "label": "独立游戏元素特效",
+    "license": "美术授权未确认",
+    "include": [
+      "README.md",
+      "assets/vfx_pixelbolt/*",
+      "previews/*pixelbolt*"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "bemowo-effects",
+    "repository": "adrianpiecek/bemowo-survivors",
+    "commit": "70390a1aaed49beffc00bdf753dcab1dfa1c503f",
+    "ref": "main",
+    "label": "Bemowo 其他特效，逐项来源待核",
+    "license": "授权未确认",
+    "include": [
+      "README.md",
+      "assets/effects/*"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "creator-art",
+    "repository": "skulitom/skulitom",
+    "commit": "9b1b4cd9b6e37c0c6fdb1ec5a4225fc66c84ee9f",
+    "ref": "main",
+    "label": "作者个人主页的像素美术",
+    "license": "授权未确认",
+    "include": [
+      "README.md",
+      "ASSETS.md",
+      "art/*",
+      "assets/v2/*"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "creator-site",
+    "repository": "skulitom/skulitom.github.io",
+    "commit": "c44fc0951cee4781788c8c153a9cdf9bd2164a05",
+    "ref": "main",
+    "label": "作者个人站点的像素作品",
+    "license": "授权未确认",
+    "include": [
+      "ASSETS.md",
+      "assets/pixel/*"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "tetherbore",
+    "repository": "skulitom/Tetherbore",
+    "commit": "f9bd7de43e2b2ab4a8ef78281c34033ef9a0b27d",
+    "ref": "master",
+    "label": "Tetherbore 采矿游戏美术",
+    "license": "授权未确认，内含独立字体声明",
+    "include": [
+      "README.md",
+      "art/*",
+      "assets/*"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "forgehorde-trial",
+    "repository": "Moddable-Games/forgehorde",
+    "commit": "3e48190b8a8a789c5037cf142dadd9fec97b1c17",
+    "ref": "main",
+    "label": "ForgeHorde 的对比截图",
+    "license": "对比图来源混合，供本机查阅",
+    "include": [
+      "README.md",
+      "LICENSE",
+      "docs/trials/pixelbolt-vs-building-fx.png"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "pocketbolt",
+    "repository": "skulitom/Pocketbolt",
+    "commit": "2ad9541d4576346651c4ec90b471875f56d9be7a",
+    "ref": "HEAD at collection",
+    "label": "Pocketbolt 吉祥物和横幅",
+    "license": "MIT",
+    "include": [
+      "LICENSE",
+      "README.md",
+      "art/*",
+      "docs/media/mascot.gif",
+      "docs/media/banner.gif",
+      "docs/media/icon.png",
+      "app/src/main/res/drawable-nodpi/mascot.png"
+    ],
+    "localOnly": false
+  },
+  {
+    "id": "asset-curator",
+    "repository": "wb1936/Asset-Curator",
+    "commit": "7b742255f3fcc78602335115a77b4b54bde3b289",
+    "ref": "HEAD at collection",
+    "label": "Asset Curator 双帧标记配方源码",
+    "license": "MIT",
+    "include": [
+      "LICENSE",
+      "README.md",
+      "hermes/asset-curator/runtime/src/generator-recipes.ts"
+    ],
+    "localOnly": false
+  },
+  {
+    "id": "aico-office",
+    "repository": "VX-Anh/aico-office",
+    "commit": "c7abfd6dcd0744b477b7195be6c84ced03cb7116",
+    "ref": "HEAD at collection",
+    "label": "办公角色的身体、发型和配饰配方",
+    "license": "角色美术授权未确认",
+    "include": [
+      "README.md",
+      "art/*",
+      "src/scene/characters.ts",
+      "src/scene/pixelbolt.ts"
+    ],
+    "localOnly": true
+  },
+  {
+    "id": "ai-play",
+    "repository": "undefinedKey/ai-play",
+    "commit": "1b16ef0981974ad27442835fabd4cf69d4a93350",
+    "ref": "HEAD at collection",
+    "label": "村落、森林、农场、装备和动作图集",
+    "license": "美术授权未确认，附引擎及第三方声明",
+    "include": [
+      "README.md",
+      "art/pixel-world/*",
+      "public/pixel-world/*",
+      "public/THIRD-PARTY-NOTICES.txt"
+    ],
+    "localOnly": true
+  }
+]
