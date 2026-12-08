@@ -16,8 +16,8 @@ export const assetPlanningSkills = [
       "A portrait expression is a variant of the NPC, with key portrait-neutral, portrait-happy, or portrait-surprised, and the matching expression field. Keep ordinary directional poses on that same NPC. Put a requested common costume color in the asset-level color field.",
       "For explicit swappable NPC outfits use an explicit direction-action variant with outfit cloth_tunic, leather_vest or iron_plate. The selected outfit is the preview and the PNG layer atlas contains all three compatible outfits for the same pose.",
   ] },
-  { id: "environment-assets", version: 1, instructions: [
-      "For trees and crops use environment/tree or environment/crop and the relevant archetype. An empty variants array means four seasons for trees or seed/growing/mature for crops. For explicit subsets mark the season or growth of each variant. Keep season and growth variants under one asset.",
+  { id: "environment-assets", version: 2, instructions: [
+      "For trees and crops use environment/tree or environment/crop and the relevant archetype. For static output an empty variants array means four seasons for trees or seed/growing/mature for crops. For a requested continuous lifecycle, set animation and leave variants empty for one clip; keep any explicit seasonal variants only if the user requests separate clips.",
       "Use environment/building or environment/interior for buildings or furnished rooms at 64 pixels, environment/furniture for individual furniture, and tile/terrain-texture for seamless single-material ground textures. Preserve any explicit size outside the supported ranges so the plan can report a gap.",
   ] },
   { id: "effects", version: 3, instructions: [

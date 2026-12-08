@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AssetPreview } from "../../../src/contracts/asset-plan";
 import type { LibraryCoverFrame } from "../../../src/contracts/library-view";
 
@@ -13,7 +13,7 @@ function atlasAnimation(preview: AssetPreview | undefined, width: number, height
     if (!Array.isArray(frame?.rect)) return;
     const [x, y, w, h] = frame.rect;
     const hold = frame.durationMs ?? 100;
-    if (w !== cellWidth || h !== cellHeight || !Number.isInteger(x) || !Number.isInteger(y) ||
+    if (w !== cellWidth || h !== cellHeight || ![x, y, w, h].every(Number.isInteger) || w <= 0 || h <= 0 ||
         x < 0 || y < 0 || x + w > width || y + h > height || !Number.isFinite(hold) || hold <= 0) return;
     steps.push({ at: duration, transform: atlasOffset(x, y, width, height) });
     duration += hold;
@@ -24,11 +24,11 @@ function atlasAnimation(preview: AssetPreview | undefined, width: number, height
 }
 
 export function AssetCardPoster({ src, crop, metadata, play }: {
-  src: string; crop: LibraryCoverFrame; metadata?: string; play: boolean;
+  src: string; crop?: LibraryCoverFrame; metadata?: string; play: boolean;
 }) {
   const image = useRef<HTMLImageElement>(null);
   const setPlayback = useRef<(playing: boolean) => void>(null);
-  const { width, height, rect: [x, y, w, h] } = crop;
+  const [inferredCrop, setInferredCrop] = useState<LibraryCoverFrame>();
 
   useEffect(() => {
     const target = image.current;
@@ -36,23 +36,34 @@ export function AssetCardPoster({ src, crop, metadata, play }: {
     if (!metadata || !target || !poster) return;
     const controller = new AbortController();
     let animation: Animation | undefined;
+    let motion: ReturnType<typeof atlasAnimation>;
     let requested = false;
     let visible = false;
     let enabled = false;
-    const canPlay = () => enabled && visible && !document.hidden;
 
     const sync = () => {
-      if (!canPlay()) { animation?.pause(); return; }
-      if (animation) { animation.play(); return; }
-      if (requested) return;
+      if (!visible || document.hidden) { animation?.pause(); return; }
+      if (motion) {
+        if (!enabled) animation?.pause();
+        else if (animation) animation.play();
+        else animation = target.animate(motion.keyframes, { duration: motion.duration, iterations: Infinity });
+        return;
+      }
+      if (requested || (!enabled && crop)) return;
       requested = true;
       void fetch(metadata, { signal: controller.signal }).then(async response => {
         if (!response.ok) return;
         const { preview } = await response.json() as { preview?: AssetPreview };
-        const motion = atlasAnimation(preview, width, height, w, h);
-        if (!motion || controller.signal.aborted) return;
-        animation = target.animate(motion.keyframes, { duration: motion.duration, iterations: Infinity });
-        if (!canPlay()) animation.pause();
+        const rect = crop?.rect ?? (preview?.kind === "animation" && preview.frames?.[0]?.rect);
+        if (!Array.isArray(rect)) return;
+        if (!crop) await target.decode();
+        if (controller.signal.aborted) return;
+        const width = crop?.width ?? target.naturalWidth;
+        const height = crop?.height ?? target.naturalHeight;
+        motion = atlasAnimation(preview, width, height, rect[2], rect[3]);
+        if (!motion) return;
+        if (!crop) setInferredCrop({ width, height, rect });
+        sync();
       }).catch(() => {
         // Keep the poster if frame metadata is unavailable.
       });
@@ -72,13 +83,16 @@ export function AssetCardPoster({ src, crop, metadata, play }: {
       controller.abort();
       animation?.cancel();
     };
-  }, [metadata, width, height, w, h]);
+  }, [metadata, crop]);
 
-  useEffect(() => { setPlayback.current?.(play); }, [play, metadata, width, height, w, h]);
+  useEffect(() => { setPlayback.current?.(play); }, [play, metadata, crop]);
 
-  return <span className="pf-library-poster" aria-hidden="true"
-    style={{ aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` }}>
-    <img ref={image} src={src} alt="" width={width} height={height} loading="lazy" decoding="async"
-      style={{ width: `${100 * width / w}%`, height: `${100 * height / h}%`, transform: atlasOffset(x, y, width, height) }} />
+  const frame = crop ?? inferredCrop;
+  const [x, y, w, h] = frame?.rect ?? [0, 0, 1, 1];
+  return <span className="pf-library-poster" aria-hidden="true" data-cropped={Boolean(frame)}
+    style={frame ? { aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` } : undefined}>
+    <img ref={image} src={src} alt="" width={frame?.width ?? 192} height={frame?.height ?? 144} loading="lazy" decoding="async"
+      style={frame ? { width: `${100 * frame.width / w}%`, height: `${100 * frame.height / h}%`,
+        transform: atlasOffset(x, y, frame.width, frame.height) } : undefined} />
   </span>;
 }

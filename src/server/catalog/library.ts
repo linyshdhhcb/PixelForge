@@ -89,7 +89,8 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
       { ...params, limit: filter.limit, offset: (page - 1) * filter.limit });
     return { assets: assets.map(({ crop, coverWidth, coverHeight, animationFileId, ...item }) => {
       const coverFrame = frameCrop(crop, coverWidth, coverHeight);
-      return coverFrame ? { ...item, coverFrame, ...(animationFileId && { coverAnimationFileId: animationFileId }) } : item;
+      return { ...item, ...(coverFrame && { coverFrame }),
+        ...(item.coverFileId && animationFileId && { coverAnimationFileId: animationFileId }) };
     }), total, page, limit: filter.limit };
   }, "deferred");
 }

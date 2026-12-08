@@ -1,6 +1,7 @@
 // Protocol timing fixture. The independent ACP probe suite exercises the full stdio MCP transport.
 import { createInterface } from "node:readline";
 const send = (message: object) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+let prompts = 0;
 let endpoint: string, token: string;
 for await (const line of createInterface({ input: process.stdin })) {
   const request = JSON.parse(line);
@@ -10,6 +11,15 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ id: request.id, result: { sessionId: "active" } });
   }
   if (request.method !== "session/prompt") continue;
+  if (process.argv.includes("--retry-with-feedback")) {
+    prompts++;
+    const prompt = request.params.prompt[0].text;
+    const tokenValue = prompts === 1 ? "still" : prompt.includes("Return an animation instead of a static proposal.") ? "clip" : "still";
+    const result = await fetch(endpoint!, { method: "POST", headers: { authorization: "Bearer " + token!, "content-type": "application/json" },
+      body: JSON.stringify({ name: "submit_probe", arguments: { token: tokenValue } }) });
+    if (result.ok) send({ id: request.id, result: { stopReason: "end_turn" } });
+    continue;
+  }
   if (process.argv.includes("--quota")) {
     send({ id: request.id, error: { code: -32603, message: "Internal error", data: {
       message: "You've hit your usage limit", type: "usageLimitExceeded", diagnostic: "private quota diagnostic",

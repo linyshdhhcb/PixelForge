@@ -162,7 +162,8 @@ export function AssetLibrary() {
               return <li key={asset.id}>
                 <Link href={libraryHref(query)} prefetch={false} scroll={false} aria-current={explicitAsset === asset.id ? "true" : undefined}>
                   <span className="pf-library-art">
-                    {cover && asset.coverFrame ? <AssetCardPoster src={cover} crop={asset.coverFrame} metadata={animation} play={motionAllowed && !previewsPaused} />
+                    {cover && (asset.coverFrame || animation) ? <AssetCardPoster key={cover + (animation ?? "")}
+                      src={cover} crop={asset.coverFrame} metadata={animation} play={motionAllowed && !previewsPaused} />
                       : cover ? <img alt="" width={192} height={144} loading="lazy" src={cover} />
                       : <Icon name="package" />}
                     {motion && <span className="pf-library-motion" data-motion={asset.motion}>

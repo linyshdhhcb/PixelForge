@@ -15,6 +15,12 @@ export class PlanProblem extends Error {
   }
 }
 
+function genericAnimation(asset: AssetRequest) {
+  return asset.animation && ["prop", "environment", "ui"].includes(asset.profile) &&
+    !["map-object", "background", "glyphs"].some(production => production === asset.production)
+    ? asset.animation : undefined;
+}
+
 function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
   const effect = effectProduction(asset.production);
   if (asset.profile === "effect" && effect) return compileEffectVariants(effect, asset, locale);
@@ -46,7 +52,7 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
     });
     return fixedColor && !extra[0]?.expression ? coverage : [...coverage, ...extra.map(({ requirement, ...variant }) => ({ requirement, variant }))];
   }
-  if (asset.production === "tree" || asset.production === "crop") {
+  if (!genericAnimation(asset) && (asset.production === "tree" || asset.production === "crop")) {
     const definitions = asset.production === "tree"
       ? { spring: ["春季", "Spring"], summer: ["夏季", "Summer"], autumn: ["秋季", "Autumn"], winter: ["冬季", "Winter"] }
       : { seed: ["播种", "Seed"], growing: ["生长", "Growing"], mature: ["成熟", "Mature"] };
@@ -58,7 +64,7 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
       growth: ("growth" in variant ? variant.growth : undefined) ?? GrowthStage.safeParse(variant.key).data,
     } }));
   }
-  if (asset.production === "chest" || asset.production === "button") {
+  if (!genericAnimation(asset) && (asset.production === "chest" || asset.production === "button")) {
     if (asset.variants.length) {
       return asset.variants.map(({ requirement, ...variant }) => ({
         variant: { ...variant, state: variant.state ?? ProductionState.safeParse(variant.key).data },
@@ -73,6 +79,18 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
   return asset.variants.length
     ? asset.variants.map(({ requirement, ...variant }) => ({ variant, requirement }))
     : [{ variant: { key: "default", label: asset.name }, requirement: "required" }];
+}
+
+function variantForm(asset: AssetRequest, variant: AssetSpec["variant"]): AssetSpec["form"] {
+  if (genericAnimation(asset) || (asset.production === "water-loop" && asset.profile === "environment")) return "clip";
+  if (asset.profile === "character" && (asset.production === "portrait" ||
+    ((asset.production === "npc" || asset.production === "creature") &&
+      (variant.expression || (variant.action === "idle" && !variant.playback))))) return "still";
+  return assetProfiles[asset.profile].form;
+}
+
+export function plansRequiredAnimation(asset: AssetRequest, locale: Locale) {
+  return variants(asset, locale).some(row => row.requirement === "required" && variantForm(asset, row.variant) === "clip");
 }
 
 export function requiredVariantCount(asset: AssetRequest, locale: Locale) {
@@ -138,12 +156,11 @@ export function compilePlan(input: {
       throw new PlanProblem("duplicate_variant", key);
     }
     for (const { variant, requirement } of compiledVariants) {
-      const form = asset.production === "water-loop" && asset.profile === "environment" ? "clip"
-        : asset.profile === "character" && asset.production === "portrait" ? "still"
-        : (asset.production === "npc" || asset.production === "creature") &&
-          (variant.expression || (variant.action === "idle" && !variant.playback)) ? "still" : profile.form;
+      const form = variantForm(asset, variant);
+      const animation = genericAnimation(asset);
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
+        ...(animation && { animation }),
         ...(asset.frameCount && form === "clip" && variant.effectStage !== "sequence" && { frameCount: asset.frameCount }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
         ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }),
         ...(asset.production === "farm-map" && { layout: asset.layout }) };

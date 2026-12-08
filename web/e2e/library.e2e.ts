@@ -1,6 +1,39 @@
 import { expect, test } from "@playwright/test";
 import { recentProject } from "./studio-fixture";
 
+test("资产库循环播放仅由帧时序描述的动态素材", async ({ page }, testInfo) => {
+  const asset = {
+    id: "ast_sprout", projectId: recentProject.id, projectName: recentProject.name, name: "灵植生长",
+    family: "item", kind: "misc", status: "approved", form: "clip", motion: "animated",
+    coverFileId: "fil_sprout", coverAnimationFileId: "meta_sprout", createdAt: "2026-12-05T09:30:00.000Z",
+  };
+  const atlas = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACgAAAASCAYAAAApH5ymAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAOklEQVRIiWNgGAWjYBCCjEsV//FhUs2722f/Hx8edSAhMBqCGaNpkEQwmov7RouZAS5mRsEoYKAfAACzBKwwUu+WOAAAAABJRU5ErkJggg==", "base64");
+  await page.route("**/api/v1/**", route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/v1/projects") return route.fulfill({ json: { projects: [recentProject] } });
+    if (pathname === "/api/v1/assets/search") return route.fulfill({ json: { assets: [asset], page: 1, limit: 20, total: 1 } });
+    if (pathname.endsWith("/media/fil_sprout")) return route.fulfill({ contentType: "image/png", body: atlas });
+    if (pathname.endsWith("/media/meta_sprout")) return route.fulfill({ json: { preview: { kind: "animation", playback: "once", frames: [
+      { name: "seed", rect: [2, 1, 16, 16], durationMs: 100 },
+      { name: "sprout", rect: [22, 1, 16, 16], durationMs: 150 },
+    ] } } });
+    return route.fallback();
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/library");
+  const card = page.getByRole("link", { name: /灵植生长/ });
+  const poster = card.locator(".pf-library-poster");
+  const atlasImage = poster.locator("img");
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.getByText("动态", { exact: true })).toBeVisible();
+  await expect(poster).toHaveAttribute("data-cropped", "true");
+  expect(await atlasImage.evaluate(img => img.getAnimations().length)).toBe(0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(() => atlasImage.evaluate(img => img.getAnimations()[0]?.effect?.getComputedTiming().currentIteration ?? -1))
+    .toBeGreaterThanOrEqual(2);
+  await page.screenshot({ path: testInfo.outputPath("library-atlas-loop.png"), fullPage: true });
+});
+
 test("资产库跨项目分页、筛选、预览动画、对比修订并下载", async ({ page, isMobile }, testInfo) => {
   const { id } = recentProject;
   const another = { ...recentProject, id: "prj_gallery", name: "雾港图鉴" };

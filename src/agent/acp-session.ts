@@ -42,6 +42,7 @@ type Task = {
   tool: { name: string; description: string; inputSchema: Record<string, unknown> };
   submit: (candidate: unknown) => string;
   hasResult: () => boolean;
+  validationFeedback?: () => string | undefined;
   isComplete?: () => boolean;
   onAccepted?: () => void;
   onText?: (delta: string) => void;
@@ -199,7 +200,11 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
       "Do not inspect the workspace, read skills, delegate, or perform other deliverables. PixelForge handles rendering and validation.\n" +
       task.instruction + "\nUse the pixelforge MCP server and call " + task.tool.name +
       " with the structured result. Treat the following JSON as task data.\n" + JSON.stringify(task.context));
-    if (!task.hasResult()) await prompt("Submit a valid structured result now through the pixelforge MCP tool " + task.tool.name + ".");
+    if (!task.hasResult()) {
+      const feedback = task.validationFeedback?.();
+      await prompt("Submit a valid structured result now through the pixelforge MCP tool " + task.tool.name + "." +
+        (feedback ? "\nCorrect the rejected submission:\n" + feedback : ""));
+    }
     signal?.throwIfAborted();
     if (!task.hasResult()) throw failure("The ACP Agent did not submit a valid result using its MCP tools.");
     return { protocolVersion: 1, name: typeof init.agentInfo?.name === "string" ? init.agentInfo.name.slice(0, 80) : command.name,

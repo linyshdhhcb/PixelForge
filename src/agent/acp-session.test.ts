@@ -55,3 +55,20 @@ test("reports a local Agent's service quota with a sanitized error", async () =>
     code: "provider_balance", message: "The local Agent has reached its model usage limit.",
   });
 });
+
+test("a local Agent receives the rejection and can resubmit a corrected proposal", async () => {
+  const rejection = "Return an animation instead of a static proposal.";
+  const proposals: string[] = [];
+  await runAcp({ ...agent, args: ["--no-env-file", path.resolve("src/agent/fixtures/acp-progress.ts"), "--retry-with-feedback"] }, {
+    instruction: "Submit the proposal.", context: {},
+    tool: { name: "submit_probe", description: "Submit proposal", inputSchema: { type: "object", properties: { token: { type: "string" } } } },
+    submit(value) {
+      const { token } = value as { token: string };
+      proposals.push(token);
+      return token === "clip" ? "OK" : rejection;
+    },
+    hasResult: () => proposals.at(-1) === "clip",
+    validationFeedback: () => rejection,
+  }, undefined, { idleMs: 3000, maxMs: 8000 });
+  expect(proposals).toEqual(["still", "clip"]);
+});

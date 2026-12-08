@@ -76,6 +76,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
   const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
   let issues: { path: string; code: string }[] | undefined;
+  let validationFeedback: string | undefined;
   const parameters = z.toJSONSchema(input.schema, { io: "input" });
   delete parameters.$schema;
   function submit(candidate: unknown) {
@@ -84,7 +85,8 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     if (!parsed.success) {
       const rejected = parsed.error.issues.slice(0, 4);
       issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code }));
-      return rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n");
+      validationFeedback = rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n");
+      return validationFeedback;
     }
     const review = input.reviewDraft?.(parsed.data);
     const score = review?.score ?? 0;
@@ -100,6 +102,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     try {
       await runAcp(input.execution.agent.command, { instruction, context: input.context,
         tool: { name: input.toolName, description: input.description, inputSchema: parameters }, submit,
+        validationFeedback: () => validationFeedback,
         hasResult: () => !!selection.best, isComplete: () => Boolean(finished()),
         onAccepted: () => { attributes.resultAcceptedMs = elapsedMs(started); },
         onText: reply?.append, redact: reply?.redact }, input.signal);
@@ -181,7 +184,8 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
       input.signal?.throwIfAborted();
       await session.prompt(selection.feedback
         ? `Submit the revised draft with ${input.toolName}. ${selection.feedback}`
-        : `Submit the result now by calling ${input.toolName}, using the same brief and schema.`);
+        : `Submit the result now by calling ${input.toolName}, using the same brief and schema.` +
+          (validationFeedback ? "\nCorrect the rejected submission:\n" + validationFeedback : ""));
     }
     input.signal?.throwIfAborted();
     if (selection.best) return { value: selection.best.value, model: config.identity, draftsReviewed: selection.draftsReviewed };

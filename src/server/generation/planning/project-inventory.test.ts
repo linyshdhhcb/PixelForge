@@ -14,6 +14,42 @@ import { createAssetPlan } from "./asset-harness";
 import { confirmBatch, createBatch, readBatch, scheduleWorkspaceBatches } from "../execution/workspace-batches";
 import { workspaceSummary } from "../../project-workspace/workspace-summary";
 
+test("explicit animation rejects static proposals while preserving static items in the same inventory", async () => {
+  const studio = makeTestStudio();
+  const beats = ["closed", "opening", "open"];
+  const fixture = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    const assets = [
+      { key: "item-1", name: "Gate", profile: "prop", description: "Iron gate slowly opening", variants: [] },
+      { key: "item-2", name: "Badge", profile: "ui", production: "icon", description: "Shield badge", variants: [] },
+    ];
+    const still = { summary: "Mixed inventory", assets };
+    const rejected = input.schema.safeParse(still);
+    expect(rejected.success).toBe(false);
+    if (!rejected.success) expect(rejected.error.issues.map(issue => issue.path)).toEqual([["assets", 0, "animation"]]);
+    const clip = (beats: string[]) => ({ ...still, assets: [
+      { ...assets[0], animation: { playback: "once", beats } }, assets[1],
+    ] });
+    expect(input.schema.safeParse(clip(["closed", "open"])).success).toBe(false);
+    return { value: input.schema.parse(clip(beats)), model: { id: "animation-fixture", fingerprint: "8".repeat(64) }, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Animated prop and still UI" });
+    const brief = PlanBrief.parse({ locale: "en", prompt: [
+      "Two deliverables:",
+      '1. Gate | A playable animation with this timeline “closed → opening → open”.',
+      "2. Badge | Static only, no animation.",
+    ].join("\n") });
+    const { plan } = await createAssetPlan(studio, project.id, brief);
+    expect(plan.slots.map(slot => [slot.spec.key, slot.spec.form, slot.blockedBy])).toEqual([
+      ["item-1", "clip", []], ["item-2", "still", []],
+    ]);
+    expect(plan.slots[0]!.spec.animation?.beats).toEqual(beats);
+  } finally {
+    fixture.mockRestore();
+    studio.cleanup();
+  }
+});
+
 test("one complete checklist plans every asset, normalizes map inputs and previews a split production batch", async () => {
   const studio = makeTestStudio();
   const app = buildApi(studio);
@@ -33,9 +69,12 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
     plannedKeys.push(...assigned.map(entry => entry.key));
     const assets = assigned.map(entry => ({
       key: entry.key, name: entry.key, description: entry.brief.slice(0, 300),
-      ...(mapParts[entry.key as keyof typeof mapParts] ??
+      ...(entry.key === "hero" ? { profile: "character", production: "npc", size: 64 } : mapParts[entry.key as keyof typeof mapParts] ??
         { profile: "prop", size: entry.key === "title-art" || entry.key === "ending-art" ? 320 : 32 }),
-      variants: Array.from({ length: entry.variants! }, (_, index) => ({ key: "v-" + (index + 1), label: "Variant " + (index + 1) })),
+      variants: Array.from({ length: entry.variants! }, (_, index) => ({
+        key: "v-" + (index + 1), label: "Variant " + (index + 1),
+        ...(entry.key === "hero" && { direction: "S", action: "motion-" + index }),
+      })),
     }));
     if (assets.length > 1) expect(input.schema.safeParse({ summary: "Fixture", assets: assets.slice(1) }).success).toBe(false);
     return { value: input.schema.parse({ summary: "Fixture", assets }), model: identity, draftsReviewed: 0 };

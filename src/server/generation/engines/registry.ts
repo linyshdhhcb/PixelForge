@@ -35,10 +35,15 @@ export interface AssetEngine {
 }
 
 const sizes = [16, 32, 64];
-const capabilities: Capability[] = [
+const stillCapabilities: Capability[] = [
   ...([undefined, "chest", "equipment", "vehicle-part", "icon"] as const).map(production => ({ profile: "prop" as const, form: "still" as const, production, sizes })),
   ...([undefined, "icon", "button"] as const).map(production => ({ profile: "ui" as const, form: "still" as const, production, sizes })),
   ...([undefined, "tree", "crop", "building", "interior", "furniture", "decal", "map-object"] as const).map(production => ({ profile: "environment" as const, form: "still" as const, production, sizes })),
+];
+const capabilities: Capability[] = [
+  ...stillCapabilities,
+  ...stillCapabilities.filter(capability => capability.production !== "map-object")
+    .map(capability => ({ ...capability, form: "clip" as const, loops: true })),
   ...([undefined, "decal", "terrain-texture", "fence"] as const).map(production => ({ profile: "tile" as const, form: "tile" as const, production, sizes })),
   ...(["npc", "creature"] as const).flatMap(production => (["still", "clip"] as const).map(form => ({ profile: "character" as const, form, production, sizes }))),
   { profile: "character", form: "clip", sizes },
@@ -55,22 +60,23 @@ export const agentArtEngine: AssetEngine = {
   supports: spec => capabilities.some(capability => capability.profile === spec.profile && capability.form === spec.form &&
     capability.production === spec.production && capability.sizes.includes(spec.size)) &&
     !spec.variant.outfit && !spec.variant.frameEdit &&
-    (spec.production !== "chest" || spec.variant.state === "open" || spec.variant.state === "closed") &&
-    (spec.production !== "button" || ["normal", "hover", "disabled"].some(state => state === spec.variant.state)) &&
+    (spec.form !== "clip" || !["prop", "environment", "ui"].includes(spec.profile) || spec.production === "water-loop" || Boolean(spec.animation)) &&
+    (spec.form === "clip" || spec.production !== "chest" || spec.variant.state === "open" || spec.variant.state === "closed") &&
+    (spec.form === "clip" || spec.production !== "button" || ["normal", "hover", "disabled"].some(state => state === spec.variant.state)) &&
     (spec.profile !== "effect" || Boolean(spec.variant.effectStage)) &&
     (spec.profile !== "character" || spec.production === "portrait" || Boolean(spec.variant.expression || (spec.variant.action && spec.variant.direction))),
   estimate: spec => ({ modelRuns: spec.variant.effectStage === "sequence" ? 0 : 1,
     outputBytes: spec.form === "clip" ? 80 * 1024 : 32 * 1024 }),
   async prepare(spec, context) {
     if (spec.variant.effectStage === "sequence") return { type: "assemble-agent-stages/1" };
-    if (spec.production === "chest" || spec.production === "button") return planAgentStates(spec, context);
     if (spec.form === "clip") return planAgentAnimation(spec, context);
+    if (spec.production === "chest" || spec.production === "button") return planAgentStates(spec, context);
     return planArt(spec, context, true);
   },
   generate(recipe, spec, context) {
     if (spec.variant.effectStage === "sequence") return assembleEffect(spec, context);
-    if (spec.production === "chest" || spec.production === "button") return renderAgentState(recipe, spec);
     if (spec.form === "clip") return renderAgentAnimation(recipe, spec);
+    if (spec.production === "chest" || spec.production === "button") return renderAgentState(recipe, spec);
     const drawing = recipe as { drawing?: unknown; draftsReviewed?: number } | null;
     if (!drawing?.drawing || ![1, 2].includes(drawing.draftsReviewed ?? 0)) throw drawingIssue("missing_agent_art_geometry");
     const image = renderArt(drawing, spec);

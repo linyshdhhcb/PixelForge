@@ -83,3 +83,55 @@ test("raster animation honors an explicit count beyond ten and preserves positiv
   expect(durations.reduce((sum, ms) => sum + ms, 0)).toBe(121);
   expect(() => renderAgentAnimation({ type: "agent-animation/1", drawing: drawing(13) }, spec)).toThrow();
 });
+
+test("a continuous prop clip checks each promised beat in order and stores its frame in metadata", () => {
+  const spec: AssetSpec = { key: "gate", name: "Gate", description: "Gate opening", profile: "prop", size: 64, form: "clip",
+    animation: { playback: "once", beats: ["closed", "opening", "open"] },
+    palette: { policy: "guided", colors: [] }, variant: { key: "default", label: "Gate" } };
+  const recipe = { type: "agent-animation/1", drawing: { ...shape, frames: drawing(5).frames.map((frame, index) => ({
+    ...frame, ...(index % 2 === 0 && { beat: index / 2 }),
+  })) } };
+  recipe.drawing.parts = [...shape.parts, { name: "latch", ops: [{ op: "rect", x: 18, y: 29, w: 3, h: 3, color: "#ffbe56" }] }];
+  expect(() => renderAgentAnimation({ ...recipe, drawing: { ...recipe.drawing, frames: recipe.drawing.frames.slice(0, 4) } }, spec)).toThrow();
+  const output = renderAgentAnimation(recipe, spec);
+  expect(output.preview).toMatchObject({ kind: "animation", playback: "once" });
+  expect(output.metadata?.animationBeats).toEqual([{ label: "closed", frame: 0 }, { label: "opening", frame: 2 }, { label: "open", frame: 4 }]);
+  const fade = { ...spec, animation: { playback: "once" as const, beats: ["closed", "opening", "empty"] } };
+  const last = { durationMs: 30, beat: 2, changes: ["flame", "latch"].map(part => ({ part, dx: 0, hidden: true })) };
+  const cleared = renderAgentAnimation({ ...recipe, drawing: { ...recipe.drawing, frames: [...recipe.drawing.frames.slice(0, 4), last] } }, fade);
+  expect(cleared.metadata?.animationBeats).toContainEqual({ label: "empty", frame: 4 });
+});
+
+test("the library exposes a generated prop clip's frame timing without a crop in its revision payload", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const activeModel = spyOn(pi, "activePlannerModel").mockReturnValue(identity);
+  const fixture = spyOn(pi, "runPlanner").mockImplementation(async input => ({
+    value: input.schema.parse({ ...drawing(5), parts: [...shape.parts,
+      { name: "trim", ops: [{ op: "rect", x: 18, y: 29, w: 3, h: 3, color: "#ffbe56" }] }] }),
+    model: identity, draftsReviewed: 0,
+  }));
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "A moving prop in the library" });
+    const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "A gate opening.", locale: "en" }), {
+      summary: "Gate clip", assets: [{ key: "gate", name: "Gate", description: "Gate opens", size: 64, profile: "prop",
+        animation: { playback: "once" } }],
+    });
+    const { job } = requestPlanRun(studio, project.id, { planId, digest: plan.digest, slotIds: ["gate:default"] }, "moving-prop-preview");
+    expect(await studio.runner().runOnce()).toBe(true);
+    const artifact = readRun(studio, project.id, job.id).slots[0]!.artifact!;
+    expect(artifact.preview?.frames).toHaveLength(5);
+    const response = await api.inject({
+      url: "/api/v1/assets/search?projectId=" + project.id + "&motion=animated",
+      headers: process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {},
+    });
+    expect(response.json()).toMatchObject({ total: 1, assets: [{ coverFileId: artifact.fileId,
+      coverAnimationFileId: artifact.metadataFileId, motion: "animated" }] });
+    expect(response.json().assets[0].coverFrame).toBeUndefined();
+  } finally {
+    fixture.mockRestore();
+    activeModel.mockRestore();
+    await api.close();
+    studio.cleanup();
+  }
+});

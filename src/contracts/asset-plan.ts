@@ -25,6 +25,10 @@ export const EffectLook = z.strictObject({
 export type EffectLook = z.infer<typeof EffectLook>;
 const Key = Slug.max(32);
 const Subset = z.array(HexColor).min(2).max(12);
+const AssetAnimation = z.strictObject({
+  playback: z.enum(["once", "loop"]),
+  beats: z.array(z.string().trim().min(1).max(80)).min(2).max(16).optional(),
+});
 const FrameEdit = z.strictObject({
   index: z.int().min(0).max(6),
   durationMs: z.int().min(40).max(600),
@@ -60,6 +64,7 @@ export const AssetRequest = z.strictObject({
   effect: EffectLook.optional(),
   unit: z.string().trim().min(1).max(64).optional(),
   frameCount: z.int().positive().optional(),
+  animation: AssetAnimation.optional(),
   layout: FarmLayout.optional(),
   variants: z.array(Variant).max(24).default([]),
   directions: z.array(PlanDirection).max(8).default([]),
@@ -114,6 +119,7 @@ export interface AssetSpec {
   description: string;
   unit?: string;
   frameCount?: number;
+  animation?: z.infer<typeof AssetAnimation>;
   glyphs?: string;
   effect?: EffectLook;
   layout?: FarmLayout;
