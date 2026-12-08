@@ -1,0 +1,376 @@
+{
+  "type": "agent-animation/1",
+  "drawing": {
+    "pivot": {
+      "x": 16,
+      "y": 16
+    },
+    "parts": [
+      {
+        "name": "cable",
+        "ops": [
+          {
+            "op": "line",
+            "color": "#4a3524",
+            "x": 16,
+            "y": 2,
+            "x2": 16,
+            "y2": 4
+          }
+        ]
+      },
+      {
+        "name": "case_shadow",
+        "ops": [
+          {
+            "op": "rect",
+            "color": "#3d2a1b",
+            "x": 6,
+            "y": 4,
+            "w": 20,
+            "h": 24
+          },
+          {
+            "op": "ellipse",
+            "color": "#3d2a1b",
+            "x": 6,
+            "y": 2,
+            "w": 20,
+            "h": 10
+          },
+          {
+            "op": "rect",
+            "color": "#3d2a1b",
+            "x": 4,
+            "y": 8,
+            "w": 24,
+            "h": 16
+          }
+        ]
+      },
+      {
+        "name": "case_body",
+        "ops": [
+          {
+            "op": "ellipse",
+            "color": "#7d5330",
+            "x": 11,
+            "y": 1,
+            "w": 10,
+            "h": 5
+          },
+          {
+            "op": "rect",
+            "color": "#7d5330",
+            "x": 7,
+            "y": 4,
+            "w": 18,
+            "h": 23
+          },
+          {
+            "op": "rect",
+            "color": "#7d5330",
+            "x": 5,
+            "y": 9,
+            "w": 22,
+            "h": 14
+          },
+          {
+            "op": "rect",
+            "color": "#a2703f",
+            "x": 7,
+            "y": 5,
+            "w": 18,
+            "h": 4
+          },
+          {
+            "op": "rect",
+            "color": "#a2703f",
+            "x": 6,
+            "y": 10,
+            "w": 3,
+            "h": 12
+          },
+          {
+            "op": "rect",
+            "color": "#b88249",
+            "x": 5,
+            "y": 10,
+            "w": 22,
+            "h": 2
+          },
+          {
+            "op": "rect",
+            "color": "#5c3c22",
+            "x": 7,
+            "y": 26,
+            "w": 18,
+            "h": 1
+          },
+          {
+            "op": "rect",
+            "color": "#c49055",
+            "x": 9,
+            "y": 3,
+            "w": 6,
+            "h": 2
+          }
+        ]
+      },
+      {
+        "name": "dial",
+        "ops": [
+          {
+            "op": "rect",
+            "color": "#c9a96b",
+            "x": 8,
+            "y": 7,
+            "w": 16,
+            "h": 17
+          },
+          {
+            "op": "rect",
+            "color": "#f2e3bf",
+            "x": 9,
+            "y": 8,
+            "w": 14,
+            "h": 15
+          },
+          {
+            "op": "rect",
+            "color": "#fff8e4",
+            "x": 9,
+            "y": 8,
+            "w": 14,
+            "h": 2
+          },
+          {
+            "op": "pixel",
+            "color": "#3a2a1e",
+            "x": 15,
+            "y": 9
+          },
+          {
+            "op": "pixel",
+            "color": "#3a2a1e",
+            "x": 11,
+            "y": 10
+          },
+          {
+            "op": "pixel",
+            "color": "#3a2a1e",
+            "x": 20,
+            "y": 10
+          },
+          {
+            "op": "pixel",
+            "color": "#3a2a1e",
+            "x": 11,
+            "y": 19
+          },
+          {
+            "op": "pixel",
+            "color": "#3a2a1e",
+            "x": 20,
+            "y": 19
+          },
+          {
+            "op": "pixel",
+            "color": "#3a2a1e",
+            "x": 15,
+            "y": 20
+          },
+          {
+            "op": "rect",
+            "color": "#3a2a1e",
+            "x": 15,
+            "y": 13,
+            "w": 1,
+            "h": 3
+          },
+          {
+            "op": "rect",
+            "color": "#3a2a1e",
+            "x": 16,
+            "y": 13,
+            "w": 4,
+            "h": 1
+          },
+          {
+            "op": "rect",
+            "color": "#8a5c2e",
+            "x": 15,
+            "y": 13,
+            "w": 1,
+            "h": 1
+          }
+        ]
+      },
+      {
+        "name": "pendulum_pin",
+        "ops": [
+          {
+            "op": "rect",
+            "color": "#6e4a14",
+            "x": 15,
+            "y": 15,
+            "w": 2,
+            "h": 2
+          }
+        ]
+      },
+      {
+        "name": "action_pendulum",
+        "ops": [
+          {
+            "op": "rect",
+            "color": "#b9901f",
+            "x": 15,
+            "y": 17,
+            "w": 2,
+            "h": 5
+          },
+          {
+            "op": "rect",
+            "color": "#e8c84a",
+            "x": 15,
+            "y": 17,
+            "w": 1,
+            "h": 5
+          },
+          {
+            "op": "ellipse",
+            "color": "#a8791a",
+            "x": 13,
+            "y": 21,
+            "w": 6,
+            "h": 6
+          },
+          {
+            "op": "ellipse",
+            "color": "#e8c84a",
+            "x": 14,
+            "y": 22,
+            "w": 4,
+            "h": 4
+          },
+          {
+            "op": "ellipse",
+            "color": "#fff2b0",
+            "x": 15,
+            "y": 23,
+            "w": 2,
+            "h": 2
+          }
+        ]
+      },
+      {
+        "name": "frame_lip",
+        "ops": [
+          {
+            "op": "rect",
+            "color": "#8a5c2e",
+            "x": 8,
+            "y": 26,
+            "w": 16,
+            "h": 1
+          },
+          {
+            "op": "rect",
+            "color": "#5c3c22",
+            "x": 13,
+            "y": 27,
+            "w": 6,
+            "h": 1
+          }
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "changes": [
+          {
+            "part": "action_pendulum",
+            "dx": -2
+          },
+          {
+            "part": "pendulum_pin",
+            "ops": [
+              {
+                "op": "rect",
+                "color": "#6e4a14",
+                "x": 15,
+                "y": 15,
+                "w": 2,
+                "h": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "changes": [
+          {
+            "part": "action_pendulum",
+            "dx": -1
+          },
+          {
+            "part": "pendulum_pin",
+            "ops": [
+              {
+                "op": "rect",
+                "color": "#6e4a14",
+                "x": 15,
+                "y": 15,
+                "w": 2,
+                "h": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "changes": [
+          {
+            "part": "action_pendulum",
+            "dx": 1
+          },
+          {
+            "part": "pendulum_pin",
+            "ops": [
+              {
+                "op": "rect",
+                "color": "#6e4a14",
+                "x": 15,
+                "y": 15,
+                "w": 2,
+                "h": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "changes": [
+          {
+            "part": "action_pendulum",
+            "dx": 2
+          },
+          {
+            "part": "pendulum_pin",
+            "ops": [
+              {
+                "op": "rect",
+                "color": "#6e4a14",
+                "x": 15,
+                "y": 15,
+                "w": 2,
+                "h": 2
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

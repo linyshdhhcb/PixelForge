@@ -1,0 +1,79 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.2",
+  "references": true,
+  "example": "pixelbolt-023:examples/iso-windmill.stack.json",
+  "edition": "pixelbolt-0.23.0-r4-ecaf0019d4294de277f711d9aecf003ddc77ef380bb4e20c364871d2c346c125",
+  "initialLibrarySources": [
+    "pixelbolt-023:examples/iso-windmill.stack.json"
+  ],
+  "spec": {
+    "name": "旋转风车",
+    "profile": "environment",
+    "production": "building",
+    "form": "clip",
+    "description": "32×32 透明背景，一座乡间木风车，三分之四视角。四片帆叶绕着固定的轴持续转动，塔身和屋顶保持静止，做成四帧循环。",
+    "variant": {
+      "key": "default",
+      "label": "旋转风车",
+      "action": "spin"
+    },
+    "key": "windmill",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "frameCount": 4,
+    "animation": {
+      "playback": "loop"
+    }
+  },
+  "elapsedMs": 27067,
+  "preview": {
+    "kind": "animation",
+    "playback": "loop",
+    "frames": [
+      {
+        "name": "frame-1",
+        "rect": [
+          0,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 120
+      },
+      {
+        "name": "frame-2",
+        "rect": [
+          32,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 120
+      },
+      {
+        "name": "frame-3",
+        "rect": [
+          64,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 120
+      },
+      {
+        "name": "frame-4",
+        "rect": [
+          96,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 120
+      }
+    ]
+  }
+}

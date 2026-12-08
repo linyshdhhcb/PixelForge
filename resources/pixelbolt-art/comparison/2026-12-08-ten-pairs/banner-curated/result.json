@@ -1,0 +1,75 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.2",
+  "references": true,
+  "example": "shrine.json",
+  "edition": "pixelbolt-0.23.0-r3",
+  "spec": {
+    "name": "燕尾旗飘动",
+    "profile": "environment",
+    "form": "clip",
+    "variant": {
+      "key": "default",
+      "label": "燕尾旗飘动",
+      "action": "flutter"
+    },
+    "description": "透明背景，侧视短木旗杆，赭红燕尾旗向右伸出。杆和系点不动，波纹沿布面向末端传递，分叉旗尾随风起伏。四帧循环。",
+    "key": "banner",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "frameCount": 4,
+    "animation": {
+      "playback": "loop"
+    }
+  },
+  "elapsedMs": 12215,
+  "preview": {
+    "kind": "animation",
+    "playback": "loop",
+    "frames": [
+      {
+        "name": "frame-1",
+        "rect": [
+          0,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 100
+      },
+      {
+        "name": "frame-2",
+        "rect": [
+          32,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 100
+      },
+      {
+        "name": "frame-3",
+        "rect": [
+          64,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 100
+      },
+      {
+        "name": "frame-4",
+        "rect": [
+          96,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 100
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.1",
+  "references": true,
+  "example": "coin.json",
+  "edition": "pixelbolt-0.23.0-r3",
+  "spec": {
+    "name": "黄铜罗盘",
+    "profile": "prop",
+    "production": "equipment",
+    "form": "still",
+    "description": "透明背景的背包道具，一枚打开的黄铜怀表式罗盘，斜俯视。掀起的上盖、象牙白表盘、双色磁针清晰可辨，无文字。",
+    "key": "compass",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "variant": {
+      "key": "default",
+      "label": "黄铜罗盘"
+    }
+  },
+  "elapsedMs": 13529
+}
