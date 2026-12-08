@@ -3,7 +3,10 @@ import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { animationFitsPixelBudget } from "@/lib/media/animation-budget";
 import { DurationMs, Slug } from "@/contracts/common";
-import { ArtOperation, compileArtOps, drawingFits, type DrawOp } from "@/contracts/pixelbolt-recipe";
+import { isMotionPart, type MotionStudy } from "@/agent/motion-studies";
+import { addDrawingFieldIssue, checkCanvas, checkedDrawingOps, DrawingFieldError } from "../pixelbolt/drawing-validation";
+import { checkPrimaryMotion } from "./motion-review";
+import { ArtOperation, type DrawOp } from "@/contracts/pixelbolt-recipe";
 import { DomainFailure } from "../../../errors";
 import { animationGraphic } from "./character-animation";
 import { drawingIssue, type ArtContext } from "../pixelbolt/pixelbolt-art";
@@ -39,7 +42,7 @@ function enlarge(pixels: Uint8Array, size: number, base: number) {
   return scaled;
 }
 
-function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec): Graphic {
+function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, motion?: MotionStudy): Graphic {
   const base = Math.min(64, spec.size);
   const effect = spec.profile === "effect";
   const { effectStage, stageDurationMs, frameDurationMs } = spec.variant;
@@ -54,22 +57,60 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec): Gra
   if (!effect && (!authoredPivot || authoredPivot.x >= base || authoredPivot.y >= base)) throw drawingIssue("missing_or_invalid_animation_pivot");
   const pivot: Point = effect ? [Math.floor(spec.size / 2), Math.floor(spec.size / 2)]
     : [authoredPivot!.x * spec.size / base, authoredPivot!.y * spec.size / base];
-  const definitions = drawing.frames.map(({ changes }, index) => {
-    const byName = new Map(changes.map(change => [change.part, change]));
+  const poses = drawing.frames.map(({ changes }, index) => {
+    const byName = new Map(changes.map((change, i) => [change.part, { change, i }]));
     if (byName.size !== changes.length || changes.some(change => !names.has(change.part))) throw drawingIssue(`unknown_or_duplicate_part_in_frame_${index + 1}`);
-    const ops = drawing.parts.flatMap(part => {
-      const change = byName.get(part.name);
+    return drawing.parts.map((part, partIndex) => {
+      const entry = byName.get(part.name);
+      const change = entry?.change;
       if (change?.hidden) return [];
-      const geometry = compileArtOps(change?.ops ?? part.ops);
-      if (!geometry.success) throw drawingIssue(`invalid_geometry_in_${part.name}`);
-      const updated = geometry.data.map(op => move(op, change?.dx ?? 0, change?.dy ?? 0));
-      // A translation may move authored geometry outside the valid coordinates.
-      if (!drawingFits({ ops: updated }, base)) throw drawingIssue(`part_${part.name}_outside_frame_${index + 1}`);
+      const path = entry && change?.ops ? ["frames", index, "changes", entry.i, "ops"] : ["parts", partIndex, "ops"];
+      const ops = checkedDrawingOps(change?.ops ?? part.ops, undefined, path);
+      const updated = ops.map(op => move(op, change?.dx ?? 0, change?.dy ?? 0));
+      try { checkCanvas(updated, base, path); }
+      catch (error) {
+        if (!(error instanceof DrawingFieldError)) throw error;
+        throw new DrawingFieldError(error.path, error.reason, "Frame " + (index + 1) + ", part " + part.name + ": " + error.message);
+      }
       return updated;
     });
-    return { name: `frame-${index + 1}`, ops };
   });
-  const pixels = renderPixelFrames(base, definitions, spec.palette).map(pixel => enlarge(pixel, spec.size, base));
+  const definitions = poses.map((parts, i) => ({ name: "frame-" + (i + 1), ops: parts.flat() }));
+  const native = renderPixelFrames(base, definitions, spec.palette);
+  if (motion) {
+    const drivers = drawing.parts.map(part => isMotionPart(part.name, motion));
+    // An unclassified action with one animated part already identifies its driver unambiguously.
+    if (!drivers.includes(true) && motion.parts.includes("action")) {
+      const animated = new Set(drawing.frames.flatMap(frame => frame.changes.map(change => change.part)));
+      if (animated.size === 1) {
+        const index = drawing.parts.findIndex(part => animated.has(part.name));
+        if (index >= 0) drivers[index] = true;
+      }
+    }
+    const anchor = drawing.parts.find((part, i) => !drivers[i] && /^(body|hips|pelvis|torso|trunk|chest|head)$/.test(part.name));
+    const offsets = drawing.frames.map(frame => frame.changes.find(change => change.part === anchor?.name));
+    const raster = (ops: DrawOp[]) => renderPixelFrames(base, [{ name: "review", ops }], spec.palette)[0]!;
+    const restLayers = poses[0]!.map((ops, i) => drivers[i] ? raster(ops) : undefined);
+    checkPrimaryMotion(motion, base, native, drivers.includes(true), (index, mode) => {
+      if (mode === "without") return raster(poses[index]!.flatMap((ops, i) => drivers[i] ? [] : ops));
+      if (poses[index]!.every((ops, i) => !drivers[i] || JSON.stringify(ops) === JSON.stringify(poses[0]![i]))) return native[index]!;
+      const dx = (offsets[index]?.dx ?? 0) - (offsets[0]?.dx ?? 0);
+      const dy = (offsets[index]?.dy ?? 0) - (offsets[0]?.dy ?? 0);
+      const frozen = new Uint8Array(base * base * 4);
+      for (const [i, ops] of poses[index]!.entries()) {
+        const layer = restLayers[i] ?? raster(ops);
+        const shiftX = drivers[i] ? dx : 0, shiftY = drivers[i] ? dy : 0;
+        for (let y = Math.max(0, -shiftY); y < Math.min(base, base - shiftY); y++) {
+          for (let x = Math.max(0, -shiftX); x < Math.min(base, base - shiftX); x++) {
+            const src = (y * base + x) * 4;
+            if (layer[src + 3]) frozen.set(layer.subarray(src, src + 4), ((y + shiftY) * base + x + shiftX) * 4);
+          }
+        }
+      }
+      return frozen;
+    });
+  }
+  const pixels = native.map(pixel => enlarge(pixel, spec.size, base));
   const first = pixels[0]!;
   if (pixels.every(frame => Buffer.from(frame).equals(first))) throw drawingIssue("animation_frames_must_move");
   const hasForeground = pixels.map(frame => frame.some((value, offset) => offset % 4 === 3 && value !== 0));
@@ -122,8 +163,9 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
       ctx.addIssue({ code: "custom", message: "Use exactly " + spec.frameCount + " frames.", path: ["frames"] });
       return;
     }
-    try { render(drawing, spec); }
+    try { render(drawing, spec, context.artReference?.motion); }
     catch (error) {
+      if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure)) throw error;
       ctx.addIssue({ code: "custom", message: String(error.details?.reason ?? error.messages?.en ?? error.message) });
     }
@@ -148,9 +190,9 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
   return { type: "agent-animation/1", drawing: value };
 }
 
-export function renderAgentAnimation(input: unknown, spec: AssetSpec) {
+export function renderAgentAnimation(input: unknown, spec: AssetSpec, motion?: MotionStudy) {
   const recipe = z.strictObject({ type: z.literal("agent-animation/1"), drawing: AnimationDrawing }).safeParse(input);
   if (!recipe.success) throw drawingIssue("missing_agent_animation_geometry");
   if (spec.frameCount && recipe.data.drawing.frames.length !== spec.frameCount) throw drawingIssue("incorrect_animation_frame_count");
-  return render(recipe.data.drawing, spec);
+  return render(recipe.data.drawing, spec, motion);
 }

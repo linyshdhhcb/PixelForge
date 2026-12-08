@@ -1,6 +1,7 @@
 import { runProductionSlots } from "./production-scheduler";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
+import { drawingReference } from "@/agent/pixelbolt-references";
 import { activePlannerModel } from "@/agent/pi-session";
 import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -174,7 +175,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       try {
         const recipe = await withObservationFields({ slotId: slot.id }, () => measure("slot.prepare", () => engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, execution, locale: input.locale, signal,
-          dependencies,
+          artReference: drawingReference(slot.spec, input.artReferences), dependencies,
           ...(previousMetadata && { readPreviousMetadata: async () => JSON.parse(new TextDecoder().decode(await previousMetadata())) }),
           readDependencyMetadata,
         }), "worker", { engine: loggedEngine, modelRuns }));

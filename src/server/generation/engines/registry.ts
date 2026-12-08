@@ -1,3 +1,4 @@
+import type { DrawingReference } from "@/agent/pixelbolt-references";
 import type { AssetSpec, EffectStage, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
 import { MapObjectPayload } from "@/contracts/world";
@@ -12,7 +13,7 @@ import { assembleEffect } from "./pixelfx/pixelfx";
 import type { Execution } from "../../runtime-settings";
 import { imageAssetEngine } from "./image-engine";
 
-export type PrepareContext = { execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
+export type PrepareContext = { artReference?: DrawingReference; execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
   readDependencyMetadata?: (slotId: string) => Promise<unknown>; readPreviousMetadata?: () => Promise<unknown> };
 export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
   readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array>;
@@ -105,7 +106,7 @@ const additionalEngines: AssetEngine[] = [
     validateInputs: validateMapInputs, prepare: planAgentMap, generate: renderAgentMap, inspect: agentArtEngine.inspect },
   { id: "openbone", version: "0.4.17+agent-rig.1", capabilities: () => [rigCapability],
     supports: spec => matches(spec, rigCapability) && Boolean(spec.variant.action && spec.variant.direction) && !spec.variant.outfit,
-    estimate: () => ({ modelRuns: 1, outputBytes: 160 * 1024 }), prepare: planAgentRig, generate: renderAgentRig, inspect: agentArtEngine.inspect },
+    estimate: () => ({ modelRuns: 1, outputBytes: 160 * 1024 }), prepare: planAgentRig, generate: (recipe, spec) => renderAgentRig(recipe, spec), inspect: agentArtEngine.inspect },
 ];
 const adaptiveAnimationEngine: AssetEngine = {
   ...agentArtEngine,

@@ -63,6 +63,8 @@ node scripts/pixelforge.mjs setup
 | 停止并等待当前任务收尾 | `node scripts/pixelforge.mjs stop` |
 | 重启服务 | `node scripts/pixelforge.mjs restart` |
 
+内置 DeepSeek 可按素材类别自动使用官方像素绘图参考。在项目根目录的 `.env` 中设置 `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` 开启，设为 `false` 关闭，重启服务后提交新任务。[参考来源与对照用法](resources/pixelbolt-art/README.md)
+
 ### 生成第一项素材
 
 1. 在「模型与 Agent」配置支持 OpenAI 兼容接口的 Chat / Coding 模型，或选择已安装并登录的本地 ACP Agent。Image 模型可独立配置。

@@ -1,0 +1,23 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.1",
+  "references": true,
+  "example": "coin.json",
+  "spec": {
+    "name": "黄铜风灯",
+    "profile": "prop",
+    "form": "still",
+    "description": "背包图标，三分之四视角。拱形空心提手，旧黄铜灯架，透过玻璃看到暖色灯芯。",
+    "key": "lantern",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "variant": {
+      "key": "default",
+      "label": "黄铜风灯"
+    }
+  },
+  "elapsedMs": 19812
+}

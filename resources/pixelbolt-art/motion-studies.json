@@ -1,0 +1,118 @@
+{
+  "flap": {
+    "source": "comparison/2026-12-08/bird-false/recipe.json",
+    "study": "Local accepted flap study: near wing points up, extends sideways, folds down, then recovers. Design the wingtip relative to its shoulder; at the open extreme expose the wing outside the torso. For a perched subject keep feet planted.",
+    "parts": [
+      "wing",
+      "wings",
+      "feather"
+    ],
+    "check": "wing-extension"
+  },
+  "blink": {
+    "source": "upstream/examples/forest-spirit.json",
+    "study": "Blink animation: rest, blink, rest. Change the visible eye or lid; one pixel can carry the whole action. Preserve the face position.",
+    "parts": [
+      "eye",
+      "eyes",
+      "lid",
+      "eyelid",
+      "eyelids"
+    ],
+    "check": "visible-change"
+  },
+  "wave": {
+    "source": "upstream/docs/agent-craft.md#characters",
+    "study": "Apply the guide's far-to-near layering to a greeting: show the raised hand at two different angles to the forearm. Keep the shoulder anchored.",
+    "parts": [
+      "hand",
+      "arm",
+      "forearm",
+      "palm",
+      "paw"
+    ],
+    "check": "articulation"
+  },
+  "walk": {
+    "source": "upstream/examples/hero.poses.json",
+    "study": "Use a contact pose, a passing pose and the opposite contact. Change the position or shape of the visible foot relative to the hips.",
+    "parts": [
+      "foot",
+      "feet",
+      "leg",
+      "legs",
+      "shin",
+      "boot",
+      "paw",
+      "hoof"
+    ],
+    "check": "articulation"
+  },
+  "swing": {
+    "source": "upstream/examples/hero.poses.json",
+    "study": "Follow the held item's tip from anticipation through the strike and follow-through. A flash can accompany a moving arm.",
+    "parts": [
+      "arm",
+      "hand",
+      "blade",
+      "sword",
+      "weapon"
+    ],
+    "check": "articulation"
+  },
+  "idle": {
+    "source": "upstream/examples/forest-spirit.json",
+    "study": "Use restrained movement of a visible breathing or hovering part with a longer hold at the resting extreme.",
+    "parts": [
+      "body",
+      "chest",
+      "torso",
+      "belly",
+      "head"
+    ],
+    "check": "visible-change"
+  },
+  "water": {
+    "source": "upstream/examples/waterfall.fluid.json",
+    "study": "Keep the pool or banks stable. Move the surface highlights, ripple or spray across the loop.",
+    "parts": [
+      "ring",
+      "rings",
+      "ripple",
+      "foam",
+      "flow",
+      "spray",
+      "water",
+      "wave",
+      "sheen"
+    ],
+    "check": "visible-change"
+  },
+  "effect": {
+    "source": "upstream/examples/coin-sparkle.fx.json",
+    "study": "Time the focal flash separately from the expanding ring and fading accents. Use a named part for the requested phase.",
+    "parts": [
+      "spark",
+      "flash",
+      "ring",
+      "core",
+      "burst",
+      "particle",
+      "effect",
+      "flame",
+      "fire",
+      "smoke",
+      "bolt",
+      "trail"
+    ],
+    "check": "visible-change"
+  },
+  "other": {
+    "source": "upstream/docs/agent-craft.md#drawing-by-hand",
+    "study": "Choose the visible part responsible for the requested action, name it action_<subject>, and show its distinct key poses. Preserve stationary details when the brief calls for them.",
+    "parts": [
+      "action"
+    ],
+    "check": "visible-change"
+  }
+}

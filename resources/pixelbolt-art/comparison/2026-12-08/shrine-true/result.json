@@ -1,0 +1,25 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.1",
+  "references": true,
+  "example": "shrine.json",
+  "spec": {
+    "name": "林中石龛",
+    "profile": "environment",
+    "form": "still",
+    "production": "building",
+    "description": "独立小石龛，风化石板屋顶，凹入的暗色祭台，只有左侧长着苔藓。三分之四视角，透明背景。",
+    "key": "shrine",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "variant": {
+      "key": "default",
+      "label": "林中石龛"
+    }
+  },
+  "elapsedMs": 22706,
+  "error": "O modelo não entregou um plano válido"
+}

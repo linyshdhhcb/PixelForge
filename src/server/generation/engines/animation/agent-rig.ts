@@ -1,11 +1,14 @@
 import { apply, createDocument, invert, sortBones, validate, type BoneData, type OpenBoneDocument, type Timeline } from "@openbone/core";
 import { seekAnimation, Skeleton as OpenBoneSkeleton } from "@openbone/runtime";
+import { isMotionPart, type MotionStudy } from "@/agent/motion-studies";
+import { checkPrimaryMotion } from "./motion-review";
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { DurationMs, GridPoint, Slug } from "@/contracts/common";
 import { AnatomicalSide, MotionPayload, Skeleton, type Pose } from "@/contracts/motion";
-import { ArtOperation, compileArtOps, drawingFits } from "@/contracts/pixelbolt-recipe";
+import { addDrawingFieldIssue, checkedDrawingOps } from "../pixelbolt/drawing-validation";
+import { ArtOperation } from "@/contracts/pixelbolt-recipe";
 import { Direction } from "@/contracts/projection";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { animationFitsPixelBudget } from "@/lib/media/animation-budget";
@@ -43,7 +46,7 @@ function crop(pixels: Uint8Array, size: number) {
   return { left, top, width, height, data };
 }
 
-function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
+function render(drawing: RigDrawing, spec: AssetSpec, study?: MotionStudy): Graphic {
   const { size, variant } = spec;
   if (spec.frameCount && drawing.frames.length !== spec.frameCount) throw drawingIssue("incorrect_animation_frame_count");
   if (!animationFitsPixelBudget(size, size, drawing.frames.length)) throw drawingIssue("animation_pixel_budget_exceeded");
@@ -67,10 +70,9 @@ function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
       rotation: 0, scaleX: 1, scaleY: 1, shearX: 0, shearY: 0, inherit: "normal" };
   });
   sortBones(doc);
-  const parts = drawing.parts.map(({ id, bone, ops }) => {
-    const compiled = compileArtOps(ops);
-    if (!compiled.success || !drawingFits({ ops: compiled.data }, size)) throw drawingIssue(`bad_pixel_geometry_in_${id}`);
-    const [pixels] = renderPixelFrames(size, [{ name: id, ops: compiled.data }], spec.palette);
+  const parts = drawing.parts.map(({ id, bone, ops }, index) => {
+    const compiled = checkedDrawingOps(ops, size, ["parts", index, "ops"]);
+    const [pixels] = renderPixelFrames(size, [{ name: id, ops: compiled }], spec.palette);
     const image = crop(pixels!, size);
     const png = rasterImage(image.data, image.width, image.height, { allowOpaque: true, minColors: 1 }).png;
     const origin = bones.get(bone)!.at;
@@ -116,14 +118,26 @@ function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
   const failure = validate(doc).find(issue => issue.level === "error");
   if (failure) throw drawingIssue(`openbone_document_invalid: ${failure.message}`);
   const skeleton = new OpenBoneSkeleton(doc);
-  function sample(frame?: typeof keys[number]) {
+  const driver = (part: typeof parts[number]) => study && (isMotionPart(part.id, study) || isMotionPart(part.bone, study));
+  const firstPose = study ? new OpenBoneSkeleton(doc) : undefined;
+  if (firstPose) seekAnimation(firstPose, doc.animations[0]!, 0);
+  const anchor = parts.find(part => !driver(part) && /^(hips|pelvis|body|torso|trunk|chest|head)$/.test(part.id));
+  function sample(frame?: typeof keys[number], mode?: "frozen" | "without") {
     seekAnimation(skeleton, frame ? doc.animations[0]! : null, frame?.time ?? 0);
     const pixels = new Uint8Array(size * size * 4);
     const world = (id: string) => skeleton.findBone(id)!.world;
     for (const part of parts) {
-      const transform = invert(world(part.bone)), { width, height, data } = part.image;
+      const target = mode && driver(part);
+      if (target && mode === "without") continue;
+      const frozen = target && mode === "frozen";
+      const transform = invert(frozen ? firstPose!.findBone(part.bone)!.world : world(part.bone));
+      const currentAnchor = frozen && anchor ? invert(world(anchor.bone)) : undefined;
+      const firstAnchor = currentAnchor && firstPose!.findBone(anchor!.bone)!.world;
+      const { width, height, data } = part.image;
       for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-        const [ax, ay] = apply(transform, x + 0.5 - pivot[0], pivot[1] - y - 0.5);
+        let px = x + 0.5 - pivot[0], py = pivot[1] - y - 0.5;
+        if (currentAnchor && firstAnchor) [px, py] = apply(firstAnchor, ...apply(currentAnchor, px, py));
+        const [ax, ay] = apply(transform, px, py);
         const sx = Math.floor(ax - part.x + width / 2), sy = Math.floor(part.y - ay + height / 2);
         if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
         const sourceIndex = (sy * width + sx) * 4;
@@ -140,6 +154,8 @@ function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
   }
   const reference = sample();
   const frames = keys.map(key => ({ ...sample(key), durationMs: key.duration, pivot }));
+  if (study) checkPrimaryMotion(study, size, frames.map(frame => frame.pixels), parts.some(driver),
+    (index, mode) => sample(keys[index], mode).pixels);
   const source = canonicalDigest({ bones: drawing.bones, parts: drawing.parts, pivot, sockets, palette: spec.palette, direction });
   const clip = animationGraphic(spec, frames, drawing.playback, { source: "agent-authored-rig", bones: drawing.bones.length, parts: parts.length }, { atlasColumns: 8 });
   const native: OpenBoneDocument = doc;
@@ -158,8 +174,9 @@ function render(drawing: RigDrawing, spec: AssetSpec): Graphic {
 
 export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
   const schema = RigDrawing.superRefine((draft, ctx) => {
-    try { render(draft, spec); }
+    try { render(draft, spec, context.artReference?.motion); }
     catch (error) {
+      if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure || error instanceof z.ZodError)) throw error;
       ctx.addIssue({ code: "custom", message: String(error instanceof DomainFailure ? error.details?.reason ?? error.message : error.message) });
     }
@@ -174,8 +191,8 @@ export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
   return { type: "agent-rig/1", drawing: value };
 }
 
-export function renderAgentRig(recipe: unknown, spec: AssetSpec) {
+export function renderAgentRig(recipe: unknown, spec: AssetSpec, study?: MotionStudy) {
   const parsed = z.strictObject({ type: z.literal("agent-rig/1"), drawing: RigDrawing }).safeParse(recipe);
   if (!parsed.success) throw drawingIssue("missing_agent_rig_geometry");
-  return render(parsed.data.drawing, spec);
+  return render(parsed.data.drawing, spec, study);
 }

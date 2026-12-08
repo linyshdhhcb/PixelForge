@@ -6,6 +6,7 @@ import { FarmLayout } from "@/contracts/farm-layout";
 import { CornerTilesetPayload, TilemapPayload } from "@/contracts/world";
 import { renderAgentAutotile } from "./pixelbolt/agent-autotile";
 import { renderAgentMap, validateMapInputs } from "./map/agent-map";
+import { selectMotionStudy } from "@/agent/motion-studies";
 import { renderAgentRig } from "./animation/agent-rig";
 
 const base: AssetSpec = { key: "fixture", name: "Fixture", profile: "tile", form: "tile", production: "autotile",
@@ -60,6 +61,8 @@ test("round-trips the generated native rig and changing a downloaded key changes
     { ms: 100, poses: [] }, { ms: 110, poses: [{ bone: "arm", rotate: 30 }] }, { ms: 100, poses: [{ bone: "arm", rotate: 62 }] },
   ] } };
   const result = renderAgentRig(recipe, spec);
+  expect(renderAgentRig(recipe, spec, selectMotionStudy(spec)).png).toEqual(result.png);
+  expect(() => renderAgentRig(recipe, spec, selectMotionStudy({ ...spec, variant: { ...spec.variant, action: "blink" } }))).toThrow("action-bearing part");
   const doc = deserialize(JSON.stringify(result.metadata));
   expect(validate(doc).filter(issue => issue.level === "error")).toEqual([]);
   expect(doc.images.map(image => image.src.startsWith("data:image/png;base64,"))).toEqual([true, true]);

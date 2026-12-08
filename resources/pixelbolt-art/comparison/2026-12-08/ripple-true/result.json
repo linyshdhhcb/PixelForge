@@ -1,0 +1,74 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.2",
+  "references": true,
+  "example": "waterfall.fluid.json",
+  "spec": {
+    "name": "一圈水波",
+    "profile": "environment",
+    "production": "water-loop",
+    "form": "clip",
+    "description": "从上方略斜看池面，一圈细小的浅青色水纹向外扩散并淡去，水面主体深蓝，四帧循环。",
+    "key": "ripple",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "frameCount": 4,
+    "animation": {
+      "playback": "loop"
+    },
+    "variant": {
+      "key": "default",
+      "label": "一圈水波"
+    }
+  },
+  "elapsedMs": 20058,
+  "preview": {
+    "kind": "animation",
+    "playback": "loop",
+    "frames": [
+      {
+        "name": "frame-1",
+        "rect": [
+          0,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 260
+      },
+      {
+        "name": "frame-2",
+        "rect": [
+          32,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 200
+      },
+      {
+        "name": "frame-3",
+        "rect": [
+          64,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 200
+      },
+      {
+        "name": "frame-4",
+        "rect": [
+          96,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 240
+      }
+    ]
+  }
+}

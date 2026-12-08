@@ -1,0 +1,76 @@
+{
+  "model": "deepseek-flash",
+  "engine": "pixelbolt/0.23.0+agent-art.2",
+  "references": true,
+  "example": "comparison/2026-12-08/bird-false/recipe.json",
+  "spec": {
+    "name": "蓝山雀拍翅",
+    "profile": "character",
+    "production": "creature",
+    "form": "clip",
+    "description": "侧视小山雀站在地上拍翅，黄色腹部和蓝色羽翼，双脚始终着地，四帧循环。",
+    "variant": {
+      "key": "default",
+      "label": "蓝山雀拍翅",
+      "action": "flap",
+      "direction": "east"
+    },
+    "key": "bird",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "frameCount": 4,
+    "animation": {
+      "playback": "loop"
+    }
+  },
+  "elapsedMs": 31091,
+  "preview": {
+    "kind": "animation",
+    "playback": "loop",
+    "frames": [
+      {
+        "name": "f1",
+        "rect": [
+          0,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 120
+      },
+      {
+        "name": "f2",
+        "rect": [
+          32,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 90
+      },
+      {
+        "name": "f3",
+        "rect": [
+          64,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 100
+      },
+      {
+        "name": "f4",
+        "rect": [
+          96,
+          0,
+          32,
+          32
+        ],
+        "durationMs": 110
+      }
+    ]
+  }
+}

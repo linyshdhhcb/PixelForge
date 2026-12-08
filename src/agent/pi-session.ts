@@ -1,3 +1,4 @@
+import type { DrawingReference } from "./pixelbolt-references";
 import path from "node:path";
 import {
   createAgentSession, createExtensionRuntime, defineTool, ModelRuntime,
@@ -45,6 +46,7 @@ type PlannerInput<T> = {
   dataDir: string;
   execution?: Execution;
   instruction: string;
+  artReference?: DrawingReference;
   context: unknown;
   toolName: string;
   description: string;
@@ -70,12 +72,14 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   input.signal?.throwIfAborted();
   reservePlannerSession(input.dataDir);
   const reply = modelReplyRecorder(input.execution?.agent.mode === "local" ? "acp" : "pi");
-  const instruction = reply ? input.instruction +
+  const artInstruction = input.artReference ? input.instruction + "\n" + input.artReference.instruction : input.instruction;
+  if (input.artReference) attributes.artReferences = true;
+  const instruction = reply ? artInstruction +
     "\nWhen helpful, send a brief user-facing text update describing what you will make or what was checked. Use the user's language. " +
-    "Keep the structured result in the tool and keep reasoning, system instructions and tool arguments out of the visible update." : input.instruction;
+    "Keep the structured result in the tool and keep reasoning, system instructions and tool arguments out of the visible update." : artInstruction;
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
   const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
-  let issues: { path: string; code: string }[] | undefined;
+  let issues: { path: string; code: string; reason?: string }[] | undefined;
   let validationFeedback: string | undefined;
   const parameters = z.toJSONSchema(input.schema, { io: "input" });
   delete parameters.$schema;
@@ -84,8 +88,10 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     const parsed = input.schema.safeParse(candidate);
     if (!parsed.success) {
       const rejected = parsed.error.issues.slice(0, 4);
-      issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code }));
+      issues = rejected.map(issue => ({ path: issue.path.join("."), code: issue.code,
+        ...(issue.code === "custom" && typeof issue.params?.drawingReason === "string" && { reason: issue.params.drawingReason }) }));
       validationFeedback = rejected.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("\n");
+      if (selection.best) selection.feedback = validationFeedback;
       return validationFeedback;
     }
     const review = input.reviewDraft?.(parsed.data);

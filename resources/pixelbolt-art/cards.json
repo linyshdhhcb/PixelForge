@@ -1,0 +1,383 @@
+{
+  "prop": {
+    "guide": "agent-craft.md / Drawing by hand",
+    "example": "coin.json",
+    "advice": "Shape the outer edge, inset the lit face and cluster the highlight on the lit side. Give the requested material its own value ramp.",
+    "excerpt": {
+      "palette": {
+        "edge": "#916240",
+        "gold": "#edbb57",
+        "light": "#ffe4a0",
+        "shade": "#c78a43"
+      },
+      "ops": [
+        {
+          "op": "ellipse",
+          "x": 6,
+          "y": 5,
+          "w": 12,
+          "h": 15,
+          "color": "edge"
+        },
+        {
+          "op": "ellipse",
+          "x": 7,
+          "y": 6,
+          "w": 10,
+          "h": 12,
+          "color": "gold"
+        },
+        {
+          "op": "line",
+          "x": 8,
+          "y": 8,
+          "x2": 8,
+          "y2": 15,
+          "color": "light"
+        },
+        {
+          "op": "line",
+          "x": 12,
+          "y": 9,
+          "x2": 12,
+          "y2": 15,
+          "color": "shade"
+        }
+      ]
+    },
+    "guideExcerpt": "Work in this order: silhouette, then large connected colour shapes, then material accents, then key poses, then timing, then the scene."
+  },
+  "environment": {
+    "guide": "agent-craft.md / Drawing by hand",
+    "example": "shrine.json",
+    "advice": "Separate foreground structure from the recess behind it. Simplify the light and dark planes before adding erosion or ornament.",
+    "excerpt": {
+      "stone layer": [
+        {
+          "op": "ellipse",
+          "x": 16,
+          "y": 6,
+          "w": 16,
+          "h": 12,
+          "color": "s"
+        },
+        {
+          "op": "rect",
+          "x": 16,
+          "y": 12,
+          "w": 16,
+          "h": 22,
+          "color": "s"
+        },
+        {
+          "op": "pixel",
+          "x": 26,
+          "y": 13,
+          "color": "c"
+        }
+      ],
+      "palette": {
+        "c": "#2f2b45",
+        "s": "#6d6a8a"
+      }
+    },
+    "guideExcerpt": "Before drawing, note the size, display scale, three silhouette landmarks, palette roles, light direction, outline treatment, the projection (side, 3/4 top-down, isometric 2:1 or top-down, one for the whole set) and the action."
+  },
+  "plant": {
+    "guide": "agent-craft.md / Isometric",
+    "example": "iso-pine.stack.json",
+    "advice": "Build foliage as overlapping masses; reserve another value ramp for the trunk. Preserve the specified projection.",
+    "excerpt": {
+      "ramps": [
+        [
+          "#3d2420",
+          "#5f372a",
+          "#8a5236",
+          "#b67646",
+          "#dba262",
+          "#f3d08f"
+        ],
+        [
+          "#16382f",
+          "#22573c",
+          "#35804a",
+          "#62a955",
+          "#a5d070"
+        ]
+      ],
+      "sections": 39
+    },
+    "guideExcerpt": "Work in this order: silhouette, then large connected colour shapes, then material accents, then key poses, then timing, then the scene."
+  },
+  "character": {
+    "guide": "agent-craft.md / Characters",
+    "example": "hero.poses.json",
+    "advice": "Separate the near and far limbs by value. Establish the head, torso and ground contact. Time foot lift independently of body bob.",
+    "excerpt": {
+      "walk": {
+        "template": "walk",
+        "speed": 24,
+        "stride": 10,
+        "lift": 2,
+        "bob": 1
+      },
+      "stand duration": 200,
+      "limb roles": [
+        [
+          "nearThigh",
+          "nearShin"
+        ],
+        [
+          "farThigh",
+          "farShin"
+        ]
+      ]
+    },
+    "guideExcerpt": "**Order.** A pose's `parts` are drawn in the order listed, far side first: far arm, far leg, body, near leg, head, near arm, then what covers them (a shield, a pauldron)."
+  },
+  "creature": {
+    "guide": "agent-craft.md / Characters",
+    "example": "fox.poses.json",
+    "advice": "Choose the silhouette and contacts for this species. Visible overlap, foot lift and a delayed secondary part communicate motion. Apply only anatomy that fits the brief.",
+    "excerpt": {
+      "idle": {
+        "template": "idle",
+        "frames": 8,
+        "duration": 150
+      },
+      "walk": {
+        "template": "walk",
+        "frames": 12,
+        "speed": 16,
+        "stride": 10,
+        "lift": 2,
+        "duration": 70
+      },
+      "trot": {
+        "template": "trot",
+        "speed": 36,
+        "stride": 12,
+        "lift": 3,
+        "duration": 70
+      }
+    },
+    "guideExcerpt": "First choose three blocks that read apart in colour and value (the knight: steel helmet, gold-rimmed shield, steel legs, with red between them), then set the build: at 32 pixels a head 9 or 10 wide, a chest 6 to 8, legs about 8 long."
+  },
+  "effect": {
+    "guide": "agent-craft.md / Drawing by hand",
+    "example": "coin-sparkle.fx.json",
+    "advice": "Give the focal flash a sharp peak, expand the ring and taper the accents. Preserve each phase of the requested effect.",
+    "excerpt": {
+      "duration": {
+        "from": 40,
+        "to": 75,
+        "ease": "in"
+      },
+      "layers": [
+        {
+          "kind": "star",
+          "frames": [
+            0,
+            4
+          ],
+          "radius": [
+            13,
+            24,
+            9
+          ]
+        },
+        {
+          "kind": "burst",
+          "frames": [
+            0,
+            4
+          ],
+          "radius": [
+            5,
+            8,
+            4
+          ]
+        },
+        {
+          "kind": "ring",
+          "frames": [
+            1,
+            8
+          ],
+          "radius": [
+            5,
+            26
+          ]
+        }
+      ]
+    },
+    "guideExcerpt": "Water, fire and crystal need different behaviour, not the same shape recoloured."
+  },
+  "water": {
+    "guide": "agent-craft.md / Drawing by hand",
+    "example": "waterfall.fluid.json",
+    "advice": "Keep banks or basin stable; phase the moving highlights, foam and spray with the flow. Close the loop without resetting every part at once.",
+    "excerpt": {
+      "frames": 24,
+      "frame duration": 60,
+      "pulse": {
+        "amplitude": 0.5,
+        "period": 6
+      },
+      "spray colors": [
+        "w",
+        "c"
+      ]
+    },
+    "guideExcerpt": "Water, fire and crystal need different behaviour, not the same shape recoloured."
+  },
+  "tile": {
+    "guide": "agent-craft.md / Tiles and scenes",
+    "example": "shore.autotile.json",
+    "advice": "Design marks in clusters that repeat across tile borders. Keep water, shoreline and land distinct at shared edges.",
+    "excerpt": {
+      "material order": [
+        "water",
+        "sand",
+        "grass"
+      ],
+      "water fill": {
+        "color": "w",
+        "speckle": [
+          {
+            "color": "W",
+            "amount": 0.2,
+            "size": 8
+          },
+          {
+            "color": "v",
+            "amount": 0.04,
+            "size": 2
+          }
+        ]
+      }
+    },
+    "guideExcerpt": "**One material over another** (snow over rock, grass over dirt, sand beside water): a `layers` set, bottom layer first."
+  },
+  "map": {
+    "guide": "agent-craft.md / Tiles and scenes",
+    "example": "forest-spirit-lit.scene.json",
+    "advice": "Keep placements on a stable ground plane and position foreground details with respect to the subject and readable paths.",
+    "excerpt": {
+      "instances": [
+        {
+          "name": "spirit",
+          "asset": "spirit",
+          "at": [
+            24,
+            8
+          ],
+          "animation": "idle"
+        }
+      ]
+    },
+    "guideExcerpt": "**Scenes:** put things that stand on the ground in one layer or group with `sort: \"ground\"`, and give scene placements `anchor: \"frame\"`."
+  },
+  "states": {
+    "guide": "agent-craft.md / Characters",
+    "example": "iso-chest.stack.json",
+    "advice": "Separate the fixed structure from the moving or highlighted surface; hold the shared anchor between states.",
+    "excerpt": {
+      "socket": {
+        "hinge": {
+          "at": [
+            0,
+            0,
+            6
+          ],
+          "axis": "x"
+        }
+      },
+      "open": {
+        "frames": 6,
+        "loop": false,
+        "durations": [
+          90,
+          70,
+          70,
+          70,
+          90,
+          300
+        ],
+        "sockets": {
+          "hinge": [
+            {
+              "frame": 0,
+              "angle": 0
+            },
+            {
+              "frame": 4,
+              "angle": 112,
+              "ease": "out"
+            },
+            {
+              "frame": 5,
+              "angle": 104
+            }
+          ]
+        }
+      }
+    },
+    "guideExcerpt": "A prop or creature made of drawn parts that move, appear or swap (a chest whose lid lifts, a door, a turret) is a poses source too, and needs no bones or rig: each pose lists the parts it shows, back to front, each a `part` at an `at` offset from the pose `origin`."
+  },
+  "animation": {
+    "guide": "agent-craft.md / Drawing by hand",
+    "example": "forest-spirit.json",
+    "advice": "Keep the base design stable across frames; vary a moving part, accent, or silhouette. Space short changes between longer holds.",
+    "excerpt": {
+      "poses": [
+        {
+          "name": "rest",
+          "duration": 240
+        },
+        {
+          "name": "rise",
+          "duration": 140
+        },
+        {
+          "name": "float",
+          "duration": 220
+        },
+        {
+          "name": "blink",
+          "duration": 100
+        },
+        {
+          "name": "fall",
+          "duration": 140
+        }
+      ],
+      "idle": {
+        "frames": [
+          "rest",
+          "rise",
+          "float",
+          "blink",
+          "float",
+          "fall",
+          "settle"
+        ]
+      }
+    },
+    "guideExcerpt": "Work in this order: silhouette, then large connected colour shapes, then material accents, then key poses, then timing, then the scene."
+  },
+  "button": {
+    "guide": "agent-craft.md / Colour variants",
+    "example": "shrine.json",
+    "advice": "Keep the button face and its pivot stable. Use the lit accent for hover and a lower-contrast treatment for disabled. Submit common and per-state geometry through the state tool.",
+    "excerpt": {
+      "previous": "idle",
+      "accent remap": {
+        "g": "G"
+      },
+      "rest color": "#5fc7b8",
+      "lit color": "#d6fff1"
+    },
+    "guideExcerpt": "A team colour, a season, an enemy version, an arctic fox: the same sprite or character with some colours changed, every frame and animation kept."
+  }
+}

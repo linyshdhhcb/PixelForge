@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
 import { ProductionState, type AssetSpec } from "@/contracts/asset-plan";
-import { ArtOperation, compileArtOps, drawingFits } from "@/contracts/pixelbolt-recipe";
+import { addDrawingFieldIssue, checkedDrawingOps } from "./drawing-validation";
+import { ArtOperation } from "@/contracts/pixelbolt-recipe";
 import { DomainFailure } from "../../../errors";
 import { checkReadableSilhouette, drawingIssue, type ArtContext } from "./pixelbolt-art";
 import { renderPixelFrames, spriteImage } from "./pixelbolt";
@@ -20,19 +21,18 @@ function rasterize(drawing: z.infer<typeof StateDrawing>, spec: AssetSpec) {
   const names = requiredStates(spec);
   const states = new Map(drawing.states.map(entry => [entry.state, entry.ops]));
   if (states.size !== names.length || states.size !== drawing.states.length) throw drawingIssue("submit_each_required_state_once");
-  const common = compileArtOps(drawing.common);
-  if (!common.success) throw drawingIssue("invalid_common_geometry");
+  const common = checkedDrawingOps(drawing.common, spec.size, ["common"]);
   const frames = names.map(name => {
     const layer = states.get(ProductionState.parse(name));
-    const changed = layer && compileArtOps(layer);
-    if (!changed || !changed.success) throw drawingIssue(`missing_or_invalid_geometry_for_${name}`);
-    const ops = spec.production === "chest" ? [...changed.data, ...common.data] : [...common.data, ...changed.data];
-    if (!drawingFits({ ops }, spec.size)) throw drawingIssue(`geometry_outside_canvas_for_${name}`);
+    if (!layer) throw drawingIssue("missing_geometry_for_" + name);
+    const stateIndex = drawing.states.findIndex(state => state.state === name);
+    const changed = checkedDrawingOps(layer, spec.size, ["states", stateIndex, "ops"]);
+    const ops = spec.production === "chest" ? [...changed, ...common] : [...common, ...changed];
     return { name, ops };
   });
   const pivot = [drawing.pivot.x, drawing.pivot.y] as [number, number];
   if (pivot.some(coordinate => coordinate >= spec.size)) throw drawingIssue("anchor_outside_canvas");
-  const pixels = renderPixelFrames(spec.size, [{ name: "common", ops: common.data }, ...frames], spec.palette);
+  const pixels = renderPixelFrames(spec.size, [{ name: "common", ops: common }, ...frames], spec.palette);
   const base = pixels[0]!;
   if (!base[(pivot[1] * spec.size + pivot[0]) * 4 + 3]) throw drawingIssue("pivot_must_touch_shared_geometry");
   return frames.map(({ name }, index) => {
@@ -54,6 +54,7 @@ export async function planAgentStates(spec: AssetSpec, context: ArtContext) {
   const schema = StateDrawing.superRefine((drawing, ctx) => {
     try { rasterize(drawing, spec); }
     catch (error) {
+      if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure)) throw error;
       ctx.addIssue({ code: "custom", message: String(error.details?.reason ?? error.messages?.en ?? error.message) });
     }

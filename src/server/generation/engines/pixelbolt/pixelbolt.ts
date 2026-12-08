@@ -1,3 +1,4 @@
+import { paletteColor } from "@/server/generation/engines/pixelbolt/drawing-validation";
 import { encodePNG, renderProject } from "pixelbolt";
 import type { Palette } from "@/contracts/style";
 import type { SpritePlan } from "@/contracts/sprite-plan";
@@ -27,21 +28,13 @@ export type Graphic = ReturnType<typeof rasterImage> & {
   auxiliary?: Array<Pick<ReturnType<typeof rasterImage>, "png" | "width" | "height"> & { key: "atlas" | "layers" }>;
 };
 
-function rgbDistance(a: string, b: string) {
-  return [1, 3, 5].reduce((sum, start) =>
-    sum + (Number.parseInt(a.slice(start, start + 2), 16) - Number.parseInt(b.slice(start, start + 2), 16)) ** 2, 0);
-}
-
 export function renderPixelFrames(
   size: number, frames: { name: string; ops: DrawOp[] }[],
   palette: { policy: "strict" | "guided"; colors: string[] },
 ) {
-  const resolve = (color: string) => palette.policy === "strict" && palette.colors.length > 0
-    ? palette.colors.reduce((best, candidate) => rgbDistance(candidate, color) < rgbDistance(best, color) ? candidate : best)
-    : color;
   const rendered = renderProject({
     version: 1, name: "pixelforge-art", width: size, height: size, animations: {},
-    frames: frames.map(frame => ({ ...frame, ops: frame.ops.map(op => ({ ...op, color: resolve(op.color) })) })),
+    frames: frames.map(frame => ({ ...frame, ops: frame.ops.map(op => ({ ...op, color: paletteColor(op.color, palette) })) })),
   });
   if (rendered.warnings.length || rendered.frames.length !== frames.length) {
     throw new DomainFailure("validation_failed", tx("O motor rejeitou a composição", "Pixelbolt rejected the composition"));

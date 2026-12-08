@@ -3,7 +3,8 @@ import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { HexColor } from "@/contracts/common";
 import { ALL_CORNER_MASKS, CornerTilesetPayload, Terrain } from "@/contracts/world";
-import { ArtOperation, compileArtOps, drawingFits } from "@/contracts/pixelbolt-recipe";
+import { addDrawingFieldIssue, checkedDrawingOps } from "./drawing-validation";
+import { ArtOperation } from "@/contracts/pixelbolt-recipe";
 import { DomainFailure } from "../../../errors";
 import { drawingIssue, type ArtContext } from "./pixelbolt-art";
 import { rasterImage, renderPixelFrames, type Graphic } from "./pixelbolt";
@@ -75,10 +76,9 @@ function render(drawing: z.infer<typeof AutotileDrawing>, spec: AssetSpec): Grap
   if (profile[0] !== 0 || profile[4] !== 1 || profile.slice(1).some((value, i) => value <= profile[i]!)) {
     throw drawingIssue("transition_profile_must_increase_from_zero_to_one");
   }
-  const materials = drawing.materials.map(({ ops, ...terrain }) => {
-    const geometry = compileArtOps(ops);
-    if (!geometry.success || !drawingFits({ ops: geometry.data }, size)) throw drawingIssue("material_geometry_outside_tile");
-    const [image] = renderPixelFrames(size, [{ name: terrain.terrainId, ops: geometry.data }], spec.palette);
+  const materials = drawing.materials.map(({ ops, ...terrain }, index) => {
+    const geometry = checkedDrawingOps(ops, size, ["materials", index, "ops"]);
+    const [image] = renderPixelFrames(size, [{ name: terrain.terrainId, ops: geometry }], spec.palette);
     if (image!.some((value, i) => i % 4 === 3 && value !== 255)) throw drawingIssue("each_material_needs_opaque_base");
     if (rasterImage(image!, size, size, { allowOpaque: true }).paletteColors < 2) throw drawingIssue("material_needs_visible_texture");
     return { terrain, image: image! };
@@ -117,6 +117,7 @@ export async function planAgentAutotile(spec: AssetSpec, context: ArtContext) {
   const schema = AutotileDrawing.superRefine((value, ctx) => {
     try { render(value, spec); }
     catch (error) {
+      if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure || error instanceof z.ZodError)) throw error;
       ctx.addIssue({ code: "custom", message: String(error instanceof DomainFailure ? error.details?.reason ?? error.message : error.message) });
     }

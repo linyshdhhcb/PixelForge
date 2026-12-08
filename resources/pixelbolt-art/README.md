@@ -1,0 +1,37 @@
+# DeepSeek 绘图参考
+
+PixelForge 在提交生成任务时确定是否启用这套参考。项目根目录的 `.env` 中设置 `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` 或 `false`，保存后运行 `node scripts/pixelforge.mjs restart`，再提交新任务。变量缺省时关闭。旧任务重试沿用提交时的设置，开关两组分别缓存成品和可共享的绘图配方。
+
+在「模型与 Agent」中选择内置 Agent 的 Chat 模型。官方 DeepSeek API 和模型 ID 含独立标识 deepseek 的兼容服务都可使用。图像模型和外部 ACP Agent 继续使用各自的生成流程。
+
+## 参考来源
+
+[Pixelbolt](https://github.com/skulitom/Pixelbolt) npm 发行版 0.23.0。上游原件位于 [upstream](upstream)，包含 [MIT 许可证](upstream/LICENSE)、[官方 Skill](upstream/skills/pixelbolt-pixel-art/SKILL.md)、[绘画指南](upstream/docs/agent-craft.md) 和 [11 份示例源文件](upstream/examples)。完整原件用于查阅和核对；部分场景引用其他上游资源，独立运行完整场景可以使用项目锁定的 Pixelbolt 包。
+
+[cards.json](cards.json) 保存官方参考摘录。新任务使用 `pixelbolt-0.23.0-r2`。金币、石龛的静态指令按官方画布等比换算，颜色经当前调色板解析，再运行生产绘图合同和渲染校验。当前规格需要特殊锚点或调色板无法表现例图时，只提交画法说明。其他源格式也只提供适用技巧。
+
+[动作参考](motion-studies.json) 按动作匹配拍翅、眨眼、挥手、步态、挥击、待机，以及水循环和特效；拍翅使用本项目上次实测可读的山雀配方作为本地动作研究。未知动作可以用 `action_<部件名>` 指定主动作。逐帧绘图和可编辑骨骼动画在提交时检查主动作部件；单像素眼睑变化可以构成眨眼。拍翅另检查翅膀最充分展开时超出主体的距离，当前经验值为主体最大尺寸的六分之一。该阈值仅用于拍翅动作，后续可用更多样本评估。
+
+绘图错误使用从零开始的工具字段路径，例如 `ops.1.h` 是第 2 条指令的高度。新版本可在首个草稿因几何错误被退回后，基于已解析的指令用 `replacements` 局部修正。开关关闭时保留原有生成与验收路径，逐笔错误定位共用。旧版在途任务继续使用 r1 参考和旧缓存。
+
+[查看首轮八次与三次定向补跑的成品和观察记录](comparison/2026-12-08/README.md)
+
+## 离线复验
+
+在项目根目录运行下面的测试即可重放保存的静态图、山雀和水波，验证画布适配、错误位置和动作检查。测试从实验目录读取配方与 PNG，无需模型连接。
+
+```sh
+bun test src/agent/pixelbolt-references.test.ts src/server/generation/engines/pixelbolt/reference-replay.test.ts
+```
+
+## 重新调用模型做对照
+
+[对照输入和生成脚本](comparison/run.ts) 使用与 Worker 相同的 prepare 和 generate 方法。每次运行使用一个固定规格、一个开关值，直接调用已配置的 DeepSeek API，会消耗账户余额。在项目根目录先建立一个新的实验输出目录，然后运行以下命令。两个命令使用同一模型、同一规格，分别保存产物、绘图指令、耗时或失败结果。已存在的实验目录会触发错误，便于保留原始样本。
+
+```powershell
+New-Item -ItemType Directory resources/pixelbolt-art/comparison/my-run
+bun resources/pixelbolt-art/comparison/run.ts lantern false resources/pixelbolt-art/comparison/my-run
+bun resources/pixelbolt-art/comparison/run.ts lantern true  resources/pixelbolt-art/comparison/my-run
+```
+
+可选规格为 `lantern`、`shrine`、`bird`、`ripple`。实验读取项目环境变量中的 Chat 连接配置。Web 中保存的模型配置仍由正式任务正常读取。

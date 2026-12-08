@@ -4,6 +4,8 @@ import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
 import { planProjectInventory, type AssetInventory } from "@/agent/project-inventory";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
+import { selectedReferencePack } from "@/agent/pixelbolt-references";
+import { previousReferencePack, referencePack } from "@/agent/reference-edition";
 import { activePlannerModel } from "@/agent/pi-session";
 import { changedSlots, compilePlan, PlanProblem, requiredVariantCount } from "@/domain/production/compile-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -26,6 +28,7 @@ export const AssetRunRequest = z.strictObject({
   outputBytes: z.number().int().min(1024).max(16 * 1024 * 1024),
   locale: z.enum(PROP_LOCALES),
   planner: z.strictObject({ id: z.string(), fingerprint: z.string().length(64) }),
+  artReferences: z.enum([previousReferencePack, referencePack]).optional(),
   executionId: z.string().length(64).optional(),
   batchId: Id.optional(),
   upstreamOrdinals: z.record(Id, z.number().int().nonnegative()).optional(),
@@ -174,21 +177,21 @@ export function getCachedOutput(db: Db, projectId: string, digest: string): Slot
   return parseJson<SlotOutput>(row?.output_json);
 }
 
-export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale">, linkedRevisions?: readonly string[]) {
-  return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, locale: execution.locale, linkedRevisions });
+export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, linkedRevisions?: readonly string[]) {
+  return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
 }
 
-export function sharedRecipeKey(slot: PlanSlot, plan: PlanIR, execution: Pick<AssetRunRequest, "planner" | "locale">, revisions?: readonly string[]) {
+export function sharedRecipeKey(slot: PlanSlot, plan: Pick<PlanIR, "styleDigest" | "compilerVersion">, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, revisions?: readonly string[]) {
   if (slot.spec.production === "openbone" && slot.engine?.version.includes("+agent-rig.")) {
     const { variant, ...asset } = slot.spec;
     const { direction, action, color } = variant;
     return canonicalDigest({ asset, direction, action, color, style: plan.styleDigest, engine: slot.engine.version,
-      model: execution.planner.fingerprint, locale: execution.locale, revisions: revisions?.length ? revisions : undefined });
+      model: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, revisions: revisions?.length ? revisions : undefined });
   }
   if (slot.spec.production !== "chest" && slot.spec.production !== "button") return null;
   const { variant, ...asset } = slot.spec;
   return canonicalDigest({ asset, color: variant.color?.toLowerCase(), style: plan.styleDigest, engine: slot.engine?.version,
-    compiler: plan.compilerVersion, model: execution.planner.fingerprint, locale: execution.locale, revisions: revisions?.length ? revisions : undefined });
+    compiler: plan.compilerVersion, model: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, revisions: revisions?.length ? revisions : undefined });
 }
 
 export function getSharedRecipe(db: Db, projectId: string, digest: string | null) {
@@ -263,6 +266,7 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
     throw new DomainFailure("revision_conflict", tx("O modelo mudou desde o planejamento", "The model changed after this plan was created"));
   }
   const request: AssetRunRequest = { type: "asset-plan/1", planId: input.planId, digest: plan.digest,
+    artReferences: selectedReferencePack(execution),
     slots: slots.map(slot => slot.id), modelRuns, outputBytes: options?.outputBytes ?? plan.budget.maxOutputBytes, locale: view.locale, planner,
     ...(view.executionId && { executionId: view.executionId }), ...(options && { upstreamJobs: options.upstreamJobs, upstreamOrdinals: options.upstreamOrdinals, batchId: options.batchId }) };
 

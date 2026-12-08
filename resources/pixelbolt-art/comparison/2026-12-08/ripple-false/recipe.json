@@ -1,0 +1,570 @@
+{
+  "type": "agent-animation/1",
+  "drawing": {
+    "pivot": {
+      "x": 15,
+      "y": 15
+    },
+    "parts": [
+      {
+        "name": "pool",
+        "ops": [
+          {
+            "op": "rect",
+            "color": "#0b2740",
+            "x": 0,
+            "y": 0,
+            "w": 32,
+            "h": 32
+          },
+          {
+            "op": "rect",
+            "color": "#103350",
+            "x": 0,
+            "y": 0,
+            "w": 32,
+            "h": 16
+          },
+          {
+            "op": "ellipse",
+            "color": "#0d2c47",
+            "x": 1,
+            "y": 1,
+            "w": 30,
+            "h": 30
+          },
+          {
+            "op": "rect",
+            "color": "#14405f",
+            "x": 2,
+            "y": 2,
+            "w": 28,
+            "h": 2
+          },
+          {
+            "op": "rect",
+            "color": "#102f4b",
+            "x": 2,
+            "y": 28,
+            "w": 28,
+            "h": 2
+          }
+        ]
+      },
+      {
+        "name": "shimmer",
+        "ops": [
+          {
+            "op": "pixel",
+            "color": "#2f6f96",
+            "x": 7,
+            "y": 8
+          },
+          {
+            "op": "pixel",
+            "color": "#2a6389",
+            "x": 23,
+            "y": 11
+          },
+          {
+            "op": "pixel",
+            "color": "#2f6f96",
+            "x": 12,
+            "y": 24
+          },
+          {
+            "op": "pixel",
+            "color": "#2a6389",
+            "x": 20,
+            "y": 25
+          },
+          {
+            "op": "pixel",
+            "color": "#255b80",
+            "x": 5,
+            "y": 19
+          },
+          {
+            "op": "pixel",
+            "color": "#255b80",
+            "x": 26,
+            "y": 20
+          }
+        ]
+      },
+      {
+        "name": "ring-far",
+        "ops": [
+          {
+            "op": "line",
+            "color": "#4d9cbf",
+            "x": 9,
+            "y": 12,
+            "x2": 14,
+            "y2": 10
+          },
+          {
+            "op": "line",
+            "color": "#3d86a8",
+            "x": 14,
+            "y": 10,
+            "x2": 19,
+            "y2": 11
+          }
+        ]
+      },
+      {
+        "name": "ring-core",
+        "ops": [
+          {
+            "op": "line",
+            "color": "#8fe6f7",
+            "x": 13,
+            "y": 13,
+            "x2": 17,
+            "y2": 13
+          },
+          {
+            "op": "pixel",
+            "color": "#c8f6ff",
+            "x": 15,
+            "y": 12
+          },
+          {
+            "op": "pixel",
+            "color": "#6fc9e0",
+            "x": 15,
+            "y": 14
+          }
+        ]
+      },
+      {
+        "name": "spark-up",
+        "ops": [
+          {
+            "op": "pixel",
+            "color": "#9ceeff",
+            "x": 15,
+            "y": 9
+          }
+        ]
+      },
+      {
+        "name": "spark-dn",
+        "ops": [
+          {
+            "op": "pixel",
+            "color": "#7fd4ea",
+            "x": 15,
+            "y": 18
+          }
+        ]
+      },
+      {
+        "name": "spark-l",
+        "ops": [
+          {
+            "op": "pixel",
+            "color": "#7fd4ea",
+            "x": 9,
+            "y": 13
+          }
+        ]
+      },
+      {
+        "name": "spark-r",
+        "ops": [
+          {
+            "op": "pixel",
+            "color": "#7fd4ea",
+            "x": 22,
+            "y": 13
+          }
+        ]
+      }
+    ],
+    "frames": [
+      {
+        "durationMs": 160,
+        "beat": 0,
+        "changes": [
+          {
+            "part": "ring-far",
+            "hidden": true
+          },
+          {
+            "part": "ring-core",
+            "ops": [
+              {
+                "op": "line",
+                "color": "#8fe6f7",
+                "x": 13,
+                "y": 13,
+                "x2": 17,
+                "y2": 13
+              },
+              {
+                "op": "pixel",
+                "color": "#c8f6ff",
+                "x": 15,
+                "y": 12
+              },
+              {
+                "op": "pixel",
+                "color": "#6fc9e0",
+                "x": 15,
+                "y": 14
+              }
+            ]
+          },
+          {
+            "part": "spark-up",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#9ceeff",
+                "x": 15,
+                "y": 9
+              }
+            ]
+          },
+          {
+            "part": "spark-dn",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#7fd4ea",
+                "x": 15,
+                "y": 18
+              }
+            ]
+          },
+          {
+            "part": "spark-l",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#7fd4ea",
+                "x": 9,
+                "y": 13
+              }
+            ]
+          },
+          {
+            "part": "spark-r",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#7fd4ea",
+                "x": 22,
+                "y": 13
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "durationMs": 140,
+        "beat": 1,
+        "changes": [
+          {
+            "part": "ring-far",
+            "ops": [
+              {
+                "op": "line",
+                "color": "#4d9cbf",
+                "x": 9,
+                "y": 12,
+                "x2": 14,
+                "y2": 10
+              },
+              {
+                "op": "line",
+                "color": "#3d86a8",
+                "x": 14,
+                "y": 10,
+                "x2": 19,
+                "y2": 11
+              }
+            ]
+          },
+          {
+            "part": "ring-core",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#8fe6f7",
+                "x": 9,
+                "y": 12
+              },
+              {
+                "op": "pixel",
+                "color": "#8fe6f7",
+                "x": 20,
+                "y": 12
+              },
+              {
+                "op": "pixel",
+                "color": "#6fc9e0",
+                "x": 7,
+                "y": 14
+              },
+              {
+                "op": "pixel",
+                "color": "#6fc9e0",
+                "x": 23,
+                "y": 14
+              },
+              {
+                "op": "pixel",
+                "color": "#8fe6f7",
+                "x": 11,
+                "y": 16
+              },
+              {
+                "op": "pixel",
+                "color": "#8fe6f7",
+                "x": 18,
+                "y": 16
+              },
+              {
+                "op": "pixel",
+                "color": "#6fc9e0",
+                "x": 15,
+                "y": 15
+              }
+            ]
+          },
+          {
+            "part": "spark-up",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#b8f4ff",
+                "x": 15,
+                "y": 7
+              }
+            ]
+          },
+          {
+            "part": "spark-dn",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#7fd4ea",
+                "x": 15,
+                "y": 21
+              }
+            ]
+          },
+          {
+            "part": "spark-l",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#7fd4ea",
+                "x": 5,
+                "y": 13
+              }
+            ]
+          },
+          {
+            "part": "spark-r",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#7fd4ea",
+                "x": 26,
+                "y": 13
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "durationMs": 140,
+        "beat": 2,
+        "changes": [
+          {
+            "part": "ring-far",
+            "ops": [
+              {
+                "op": "line",
+                "color": "#4d9cbf",
+                "x": 8,
+                "y": 12,
+                "x2": 14,
+                "y2": 9
+              },
+              {
+                "op": "line",
+                "color": "#3d86a8",
+                "x": 14,
+                "y": 9,
+                "x2": 20,
+                "y2": 11
+              }
+            ]
+          },
+          {
+            "part": "ring-core",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#5fb3d0",
+                "x": 6,
+                "y": 11
+              },
+              {
+                "op": "pixel",
+                "color": "#5fb3d0",
+                "x": 24,
+                "y": 11
+              },
+              {
+                "op": "pixel",
+                "color": "#4d9cbf",
+                "x": 3,
+                "y": 14
+              },
+              {
+                "op": "pixel",
+                "color": "#4d9cbf",
+                "x": 27,
+                "y": 14
+              },
+              {
+                "op": "pixel",
+                "color": "#5fb3d0",
+                "x": 9,
+                "y": 18
+              },
+              {
+                "op": "pixel",
+                "color": "#5fb3d0",
+                "x": 21,
+                "y": 18
+              },
+              {
+                "op": "pixel",
+                "color": "#4d9cbf",
+                "x": 15,
+                "y": 15
+              },
+              {
+                "op": "pixel",
+                "color": "#4d9cbf",
+                "x": 15,
+                "y": 17
+              }
+            ]
+          },
+          {
+            "part": "spark-up",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#9ceeff",
+                "x": 16,
+                "y": 6
+              }
+            ]
+          },
+          {
+            "part": "spark-dn",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#5fb3d0",
+                "x": 14,
+                "y": 24
+              }
+            ]
+          },
+          {
+            "part": "spark-l",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#5fb3d0",
+                "x": 3,
+                "y": 12
+              }
+            ]
+          },
+          {
+            "part": "spark-r",
+            "hidden": true
+          }
+        ]
+      },
+      {
+        "durationMs": 140,
+        "beat": 3,
+        "changes": [
+          {
+            "part": "ring-far",
+            "hidden": true
+          },
+          {
+            "part": "ring-core",
+            "ops": [
+              {
+                "op": "pixel",
+                "color": "#3d86a8",
+                "x": 5,
+                "y": 10
+              },
+              {
+                "op": "pixel",
+                "color": "#3d86a8",
+                "x": 25,
+                "y": 10
+              },
+              {
+                "op": "pixel",
+                "color": "#3d86a8",
+                "x": 12,
+                "y": 20
+              },
+              {
+                "op": "pixel",
+                "color": "#3d86a8",
+                "x": 19,
+                "y": 20
+              },
+              {
+                "op": "pixel",
+                "color": "#2f6f96",
+                "x": 9,
+                "y": 13
+              },
+              {
+                "op": "pixel",
+                "color": "#2f6f96",
+                "x": 21,
+                "y": 13
+              }
+            ]
+          },
+          {
+            "part": "spark-up",
+            "hidden": true
+          },
+          {
+            "part": "spark-dn",
+            "hidden": true
+          },
+          {
+            "part": "spark-l",
+            "hidden": true
+          },
+          {
+            "part": "spark-r",
+            "hidden": true
+          }
+        ]
+      }
+    ]
+  }
+}
