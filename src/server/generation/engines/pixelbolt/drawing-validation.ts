@@ -4,7 +4,7 @@ import { ArtOperation, compileArtOps, type DrawOp } from "@/contracts/pixelbolt-
 
 type FieldPath = (string | number)[];
 export class DrawingFieldError extends DomainFailure {
-  constructor(readonly path: FieldPath, readonly reason: string, message: string) {
+  constructor(readonly path: FieldPath, readonly reason: string, message: string, readonly location?: { frameIndex?: number; operationIndex?: number }) {
     super("validation_failed", message, { reason, path });
   }
 }
@@ -51,7 +51,7 @@ export function checkedDrawingOps(ops: z.infer<typeof ArtOperation>[], size: num
 
 export function addDrawingFieldIssue(ctx: z.RefinementCtx, error: unknown) {
   if (!(error instanceof DrawingFieldError)) return false;
-  ctx.addIssue({ code: "custom", path: error.path, message: error.message, params: { drawingReason: error.reason } });
+  ctx.addIssue({ code: "custom", path: error.path, message: error.message, params: { drawingReason: error.reason, ...error.location } });
   return true;
 }
 

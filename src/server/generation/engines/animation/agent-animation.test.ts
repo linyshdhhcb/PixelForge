@@ -29,9 +29,10 @@ test("the Agent chooses a different frame count for each stage, and all 273 fram
   const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
     const { spec } = input.context as { spec: AssetSpec };
     expect(spec.frameCount).toBeUndefined();
-    expect(input.instruction).toContain("Choose frame count and hold times");
+    expect(input.instruction).toContain("Omit durationMs on ordinary frames");
     const phase = spec.variant.effectStage as keyof typeof stageFrames;
-    return { value: input.schema.parse(drawing(stageFrames[phase], phase === "dissipate")), model: identity, draftsReviewed: 0 };
+    const draft = drawing(stageFrames[phase], phase === "dissipate");
+    return { value: input.schema.parse({ ...draft, frames: draft.frames.map(({ changes }) => ({ changes })) }), model: identity, draftsReviewed: 0 };
   });
   try {
     const project = createProject(studio.db, studio.clock, { name: "Adaptive motion" });
@@ -81,6 +82,12 @@ test("raster animation honors an explicit count beyond ten and preserves positiv
   expect(durations).toHaveLength(14);
   expect(durations.every(ms => ms > 0)).toBe(true);
   expect(durations.reduce((sum, ms) => sum + ms, 0)).toBe(121);
+  const stageHolds = (middle?: number) => renderAgentAnimation({ type: "agent-animation/1", drawing: { ...shape,
+    frames: drawing(3).frames.map(({ changes }, i) => ({ changes, ...(i === 1 && { durationMs: middle }) })),
+  } }, { ...spec, frameCount: 3 }).preview!.frames.map(frame => frame.durationMs);
+  expect(stageHolds()).toEqual([40, 41, 40]);
+  expect(stageHolds(70)).toEqual([26, 70, 25]);
+  expect(stageHolds(600)).toEqual([1, 119, 1]);
   expect(() => renderAgentAnimation({ type: "agent-animation/1", drawing: drawing(13) }, spec)).toThrow();
 });
 
