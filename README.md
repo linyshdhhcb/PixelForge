@@ -14,13 +14,15 @@ cd PixelForge
 | 场景 | 命令 | 行为 |
 | --- | --- | --- |
 | 环境检查 | `node scripts/pixelforge.mjs doctor` | 检查 Node.js、npm、Git、Bun、SQLite、端口配置和可用磁盘空间 |
-| 克隆后首次启动 | `node scripts/pixelforge.mjs setup` | 建立缺少的 `.env`，按锁文件安装依赖，运行迁移并启动三个服务 |
+| 克隆后首次启动 | `node scripts/pixelforge.mjs setup` | 建立缺少的 `.env`，按锁文件安装依赖，导入示例项目并启动三个服务 |
 | 日常启动 | `node scripts/pixelforge.mjs start` | 根据锁文件和已安装依赖决定是否安装，自动补齐迁移，验证服务就绪 |
 | 查看状态 | `node scripts/pixelforge.mjs status` | 检查 API、Web 转发与本次启动的 Worker 心跳 |
 | 停止 | `node scripts/pixelforge.mjs stop` | 停止本仓库由脚本启动的服务，等待 Worker 结束正在执行的任务 |
 | 重启 | `node scripts/pixelforge.mjs restart` | 先检查新配置，再停止并启动服务，保留项目与队列数据 |
 
 启动成功后打开 [PixelForge 首页](http://127.0.0.1:3001/) 或 [API 健康检查](http://127.0.0.1:3000/api/v1/health)。端口冲突时，可在 `.env` 中修改 `PORT` 和 `PIXELFORGE_WEB_PORT`。保留已有 `PIXELFORGE_API_ORIGIN` 时，将其端口与 `PORT` 对齐。API 和 Worker 共用 `PIXELFORGE_DATA_DIR`，默认数据保存在 `data/`。
+
+首次创建数据库时会从 `starter/initialize.sql` 和 `starter/media.zip` 导入示例项目。打开资产库即可预览和下载示例素材。需要空白工作区时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。已有数据库启动时只执行迁移，不重复导入。
 
 - 启动器会保留已有 `.env`。终端找不到 Bun 时，可以在终端将 `PIXELFORGE_BUN` 设为 Bun 可执行文件的绝对路径。
 - API、Worker、Web 和依赖安装的终端输出按启动日期写入 `logs/yyyy-mm-dd/local-*.log`，日志根目录可用 `PIXELFORGE_LOG_DIR` 调整。启动器自身输出位于 `.pixelforge/launcher.log`。
@@ -44,5 +46,6 @@ cd PixelForge
 ## 验证与开发
 
 - 后端检查使用 `bun run check`。
+- 维护示例工作区时，可从当前已完成的素材生成项目重新生成初始化包，运行 `bun scripts/export-starter.ts`。
 - 首次运行浏览器回归前，使用 `bun run --cwd web playwright install chromium webkit` 安装浏览器，再运行 `bun run --cwd web test:e2e`。
 - 模型配置、更多素材样例和贡献约定见 [模型与 Agent 设置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md)、[验收案例](docs/qa/case.md) 和 [工程协作指南](AGENTS.md)。
