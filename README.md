@@ -63,8 +63,6 @@ node scripts/pixelforge.mjs setup
 | 停止并等待当前任务收尾 | `node scripts/pixelforge.mjs stop` |
 | 重启服务 | `node scripts/pixelforge.mjs restart` |
 
-内置 DeepSeek 可按素材类别自动使用官方像素绘图参考。在项目根目录的 `.env` 中设置 `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` 开启，设为 `false` 关闭，重启服务后提交新任务。[参考来源与对照用法](resources/pixelbolt-art/README.md)
-
 ### 生成第一项素材
 
 1. 在「模型与 Agent」配置支持 OpenAI 兼容接口的 Chat / Coding 模型，或选择已安装并登录的本地 ACP Agent。Image 模型可独立配置。
@@ -74,6 +72,14 @@ node scripts/pixelforge.mjs setup
 
 3. 在项目的「范围」确认规格和变体，进入「生产」查看进度。批量需求可以按 `名称｜规格` 每行一项提交，由系统后台拆批、排队并处理依赖。
 4. 在「验收」检查素材，在「交付」下载单文件或资源包。
+
+### 用 DeepSeek 生成像素素材
+
+内置 Agent 使用 DeepSeek 编写绘图指令，Pixelbolt 把指令渲染成像素图。开启绘图参考后，PixelForge 会从本地可复用素材索引中按需求挑选配方或预览，DeepSeek 也可用更具体的关键词再查一次。用于静态道具和环境物件的示例指令会先在当前画布上试画。角色动画会按动作选参考，并检查对应部件在成品里是否真的动了，例如拍翅看翅膀，眨眼看眼睛。
+
+在项目根目录的 `.env` 中设置 `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` 开启，设为 `false` 关闭。运行 `node scripts/pixelforge.mjs restart` 后提交新任务。示例配置填的是 `true`，省略变量时功能关闭。[参考来源与离线复验](resources/pixelbolt-art/README.md) · [浏览项目内的 Pixelbolt 素材库](resources/pixelbolt-art/library/README.md)
+
+上次盲评中，评审把新版山雀排在三只山雀的第一位，两张石龛都未获认可。两类素材各只生成了一件新版成品，其他类别的画质还需要更多样本验证。下载仓库后可在浏览器打开对照页，按原速看动画。[匿名对照页](resources/pixelbolt-art/comparison/2026-12-08-blind-r2/review/index.html) · [盲评记录](resources/pixelbolt-art/comparison/2026-12-08-blind-r2/feedback.md)
 
 ## 核心能力
 

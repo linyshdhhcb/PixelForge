@@ -1,0 +1,27 @@
+{
+  "spec": {
+    "name": "蓝焰药水",
+    "profile": "ui",
+    "production": "icon",
+    "form": "still",
+    "description": "透明背景的物品栏图标。一只细颈圆肚玻璃瓶，软木塞系红绳，瓶中青蓝药水，玻璃左侧有窄高光。无文字、无图标外框。",
+    "key": "potion",
+    "size": 32,
+    "palette": {
+      "policy": "guided",
+      "colors": []
+    },
+    "variant": {
+      "key": "default",
+      "label": "蓝焰药水"
+    }
+  },
+  "engine": "pixelbolt/0.23.0+agent-art.3",
+  "model": {
+    "id": "deepseek-flash",
+    "fingerprint": "2d2bbbe9b67bbdf17fd2fc36e293b68056ad4b7c8ce78da3e2863d8f7dbac42b"
+  },
+  "baseline": "c4a902a3644cbaf8a2877a9f392a9d5522c066a864f227dc1f1b41394893e34f",
+  "draftsReviewed": 2,
+  "samePixels": true
+}
