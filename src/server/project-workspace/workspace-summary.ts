@@ -52,7 +52,7 @@ function applyRevision(output: SlotOutput, revision: Registered): SlotOutput {
   if (output.revisionId === revision.id) return output;
   return { ...output, revisionId: revision.id, fileId: revision.file_id!, sha256: revision.sha256!, bytes: revision.bytes!,
     metadataFileId: revision.metadata_file_id ?? undefined, metadataSha256: revision.metadata_sha256 ?? undefined,
-    metadataBytes: revision.metadata_bytes ?? undefined };
+    metadataBytes: revision.metadata_bytes ?? undefined, sourceFiles: undefined };
 }
 
 const counters = (): Counts => ({ planned: 0, generated: 0, passed: 0, pending: 0, failed: 0 });

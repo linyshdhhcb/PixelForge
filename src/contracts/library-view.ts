@@ -23,7 +23,7 @@ export interface LibraryDetailView {
   revisions: {
     id: string; number: number; status: "candidate" | "approved" | "rejected"; styleRevisionId: string | null;
     origin: string; payload: unknown; payloadDigest: string; technicalReport: unknown;
-    files: { id: string; role: string; mime: string; metadata: Record<string, unknown> }[];
+    files: { id: string; fileKey?: string; role: string; mime: string; metadata: Record<string, unknown> }[];
   }[];
   lineage: Record<string, { revisionId: string; assetId: string; assetName: string; number: number; role: string }[]>;
   tags: string[];

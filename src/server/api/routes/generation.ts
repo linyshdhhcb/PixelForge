@@ -7,6 +7,7 @@ import { tx } from "@/i18n/locales";
 import { legacyGenerationDisabled } from "../../generation/execution/generation-job-handler";
 import { createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/planning/asset-harness";
 import { engineCapabilities } from "../../generation/engines/registry";
+import { checkAseprite } from "../../generation/engines/aseprite/runtime";
 import { confirmRepair, inspectRun, prepareRepair } from "../../generation/execution/run-quality";
 import { createBatch } from "../../generation/execution/workspace-batches";
 import { HttpError, readJson } from "../../http";
@@ -27,9 +28,15 @@ type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };
 type RunRoute = { Params: ProjectRoute["Params"] & { jobId: string }; Querystring: { after?: string } };
 
 export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): void {
+  app.get("/api/v1/generation/pixel-engines", async req => {
+    const local = req.headers["x-pixelforge-public-proxy"] !== "1";
+    return { aseprite: local ? await checkAseprite(studio.config.paths.staging) : { available: false, reason: "local_workspace_required" } };
+  });
   const base = "/api/v1/projects/:projectId/generation";
   app.get<ProjectRoute>(`${base}/workspace`, req => readProjectWorkspace(studio.db, req.params.projectId));
-  app.get(`${base}/capabilities`, () => ({ engines: engineCapabilities() }));
+  app.get(`${base}/capabilities`, async req => ({
+    engines: engineCapabilities("agent", req.headers["x-pixelforge-public-proxy"] !== "1" && (await checkAseprite(studio.config.paths.staging)).available),
+  }));
   app.post<ProjectRoute>(`${base}/asset-plans`, async (req, reply) => {
     const { intent, ...brief } = readJson(req, AssetPlanInput);
     const projectId = req.params.projectId;

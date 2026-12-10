@@ -17,7 +17,8 @@ import { addObservationFields, currentObservation, measure, observe, runObserved
 import { jobView } from "../../services";
 import type { Studio } from "../../studio";
 import { iso, newId, parseJson } from "../../util";
-import { engineCandidates, lockedEngine, routeEngine } from "../engines/registry";
+import { engineCandidates, lockedEngine, requestedPixelEngine, routeEngine } from "../engines/registry";
+import { checkAseprite } from "../engines/aseprite/runtime";
 import { executionById, freezeExecution } from "../../runtime-settings";
 import { imageIdentity, imageRoute } from "../engines/image-engine";
 import { withAgentReplyScope } from "../agent-replies";
@@ -81,14 +82,18 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const production = brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
   const frozen = options
     ? { id: options.executionId, execution: executionById(studio, options.executionId, publicProxy) }
-    : freezeExecution(studio, production, publicProxy);
+    : freezeExecution(studio, production, publicProxy, project.pixelEnginePreference);
   if (production === "image") imageIdentity(frozen.execution);
+  const asepriteReady = frozen.execution.pixelEnginePreference === "aseprite" && (await checkAseprite(studio.config.paths.staging)).available;
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
   const compile = (intent: AssetIntent, projectScope?: PlanIR["projectScope"], unresolvedAssets?: ReadonlySet<string>) => compilePlan({
     intent, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
-    palette: brief.palette, locale: brief.locale, budget: brief.budget, route: production === "image" ? imageRoute : routeEngine,
-    candidates: production === "image" ? undefined : engineCandidates, projectScope, unresolvedAssets,
+    palette: brief.palette, locale: brief.locale, budget: brief.budget,
+    route: production === "image" ? imageRoute : spec => routeEngine(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview),
+    candidates: production === "image" ? undefined : spec => engineCandidates(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview),
+    requestedPixelEngine: production === "image" ? undefined : spec => requestedPixelEngine(spec, frozen.execution.pixelEnginePreference),
+    projectScope, unresolvedAssets,
     planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined,
   });
   let replanKeys = options?.replanKeys;
@@ -203,7 +208,8 @@ export function getSharedRecipe(db: Db, projectId: string, digest: string | null
 }
 
 export function artifactBytes(artifact: SlotOutput) {
-  return artifact.bytes + (artifact.metadataBytes ?? 0) + (artifact.auxiliary?.reduce((total, file) => total + file.bytes, 0) ?? 0);
+  return artifact.bytes + (artifact.metadataBytes ?? 0) + (artifact.auxiliary?.reduce((total, file) => total + file.bytes, 0) ?? 0) +
+    (artifact.sourceFiles?.reduce((total, file) => total + file.bytes, 0) ?? 0);
 }
 
 export function precedingSlotOutput(db: Db, projectId: string, previousPlan: string | null, slotId: string): SlotOutput | null {

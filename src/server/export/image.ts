@@ -7,13 +7,13 @@ import { HttpError } from "../http";
 import type { Studio } from "../studio";
 
 export const MediaDownload = z.object({
-  format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif"]),
+  format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite"]),
   name: z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/).default("pixelforge-asset"),
   background: z.string().regex(/^[0-9a-fA-F]{6}$/).default("ffffff"),
 });
 
 export const downloadMime = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg", svg: "image/svg+xml",
-  json: "application/json", gif: "image/gif" };
+  json: "application/json", gif: "image/gif", aseprite: "application/octet-stream" };
 const pixelLimit = ANIMATION_PIXEL_BUDGET;
 const svgShapeLimit = 131_072;
 const animationPreview = z.object({

@@ -64,6 +64,9 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
   app.get<MediaRoute>(`${project}/media/:fileId`, (req, reply) => {
     const variant = req.query.variant === "original" ? "original" : "default";
     const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, variant);
+    if (media.sourceExtension === "aseprite") {
+      throw new HttpError(415, "unsupported_media", "Use the editable source file download endpoint.");
+    }
     const etag = `"${media.sha256}"`;
     reply.headers({
       etag,
@@ -82,12 +85,14 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     const { format, name, background } = query.data;
     const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, "default");
     assertDeliverableFile(studio.db, req.params.projectId, req.params.fileId);
-    const expected = format === "json" ? "application/json" : "image/png";
-    if (media.mime !== expected) throw new HttpError(415, format === "json" ? "unsupported_media" : "unsupported_image",
+    const expected = format === "aseprite" ? downloadMime.aseprite : format === "json" ? downloadMime.json : downloadMime.png;
+    if (media.mime !== expected || (format === "aseprite" && media.sourceExtension !== "aseprite")) {
+      throw new HttpError(415, format === "json" || format === "aseprite" ? "unsupported_media" : "unsupported_image",
       `Download requires a ${expected} source`);
+    }
     if (!await studio.blobs.exists(media.sha256)) throw new HttpError(404, "not_found", "The asset file is missing from storage");
     if (!await studio.blobs.verify(media.sha256)) throw new HttpError(422, "invalid_file_checksum", "Run quality checks and repair this file before downloading");
-    const data = format === "png" || format === "json" ? studio.blobs.stream(media.sha256)
+    const data = format === "png" || format === "json" || format === "aseprite" ? studio.blobs.stream(media.sha256)
       : format === "gif" ? await exportAnimationGif(studio, req.params.projectId, req.params.fileId, media.sha256)
         : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
     observe("asset.download", { fileId: req.params.fileId, format, sha256: media.sha256, outcome: "ok",

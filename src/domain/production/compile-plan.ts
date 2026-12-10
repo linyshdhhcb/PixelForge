@@ -118,6 +118,7 @@ export function compilePlan(input: {
   budget: ProductionBudget;
   route: Route;
   candidates?: (spec: AssetSpec) => EngineChoice[];
+  requestedPixelEngine?: (spec: AssetSpec) => PlanSlot["requestedPixelEngine"];
   projectScope?: PlanIR["projectScope"];
   unresolvedAssets?: ReadonlySet<string>;
 }): PlanIR {
@@ -187,13 +188,15 @@ export function compilePlan(input: {
           (asset.production === "npc" && variant.expression && !portraitBase) || incompatibleMap) blockedBy.push("dependency_unavailable");
       const engine = requirement === "excluded" ? null : route(spec);
       if (!engine && !blockedBy.length && requirement !== "excluded") blockedBy.push("capability_unavailable");
+      const requestedPixelEngine = !engine && requirement !== "excluded" && input.requestedPixelEngine?.(spec);
       const digest = canonicalDigest({
         compiler: PROFILE_VERSION, spec, styleId: style.id, styleDigest: style.digest,
         engine, dependencies: slotDependencies.map(slot => slot.digest),
+        ...(requestedPixelEngine && { requestedPixelEngine }),
       });
       const engineCandidates = engine && input.candidates?.(spec);
       rows.push({ id: `${key}:${variant.key}`, spec, requirement, dependencies: slotDependencies.map(slot => slot.id), engine, blockedBy, digest,
-        ...(engineCandidates && { engineCandidates }) });
+        ...(engineCandidates && { engineCandidates }), ...(requestedPixelEngine && { requestedPixelEngine }) });
     }
     slots.push(...rows);
     visiting.delete(key);

@@ -9,6 +9,7 @@ import type { Graphic } from "../engines/pixelbolt/pixelbolt";
 import type { SlotOutput } from "@/contracts/asset-plan";
 
 type StoredRaster = Pick<NonNullable<SlotOutput["auxiliary"]>[number], "key" | "width" | "height"> & { stored: StoredBlob };
+type StoredSource = Pick<NonNullable<SlotOutput["sourceFiles"]>[number], "format"> & { stored: StoredBlob };
 
 type GeneratedProp = {
   name: string;
@@ -35,7 +36,7 @@ export async function stageProp(ctx: HandlerContext, png: Uint8Array, name = "pr
 }
 
 export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, stored: StoredBlob,
-  metadata?: StoredBlob, auxiliary: StoredRaster[] = []) {
+  metadata?: StoredBlob, auxiliary: StoredRaster[] = [], sources: StoredSource[] = []) {
   const { job, db, clock } = ctx;
   const projectId = job.project_id;
   const { size, image, styleRevisionId } = input;
@@ -63,6 +64,10 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
     fileKey: key, role: key, idx: 0,
     blob: { sha256: stored.sha256, bytes: stored.bytes, mime: "image/png" as const, modality: "raster" as const, metadata: { width, height } },
   })));
+  files.push(...sources.map(({ format, stored }) => ({
+    fileKey: `${format}-source`, role: "editable-source", idx: 0,
+    blob: { sha256: stored.sha256, bytes: stored.bytes, mime: "application/octet-stream", modality: "data" as const, metadata: { format } },
+  })));
   const revision = publishRevision(db, clock, {
     projectId, assetId: asset.id, styleRevisionId, origin: input.origin ?? "generation", jobAttemptId: ctx.attempt.id,
     payload: image.catalog?.payload ?? {
@@ -88,7 +93,9 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
   return { ...input.result, assetId: asset.id, revisionId: revision.id, fileId: file.id, sha256: stored.sha256,
     bytes: stored.bytes, width, height, title: input.name, ...(image.preview && { preview: image.preview }),
     ...(metadata && sidecar && { metadataFileId: sidecar.id, metadataSha256: metadata.sha256, metadataBytes: metadata.bytes }),
-    ...(extras.length > 0 && { auxiliary: extras }) };
+    ...(extras.length > 0 && { auxiliary: extras }), ...(sources.length && { sourceFiles: sources.map(({ format, stored }) => ({
+      format, fileId: revision.files.find(file => file.fileKey === `${format}-source`)!.id, sha256: stored.sha256, bytes: stored.bytes,
+    })) }) };
 }
 
 export async function publishGeneratedProp(ctx: HandlerContext, input: GeneratedProp) {

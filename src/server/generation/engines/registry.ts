@@ -1,5 +1,5 @@
 import type { DrawingReference } from "@/agent/pixelbolt-references";
-import type { AssetSpec, EffectStage, EngineChoice, SlotOutput } from "@/contracts/asset-plan";
+import type { AssetSpec, EffectStage, EngineChoice, PixelEnginePreference, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
 import { MapObjectPayload } from "@/contracts/world";
 import { planAgentAnimation, renderAgentAnimation } from "./animation/agent-animation";
@@ -10,8 +10,11 @@ import { planAgentStates, renderAgentState } from "./pixelbolt/agent-states";
 import { drawingIssue, planArt, renderArt } from "./pixelbolt/pixelbolt-art";
 import { PIXELBOLT_ENGINE, type Graphic } from "./pixelbolt/pixelbolt";
 import { assembleEffect } from "./pixelfx/pixelfx";
-import type { Execution } from "../../runtime-settings";
+import type { AsepriteReviewSettings, Execution } from "../../runtime-settings";
+import { canonicalDigest } from "@/domain/canonical-json";
 import { imageAssetEngine } from "./image-engine";
+import { asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine } from "./aseprite/aseprite-engine";
+import { asepriteAvailability } from "./aseprite/runtime";
 
 export type PrepareContext = { artReference?: DrawingReference; execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
   saveFallbackRecipe?: (recipe: unknown) => void;
@@ -133,25 +136,37 @@ const visualStillEngine: AssetEngine = {
 const engines = [adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
   engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine];
 
-export function engineCapabilities(production: "agent" | "image" = "agent") {
-  const selected = production === "image" ? [imageAssetEngine] : engines;
+export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true) {
+  const selected = production === "image" ? [imageAssetEngine]
+    : includeLocal && asepriteAvailability().available ? [...engines, asepriteEngine] : engines;
   return selected.flatMap(engine => engine.capabilities()
     .filter(capability => engine !== agentArtEngine || (capability.form !== "clip" &&
       (capability.form !== "still" || capability.production === "button" || capability.production === "chest")))
     .map(capability => ({ id: engine.id, version: engine.version, ...capability })));
 }
 
-export function routeEngine(spec: AssetSpec): EngineChoice | null {
-  const engine = engines.find(engine => engine.supports(spec));
-  return engine ? { id: engine.id, version: engine.version, reason: "agent_authored_geometry", ...engine.estimate(spec) } : null;
+export function requestedPixelEngine(spec: AssetSpec, preference: PixelEnginePreference = "auto") {
+  const dedicated = spec.profile === "effect" || spec.form === "layout" || spec.form === "tile" ||
+    spec.production === "openbone" || spec.production === "map-object";
+  return preference === "auto" || dedicated ? undefined : preference;
 }
 
-export function engineCandidates(spec: AssetSpec): EngineChoice[] {
-  const choice = routeEngine(spec);
+export function routeEngine(spec: AssetSpec, preference?: PixelEnginePreference, asepriteReady = false, reviewer?: AsepriteReviewSettings): EngineChoice | null {
+  const requested = requestedPixelEngine(spec, preference);
+  const engine = requested === "aseprite"
+    ? asepriteReady && asepriteEngine.supports(spec) ? (reviewer ? asepriteReviewedEngine : asepriteEngine) : undefined
+    : engines.find(engine => (!requested || engine.id === requested) && engine.supports(spec));
+  return engine ? { id: engine.id, version: engine.version, reason: "agent_authored_geometry", ...engine.estimate(spec),
+    ...(engine === asepriteReviewedEngine && { configurationHash: canonicalDigest(reviewer) }) } : null;
+}
+
+export function engineCandidates(spec: AssetSpec, preference?: PixelEnginePreference, asepriteReady?: boolean, reviewer?: AsepriteReviewSettings): EngineChoice[] {
+  const choice = routeEngine(spec, preference, asepriteReady, reviewer);
   return choice ? [choice] : [];
 }
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {
-  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine] : [...engines, originalRigEngine];
+  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine] :
+    [...engines, originalRigEngine, asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine];
   return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
 }

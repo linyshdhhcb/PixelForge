@@ -23,7 +23,7 @@ const runPath = (id: string) => `/generation/asset-runs/${encodeURIComponent(id)
 const jobPath = (id: string) => `/jobs/${encodeURIComponent(id)}`;
 const qa = ({ jobId }: { jobId: string }) => ({ path: `${runPath(jobId)}/qa` });
 export const DownloadInput = z.strictObject({
-  fileId: Id, format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif"]).default("png"),
+  fileId: Id, format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite"]).default("png"),
 });
 
 export const commands = {
@@ -52,7 +52,7 @@ export const commands = {
     ({ assetId }) => ({ path: `/assets/${encodeURIComponent(assetId)}` })),
   "asset.coverage": tool(job, "Check plan coverage for an execution", qa),
   "asset.validate": tool(job, "Revalidate run outputs and checksums", qa),
-  "asset.download": tool(DownloadInput, "Get an approved image, animated GIF or JSON download by file ID and format",
+  "asset.download": tool(DownloadInput, "Get an approved image, animated GIF, editable Aseprite source or JSON download by file ID and format",
     ({ fileId, format }) => ({ path: `/media/${encodeURIComponent(fileId)}/download?format=${format}` })),
   "rig.sources": tool(blank, "List rigged models already imported in the current project", () => ({ path: "/rig-sources" })),
   "rig.inspect": tool(z.strictObject({ sourceId: Id }), "Read the joints, animations, and license of an imported rig source",

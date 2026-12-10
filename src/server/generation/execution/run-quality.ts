@@ -58,6 +58,10 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
         ) SELECT id AS revisionId FROM refs`,
         { id: revision.id, project: projectId });
       const files = [...revision.files];
+      if (slot.engine?.id === "aseprite" && !output.sourceFiles?.some(source => files.some(file =>
+        file.id === source.fileId && file.sha256 === source.sha256 && file.fileKey === "aseprite-source" && file.role === "editable-source"))) {
+        add("missing_or_invalid_files", { format: "aseprite" });
+      }
       for (const ref of referenced) {
         const linked = studio.db.get<{ id: string; status: string }>("SELECT id, status FROM asset_revisions WHERE id = :id AND project_id = :project",
           { id: ref.revisionId, project: projectId });

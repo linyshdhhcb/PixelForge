@@ -129,9 +129,10 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     if (base) linkedRevisions.push(base.revisionId);
     const cacheKey = slotCacheKey(slot, input, linkedRevisions.length ? linkedRevisions : undefined);
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
-    if (cached && await ctx.blobs.verify(cached.sha256) &&
+    if (cached && (engine.id !== "aseprite" || cached.sourceFiles?.some(file => file.format === "aseprite")) &&
+        await ctx.blobs.verify(cached.sha256) &&
         (!cached.metadataSha256 || await ctx.blobs.verify(cached.metadataSha256)) &&
-        (!cached.auxiliary || (await Promise.all(cached.auxiliary.map(file => ctx.blobs.verify(file.sha256)))).every(Boolean))) {
+        (await Promise.all([...(cached.auxiliary ?? []), ...(cached.sourceFiles ?? [])].map(file => ctx.blobs.verify(file.sha256)))).every(Boolean)) {
       ctx.checkpoint();
       ctx.queue.fenced(ctx.attempt, () => {
         assertBoundInputs(ctx, input, dependencies, part.dependency_json);
@@ -150,6 +151,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_reused");
     }
     if (!checkpoint?.recipe) {
+      await engine.preflight?.({ dataDir: ctx.config.paths.dataDir, signal });
       const modelRuns = slot.engine!.modelRuns;
       if (modelRuns > 0 && (execution?.production === "image" ? imageIdentity(execution) : activePlannerModel(execution)).fingerprint !== input.planner.fingerprint) {
         throw new DomainFailure("revision_conflict", tx("O modelo mudou desde a confirmação", "Model configuration changed since confirmation"));
@@ -176,13 +178,24 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         const recipe = await withObservationFields({ slotId: slot.id }, () => measure("slot.prepare", () => engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, execution, locale: input.locale, signal,
           artReference: drawingReference(slot.spec, input.artReferences), dependencies,
+          saveFallbackRecipe(recipe) {
+            ctx.checkpoint();
+            const fallback = { recipe, ...(choice && { engine: choice }) };
+            part = ctx.queue.fenced(ctx.attempt, () => ctx.queue.updatePart(ctx.attempt, part.part_key, {
+              remote_state: "completed", processed_json: JSON.stringify(fallback),
+            }));
+            checkpoint = fallback;
+            observe("slot.fallback_recipe_saved", { engine: loggedEngine });
+          },
           ...(previousMetadata && { readPreviousMetadata: async () => JSON.parse(new TextDecoder().decode(await previousMetadata())) }),
           readDependencyMetadata,
         }), "worker", { engine: loggedEngine, modelRuns }));
-        checkpoint = { recipe, ...(choice && { engine: choice }) };
-        part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_saved");
+        const prepared = { recipe, ...(choice && { engine: choice }) };
+        part = change(part, { remote_state: "completed", processed_json: JSON.stringify(prepared) }, "slot.recipe_saved");
+        checkpoint = prepared;
       } catch (error) {
         ctx.checkpoint();
+        if (checkpoint?.recipe) throw error;
         if (!(error instanceof DomainFailure)) throw modelRuns ? new DomainFailure("submission_uncertain", "Model submission outcome is unknown.", { slotId: slot.id }) : error;
         const ambiguous = modelRuns > 0 && (error.details?.submissionUnknown === true || error.code === "provider_unavailable"
           || (error.details?.providerStatus === 429 && error.details.submissionRejected !== true)
@@ -216,7 +229,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     let image: Awaited<ReturnType<typeof engine.generate>>;
     let recipe = savedRecipe ?? checkpoint.recipe;
     const renderContext: RenderContext = {
-      workDir, signal, dependencies,
+      workDir, stagingDir: ctx.config.paths.staging, signal, dependencies,
       ...(previousMetadata && { readPreviousMetadata: previousMetadata }),
       async readDependency(slotId, format) {
         const dependency = dependencies.find(item => item.slotId === slotId);
@@ -243,7 +256,12 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       }
     } catch (error) {
       if (error instanceof DomainFailure) {
-        change(part, { processed_json: null, error_json: JSON.stringify(error.toJSON()) }, "slot.qa_failed", { code: error.code });
+        const reason = error.details?.reason;
+        const retryNative = engine.id === "aseprite" && typeof reason === "string" &&
+          ["aseprite_executable_missing", "aseprite_timeout", "aseprite_unavailable", "aseprite_process_exited", "aseprite_version_mismatch",
+            "aseprite_operation_failed"].includes(reason);
+        change(part, { ...(!retryNative && { processed_json: null }), error_json: JSON.stringify(error.toJSON()) },
+          "slot.qa_failed", { code: error.code, reason });
       }
       throw error;
     }
@@ -259,7 +277,11 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         layersFile: `pixelforge-${slot.id.replaceAll(":", "-")}-layers.png` }),
       ...(image.preview ? { preview: image.preview } : { pivot: image.pivot }), ...image.metadata,
     }));
-    const extraBytes = image.auxiliary?.reduce((total, raster) => total + raster.png.byteLength, 0) ?? 0;
+    if (engine.id === "aseprite" && !image.sourceFiles?.some(file => file.format === "aseprite")) {
+      throw new DomainFailure("validation_failed", "The Aseprite revision is missing its editable source.");
+    }
+    const extraBytes = (image.auxiliary?.reduce((total, raster) => total + raster.png.byteLength, 0) ?? 0) +
+      (image.sourceFiles?.reduce((total, file) => total + file.bytes.byteLength, 0) ?? 0);
     const baseBytes = image.riggedMotion?.base.png.byteLength ?? 0;
     if (publishedBytes() + image.png.byteLength + extraBytes + baseBytes + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
       throw new DomainFailure("budget_exceeded", tx("Limite de arquivos excedido", "Output byte budget exceeded"), { slotId: slot.id });
@@ -269,6 +291,9 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     const baseImage = image.riggedMotion && await ctx.blobs.putBytes(image.riggedMotion.base.png);
     const auxiliary = await Promise.all((image.auxiliary ?? []).map(async ({ key, png, width, height }) => ({
       key, width, height, stored: await ctx.blobs.putBytes(png),
+    })));
+    const sources = await Promise.all((image.sourceFiles ?? []).map(async ({ format, bytes }) => ({
+      format, stored: await ctx.blobs.putBytes(bytes),
     })));
     await verifyInputFiles(ctx, dependencies);
     ctx.queue.setStage(ctx.attempt, "publish");
@@ -282,7 +307,9 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       const candidate = getCachedOutput(ctx.db, projectId, cacheKey);
       const existing = candidate?.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256 &&
         (candidate.auxiliary?.length ?? 0) === auxiliary.length &&
-        auxiliary.every(file => candidate.auxiliary?.some(saved => saved.key === file.key && saved.sha256 === file.stored.sha256)) ? candidate : null;
+        auxiliary.every(file => candidate.auxiliary?.some(saved => saved.key === file.key && saved.sha256 === file.stored.sha256)) &&
+        (candidate.sourceFiles?.length ?? 0) === sources.length &&
+        sources.every(file => candidate.sourceFiles?.some(saved => saved.format === file.format && saved.sha256 === file.stored.sha256)) ? candidate : null;
       if (candidate && !existing && candidate.revisionId !== cached?.revisionId) {
         throw new DomainFailure("revision_conflict", "Another revision was published while rendering.");
       }
@@ -300,7 +327,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
           dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata } },
         result: {},
-      }, blob, metadata, auxiliary);
+      }, blob, metadata, auxiliary, sources);
       canFit(result);
       ctx.db.run(`INSERT INTO asset_plan_outputs (project_id, digest, revision_id, output_json)
         VALUES (:project, :digest, :revision, :output) ON CONFLICT(project_id, digest) DO UPDATE
