@@ -73,6 +73,14 @@ node scripts/pixelforge.mjs setup
 3. 在项目的「范围」确认规格和变体，进入「生产」查看进度。批量需求可以按 `名称｜规格` 每行一项提交，由系统后台拆批、排队并处理依赖。
 4. 在「验收」检查素材，在「交付」下载单文件或资源包。
 
+### 用 Aseprite 生成可编辑素材
+
+在 Worker 所在主机安装可用的 Aseprite，将可执行文件放入 PATH，或在 `.env` 中设置 `PIXELFORGE_ASEPRITE_PATH`。重启后，在首页为新项目选择 Aseprite，或在已有项目的「范围」保存下一份计划的引擎偏好。PixelForge 会先探测无界面保存能力。首版支持经过规格检查的 32 × 32、64 × 64 静态道具、图标和普通道具逐帧动画。
+
+本地工作区可给 Aseprite 新计划启用看图评审。在 `.env` 设置 `PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH` 为 Worker 上已登录的 Codex CLI 路径，或使用 PATH 中的 `codex`。系统先保存通过原生检查的首稿，再把关键帧交给模型评审。局部修订通过原生检查后才采用。遇到评审失败或 Worker 中断时，任务可继续从首稿交付 GIF 和可编辑源文件。预算按每个素材一次创作、一次图像评审计入，评审配置随计划冻结。
+
+选择 Aseprite 的任务成功后，可以从资产库详情或项目交付下载同一修订的 `.aseprite` 源文件。图片、动画和游戏资源包继续从现有入口交付。自动选择保留现有优先级。项目的模型设置仍决定负责绘制的 Agent。 [分批计划与验收](docs/specs/multi-engine-aseprite/README.md)
+
 ### 用 DeepSeek 生成像素素材
 
 内置 Agent 使用 DeepSeek 编写绘图指令，Pixelbolt 把指令渲染成像素图。开启绘图参考后，PixelForge 会从本地可复用素材索引中按需求挑选配方或预览，DeepSeek 也可用更具体的关键词再查一次。用于静态道具和环境物件的示例指令会先在当前画布上试画。角色动画会按动作选参考，并检查对应部件在成品里是否真的动了，例如拍翅看翅膀，眨眼看眼睛。

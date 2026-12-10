@@ -32,7 +32,7 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 | `src/server/main.ts`、`src/server/api.ts` | Fastify 启动入口与路由装配，具体路由位于 `src/server/api/routes/`。 |
 | `scripts/migrate.ts` | 初始化及升级 SQLite。 |
 
-Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Pi SDK 调用模型提交绘图结构，Pixelbolt 渲染为交付文件。已发布的旧修订可继续检索和下载，使用旧引擎的生成计划需要重新规划。
+Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Agent 提交经过校验的绘图结构，Worker 按已锁定的引擎和版本渲染。普通像素素材支持选择 Pixelbolt，或在通过原生运行探测的本地环境选择 Aseprite。已发布的历史修订仍可检索和下载。切换引擎通过下一份计划生效，历史任务按冻结路由续跑。详见 [多引擎执行计划](docs/specs/multi-engine-aseprite/README.md)。
 
 ## 工程约定
 
