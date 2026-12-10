@@ -10,6 +10,7 @@ import { AssetPreview } from "../../shared/assets/asset-preview";
 import { copy as previewCopy } from "../../shared/copy/prop-copy";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
+import { SourceDownload } from "../../shared/assets/source-download";
 import { post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -233,6 +234,9 @@ function RevisionDownloads({ prefix, revision, media, t, preferGif = false }: {
       atlas={animation} animatedGif={gif} gifAsFormat preferGif={preferGif} />}
     <div className="pf-library-file-links">
       {media.metadata && <a href={prefix + "/media/" + media.metadata.id + "/download?format=json&name=" + revision.id}>{t.metadata}</a>}
+      {revision.files.filter(file => file.role === "editable-source" && file.fileKey === "aseprite-source").map(file =>
+        <SourceDownload key={file.id} media={prefix + "/media/" + file.id} revisionId={revision.id} t={studioCopy[locale]}
+          label={locale === "zh-CN" ? "下载 Aseprite 源文件" : "Download Aseprite source"} />)}
       {revision.files.filter(file => file.role === "atlas" || file.role === "layers").map(file => <a key={file.id}
         href={prefix + "/media/" + file.id + "/download?format=png&name=" + revision.id + "-" + file.role}>
         {file.role === "atlas" ? t.atlas : t.layers}

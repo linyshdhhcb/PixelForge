@@ -6,6 +6,7 @@ import type { SlotOutput } from "../../../src/contracts/asset-plan";
 import { AssetCheckbox } from "./scope/asset-plan-panel";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
+import { SourceDownload } from "../../shared/assets/source-download";
 import { post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { preferredPreview } from "./review/preview-selection";
@@ -190,6 +191,9 @@ export function Delivery() {
             t={studioCopy[locale]} atlas={Boolean(selected.artifact.preview)} animatedGif={(selectedAnimation?.frames.length ?? 0) > 1} segmented />
           {selected.artifact.metadataFileId && <a className="outline" href={media(projectId, selected.artifact.metadataFileId) + "/download?format=json"} download>
             {selected.artifact.preview?.kind === "animation" ? t("下载动画数据（JSON）", "Download animation data (JSON)") : t("下载素材数据", "Download asset data")}</a>}
+          {selected.artifact.sourceFiles?.map(file => <SourceDownload key={file.fileId}
+            media={media(projectId, file.fileId)} revisionId={selected.artifact.revisionId} t={studioCopy[locale]}
+            label={t("下载 Aseprite 源文件", "Download Aseprite source")} />)}
           {selected.artifact.auxiliary?.map(file => <a className="outline" key={file.fileId} href={media(projectId, file.fileId) + "/download?format=png"} download>
             {file.key === "atlas" ? t("下载图集 PNG", "Download PNG atlas") : t("下载图层 PNG", "Download PNG layers")}</a>)}
         </div>}

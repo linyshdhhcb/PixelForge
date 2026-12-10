@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { StudioCopy } from "../copy/studio-copy";
 import { StudioIcon } from "../ui/studio-icon";
+import { downloadFile } from "./download-file";
 
 const formats = { png: "PNG", webp: "WebP", jpeg: "JPEG", svg: "SVG" } as const;
 type Format = keyof typeof formats | "gif";
@@ -29,16 +30,7 @@ export function ImageDownloads({ media, name, t, segmented = false, atlas = fals
     setFailed(false);
     try {
       const params = new URLSearchParams({ format: downloadFormat, name, background: background.slice(1) });
-      const response = await fetch(`${media}/download?${params}`);
-      if (!response.ok) throw new Error("download");
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = `${name}.${downloadFormat === "jpeg" ? "jpg" : downloadFormat}`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      await downloadFile(`${media}/download?${params}`, `${name}.${downloadFormat === "jpeg" ? "jpg" : downloadFormat}`);
     } catch {
       setFailed(true);
     } finally {
