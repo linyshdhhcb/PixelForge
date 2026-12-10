@@ -26,6 +26,7 @@ export type Graphic = ReturnType<typeof rasterImage> & {
     jointSockets?: Omit<MotionPayload["jointSocketMap"][number], "rigRevisionId">[];
   };
   auxiliary?: Array<Pick<ReturnType<typeof rasterImage>, "png" | "width" | "height"> & { key: "atlas" | "layers" }>;
+  sourceFiles?: { format: "aseprite"; bytes: Uint8Array }[];
 };
 
 export function renderPixelFrames(

@@ -30,6 +30,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@openbone/core": "0.4.17",
     "@openbone/runtime": "0.4.17",
+    "@pebbly/aseprite-ai-artist": "0.8.5",
     "@pixelproject/ppae": "file:vendor/ppae/pixelproject-ppae-0.2.0-alpha.1.tgz",
     "fast-png": "8.0.0",
     "fastify": "5.12.8",

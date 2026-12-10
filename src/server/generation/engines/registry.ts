@@ -14,8 +14,9 @@ import type { Execution } from "../../runtime-settings";
 import { imageAssetEngine } from "./image-engine";
 
 export type PrepareContext = { artReference?: DrawingReference; execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
+  saveFallbackRecipe?: (recipe: unknown) => void;
   readDependencyMetadata?: (slotId: string) => Promise<unknown>; readPreviousMetadata?: () => Promise<unknown> };
-export type RenderContext = { workDir: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
+export type RenderContext = { workDir: string; stagingDir?: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
   readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array>;
   readPreviousMetadata?: () => Promise<Uint8Array> };
 export type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: readonly number[]; production?: AssetSpec["production"];
@@ -29,6 +30,7 @@ export interface AssetEngine {
   capabilities(): Capability[];
   supports(spec: AssetSpec): boolean;
   estimate(spec: AssetSpec): Pick<EngineChoice, "modelRuns" | "outputBytes">;
+  preflight?(context: Pick<PrepareContext, "dataDir" | "signal">): Promise<void>;
   validateInputs?(spec: AssetSpec, context: Pick<PrepareContext, "dependencies" | "readDependencyMetadata">): Promise<void>;
   prepare(spec: AssetSpec, context: PrepareContext): Promise<unknown>;
   generate(recipe: unknown, spec: AssetSpec, context: RenderContext): Graphic | Promise<Graphic>;

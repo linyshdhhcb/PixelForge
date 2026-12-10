@@ -1,3 +1,5 @@
+const paletteSymbols = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
 export function reviewPixelDraft(pixels: Uint8Array, size: number, mapWidth = 16) {
   const cells = size * size;
   const visited = new Uint8Array(cells);
@@ -23,7 +25,7 @@ export function reviewPixelDraft(pixels: Uint8Array, size: number, mapWidth = 16
     const key = rgb.join(",");
     let color = colors.get(key);
     if (!color) {
-      color = { rgb, count: 0, symbol: "123456789ABC"[colors.size]! };
+      color = { rgb, count: 0, symbol: paletteSymbols[colors.size] ?? "?" };
       colors.set(key, color);
     }
     color.count++;

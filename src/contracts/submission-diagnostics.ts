@@ -14,7 +14,8 @@ export const submissionFailures = ["no_submission", "invalid_submission", "provi
 export type SubmissionFailure = typeof submissionFailures[number];
 export type SubmissionIssue = { path: string; code: string; reason?: string; frameIndex?: number; operationIndex?: number };
 export const drawingReasons = ["outside_canvas", "invalid_operation", "invalid_index", "motion_part_missing", "motion_part_still",
-  "wing_pose_too_closed", "unknown_part", "duplicate_part", "invalid_frame_count"] as const;
+  "wing_pose_too_closed", "unknown_part", "duplicate_part", "invalid_frame_count", "animation_frames_must_move",
+  "aseprite_frame_needs_transparency", "aseprite_artwork_is_empty", "aseprite_pose_outside_canvas", "aseprite_primary_motion_flat"] as const;
 
 export function submissionIssue(segments: readonly PropertyKey[], code: string, params?: Record<string, unknown>): SubmissionIssue {
   const path = diagnosticPath(segments);
