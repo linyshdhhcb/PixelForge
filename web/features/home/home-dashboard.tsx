@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { projectLink } from "../projects/project-workspace-links";
 import type { RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
+import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, themes, type Theme } from "./home-copy";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "../projects/project-session";
 import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
+import { PixelEngineSelect } from "../projects/pixel-engine-select";
 import { startProjectPlanning } from "../projects/project-planning";
 import { copy as propCopy } from "../../shared/copy/prop-copy";
 import { api, post } from "../../shared/api-client";
@@ -28,7 +30,7 @@ function Cover({ theme, className = "" }: { theme: Theme; className?: string }) 
 
 export function HomeDashboard() {
   const router = useRouter();
-  const { locale, query, searchRequested, finishSearch } = useWorkspace();
+  const { locale, localTools, query, searchRequested, finishSearch } = useWorkspace();
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
   const [genre, setGenre] = useState<Theme | number | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -41,6 +43,7 @@ export function HomeDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
+  const [pixelEngine, setPixelEngine] = useState<PixelEnginePreference>("auto");
   const [briefError, setBriefError] = useState("");
   const createRequest = useRef<AbortController | null>(null);
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
@@ -137,7 +140,7 @@ export function HomeDashboard() {
       } else {
         const suggested = theme && t.cards[theme].prompt === draftPrompt ? t.cards[theme].name : undefined;
         const name = suggested ?? (draftPrompt.trim().split(/[。！？.!?\n]/, 1)[0]?.slice(0, 60) || "PixelForge");
-        const payload = { name, brief };
+        const payload = { name, brief, ...(production !== "image" && pixelEngine !== "auto" && { pixelEnginePreference: pixelEngine }) };
         const signature = JSON.stringify(payload);
         if (lastSubmission.current?.payload !== signature) {
           lastSubmission.current = { payload: signature, key: crypto.randomUUID() };
@@ -192,6 +195,8 @@ export function HomeDashboard() {
                 <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked}
                   onChange={event => setCustomPrompt(event.target.value === preset ? null : event.target.value)} />
                 <div className="pf-brief-actions">
+                  {localTools && !briefTarget && production !== "image" &&
+                    <PixelEngineSelect className="pf-brief-production" value={pixelEngine} onChange={setPixelEngine} disabled={blocked} />}
                   {imageConfigured && <label className="pf-brief-production">
                     {locale === "zh-CN" ? "生成方式" : "Production mode"}
                     <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>

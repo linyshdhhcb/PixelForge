@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { ExecutionTiming } from "../../../../src/contracts/execution-timing";
 import { copy } from "../../../shared/copy/prop-copy";
+import { pixelEngineName } from "../../projects/pixel-engine-select";
 import { studioCopy } from "../../../shared/copy/studio-copy";
 import { RunPicker } from "./run-picker";
 import { ProjectRecovery } from "./project-recovery";
@@ -181,7 +182,9 @@ export function Production() {
                   {group.fileIds.length > 1 && <span className="pw-thumbs pw-queue-thumbs">{group.fileIds.slice(1).map(id => <Thumb key={id} fileId={id} />)}</span>}
                 </summary>
                 <ul className="pw-rows pw-unit-body">{variants.map(item => <li className="pw-row" key={item.id}>
-                  <Thumb fileId={item.artifact?.fileId} /><div className="pw-fill"><strong>{item.slot.spec.name}</strong><p>{item.slot.spec.variant.label}</p></div>
+                  <Thumb fileId={item.artifact?.fileId} /><div className="pw-fill"><strong>{item.slot.spec.name}</strong>
+                    <p>{item.slot.spec.variant.label}{item.slot.engine ? ` · ${pixelEngineName(item.slot.engine.id)}`
+                      : item.slot.requestedPixelEngine ? ` · ${pixelEngineName(item.slot.requestedPixelEngine)}` : ""}</p></div>
                   {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
                   {!item.artifact && item.slot.blockedBy.length > 0 && <small>{item.slot.blockedBy.map(code => copy[locale].blockers[code]).join(" · ")}</small>}
                   <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}

@@ -1,5 +1,5 @@
 import type { ExecutionTiming } from "../../../src/contracts/execution-timing";
-import type { PlanIR, PlanSlot, SlotOutput } from "../../../src/contracts/asset-plan";
+import type { PixelEnginePreference, PlanIR, PlanSlot, SlotOutput } from "../../../src/contracts/asset-plan";
 import type { StylePayload } from "../../../src/contracts/style";
 import type { ReleaseCounts } from "../../../src/contracts/release";
 import type { RetryBudget } from "../../../src/contracts/project-workspace";
@@ -17,7 +17,8 @@ export type Variant = {
   originalRevisionId: string | null; hasCandidate: boolean; editing?: boolean; automatic: boolean; runId: string | null; error: unknown;
 };
 export type WorkspaceSummary = {
-  project: { id: string; name: string; activeStyleRevisionId: string | null; createdAt: string; updatedAt: string };
+  project: { id: string; name: string; activeStyleRevisionId: string | null; pixelEnginePreference?: PixelEnginePreference;
+    createdAt: string; updatedAt: string };
   latest: { planId: string; plan: PlanIR; model: string | null; prompt: string | null } | null;
   draftBatchId?: string;
   plan: { planId: string; plan: PlanIR; locale: string } | null;

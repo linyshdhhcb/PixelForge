@@ -4,6 +4,7 @@ import type { copy } from "../../../shared/copy/prop-copy";
 import type { StudioCopy } from "../../../shared/copy/studio-copy";
 import { AssetThumb, DetailPanel, profileIcons } from "../asset-detail";
 import { StudioIcon } from "../../../shared/ui/studio-icon";
+import { pixelEngineName } from "../../projects/pixel-engine-select";
 
 type PropCopy = (typeof copy)[keyof typeof copy];
 export function isRunnable(slot: PlanSlot) {
@@ -71,9 +72,10 @@ export function VariantMatrix({ slots, selected, disabled, onSelect, t, ui }: {
       <span className="pf-detail-row-text"><strong>{slot.spec.variant.label}</strong><small>
         {t.requirements[slot.requirement]} · {slot.spec.size} × {slot.spec.size} px
         {slot.spec.variant.stageDurationMs && ` · ${slot.spec.variant.stageDurationMs} ms`}
+        {slot.requestedPixelEngine && ` · ${pixelEngineName(slot.requestedPixelEngine)}`}
         {slot.blockedBy.map(reason => ` · ${t.blockers[reason]}`)}
       </small></span>
-      {slot.engine && <span className="metrics" title={slot.engine.version}>{slot.engine.id}</span>}
+      {slot.engine && <span className="metrics" title={slot.engine.version}>{pixelEngineName(slot.engine.id)}</span>}
     </label>
   </li>)}</ul>;
 }

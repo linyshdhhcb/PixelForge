@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import type { PlanIR, PlanSlot } from "../../../../src/contracts/asset-plan";
+import type { PixelEnginePreference, PlanIR, PlanSlot } from "../../../../src/contracts/asset-plan";
 import { AssetCheckbox, isRunnable, VariantMatrix } from "./asset-plan-panel";
 import { startProjectPlanning, useProjectPlanning } from "../../projects/project-planning";
 import { projectLink } from "../../projects/project-workspace-links";
+import { PixelEngineSelect } from "../../projects/pixel-engine-select";
 import { copy } from "../../../shared/copy/prop-copy";
 import { studioCopy } from "../../../shared/copy/studio-copy";
-import { post } from "../../../shared/api-client";
+import { api, post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { ReleaseInventory } from "./release-inventory";
 import { useProjectWorkspace } from "../project-shell";
@@ -38,6 +39,10 @@ export function AssetScope() {
   const [ignoredDraft, setIgnoredDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [engineDraft, setEngineDraft] = useState<PixelEnginePreference>();
+  const [savingEngine, setSavingEngine] = useState(false);
+  const [engineStatus, setEngineStatus] = useState<"saved" | "failed">();
+  const enginePreference = summary?.project.pixelEnginePreference ?? "auto";
   const planning = useProjectPlanning(projectId);
   const automaticDraft = selectedPlan ? undefined : planning?.state === "completed" && planning.planId !== summary?.latest?.planId
     ? planning.draftBatchId : summary?.draftBatchId;
@@ -51,6 +56,24 @@ export function AssetScope() {
   const strings = studioCopy[locale];
   const brief = summary?.latest?.prompt ?? "";
   const [imageMode, setImageMode] = useState(false);
+
+  async function saveEngine(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (engineDraft === undefined || savingEngine || engineDraft === enginePreference) return;
+    setSavingEngine(true);
+    setEngineStatus(undefined);
+    try {
+      await api(base + "/pixel-engine", { method: "PATCH", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ preference: engineDraft, expectedPreference: enginePreference }) });
+      setEngineStatus("saved");
+      refresh();
+    } catch {
+      setEngineStatus("failed");
+      refresh();
+    } finally {
+      setSavingEngine(false);
+    }
+  }
   const [inventoryProject, setInventoryProject] = useState<string | null>(null);
   const releaseScope = localTools && inventoryProject === projectId && !selectedPlan && !query.has("draftId");
 
@@ -133,6 +156,18 @@ export function AssetScope() {
       <Link className="outline" href={"/?project=" + encodeURIComponent(projectId) + "#create"}><Icon name="edit" />{t("在首页修改需求", "Edit brief on home")}</Link>
     }>{releaseScope ? t("在这里跟踪整份清单的后台规划、生成和质检进度。", "Track background planning, generation, and quality checks for the full inventory.")
       : t("查看 Agent 拆解的素材、方向和动作。需要启动新批次时，在此调整并预检范围。", "See the assets, directions, and actions planned by the Agent. Adjust and validate the scope to start a new batch.")}</PageHeading>
+    {localTools && summary && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine}>
+      <PixelEngineSelect className="pw-field" value={engineDraft ?? enginePreference} disabled={savingEngine}
+        onChange={value => { setEngineDraft(value); setEngineStatus(undefined); }} />
+      <button className="outline" type="submit" disabled={savingEngine || engineDraft === undefined || engineDraft === enginePreference}>
+        {savingEngine ? t("正在保存…", "Saving…") : t("保存引擎偏好", "Save engine preference")}</button>
+      {engineStatus === "saved" && <span role="status">{t("已保存，下一份计划生效。", "Saved for the next plan.")}</span>}
+      {engineStatus === "failed" && <span role="alert">{t("保存失败，请核对当前选择后重试。", "Save failed. Check the current choice and retry.")}</span>}
+      {!releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
+        onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "agent",
+          ...(summary.latest?.planId && { previousPlanId: summary.latest.planId }) })}>
+        {t("用新引擎重新规划", "Replan with saved engine")}</button>}
+    </form>}
     {localTools && <ReleaseInventory key={projectId} brief={brief} onInventory={setInventoryProject} />}
     {releaseScope ? null : planning?.state === "pending" ? <Panel title={prop.confirm} icon="layers"><p role="status">{strings.planningAssets}</p></Panel>
       : planning?.state === "failed" ? <Panel title={prop.confirm} icon="alert"><p role="alert">{prop[planning.error]}</p>

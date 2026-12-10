@@ -165,6 +165,7 @@
 .pf-project-workspace input[type="checkbox"], .pf-project-workspace input[type="range"] { accent-color: var(--pw-cyan); }
 .pf-project-workspace input[type="checkbox"] { width: 18px; height: 18px; flex: none; }
 .pw-form { display: grid; align-content: start; gap: 10px; }
+.pw-engine-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .pw-facts { display: grid; }
 .pw-facts div { padding-block: 7px; display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--pw-line); }
 .pw-facts dt { color: var(--pw-muted); }

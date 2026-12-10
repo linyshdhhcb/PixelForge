@@ -1,0 +1,39 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
+import { api } from "../../shared/api-client";
+import { useWorkspace } from "../../shared/layout/app-shell";
+
+export function pixelEngineName(id: string) {
+  return id === "aseprite" ? "Aseprite" : id === "pixelbolt" ? "Pixelbolt" : id === "openbone" ? "OpenBone" : id;
+}
+
+export function PixelEngineSelect({ value, onChange, className, disabled = false }: {
+  value: PixelEnginePreference;
+  onChange: (value: PixelEnginePreference) => void;
+  className: string;
+  disabled?: boolean;
+}) {
+  const { locale } = useWorkspace();
+  const zh = locale === "zh-CN";
+  const [available, setAvailable] = useState<boolean>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<{ aseprite: { available: boolean } }>("/api/v1/generation/pixel-engines", { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setAvailable(result.aseprite.available);
+    }).catch(() => { if (!controller.signal.aborted) setAvailable(false); });
+    return () => controller.abort();
+  }, []);
+  return <label className={className}>
+    {zh ? "像素引擎" : "Pixel engine"}
+    <select name="pixelEnginePreference" value={value} disabled={disabled}
+      onChange={event => onChange(event.target.value as PixelEnginePreference)}>
+      <option value="auto">{zh ? "自动选择" : "Automatic"}</option>
+      <option value="pixelbolt">Pixelbolt</option>
+      <option value="aseprite" disabled={available !== true}>
+        {available === true ? "Aseprite" : zh ? "Aseprite（当前不可用）" : "Aseprite (unavailable)"}
+      </option>
+    </select>
+  </label>;
+}
