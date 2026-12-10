@@ -12,11 +12,12 @@ import { type Clock, iso } from "./util";
 const names = [
   "release.home_submitted", "release.inventory_saved", "release.production_started", "release.group_claimed", "release.group_planned", "release.group_enqueued",
   "release.group_failed", "release.group_requeued", "release.art_reviewed", "release.export_queued",
-  "project.renamed", "project.deleted", "project.cleanup_failed", "workspace.summary",
+  "project.renamed", "project.pixel_engine_changed", "project.deleted", "project.cleanup_failed", "workspace.summary",
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.animation_required", "plan.compile", "plan.recompiled", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
   "model.submission_rejected", "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
-  "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
+  "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.fallback_recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
+  "aseprite.cleanup_failed", "aseprite.visual_review", "aseprite.visual_patch",
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
   "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
   "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
@@ -48,8 +49,12 @@ const enumFields: Record<string, Set<string>> = {
   stage: new Set(JobStage.options),
   provider: new Set(["deepseek", "openai", "compatible", "local", "acp"]),
   executor: new Set(["pi", "acp", "image", "structured", "builtin", "local"]),
-  format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip"]),
-  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted"]),
+  format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip", "aseprite"]),
+  preference: new Set(["auto", "pixelbolt", "aseprite"]),
+  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted",
+    "aseprite_executable_missing", "aseprite_unavailable", "aseprite_timeout", "aseprite_process_exited",
+    "aseprite_version_mismatch", "aseprite_operation_failed", "aseprite_probe_failed", "aseprite_temp_cleanup_failed",
+    "aseprite_review_no_edits", "aseprite_review_invalid_patch", "aseprite_review_invalid_render", "aseprite_review_no_change"]),
   code: errors,
 };
 
@@ -64,7 +69,7 @@ function sanitize(input: Attributes): Observation["attributes"] {
       else if (key === "code") output[key] = "unknown";
       else if (key === "route" && /^\/api\/v1(?:\/[a-zA-Z0-9_:-]+)*$/.test(value) && value.length <= 128) output[key] = value;
       else if (["modelFingerprint", "sha256"].includes(key) && /^[0-9a-f]{64}$/.test(value)) output[key] = value;
-      else if (key === "engine" && /^(?:pixelbolt|tilemap|openbone|image-provider)\/[0-9][0-9.]+(?:\+[a-z.-]+\d+)?$|^(?:agent-layout|image-provider)\/\d+$/.test(value)) output[key] = value;
+      else if (key === "engine" && /^(?:pixelbolt|tilemap|openbone|image-provider)\/[0-9][0-9.]+(?:\+[a-z.-]+\d+)?$|^(?:agent-layout|image-provider)\/\d+$|^aseprite\/pebbly-[\d.]+\+agent-art\.\d+$/.test(value)) output[key] = value;
       else if (["revisionId", "fileId", "assetId", "exportId", "batchId"].includes(key) && /^[a-z]{2,4}_[A-Za-z0-9]{1,64}$/.test(value)) output[key] = value;
     }
   }

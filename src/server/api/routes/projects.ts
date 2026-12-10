@@ -1,10 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { removeProject } from "../../catalog/project-removal";
-import { renameProject } from "../../catalog/projects";
+import { renameProject, setProjectPixelEngine } from "../../catalog/projects";
 import { DomainFailure } from "../../errors";
 import { addObservationFields, observe } from "../../observability";
 import { z } from "zod";
 import { Id } from "@/contracts";
+import { PixelEnginePreference } from "@/contracts/asset-plan";
 import { MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief } from "@/contracts/release";
 import { canonicalDigest } from "@/domain/canonical-json";
 import {
@@ -19,27 +20,31 @@ import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
 
 const ProjectBody = z.strictObject({ name: z.string().trim().min(1).max(120) });
-const ProjectLaunchBody = ProjectBody.extend({ brief: ProjectLaunchBrief });
+const ProjectCreateBody = ProjectBody.extend({ pixelEnginePreference: PixelEnginePreference.default("auto") });
+const ProjectLaunchBody = ProjectCreateBody.extend({ brief: ProjectLaunchBrief });
+const ProjectEngineBody = z.strictObject({ preference: PixelEnginePreference, expectedPreference: PixelEnginePreference });
 const SubmissionKey = z.uuid();
 const StyleBody = z.strictObject({ payload: z.unknown(), expectedActiveStyleRevisionId: Id.nullable() });
 
 export function registerProjectRoutes(app: FastifyInstance, studio: Studio): void {
   app.get("/api/v1/projects", req => ({ projects: listProjects(studio.db), canManage: req.headers["x-pixelforge-public-proxy"] !== "1" }));
   app.post("/api/v1/projects", (req, reply) => {
-    const project = createProject(studio.db, studio.clock, readJson(req, ProjectBody));
+    const input = readJson(req, ProjectCreateBody);
+    if (input.pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    const project = createProject(studio.db, studio.clock, input);
     addObservationFields({ projectId: project.id });
     return reply.code(201).send({ project });
   });
   app.post("/api/v1/projects/launch", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
-    const { name, brief } = readJson(req, ProjectLaunchBody);
+    const { name, brief, pixelEnginePreference } = readJson(req, ProjectLaunchBody);
     const inventory = recognizeReleaseInventory(brief);
-    if (inventory) localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];
     const key = inventory ? SubmissionKey.safeParse(submittedKey).data : undefined;
     if (inventory && submittedKey !== undefined && !key) {
       throw new HttpError(400, "invalid_idempotency_key", "The project submission key must be a UUID.");
     }
-    const digest = key ? canonicalDigest({ name, inventory }) : null;
+    const digest = key ? canonicalDigest({ name, inventory, ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
     const { project, created } = studio.db.transaction(() => {
       const existing = key && studio.db.get<{ project_id: string; request_digest: string }>(
         "SELECT project_id,request_digest FROM project_release_submissions WHERE id=:key", { key });
@@ -47,7 +52,7 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
         if (existing.request_digest !== digest) throw new DomainFailure("idempotency_conflict", "This submission key was used for a different project.");
         return { project: getProject(studio.db, existing.project_id), created: false };
       }
-      const project = createProject(studio.db, studio.clock, { name });
+      const project = createProject(studio.db, studio.clock, { name, pixelEnginePreference });
       addObservationFields({ projectId: project.id });
       if (inventory) saveReleaseInventory(studio, project.id, inventory);
       if (key) studio.db.run("INSERT INTO project_release_submissions VALUES (:key,:project,:digest)", { key, project: project.id, digest });
@@ -59,6 +64,13 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
   });
 
   const project = "/api/v1/projects/:projectId";
+  app.patch<ProjectRoute>(`${project}/pixel-engine`, req => {
+    localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    const { preference, expectedPreference } = readJson(req, ProjectEngineBody);
+    const updated = setProjectPixelEngine(studio.db, studio.clock, req.params.projectId, preference, expectedPreference);
+    observe("project.pixel_engine_changed", { preference, outcome: "ok" });
+    return { project: updated };
+  });
   const currentName = z.strictObject({ expectedName: ProjectBody.shape.name });
   app.patch<ProjectRoute>(project, req => {
     if (req.headers["x-pixelforge-public-proxy"] === "1") throw new DomainFailure("capability_missing", "Project management requires a local workspace.");

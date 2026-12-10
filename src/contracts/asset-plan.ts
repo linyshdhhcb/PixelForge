@@ -86,6 +86,8 @@ const Budget = z.strictObject({
   maxVariants: z.number().int().min(1).max(24).default(16),
   maxOutputBytes: z.number().int().min(1024).max(16 * 1024 * 1024).default(1024 * 1024),
 });
+export const PixelEnginePreference = z.enum(["auto", "pixelbolt", "aseprite"]);
+export type PixelEnginePreference = z.infer<typeof PixelEnginePreference>;
 export const PlanBrief = z.strictObject({
   prompt: z.string().trim().min(1), locale: z.enum(PROP_LOCALES),
   budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
@@ -135,6 +137,7 @@ export interface EngineChoice {
   id: string;
   version: string;
   reason: string;
+  configurationHash?: string;
   modelRuns: number;
   outputBytes: number;
 }
@@ -145,6 +148,7 @@ export interface PlanSlot {
   dependencies: string[];
   engine: EngineChoice | null;
   engineCandidates?: EngineChoice[];
+  requestedPixelEngine?: Exclude<PixelEnginePreference, "auto">;
   blockedBy: PlanBlocker[];
   digest: string;
 }
@@ -174,6 +178,7 @@ export interface SlotOutput {
   metadataBytes?: number;
   preview?: AssetPreview;
   auxiliary?: Array<{ key: "atlas" | "layers"; fileId: string; sha256: string; bytes: number; width: number; height: number }>;
+  sourceFiles?: Array<{ format: "aseprite"; fileId: string; sha256: string; bytes: number }>;
 }
 
 export interface PreviewFrame {

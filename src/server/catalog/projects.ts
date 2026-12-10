@@ -1,5 +1,6 @@
 import { tx } from "@/i18n/locales";
 import { StylePayload } from "@/contracts";
+import type { PixelEnginePreference } from "@/contracts/asset-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { defaultStyle } from "@/domain/style-presets";
 import type { Db } from "../db/connection";
@@ -12,6 +13,7 @@ interface ProjectRow {
   id: string;
   name: string;
   active_style_revision_id: string | null;
+  pixel_engine_preference: PixelEnginePreference;
   created_at: string;
   updated_at: string;
 }
@@ -20,6 +22,7 @@ export interface ProjectView {
   id: string;
   name: string;
   activeStyleRevisionId: string | null;
+  pixelEnginePreference: PixelEnginePreference;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,11 +31,12 @@ const projectView = (r: ProjectRow): ProjectView => ({
   id: r.id,
   name: r.name,
   activeStyleRevisionId: r.active_style_revision_id,
+  pixelEnginePreference: r.pixel_engine_preference ?? "auto",
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
 
-export function createProject(db: Db, clock: Clock, input: { name: string; style?: StylePayload }): ProjectView {
+export function createProject(db: Db, clock: Clock, input: { name: string; style?: StylePayload; pixelEnginePreference?: PixelEnginePreference }): ProjectView {
   const style = StylePayload.parse(input.style ?? defaultStyle());
   return db.transaction(() => {
     const id = newId("prj");
@@ -44,6 +48,9 @@ export function createProject(db: Db, clock: Clock, input: { name: string; style
       style: styleId,
       now,
     });
+    if (input.pixelEnginePreference && input.pixelEnginePreference !== "auto") {
+      db.run("UPDATE projects SET pixel_engine_preference=:engine WHERE id=:id", { id, engine: input.pixelEnginePreference });
+    }
     db.run(
       `INSERT INTO style_revisions (id, project_id, number, status, payload_json, payload_digest, created_at, approved_at)
        VALUES (:id, :p, 1, 'approved', :payload, :digest, :now, :now)`,
@@ -59,6 +66,19 @@ export function renameProject(db: Db, clock: Clock, projectId: string, name: str
     if (project.name === name) return project;
     if (project.name !== expectedName) throw new DomainFailure("revision_conflict", "The project name changed.");
     db.run("UPDATE projects SET name=:name, updated_at=:now WHERE id=:id", { id: projectId, name, now: iso(clock.now()) });
+    return getProject(db, projectId);
+  });
+}
+
+export function setProjectPixelEngine(db: Db, clock: Clock, projectId: string, engine: PixelEnginePreference, expected: PixelEnginePreference) {
+  return db.transaction(() => {
+    const existing = getProject(db, projectId);
+    if (existing.pixelEnginePreference === engine) return existing;
+    if (existing.pixelEnginePreference !== expected) {
+      throw new DomainFailure("revision_conflict", "The project's pixel engine preference changed.");
+    }
+    db.run("UPDATE projects SET pixel_engine_preference=:engine, updated_at=:now WHERE id=:id",
+      { id: projectId, engine, now: iso(clock.now()) });
     return getProject(db, projectId);
   });
 }

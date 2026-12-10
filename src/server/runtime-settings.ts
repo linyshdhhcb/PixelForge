@@ -2,12 +2,15 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:
 import { linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { AgentSelection, Provider, ProviderView, RuntimeSettingsInput, RuntimeSettingsView } from "@/contracts/runtime-settings";
+import type { PixelEnginePreference } from "@/contracts/asset-plan";
 import { canonicalDigest, canonicalJson } from "@/domain/canonical-json";
 import { DomainFailure } from "./errors";
 import type { Studio } from "./studio";
 
 type Settings = { chat?: Provider; image?: Provider; agent: AgentSelection };
-export type Execution = Settings & { production: "agent" | "image" };
+export type AsepriteReviewSettings = { codexPath: string; model?: string };
+export type Execution = Settings & { production: "agent" | "image"; pixelEnginePreference?: PixelEnginePreference;
+  asepriteReview?: AsepriteReviewSettings };
 type RuntimeStore = Pick<Studio, "db" | "config">;
 const builtin = { mode: "builtin" } as const;
 
@@ -138,19 +141,25 @@ export function saveSettings(studio: RuntimeStore, input: RuntimeSettingsInput) 
   });
 }
 
-export function freezeExecution(studio: RuntimeStore, production: Execution["production"] = "agent", publicProxy = false) {
+export function freezeExecution(studio: RuntimeStore, production: Execution["production"] = "agent", publicProxy = false,
+  pixelEnginePreference: PixelEnginePreference = "auto") {
   const { value } = current(studio);
   const agent = value.agent;
   const chat = agent.mode === "builtin" ? value.chat ?? environmentProvider("chat") : undefined;
   const image = production === "image" ? value.image ?? environmentProvider("image") : undefined;
-  if (agent.mode === "local" || production === "image") localSettingsOnly(publicProxy);
-  const execution: Execution = { agent, production, ...(chat && { chat }), ...(image && { image }) };
+  if (agent.mode === "local" || production === "image" || pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
+  const codexPath = production === "agent" && pixelEnginePreference === "aseprite"
+    ? process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH?.trim() : undefined;
+  const model = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_MODEL?.trim();
+  const execution: Execution = { agent, production, ...(chat && { chat }), ...(image && { image }),
+    ...(codexPath && { asepriteReview: { codexPath, ...(model && { model }) } }),
+    ...(production === "agent" && pixelEnginePreference !== "auto" && { pixelEnginePreference }) };
   return { execution, id: persist(studio, execution) };
 }
 
 export function executionById(studio: RuntimeStore, id: string, publicProxy = false) {
   const execution = restore<Execution>(studio, id);
-  if (execution.agent.mode === "local" || execution.production === "image") localSettingsOnly(publicProxy);
+  if (execution.agent.mode === "local" || execution.production === "image" || execution.pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
   return execution;
 }
 

@@ -47,7 +47,7 @@ export function saveReleaseInventory(studio: Studio, projectId: string, input: R
       if (existing.submission_digest === digest) return false;
       throw new DomainFailure("revision_conflict", "This project already has a submitted release inventory.");
     }
-    const execution = freezeExecution(studio, input.productionMode).id;
+    const execution = freezeExecution(studio, input.productionMode, false, project.pixelEnginePreference).id;
     studio.db.run(`INSERT INTO release_inventories
       (project_id,style_revision_id,shared_brief,locale,production_mode,expected_count,auto_run,execution_id,trace_id,submission_digest)
       VALUES (:project,:style,:brief,:locale,:mode,:count,1,:execution,:trace,:digest)`, {
@@ -98,7 +98,7 @@ export function startReleaseProduction(studio: Studio, projectId: string) {
     if (!row) throw new DomainFailure("not_found", "Release inventory not found.");
     if (row.auto_run) return false;
     studio.db.run(`UPDATE release_inventories SET auto_run=1, execution_id=:execution, trace_id=:trace WHERE project_id=:project`,
-      { ...args, execution: row.execution_id ?? freezeExecution(studio, row.production_mode).id,
+      { ...args, execution: row.execution_id ?? freezeExecution(studio, row.production_mode, false, getProject(studio.db, projectId).pixelEnginePreference).id,
         trace: row.trace_id ?? currentObservation()?.fields.traceId ?? newTraceId() });
     return true;
   });
