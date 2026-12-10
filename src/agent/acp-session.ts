@@ -40,7 +40,7 @@ type Task = {
   instruction: string;
   context: unknown;
   tool: { name: string; description: string; inputSchema: Record<string, unknown> };
-  submit: (candidate: unknown) => string;
+  submit: (candidate: unknown) => string | Promise<string>;
   reviewPreview?: () => Uint8Array | undefined;
   initialPreview?: Uint8Array;
   reviewFeedback?: () => string | undefined;
@@ -79,7 +79,7 @@ export async function runAcp(command: AgentCommand, task: Task, signal?: AbortSi
         if (input.name !== task.tool.name) return new Response("Unknown tool", { status: 404 });
         markProgress();
         const alreadyAccepted = task.hasResult();
-        const feedback = task.submit(input.arguments);
+        const feedback = await task.submit(input.arguments);
         if (!alreadyAccepted && task.hasResult()) task.onAccepted?.();
         // Give the MCP response time to reach the Agent. The validated result
         // is authoritative even if the Agent never ends its chat turn.

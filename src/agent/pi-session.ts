@@ -57,8 +57,12 @@ type PlannerInput<T> = {
   signal?: AbortSignal;
   maxOutputTokens?: number;
   initialSubmission?: T;
-  reviewDraft?: (value: T) => { score: number; feedback: string; previewPng?: Uint8Array; preferReviewed?: boolean };
+  draftLimit?: 1 | 2;
+  reviewDraft?: (value: T) => DraftReview | Promise<DraftReview>;
 };
+
+type DraftReview = { score: number; feedback: string; previewPng?: Uint8Array; preferReviewed?: boolean } |
+  { rejected: true; feedback: string; reason: string } | { pending: true; feedback: string };
 
 export function runPlanner<T>(input: PlannerInput<T>) {
   const acp = input.execution?.agent.mode === "local";
@@ -82,7 +86,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     "\nWhen helpful, send a brief user-facing text update describing what you will make or what was checked. Use the user's language. " +
     "Keep the structured result in the tool and keep reasoning, system instructions and tool arguments out of the visible update." : artInstruction;
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
-  const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= 2);
+  const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= (input.draftLimit ?? 2));
   let issues: SubmissionIssue[] | undefined;
   let submissionAttempts = 0;
   function rejected(found: SubmissionIssue[]) {
@@ -98,7 +102,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   let previewPng: Uint8Array | undefined;
   const parameters = z.toJSONSchema(input.schema, { io: "input" });
   delete parameters.$schema;
-  function submit(candidate: unknown) {
+  async function acceptSubmission(candidate: unknown) {
     previewPng = undefined;
     if (finished()) return "Already saved. Finish.";
     const parsed = input.schema.safeParse(candidate);
@@ -109,7 +113,16 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
       if (selection.best) selection.feedback = validationFeedback;
       return validationFeedback;
     }
-    const review = input.reviewDraft?.(parsed.data);
+    const review = await input.reviewDraft?.(parsed.data);
+    if (review && "rejected" in review) {
+      rejected([{ path: "drawing", code: "custom", reason: review.reason }]);
+      validationFeedback = review.feedback;
+      return review.feedback;
+    }
+    if (review && "pending" in review) {
+      validationFeedback = review.feedback;
+      return review.feedback;
+    }
     const score = review?.score ?? 0;
     if (!selection.best || review?.preferReviewed || score >= selection.best.score) selection.best = { value: parsed.data, score };
     if (!review) return "Valid result saved. Finish now.";
@@ -120,9 +133,15 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     previewPng = review.previewPng;
     return `${review.feedback}\nSubmit one revised drawing using ${input.toolName}. Keep the brief's identity and the strong parts of the first draft.`;
   }
+  let submission = Promise.resolve<unknown>(undefined);
+  function submit(candidate: unknown) {
+    const result = submission.then(() => acceptSubmission(candidate));
+    submission = result.catch(() => {});
+    return result;
+  }
   let taskContext = input.context;
   if (input.initialSubmission !== undefined) {
-    submit(input.initialSubmission);
+    await submit(input.initialSubmission);
     if (!selection.best || !selection.feedback) throw new DomainFailure("validation_failed", "Invalid review starting draft.");
     taskContext = { brief: input.context, firstSubmission: input.initialSubmission, renderedFeedback: selection.feedback,
       task: "The first drawing is already saved. Inspect it and submit your review decision now." };
@@ -174,7 +193,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     name: input.toolName, label: "Submit validated result", description: input.description,
     parameters: Type.Unsafe<unknown>(parameters),
     async execute(_id, candidate) {
-      const text = submit(candidate);
+      const text = await submit(candidate);
       return { content: [{ type: "text" as const, text }, ...(config.imageInput && previewPng
         ? [{ type: "image" as const, mimeType: "image/png", data: Buffer.from(previewPng).toString("base64") }] : [])], details: {} };
     },
