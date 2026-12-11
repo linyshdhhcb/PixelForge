@@ -11,6 +11,11 @@ export function DocumentScrollbars() {
     const root = document.documentElement;
     const nativeHideTimers = new Map<HTMLElement, number>();
     let scrollbar: ReturnType<typeof OverlayScrollbars> | undefined;
+    let updateFrame = 0;
+    const documentSize = new ResizeObserver(() => {
+      window.cancelAnimationFrame(updateFrame);
+      updateFrame = window.requestAnimationFrame(() => scrollbar?.update(true));
+    });
 
     function onNativeScroll(event: Event) {
       const target = event.target;
@@ -26,8 +31,15 @@ export function DocumentScrollbars() {
 
     function update() {
       root.toggleAttribute("data-native-scrollbar-auto-hide", !forcedColors.matches);
+      documentSize.disconnect();
+      window.cancelAnimationFrame(updateFrame);
       scrollbar?.destroy();
       scrollbar = forcedColors.matches ? undefined : OverlayScrollbars(document.body, {
+        update: {
+          // Body layout reflects changes in scrollable content without measuring every DOM mutation.
+          ignoreMutation: () => true,
+          elementEvents: null,
+        },
         scrollbars: {
           theme: "pf-scrollbar-theme",
           autoHide: "scroll",
@@ -35,6 +47,7 @@ export function DocumentScrollbars() {
           clickScroll: "instant",
         },
       });
+      if (scrollbar) documentSize.observe(document.body, { box: "border-box" });
     }
 
     update();
@@ -43,6 +56,8 @@ export function DocumentScrollbars() {
     return () => {
       document.removeEventListener("scroll", onNativeScroll, true);
       forcedColors.removeEventListener("change", update);
+      documentSize.disconnect();
+      window.cancelAnimationFrame(updateFrame);
       for (const [element, timer] of nativeHideTimers) {
         window.clearTimeout(timer);
         delete element.dataset.scrollbarActive;
