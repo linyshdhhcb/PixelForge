@@ -3,7 +3,8 @@ import type { Db } from "../db/connection";
 export const visibleLibrary = { existingOnly: 1, groupSkills: 1 } as const;
 
 // Unfiltered card membership is shared by library search and project counters.
-export const libraryMembership = `skill_stages AS (
+// Build the stage membership once per statement so each asset can do an indexed lookup.
+export const libraryMembership = `skill_stages AS MATERIALIZED (
   SELECT owner.id AS skillId, stage.asset_id AS stageId
   FROM assets owner
   JOIN asset_revisions sequence ON sequence.id = owner.approved_revision_id AND sequence.project_id = owner.project_id
