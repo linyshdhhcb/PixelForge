@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { HeadlessClient } from "@pebbly/aseprite-ai-artist/dist/bridge/headless.js";
 import { DomainFailure } from "../../../errors";
-import { observe } from "../../../observability";
+import { measure, observe } from "../../../observability";
 
 export function asepriteExecutable() {
   return Bun.which(process.env.PIXELFORGE_ASEPRITE_PATH?.trim() || "aseprite");
@@ -59,7 +59,7 @@ export async function withAseprite<T>(directory: string, signal: AbortSignal,
   }
 }
 
-export async function probeAseprite(directory: string, signal: AbortSignal) {
+export async function probeAseprite(directory: string, signal: AbortSignal, executable = asepriteExecutable()) {
   return withAseprite(directory, signal, async (session, work) => {
     const file = path.join(work, "probe.aseprite");
     await session.call("sprite.manage", { op: "new", width: 8, height: 8 });
@@ -69,18 +69,34 @@ export async function probeAseprite(directory: string, signal: AbortSignal) {
       throw new DomainFailure("capability_missing", "Aseprite cannot save editable source files.", { reason: "aseprite_save_unavailable" });
     }
     return session.hello?.asepriteVersion ?? "unknown";
-  });
+  }, executable);
 }
 
-let lastProbe: { executable: string; expiresAt: number; result: Promise<Availability> } | undefined;
 type Availability = { available: boolean; reason: string | null; version?: string };
+type Probe = { key: string; expiresAt: number; result: Promise<Availability> };
+const successfulProbeTtlMs = 5 * 60_000;
+const failedProbeTtlMs = 30_000;
+let lastProbe: Probe | undefined;
 
-export function checkAseprite(directory: string): Promise<Availability> {
+export async function checkAseprite(directory: string): Promise<Availability> {
   const executable = asepriteExecutable();
-  if (!executable) return Promise.resolve(asepriteAvailability(executable));
-  if (lastProbe?.executable === executable && lastProbe.expiresAt > Date.now()) return lastProbe.result;
-  const result = mkdir(directory, { recursive: true }).then(() => probeAseprite(directory, AbortSignal.timeout(16_000)))
-    .then(version => ({ available: true, reason: null, version }), () => ({ available: false, reason: "aseprite_probe_failed" }));
-  lastProbe = { executable, expiresAt: Date.now() + 30_000, result };
-  return result;
+  if (!executable) return asepriteAvailability(null);
+  const binary = await stat(executable).catch(() => null);
+  if (!binary?.isFile()) return asepriteAvailability(null);
+
+  const key = JSON.stringify([directory, executable, binary.size, binary.mtimeMs, binary.ctimeMs]);
+  if (lastProbe?.key === key && lastProbe.expiresAt > performance.now()) return lastProbe.result;
+
+  const result = measure("aseprite.probe", async () => {
+    await mkdir(directory, { recursive: true });
+    return probeAseprite(directory, AbortSignal.timeout(16_000), executable);
+  }).then<Availability, Availability>(
+    version => ({ available: true, reason: null, version }),
+    () => ({ available: false, reason: "aseprite_probe_failed" }),
+  );
+  const probe: Probe = { key, expiresAt: Infinity, result };
+  lastProbe = probe;
+  const availability = await result;
+  probe.expiresAt = performance.now() + (availability.available ? successfulProbeTtlMs : failedProbeTtlMs);
+  return availability;
 }

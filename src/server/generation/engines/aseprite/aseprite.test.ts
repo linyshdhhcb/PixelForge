@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { readdir } from "node:fs/promises";
+import { readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import * as pi from "@/agent/pi-session";
@@ -225,8 +225,13 @@ test.skipIf(!asepriteExecutable())("isolated native sessions reopen editable sti
   try {
     const animated = { ...spec, form: "clip", frameCount: 2, animation: { playback: "loop" } } satisfies AssetSpec;
     const stagingDir = studio.config.paths.staging;
-    const runtime = await checkAseprite(stagingDir);
+    const [runtime, concurrent] = await Promise.all([checkAseprite(stagingDir), checkAseprite(stagingDir)]);
     expect(runtime.available).toBe(true);
+    expect(concurrent).toBe(runtime);
+    expect(await checkAseprite(stagingDir)).toBe(runtime);
+    const unavailable = path.join(studio.config.paths.dataDir, "occupied");
+    await writeFile(unavailable, "");
+    expect(await checkAseprite(unavailable)).toEqual({ available: false, reason: "aseprite_probe_failed" });
     const choice = routeEngine(animated, "aseprite", true)!;
     expect(choice.version).toEndWith("+agent-art.2");
     const legacy = lockedEngine({ ...choice, version: "aseprite/pebbly-0.8.5+agent-art.1" }, animated)!;
