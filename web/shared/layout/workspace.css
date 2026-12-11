@@ -68,7 +68,7 @@
   inset: auto 0 0;
   height: 54%;
   border-radius: 0 0 11px 11px;
-  background: linear-gradient(#161827 4%, #16182700 48%), url("/home/sidebar.png") center bottom / cover no-repeat;
+  background: linear-gradient(#161827 4%, #16182700 48%), url("/home/sidebar.webp") center bottom / cover no-repeat;
 }
 .pf-sidebar-top { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 64px; padding: 8px 9px; }
 .pf-brand { display: flex; align-items: center; gap: 7px; min-width: 0; }

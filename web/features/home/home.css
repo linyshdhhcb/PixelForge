@@ -231,7 +231,7 @@
   position: absolute;
   inset: 0;
   display: block;
-  background-image: url("/home/gallery.png");
+  background-image: url("/home/gallery.webp");
   background-repeat: no-repeat;
   background-size: 200% auto;
 }
