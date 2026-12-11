@@ -83,20 +83,30 @@ test("验收台预览帧、提交修改计划并采用对比中的修订", async
       ] } },
   };
   let edit: EditPlan | null = null;
-  await page.route("**" + api + "/generation/workspace-summary?*", route => route.fulfill({
-    json: fixtureSummary(recentProject, { variants: [variant], totals: { planned: 1, generated: 1, passed: 1, pending: 0, failed: 0 } }),
-  }));
+  let summaryReads = 0;
+  let editPlanReads = 0;
+  await page.route("**" + api + "/generation/workspace-summary?*", route => {
+    summaryReads++;
+    return route.fulfill({
+      json: fixtureSummary(recentProject, { variants: [variant], totals: { planned: 1, generated: 1, passed: 1, pending: 0, failed: 0 } }),
+    });
+  });
   const asset = api + "/assets/" + original.assetId;
   await page.route("**" + asset + "/revisions", route => route.fulfill({ json: { revisions: [original, ...(edit?.candidate ? [edit.candidate] : [])] } }));
   await page.route("**" + asset + "/revision-plans", route => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { plans: edit ? [edit] : [] } });
+    if (route.request().method() === "GET") {
+      editPlanReads++;
+      const plans = edit ? [edit] : [];
+      if (edit?.state === "queued") edit = { ...edit, state: "succeeded", candidate };
+      return route.fulfill({ json: { plans } });
+    }
     expect(route.request().postDataJSON()).toMatchObject({ instruction: "把火焰改成蓝色", frames: [1, 2], sourceRevisionId: original.id });
     edit = { id: "edit_preview", digest: hash, sourceRevisionId: original.id, state: "draft", jobId: null, candidate: null, error: null,
       snapshot: { instruction: "把火焰改成蓝色", protect: "", frameCount: 2, modelRuns: 1, dependencyIds: [], allowedColors: null } };
     return route.fulfill({ json: edit });
   });
   await page.route("**" + asset + "/revision-plans/edit_preview/confirm", route => {
-    edit = { ...edit!, state: "succeeded", candidate };
+    edit = { ...edit!, state: "queued", jobId: "job_revision" };
     return route.fulfill({ json: edit });
   });
   await page.route("**" + asset + "/reviews", route => {
@@ -113,11 +123,13 @@ test("验收台预览帧、提交修改计划并采用对比中的修订", async
   await frame.click();
   await expect(frame).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("slider", { name: "帧", exact: true })).toHaveAttribute("aria-valuetext", "2 / 2");
+  await expect.poll(() => editPlanReads).toBe(1);
+  expect(summaryReads).toBe(1);
   await page.getByRole("textbox", { name: "修改要求" }).fill("把火焰改成蓝色");
   await page.getByRole("button", { name: "交给 Agent 修改" }).click();
   await page.getByRole("button", { name: "确认生成候选" }).click();
   const comparison = page.getByRole("heading", { name: "修订对比" });
-  await expect(comparison).toBeVisible();
+  await expect(comparison).toBeVisible({ timeout: 15_000 });
   if (isMobile) await page.getByRole("button", { name: "查看候选" }).click();
   await expect(page.getByRole("img", { name: "Agent 候选" })).toBeVisible();
   await page.getByRole("button", { name: "采用候选" }).click();

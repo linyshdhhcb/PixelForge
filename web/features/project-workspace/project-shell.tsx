@@ -87,7 +87,8 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         const inventory = result.projectInventory;
         const tracksProject = (section === "overview" || section === "production") && inventory?.autoRun &&
           inventory.generated + inventory.blocked < inventory.expected;
-        if (result.running || tracksProject || section === "review") poll = setTimeout(read, 2200);
+        if (result.running || tracksProject) poll = setTimeout(read, 2200);
+        else if (section === "review") poll = setTimeout(read, 15_000);
       } catch (error) {
         if (stop.signal.aborted) return;
         setProblem((error as Error).message);

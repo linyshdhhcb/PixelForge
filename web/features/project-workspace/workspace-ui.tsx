@@ -13,23 +13,28 @@ import type { WorkspaceSummary } from "./types";
 export const artwork = "/studio/project-workspace/";
 export const errorCode = (error: unknown) => (error as { code?: string } | null)?.code ?? (error instanceof Error ? error.message : "");
 
-export function useRemote<T>(url: string | null, version = 0, interval = 0) {
+export function useRemote<T>(url: string | null, version = 0, interval: number | ((value: T | undefined) => number) = 0) {
   const [value, setValue] = useState<{ url: string; data: T }>();
   const [failed, setFailed] = useState<{ url: string; error: string }>();
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let latest: T | undefined;
     async function read() {
       try {
         const data = await api<T>(url!, { signal: controller.signal });
         if (controller.signal.aborted) return;
+        latest = data;
         setValue({ url: url!, data });
         setFailed(undefined);
       } catch (error) {
         if (!controller.signal.aborted) setFailed({ url: url!, error: errorCode(error) });
       } finally {
-        if (interval && !controller.signal.aborted) timer = setTimeout(read, interval);
+        if (!controller.signal.aborted) {
+          const delay = typeof interval === "function" ? interval(latest) : interval;
+          if (delay > 0) timer = setTimeout(read, delay);
+        }
       }
     }
     void read();

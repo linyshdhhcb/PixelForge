@@ -19,6 +19,8 @@ import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, p
 const primaryRaster = (revision?: Revision | null) =>
   revision?.files.find(file => file.fileKey === "prop") ?? revision?.files.find(file => file.mime === "image/png");
 const assetsPerPage = 12;
+const editPlanInterval = (result: { plans: EditPlan[] } | undefined) =>
+  !result ? 5000 : result.plans.some(plan => plan.state === "queued" || plan.state === "running") ? 2300 : 0;
 
 export function ReviewWorkspace() {
   const { t, summary, offline } = useProjectWorkspace();
@@ -154,17 +156,18 @@ function ReviewDetail({ item }: { item: Variant }) {
   const output = item.artifact;
   const asset = output ? base + "/assets/" + output.assetId : null;
   const [version, setVersion] = useState(0);
+  const [revisionRefresh, setRevisionRefresh] = useState(0);
+  const requestedCandidate = useRef<string>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [request, setRequest] = useState<EditPlan | null>(null);
   const instructionField = useRef<HTMLTextAreaElement>(null);
   const [view, setView] = useState<"asset" | "scene">("asset");
   const [message, setMessage] = useState("");
-  const [filterPolling, setPolling] = useState(true);
   const runUrl = item.runId ? base + "/generation/asset-runs/" + item.runId : undefined;
   const { data: qa, error: qaError } = useRemote<QualityReport>(runUrl ? runUrl + "/qa" : null, version);
-  const plans = useRemote<{ plans: EditPlan[] }>(asset ? asset + "/revision-plans" : null, version, filterPolling ? 2300 : 0);
-  const revisions = useRemote<{ revisions: Revision[] }>(asset ? asset + "/revisions" : null, version);
+  const plans = useRemote<{ plans: EditPlan[] }>(asset ? asset + "/revision-plans" : null, version, editPlanInterval);
+  const revisions = useRemote<{ revisions: Revision[] }>(asset ? asset + "/revisions" : null, version + revisionRefresh);
   const explicit = query.get("editId");
   const plan = plans.data?.plans.find(item => explicit && item.id === explicit) ?? request ??
     plans.data?.plans.find(item => item.sourceRevisionId === output?.revisionId && item.state !== "draft");
@@ -185,12 +188,12 @@ function ReviewDetail({ item }: { item: Variant }) {
   if (output) { deliver.set("assetId", output.assetId); deliver.set("revisionId", output.revisionId); }
 
   useEffect(() => {
-    const active = state?.state === "queued" || state?.state === "running";
-    setPolling(active || !plans.data);
-    if (state?.candidate && !revisions.data?.revisions.some(item => item.id === state.candidate?.id)) {
-      setVersion(value => value + 1);
+    const id = state?.candidate?.id;
+    if (id && requestedCandidate.current !== id && revisions.data && !revisions.data.revisions.some(item => item.id === id)) {
+      requestedCandidate.current = id;
+      setRevisionRefresh(value => value + 1);
     }
-  }, [state?.state, state?.candidate, plans.data, revisions.data]);
+  }, [state?.candidate?.id, revisions.data]);
 
   async function perform(action: () => Promise<void>) {
     setBusy(true); setProblem("");
@@ -221,7 +224,7 @@ function ReviewDetail({ item }: { item: Variant }) {
       const next = await post<EditPlan>(asset + "/revision-plans/" + plan.id + "/confirm", { digest: plan.digest });
       setRequest(next);
       if (instructionField.current) instructionField.current.value = "";
-      setVersion(value => value + 1); setPolling(true);
+      setVersion(value => value + 1);
     });
   }
 
@@ -352,7 +355,7 @@ function ReviewDetail({ item }: { item: Variant }) {
       {state.jobId && ["failed", "needs_attention"].includes(state.state) && <button className="outline" type="button" disabled={busy} onClick={() => {
         const charge = state.state === "needs_attention";
         if (!charge || window.confirm(t("上次调用可能已计费，确认重试？", "The prior request may have been charged. Retry?"))) {
-          void perform(async () => { await post(base + "/jobs/" + state.jobId + "/retry", { acknowledgePossibleCharge: charge }); setPolling(true); setVersion(value => value + 1); });
+          void perform(async () => { await post(base + "/jobs/" + state.jobId + "/retry", { acknowledgePossibleCharge: charge }); setVersion(value => value + 1); });
         }
       }}>{t("重试修改", "Retry edit")}</button>}
     </div>}
