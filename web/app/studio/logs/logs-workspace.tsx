@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Diagnostics, ObservationPage } from "../../../../src/contracts/observability";
+import { requestApi } from "../../../shared/api-client";
 import { StudioIcon } from "../../../shared/ui/studio-icon";
 import { useWorkspace } from "../../../shared/layout/app-shell";
 import { copy, eventTitle, type LogCopy, type LogLocale } from "./logs-copy";
@@ -65,7 +66,7 @@ class LogHttpError extends Error {
 }
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal, cache: "no-store" });
+  const response = await requestApi(url, { signal });
   if (!response.ok) throw new LogHttpError(response.status);
   return response.json() as Promise<T>;
 }

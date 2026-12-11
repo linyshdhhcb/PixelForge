@@ -100,18 +100,17 @@ export function HomeDashboard() {
   }, []);
 
   useEffect(() => {
+    if (!localTools) return;
     const controller = new AbortController();
     void api<RuntimeSettingsView>("/api/v1/settings", { signal: controller.signal }).then(settings => {
       if (!controller.signal.aborted) setImageConfigured(Boolean(settings.image?.modelId));
     }).catch(() => {});
     return () => controller.abort();
-  }, []);
+  }, [localTools]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/v1/projects", { signal: controller.signal, cache: "no-store" }).then(async response => {
-      if (!response.ok) throw new Error("projects");
-      const { projects: fetched, canManage } = await response.json() as { projects: ProjectSummary[]; canManage?: boolean };
+    void api<{ projects: ProjectSummary[]; canManage?: boolean }>("/api/v1/projects", { signal: controller.signal }).then(({ projects: fetched, canManage }) => {
       if (controller.signal.aborted) return;
       setProjects(fetched);
       setCanManage(canManage !== false);

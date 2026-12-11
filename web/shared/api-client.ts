@@ -1,5 +1,14 @@
+export async function requestApi(url: string, init: RequestInit = {}): Promise<Response> {
+  if (init.signal && (!init.method || init.method === "GET" || init.method === "HEAD")) {
+    // Let synchronous effect cleanup cancel a read before it reaches the server.
+    await Promise.resolve();
+    init.signal.throwIfAborted();
+  }
+  return fetch(url, { ...init, cache: init.cache ?? "no-store" });
+}
+
 export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, { ...init, cache: "no-store" });
+  const response = await requestApi(url, init);
   if (!response.ok) {
     const failure = await response.json().catch(() => null);
     throw new Error(failure?.code ?? `http_${response.status}`);
