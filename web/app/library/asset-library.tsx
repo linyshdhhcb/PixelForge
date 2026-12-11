@@ -1,17 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { LibraryPageView } from "../../../src/contracts/library-view";
 import { projectIdPattern, type Project } from "../../features/projects/project-session";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
-import { AssetInspector } from "./asset-inspector";
 import { AssetCardPoster } from "./asset-card-poster";
 import { copy, families, familyLabel, formLabel, statusLabel, useLibraryRequest } from "./library-data";
 
 const filterKeys = ["q", "family", "motion", "form", "status", "tag", "page"] as const;
+const AssetInspector = dynamic(() => import("./asset-inspector").then(module => module.AssetInspector), {
+  loading: function InspectorLoading() {
+    const { locale } = useWorkspace();
+    return <div className="pf-library-panel" role="status">{copy[locale].loading}</div>;
+  },
+});
 
 function libraryHref(query: URLSearchParams) {
   return query.size ? "/library?" + query : "/library";
@@ -62,13 +68,6 @@ export function AssetLibrary() {
     preference.addEventListener("change", update);
     return () => preference.removeEventListener("change", update);
   }, []);
-
-  useEffect(() => {
-    if (!explicitAsset) return;
-    const panel = document.getElementById("asset-detail");
-    panel?.focus({ preventScroll: true });
-    panel?.scrollIntoView({ block: "start" });
-  }, [projectId, explicitAsset]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -60,19 +60,19 @@ export function formLabel(t: Labels, form: string | null) {
   return form === "still" || form === "clip" || form === "tile" || form === "layout" ? t[form] : null;
 }
 
-export function useLibraryRequest<T>(url: string | null, refresh = 0) {
+export function useLibraryRequest<T>(url: string | null, refresh = 0, cache: RequestCache = "no-store") {
   const [result, setResult] = useState<{ url: string; value: T } | null>(null);
   const [errorUrl, setErrorUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!url) return;
     const controller = new AbortController();
-    void api<T>(url, { signal: controller.signal }).then(value => {
+    void api<T>(url, { signal: controller.signal, cache }).then(value => {
       if (!controller.signal.aborted) { setResult({ url, value }); setErrorUrl(null); }
     }, () => {
       if (!controller.signal.aborted) setErrorUrl(url);
     });
     return () => controller.abort();
-  }, [url, refresh]);
+  }, [url, refresh, cache]);
   return { data: result?.url === url ? result?.value : undefined, failed: Boolean(url && errorUrl === url) };
 }
 

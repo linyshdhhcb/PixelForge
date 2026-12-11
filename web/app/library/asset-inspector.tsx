@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AssetPreview as PreviewData } from "../../../src/contracts/asset-plan";
 import type { LibraryDetailView, LibraryEffectSequence } from "../../../src/contracts/library-view";
 import type { StylePayload } from "../../../src/contracts/style";
@@ -22,7 +22,7 @@ function useRevisionMedia(prefix: string, revision: Revision | undefined) {
   const file = revision?.files.find(item => item.mime === "image/png" && item.role === "normalized")
     ?? revision?.files.find(item => item.mime === "image/png");
   const metadata = revision?.files.find(item => item.mime === "application/json" && item.role === "metadata");
-  const { data, failed } = useLibraryRequest<{ preview?: PreviewData }>(metadata ? prefix + "/media/" + metadata.id : null);
+  const { data, failed } = useLibraryRequest<{ preview?: PreviewData }>(metadata ? prefix + "/media/" + metadata.id : null, 0, "default");
   const preview = data?.preview;
   const layers = preview?.kind === "layers" ? revision?.files.find(item => item.role === "layers") : undefined;
   const previewFile = layers ?? file;
@@ -40,6 +40,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const { locale } = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
+  const panel = useRef<HTMLElement>(null);
   const [refresh, setRefresh] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -64,6 +65,11 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const drawWidth = frame?.rect[2] ?? currentMedia.file?.metadata.width;
   const drawHeight = frame?.rect[3] ?? currentMedia.file?.metadata.height;
   const downloads = selected && <RevisionDownloads prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />;
+
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "start" });
+  }, []);
 
   function changeRevision(key: "revision" | "compare", value: string) {
     const next = new URLSearchParams(params);
@@ -115,7 +121,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
     }
   }
 
-  return <section className="pf-library-panel pf-library-inspector" id="asset-detail" tabIndex={-1}>
+  return <section ref={panel} className="pf-library-panel pf-library-inspector" id="asset-detail" tabIndex={-1}>
     <Link className="outline pf-library-back" href={back}><Icon name="chevron-right" />{t.back}</Link>
     {failed ? <div className="pf-library-message"><p role="alert">{t.failed}</p>
       <button className="outline" type="button" onClick={() => setRefresh(value => value + 1)}>{t.retry}</button>
