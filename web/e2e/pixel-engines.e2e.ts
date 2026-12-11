@@ -42,7 +42,17 @@ test("选择下一份计划的像素引擎，并下载当前修订的 Aseprite �
   });
 
   await page.goto("/");
-  await page.getByRole("combobox", { name: "像素引擎" }).selectOption("aseprite");
+  const enginePicker = page.getByRole("combobox", { name: "像素引擎" });
+  await expect(enginePicker).toHaveText("Aseprite");
+  await expect(enginePicker).toHaveAttribute("title", "像素引擎 · Aseprite");
+  if (isMobile) await enginePicker.tap();
+  else await enginePicker.press("ArrowDown");
+  const defaultOption = page.getByRole("option", { name: "Aseprite", exact: true });
+  await expect(defaultOption).toHaveAttribute("data-state", "checked");
+  await page.screenshot({ path: info.outputPath("home-pixel-engine-menu.png") });
+  if (isMobile) await defaultOption.tap();
+  else await page.keyboard.press("Escape");
+  await expect(enginePicker).toHaveAttribute("aria-expanded", "false");
   await page.locator("#create textarea").fill("一枚黄铜罗盘");
   const launch = page.locator("#create button[type=submit]");
   if (isMobile) await launch.tap();
@@ -64,4 +74,26 @@ test("选择下一份计划的像素引擎，并下载当前修订的 Aseprite �
   expect(download.suggestedFilename()).toBe("rev_native.aseprite");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("aseprite-delivery.png"), fullPage: true });
+});
+
+test("首页检测不到 Aseprite 时回退为自动选择，可以改用 Pixelbolt", async ({ page, isMobile }) => {
+  await mockStudioApi(page);
+  await page.route("**/api/v1/generation/pixel-engines", route =>
+    route.fulfill({ json: { aseprite: { available: false } } }));
+  await page.goto("/");
+  const enginePicker = page.getByRole("combobox", { name: "像素引擎" });
+  await expect(enginePicker).toHaveText("自动选择");
+  if (isMobile) await enginePicker.tap();
+  else await enginePicker.click();
+  await expect(page.getByRole("option", { name: "Aseprite（当前不可用）" })).toBeDisabled();
+  const alternative = page.getByRole("option", { name: "Pixelbolt", exact: true });
+  if (isMobile) await alternative.tap();
+  else await alternative.click();
+  await expect(enginePicker).toHaveText("Pixelbolt");
+  const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  await editor.fill("像素灯笼");
+  const request = page.waitForRequest("**/api/v1/projects/launch");
+  await editor.press("Enter");
+  expect((await request).postDataJSON()).toMatchObject({ pixelEnginePreference: "pixelbolt" });
+  await expect(page).toHaveURL(new RegExp(createdProjectId + "/scope"));
 });

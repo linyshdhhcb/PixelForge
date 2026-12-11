@@ -13,6 +13,59 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("link", { name: new RegExp(recentProject.name) })).toBeVisible();
 });
 
+test("首页编辑器支持回车提交、换行和输入法选字", async ({ page, isMobile }, info) => {
+  const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  const submit = page.getByRole("button", { name: "创建项目" });
+  const tooltip = page.getByTitle("创建项目", { exact: true });
+  const launches: string[] = [];
+  await page.route("**/api/v1/projects/launch", route => {
+    launches.push(route.request().postDataJSON().brief.prompt);
+    return route.fallback();
+  });
+
+  await expect(tooltip.getByRole("button", { name: "创建项目" })).toBeDisabled();
+  await expect(submit).toHaveText("");
+  await expect(editor).toHaveAttribute("enterkeyhint", "send");
+  await editor.press("Enter");
+  await expect(editor).toHaveValue("");
+
+  const line = "画一扇苔藓石门";
+  await editor.fill(line);
+  await editor.press("End");
+  await editor.press("Shift+Enter");
+  await expect(editor).toHaveValue(line + "\n");
+  await editor.press("End");
+  await page.keyboard.insertText("透明背景");
+  const prompt = line + "\n透明背景";
+  await expect(editor).toHaveValue(prompt);
+
+  const compositionKeys = await editor.evaluate(element => {
+    const enter = { key: "Enter", bubbles: true, cancelable: true };
+    const composing = new KeyboardEvent("keydown", { ...enter, isComposing: true });
+    const compositionEnd = new KeyboardEvent("keydown", enter);
+    Object.defineProperty(compositionEnd, "keyCode", { value: 229 });
+    return [element.dispatchEvent(composing), element.dispatchEvent(compositionEnd)];
+  });
+  expect(compositionKeys).toEqual([true, true]);
+  expect(launches).toEqual([]);
+  await expect(submit).toBeEnabled();
+  const [formBox, editorBox, submitBox] = await Promise.all([
+    page.locator(".pf-brief").boundingBox(), editor.boundingBox(), submit.boundingBox(),
+  ]);
+  expect(editorBox!.x - formBox!.x).toBeLessThanOrEqual(16);
+  expect(editorBox!.width).toBeGreaterThanOrEqual(formBox!.width - 32);
+  expect(submitBox).toMatchObject({ width: 44, height: 44 });
+  await expectNoHorizontalOverflow(page);
+  if (!isMobile) await submit.hover();
+  const screenshot = info.outputPath("home-prompt.png");
+  await page.screenshot({ path: screenshot });
+  await info.attach("首页提示词编辑器", { path: screenshot, contentType: "image/png" });
+
+  await editor.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/studio/projects/${createdProjectId}/scope$`));
+  expect(launches).toEqual([prompt]);
+});
+
 test("整项目规划自动预检并一次确认全部生产任务", async ({ page }) => {
   const draftBatchId = "bat_complete";
   const planId = "apn_complete";
@@ -310,6 +363,7 @@ test("更新需求直接进入详情，规划失败可在原项目重试", async
   await page.getByRole("link", { name: "在首页修改需求", exact: true }).click();
   await expect(prompt).toHaveValue(brief);
   await expect(page.getByText(/^正在修改/)).toHaveCount(0);
+  await expect(page.getByTitle("取消修改").getByRole("button", { name: "取消修改" })).toBeEnabled();
   const revision = brief + "，加入两道魔法光纹";
   await prompt.fill(revision);
   const submissions: unknown[] = [];
@@ -319,7 +373,7 @@ test("更新需求直接进入详情，规划失败可在原项目重试", async
       ? route.fulfill({ status: 422, json: { code: "provider_rejected" } })
       : route.fallback();
   });
-  await page.getByRole("button", { name: "更新资产计划" }).click();
+  await page.getByTitle("更新资产计划").getByRole("button", { name: "更新资产计划" }).click();
   await expect(page).toHaveURL(new RegExp(`/studio/projects/${createdProjectId}/scope$`));
   await expect(page.getByRole("alert").filter({ hasText: "AI 未能给出可绘制的方案" })).toBeVisible();
   await expect(page.getByRole("button", { name: "预检范围" })).toHaveCount(0);

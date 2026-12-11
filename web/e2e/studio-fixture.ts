@@ -84,6 +84,9 @@ export async function mockStudioApi(page: Page) {
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (path === "/api/v1/generation/pixel-engines" && method === "GET") {
+      return route.fulfill({ json: { aseprite: { available: false } } });
+    }
     if (path === "/api/v1/projects" || path === "/api/v1/projects/launch") {
       if (method === "GET") return route.fulfill({ json: { projects } });
       if (method === "POST") {

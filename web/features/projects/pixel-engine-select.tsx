@@ -9,6 +9,19 @@ export function pixelEngineName(id: string) {
   return id === "aseprite" ? "Aseprite" : id === "pixelbolt" ? "Pixelbolt" : id === "openbone" ? "OpenBone" : id;
 }
 
+export function useAsepriteAvailability(enabled = true) {
+  const [available, setAvailable] = useState<boolean>();
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    void api<{ aseprite: { available: boolean } }>("/api/v1/generation/pixel-engines", { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setAvailable(result.aseprite.available);
+    }).catch(() => { if (!controller.signal.aborted) setAvailable(false); });
+    return () => controller.abort();
+  }, [enabled]);
+  return available;
+}
+
 export function PixelEngineSelect({ value, onChange, className, disabled = false }: {
   value: PixelEnginePreference;
   onChange: (value: PixelEnginePreference) => void;
@@ -17,14 +30,7 @@ export function PixelEngineSelect({ value, onChange, className, disabled = false
 }) {
   const { locale } = useWorkspace();
   const zh = locale === "zh-CN";
-  const [available, setAvailable] = useState<boolean>();
-  useEffect(() => {
-    const controller = new AbortController();
-    void api<{ aseprite: { available: boolean } }>("/api/v1/generation/pixel-engines", { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setAvailable(result.aseprite.available);
-    }).catch(() => { if (!controller.signal.aborted) setAvailable(false); });
-    return () => controller.abort();
-  }, []);
+  const available = useAsepriteAvailability();
   return <label className={className}>
     {zh ? "像素引擎" : "Pixel engine"}
     <select name="pixelEnginePreference" value={value} disabled={disabled}

@@ -10,7 +10,8 @@ import { homeCopy, themes, type Theme } from "./home-copy";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "../projects/project-session";
 import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
-import { PixelEngineSelect } from "../projects/pixel-engine-select";
+import { useAsepriteAvailability } from "../projects/pixel-engine-select";
+import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
 import { startProjectPlanning } from "../projects/project-planning";
 import { copy as propCopy } from "../../shared/copy/prop-copy";
 import { api, post } from "../../shared/api-client";
@@ -43,7 +44,8 @@ export function HomeDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
-  const [pixelEngine, setPixelEngine] = useState<PixelEnginePreference>("auto");
+  const [engineOverride, setEngineOverride] = useState<PixelEnginePreference>();
+  const asepriteAvailable = useAsepriteAvailability(localTools);
   const [briefError, setBriefError] = useState("");
   const createRequest = useRef<AbortController | null>(null);
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
@@ -53,6 +55,10 @@ export function HomeDashboard() {
   const prompt = customPrompt ?? preset;
   const briefBusy = submitting || briefLoading;
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
+  const showPixelEngine = localTools && !briefTarget && production !== "image";
+  const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
+  const submitBlocked = blocked || (showPixelEngine && pixelEngine === undefined);
+  const submitLabel = briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("project");
@@ -121,7 +127,7 @@ export function HomeDashboard() {
   }
 
   async function create(draftPrompt: string, theme?: Theme) {
-    if (blocked || createRequest.current) return;
+    if (submitBlocked || createRequest.current) return;
     if (!draftPrompt.trim()) {
       input.current?.focus();
       return;
@@ -140,7 +146,7 @@ export function HomeDashboard() {
       } else {
         const suggested = theme && t.cards[theme].prompt === draftPrompt ? t.cards[theme].name : undefined;
         const name = suggested ?? (draftPrompt.trim().split(/[。！？.!?\n]/, 1)[0]?.slice(0, 60) || "PixelForge");
-        const payload = { name, brief, ...(production !== "image" && pixelEngine !== "auto" && { pixelEnginePreference: pixelEngine }) };
+        const payload = { name, brief, ...(showPixelEngine && pixelEngine && pixelEngine !== "auto" && { pixelEnginePreference: pixelEngine }) };
         const signature = JSON.stringify(payload);
         if (lastSubmission.current?.payload !== signature) {
           lastSubmission.current = { payload: signature, key: crypto.randomUUID() };
@@ -191,12 +197,18 @@ export function HomeDashboard() {
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
               <p className="pf-lead">{t.lead}</p>
               <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); void create(prompt, typeof genre === "string" ? genre : undefined); }}>
-                <Icon name="sparkles" className="pf-brief-icon" />
-                <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked}
+                <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
+                  onKeyDown={event => {
+                    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+                    // Some browsers report the final IME keydown with keyCode 229 after composition ends.
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                    event.preventDefault();
+                    if (!event.repeat && !submitBlocked && prompt.trim()) event.currentTarget.form?.requestSubmit();
+                  }}
                   onChange={event => setCustomPrompt(event.target.value === preset ? null : event.target.value)} />
                 <div className="pf-brief-actions">
-                  {localTools && !briefTarget && production !== "image" &&
-                    <PixelEngineSelect className="pf-brief-production" value={pixelEngine} onChange={setPixelEngine} disabled={blocked} />}
+                  {showPixelEngine && <HomePixelEnginePicker value={pixelEngine} available={asepriteAvailable}
+                    onChange={setEngineOverride} disabled={blocked} zh={locale === "zh-CN"} />}
                   {imageConfigured && <label className="pf-brief-production">
                     {locale === "zh-CN" ? "生成方式" : "Production mode"}
                     <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
@@ -205,8 +217,18 @@ export function HomeDashboard() {
                       <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
                     </select>
                   </label>}
-                  {(briefTarget || requestedProject) && <button className="pf-brief-cancel" type="button" disabled={briefBusy} onClick={stopEditing}>{t.stopEditing}</button>}
-                  <button className="pf-primary" type="submit" disabled={blocked || !prompt.trim()}><Icon name="sparkles" />{briefTarget ? t.updatePlan : t.start}<Icon name="arrow" /></button>
+                  <div className="pf-brief-buttons">
+                    {(briefTarget || requestedProject) && <span title={t.stopEditing}>
+                      <button className="pf-brief-cancel" type="button" aria-label={t.stopEditing} disabled={briefBusy} onClick={stopEditing}>
+                        <Icon name="close" />
+                      </button>
+                    </span>}
+                    <span title={submitLabel}>
+                      <button className="pf-brief-submit" type="submit" aria-label={submitLabel} disabled={submitBlocked || !prompt.trim()}>
+                        <Icon name="arrow" />
+                      </button>
+                    </span>
+                  </div>
                 </div>
               </form>
               {briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
