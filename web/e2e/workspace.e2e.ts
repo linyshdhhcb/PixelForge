@@ -18,8 +18,10 @@ test("首页编辑器支持回车提交、换行和输入法选字", async ({ pa
   const submit = page.getByRole("button", { name: "创建项目" });
   const tooltip = page.getByTitle("创建项目", { exact: true });
   const launches: string[] = [];
-  await page.route("**/api/v1/projects/launch", route => {
+  const releaseLaunch = Promise.withResolvers<void>();
+  await page.route("**/api/v1/projects/launch", async route => {
     launches.push(route.request().postDataJSON().brief.prompt);
+    await releaseLaunch.promise;
     return route.fallback();
   });
 
@@ -61,9 +63,77 @@ test("首页编辑器支持回车提交、换行和输入法选字", async ({ pa
   await page.screenshot({ path: screenshot });
   await info.attach("首页提示词编辑器", { path: screenshot, contentType: "image/png" });
 
-  await editor.press("Enter");
+  try {
+    await editor.press("Enter");
+    await expect(submit).toBeDisabled();
+    await expect(submit.locator("use")).toHaveAttribute("href", "/icons/home-ui.svg#loader");
+    await expect(page.getByRole("status").filter({ hasText: "正在提交…" })).toHaveCount(1);
+  } finally {
+    releaseLaunch.resolve();
+  }
   await expect(page).toHaveURL(new RegExp(`/studio/projects/${createdProjectId}/scope$`));
   expect(launches).toEqual([prompt]);
+});
+
+test("首页动效适配鼠标、触控和减少动态效果", async ({ page, isMobile }, info) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    document.addEventListener("animationstart", event => document.documentElement.classList.add("seen-" + event.animationName));
+  });
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+
+  const root = page.locator("html");
+  const engine = page.getByRole("combobox", { name: "像素引擎" });
+  const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  const template = page.locator("#templates article").first();
+  const cover = template.locator(".pf-cover");
+  const useTemplate = template.getByRole("button", { name: "使用模板" });
+  const genre = page.getByRole("button", { name: "经典像素 RPG", exact: true });
+
+  await expect(root).toHaveClass(/seen-pf-hero-settle/);
+  await expect(engine).toHaveText("自动选择");
+  await engine.press("ArrowDown");
+  await expect(page.getByRole("listbox", { name: "像素引擎" })).toBeVisible();
+  await expect(root).not.toHaveClass(/seen-pf-engine-reveal/);
+  await page.keyboard.press("Escape");
+  if (isMobile) await engine.tap();
+  else await engine.click();
+  await expect(root).toHaveClass(/seen-pf-engine-reveal/);
+  await page.keyboard.press("Escape");
+
+  if (isMobile) {
+    await expect(cover).toHaveCSS("transition-duration", "0s");
+    await template.scrollIntoViewIfNeeded();
+  } else {
+    await cover.hover();
+    await expect(cover).toHaveCSS("transform", /^matrix\(1\.03,/);
+  }
+  await page.screenshot({ path: info.outputPath("home-template-motion.png") });
+  if (isMobile) await useTemplate.tap();
+  else await useTemplate.click();
+  await expect(editor).toHaveValue(/俯视像素农场地图/);
+  await expect(root).toHaveClass(/seen-pf-template-pulse/);
+  await expectNoHorizontalOverflow(page);
+
+  await page.reload();
+  await expect(engine).toHaveText("自动选择");
+  await expect(root).not.toHaveClass(/seen-pf-hero-settle/);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await expect(engine).toHaveText("自动选择");
+  if (isMobile) await engine.tap();
+  else await engine.click();
+  await expect(page.getByRole("listbox", { name: "像素引擎" })).toHaveCSS("animation-name", "none");
+  await page.keyboard.press("Escape");
+  if (isMobile) await genre.tap();
+  else await genre.click();
+  await expect(editor).toHaveValue(/旅法师/);
+  await expect(page.locator(".pf-brief-template-pulse")).toHaveCSS("animation-name", "none");
+  await expect(cover).toHaveCSS("transition-duration", "0s");
+  await expect(root).not.toHaveClass(/seen-pf-hero-settle/);
 });
 
 test("整项目规划自动预检并一次确认全部生产任务", async ({ page }) => {

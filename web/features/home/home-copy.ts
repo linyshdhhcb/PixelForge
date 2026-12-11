@@ -5,7 +5,7 @@ export const homeCopy = {
   "zh-CN": {
     title: "一句话生成", titleAccent: "整套游戏素材",
     lead: "PixelForge 帮你规划、生成、质检并交付高质量的像素游戏资产。", brief: "描述你的游戏素材需求",
-    start: "创建项目", genres: "游戏类型", recent: "最近项目", examples: "示例项目",
+    start: "创建项目", submitting: "正在提交…", genres: "游戏类型", recent: "最近项目", examples: "示例项目",
     briefLoading: "正在读取项目需求…", stopEditing: "取消修改", updatePlan: "更新资产计划",
     allProjects: "查看全部项目", count: "个资产",
     openProject: "打开项目", templates: "推荐模板",
@@ -36,7 +36,7 @@ export const homeCopy = {
   en: {
     title: "One prompt. ", titleAccent: "A full game asset set.",
     lead: "PixelForge plans, generates, checks, and delivers pixel art for your game.", brief: "Describe your game assets",
-    start: "Create project", genres: "Game genres", recent: "Recent projects", examples: "Example projects",
+    start: "Create project", submitting: "Submitting…", genres: "Game genres", recent: "Recent projects", examples: "Example projects",
     briefLoading: "Loading project brief…", stopEditing: "Cancel editing", updatePlan: "Update asset plan",
     allProjects: "View all projects", count: "assets",
     openProject: "Open project", templates: "Recommended templates",

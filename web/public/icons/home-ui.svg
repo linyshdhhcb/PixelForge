@@ -15,6 +15,7 @@
   <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 16v5h18v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15.4 15.4 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="loader" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="sparkle" viewBox="0 0 24 24"><path fill="currentColor" d="M12 1c2 7 4 9 11 11-7 2-9 4-11 11-2-7-4-9-11-11 7-2 9-4 11-11Z"/></symbol>
   <symbol id="sparkles" viewBox="0 0 24 24"><path fill="currentColor" d="M10 2c1.7 5.3 3.7 7.3 9 9-5.3 1.7-7.3 3.7-9 9-1.7-5.3-3.7-7.3-9-9 5.3-1.7 7.3-3.7 9-9Zm9 13c.9 2.2 1.8 3.1 4 4-2.2.9-3.1 1.8-4 4-.9-2.2-1.8-3.1-4-4 2.2-.9 3.1-1.8 4-4Z"/></symbol>
   <symbol id="network" viewBox="0 0 24 24"><path d="m11 7-5 9m7-9 5 9m-11 3h10" fill="none" stroke="currentColor" stroke-width="1.6"/><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="4" r="2.8"/><circle cx="5" cy="19" r="2.8"/><circle cx="19" cy="19" r="2.8"/></g></symbol>

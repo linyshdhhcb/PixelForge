@@ -24,6 +24,7 @@ type Production = "agent" | "image";
 const cards = ["sprout", "castle", "swords", "leaf"] as const;
 const featureIcons = ["layers", "run", "mountains", "shield", "link"] as const;
 const featureMarks = ["clipboard", "run", "mountains", "scan", "download"] as const;
+const heroIntroKey = "pixelforge:home-hero-intro";
 
 function Cover({ theme, className = "" }: { theme: Theme; className?: string }) {
   return <span aria-hidden="true" className={`pf-cover pf-cover--${theme} ${className}`} />;
@@ -34,6 +35,8 @@ export function HomeDashboard() {
   const { locale, localTools, query, searchRequested, finishSearch } = useWorkspace();
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
   const [genre, setGenre] = useState<Theme | number | null>(null);
+  const [heroIntro, setHeroIntro] = useState(false);
+  const [templatePulse, setTemplatePulse] = useState(0);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -59,6 +62,15 @@ export function HomeDashboard() {
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
   const submitBlocked = blocked || (showPixelEngine && pixelEngine === undefined);
   const submitLabel = briefTarget ? t.updatePlan : t.start;
+
+  useEffect(() => {
+    if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    try {
+      if (sessionStorage.getItem(heroIntroKey)) return;
+      sessionStorage.setItem(heroIntroKey, "1");
+    } catch {}
+    setHeroIntro(true);
+  }, []);
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("project");
@@ -108,11 +120,12 @@ export function HomeDashboard() {
     return () => controller.abort();
   }, []);
 
-  function selectGenre(next: Theme | number) {
+  function selectGenre(next: Theme | number, pointer: boolean) {
     if (blocked) return;
     setGenre(next);
     setCustomPrompt(null);
     input.current?.focus();
+    if (pointer) setTemplatePulse(current => current + 1);
   }
 
   function stopEditing() {
@@ -193,10 +206,13 @@ export function HomeDashboard() {
         <div className="pf-dashboard">
           <main className="pf-main">
             <section className="pf-hero" id="create" aria-labelledby="pf-title">
-              <div className="pf-hero-art"><Cover theme="farm" /></div>
+              <div className="pf-hero-art" data-intro={heroIntro || undefined} onAnimationEnd={() => setHeroIntro(false)}>
+                <Cover theme="farm" />
+              </div>
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
               <p className="pf-lead">{t.lead}</p>
               <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); void create(prompt, typeof genre === "string" ? genre : undefined); }}>
+                {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
                 <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
                   onKeyDown={event => {
                     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -223,24 +239,27 @@ export function HomeDashboard() {
                         <Icon name="close" />
                       </button>
                     </span>}
-                    <span title={submitLabel}>
-                      <button className="pf-brief-submit" type="submit" aria-label={submitLabel} disabled={submitBlocked || !prompt.trim()}>
-                        <Icon name="arrow" />
+                    <span title={submitting ? t.submitting : submitLabel}>
+                      <button className="pf-brief-submit" type="submit" aria-label={submitLabel}
+                        data-submitting={submitting || undefined} disabled={submitBlocked || !prompt.trim()}>
+                        {submitting ? <Icon name="loader" className="pf-brief-submit-loader" />
+                          : <Icon name="arrow" className="pf-brief-send-arrow" />}
                       </button>
                     </span>
                   </div>
                 </div>
               </form>
+              <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
               {briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
               {briefError && <p className="pf-brief-status" data-error role="alert">{submitError}</p>}
               <div className="pf-genres" role="group" aria-label={t.genres}>
                 {themes.map((theme, i) => (
-                  <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={() => selectGenre(theme)}>
+                  <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={event => selectGenre(theme, event.detail > 0)}>
                     <Icon name={cards[i]!} />{t.cards[theme].title.replace(/ 模板$|模板$| template$/i, "")}
                   </button>
                 ))}
                 {t.other.map(({ name }, i) => (
-                  <button type="button" aria-pressed={genre === i} key={i} disabled={blocked} onClick={() => selectGenre(i)}>
+                  <button type="button" aria-pressed={genre === i} key={i} disabled={blocked} onClick={event => selectGenre(i, event.detail > 0)}>
                     <Icon name={i ? "car" : "gamepad"} />{name}
                   </button>
                 ))}
@@ -264,7 +283,7 @@ export function HomeDashboard() {
                     if (name === null) input.current?.focus({ preventScroll: true });
                   } : undefined} />
                 )) : loaded && filteredThemes.map(theme => (
-                  <button type="button" className="pf-card pf-recent-card" key={theme} onClick={() => selectGenre(theme)}>
+                  <button type="button" className="pf-card pf-recent-card" key={theme} onClick={event => selectGenre(theme, event.detail > 0)}>
                     <span className="pf-card-art"><Cover theme={theme} /></span>
                     <span className="pf-card-body"><strong>{t.cards[theme].name}</strong>
                       <span className="pf-meta"><Icon name="layers" />{t.cards[theme].detail}</span>
@@ -287,7 +306,7 @@ export function HomeDashboard() {
                     <article className="pf-card pf-template" key={theme}>
                       <div className="pf-card-art"><Cover theme={theme} /></div>
                       <div className="pf-card-body"><h3>{card.title}</h3><p>{card.detail}</p>
-                        <button type="button" onClick={() => selectGenre(theme)}>{t.useTemplate}<Icon name="arrow" /></button>
+                        <button type="button" onClick={event => selectGenre(theme, event.detail > 0)}>{t.useTemplate}<Icon name="arrow" /></button>
                       </div>
                     </article>
                   );
