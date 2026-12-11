@@ -3,6 +3,7 @@ import { currentObservation, elapsedMs, newTraceId, runObserved } from "../obser
 import type { Studio } from "../studio";
 
 type RequestLog = { scope: NonNullable<ReturnType<typeof currentObservation>>; started: number; code?: string };
+const slowReadMs = 500;
 function identifiers(req: FastifyRequest) {
   const params = req.params as { projectId?: string; jobId?: string; planId?: string; fileId?: string } | undefined;
   return {
@@ -48,10 +49,13 @@ export function observeHttp(app: FastifyInstance, studio: Studio) {
     const read = req.method === "GET" || req.method === "HEAD";
     const download = route?.endsWith("/download") ?? false;
     const quiet = route === "/api/v1/health" || route?.includes("/diagnostics") || route?.endsWith("/logs");
-    if (log && !quiet && (status >= 400 || !read || download)) {
-      studio.telemetry.write("api", "api.request", log.scope.fields, {
-        route, method: req.method, httpStatus: status, code: log.code, outcome: status >= 400 ? "failed" : "ok",
-      }, status >= 500 ? "error" : status >= 400 ? "warn" : "info", elapsedMs(log.started));
+    if (log && !quiet) {
+      const duration = elapsedMs(log.started);
+      if (status >= 400 || !read || download || duration >= slowReadMs) {
+        studio.telemetry.write("api", "api.request", log.scope.fields, {
+          route, method: req.method, httpStatus: status, code: log.code, outcome: status >= 400 ? "failed" : "ok",
+        }, status >= 500 ? "error" : status >= 400 ? "warn" : "info", duration);
+      }
     }
     done();
   });

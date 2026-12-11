@@ -66,6 +66,29 @@ test("keeps API operations and SQLite logs available when the configured directo
   }
 });
 
+test("records slow successful reads with request IDs and route patterns", async () => {
+  const studio = makeTestStudio();
+  const app = buildApi(studio);
+  app.get("/api/v1/fixtures/:id", async () => {
+    await Bun.sleep(510);
+    return { ok: true };
+  });
+  try {
+    const response = await app.inject("/api/v1/fixtures/private-id?token=private-query");
+    expect(response.statusCode).toBe(200);
+    const { entries } = studio.telemetry.list({ limit: 10 });
+    expect(entries).toMatchObject([{
+      name: "api.request", requestId: response.headers["x-pixelforge-request-id"],
+      attributes: { route: "/api/v1/fixtures/:id", httpStatus: 200, method: "GET", outcome: "ok" },
+    }]);
+    expect(entries[0]!.durationMs).toBeGreaterThanOrEqual(500);
+    expect(JSON.stringify(entries)).not.toContain("private-");
+  } finally {
+    await app.close();
+    studio.cleanup();
+  }
+});
+
 test("isolates projects, rejects public diagnostics, and paginates while new events are written", async () => {
   const studio = makeTestStudio();
   const app = buildApi(studio);
