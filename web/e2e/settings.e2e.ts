@@ -61,7 +61,16 @@ test("configures models and a local ACP launcher through the workspace UI", asyn
     await expect(section.getByLabel("API Key")).toHaveAttribute("placeholder", "已配置，输入可替换");
   }
 
-  await page.getByRole("radio", { name: "本地 Agent" }).check();
+  const local = page.getByRole("radio", { name: "本地 Agent" });
+  const builtin = page.getByRole("radio", { name: "内置 Agent" });
+  await image.getByLabel("Model ID").fill("unsaved-image");
+  await local.check();
+  await expect(chat).toBeHidden();
+  await expect(image).toBeHidden();
+  await builtin.check();
+  await expect(chat.getByLabel("Model ID")).toHaveValue("listed-chat");
+  await expect(image.getByLabel("Model ID")).toHaveValue("unsaved-image");
+  await local.check();
   await page.getByRole("button", { name: "检测本机 Agent" }).click();
   await expect(page.getByText(/未找到可直接启动/)).toBeVisible();
   await page.getByRole("button", { name: "打开 ACP Registry" }).click();
@@ -77,8 +86,13 @@ test("configures models and a local ACP launcher through the workspace UI", asyn
   await page.getByRole("button", { name: "保存 Agent" }).click();
   await expect(page.getByText("Local sample", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("radio", { name: "本地 Agent" })).toBeChecked();
+  await expect(local).toBeChecked();
+  await expect(chat).toBeHidden();
+  await expect(image).toBeHidden();
   await expect(page.getByLabel("Agent 名称")).toHaveValue("Local sample");
+  await builtin.check();
+  await expect(image.getByLabel("Model ID")).toHaveValue("manual-image");
+  await local.check();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(posts).toEqual([{ path: "/api/v1/settings/chat/test", model: "listed-chat" }, { path: "/api/v1/settings/image/test", model: "manual-image" }]);
   expect(JSON.stringify(state)).not.toContain("client-test-key");

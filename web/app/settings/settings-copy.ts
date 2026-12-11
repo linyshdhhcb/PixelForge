@@ -2,7 +2,8 @@ export const settingsCopy = {
   "zh-CN": {
     title: "模型与 Agent 设置", intro: "选择 PixelForge 如何理解需求、绘制素材和调用生图服务。设置应用于此后创建的计划。",
     agent: "任务执行 Agent", builtin: "内置 Agent", local: "本地 Agent",
-    agentHelp: "内置 Agent 使用下方的 Chat 模型。本地 Agent 复用它自己的账户和登录状态。",
+    agentHelp: "内置 Agent 使用下方的 Chat 模型。需要生成静态位图时，可配置 Image 模型。",
+    localAgentHelp: "本地 Agent 沿用自己的账户和登录状态。",
     installed: "检测本机 Agent", registry: "打开 ACP Registry", manual: "手动添加命令",
     installedEmpty: "未找到可直接启动的 ACP Agent。可以从注册表安装，或手动输入命令。",
     registrySearch: "搜索注册表", registryEmpty: "没有匹配的 Agent。", unavailable: "当前平台或安装方式暂不可用",
@@ -26,7 +27,8 @@ export const settingsCopy = {
   en: {
     title: "Models and Agent settings", intro: "Choose how PixelForge interprets briefs, draws assets, and generates images. Changes apply to new plans.",
     agent: "Task executor", builtin: "Built-in Agent", local: "Local Agent",
-    agentHelp: "The built-in Agent uses the Chat model below. A local Agent uses its existing account and login.",
+    agentHelp: "The built-in Agent uses the Chat model below. Configure an Image model to generate still bitmaps.",
+    localAgentHelp: "The local Agent uses its existing account and login.",
     installed: "Find installed Agents", registry: "Open ACP Registry", manual: "Enter a custom command",
     installedEmpty: "No ready-to-use ACP launchers found. Install one from the Registry or enter a command.",
     registrySearch: "Search the Registry", registryEmpty: "No matching Agents.", unavailable: "Unavailable for this platform or installer",

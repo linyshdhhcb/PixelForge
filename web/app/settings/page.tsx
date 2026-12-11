@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { RuntimeSettingsInput, RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
+import type { AgentSelection, RuntimeSettingsInput, RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
 import { api } from "../../shared/api-client";
 import { useWorkspace } from "../../shared/layout/app-shell";
 import { AgentSettings } from "./agent-settings";
@@ -15,7 +15,9 @@ export default function SettingsPage() {
   const { locale } = useWorkspace();
   const t = settingsCopy[locale];
   const [configuration, setConfiguration] = useState<RuntimeSettingsView>();
+  const [selectedMode, setSelectedMode] = useState<AgentSelection["mode"]>();
   const [failure, setFailure] = useState<string>();
+  const mode = selectedMode ?? configuration?.agent.mode ?? "builtin";
   const saved = useRef<RuntimeSettingsView | undefined>(undefined);
   const pending = useRef<Promise<RuntimeSettingsView> | null>(null);
   useEffect(() => {
@@ -47,8 +49,9 @@ export default function SettingsPage() {
     </header>
     {failure ? <p role="alert">{failure === "capability_missing" ? t.localOnly : t.error}</p>
       : configuration ? <>
-        <AgentSettings stored={configuration.agent} t={t} onSave={async agent => { await update({ agent }); }} />
-        <div className="pf-config-models">{fields.map(kind => {
+        <AgentSettings stored={configuration.agent} mode={mode} onModeChange={setSelectedMode} t={t}
+          onSave={async agent => { await update({ agent }); }} />
+        <div className="pf-config-models" hidden={mode === "local"}>{fields.map(kind => {
           const view = configuration[kind];
           return <ProviderSettings key={kind} kind={kind} t={t} view={view}
             onSave={async provider => (await update({ [kind]: provider }))[kind]} />;

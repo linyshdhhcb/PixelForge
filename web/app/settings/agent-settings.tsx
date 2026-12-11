@@ -8,12 +8,17 @@ import { settingsError, type SettingsCopy } from "./settings-copy";
 
 type Source = "installed" | "registry" | "manual";
 const blank = { name: "", command: "", args: [] as string[] };
-type Props = { stored: AgentSelection; t: SettingsCopy; onSave: (value: AgentSelection) => Promise<void> };
+type Props = {
+  stored: AgentSelection;
+  mode: AgentSelection["mode"];
+  onModeChange: (mode: AgentSelection["mode"]) => void;
+  t: SettingsCopy;
+  onSave: (value: AgentSelection) => Promise<void>;
+};
 const endpoint = "/api/v1/settings/agents";
 
-export function AgentSettings({ stored, onSave, t }: Props) {
+export function AgentSettings({ stored, mode, onModeChange, onSave, t }: Props) {
   const initial = stored.mode === "local" ? stored.command : blank;
-  const [mode, setMode] = useState(stored.mode);
   const [source, setSource] = useState<Source>("manual");
   const [draft, setDraft] = useState(initial);
   const [args, setArgs] = useState(initial.args.join("\n"));
@@ -70,15 +75,15 @@ export function AgentSettings({ stored, onSave, t }: Props) {
     <div className="pf-config-subheading"><Icon name="sparkles" /><h2 id="agent-heading">{t.agent}</h2>
       <span className="pf-config-state" data-active="true">{stored.mode === "local" ? stored.command.name : t.builtin}</span>
     </div>
-    <p>{t.agentHelp}</p>
+    <p>{mode === "local" ? t.localAgentHelp : t.agentHelp}</p>
     <form aria-busy={busy} onSubmit={event => {
       event.preventDefault();
       if (!valid) return;
       void act(async () => { await onSave(mode === "builtin" ? { mode } : { mode, command }); setSaved(true); });
     }}>
       <fieldset className="pf-config-modes" disabled={busy} aria-label={t.agent}>
-        <label><input type="radio" name="agent-mode" checked={mode === "builtin"} onChange={() => { setMode("builtin"); setSaved(false); }} />{t.builtin}</label>
-        <label><input type="radio" name="agent-mode" checked={mode === "local"} onChange={() => { setMode("local"); setSaved(false); }} />{t.local}</label>
+        <label><input type="radio" name="agent-mode" checked={mode === "builtin"} onChange={() => { onModeChange("builtin"); setSaved(false); }} />{t.builtin}</label>
+        <label><input type="radio" name="agent-mode" checked={mode === "local"} onChange={() => { onModeChange("local"); setSaved(false); }} />{t.local}</label>
       </fieldset>
       {mode === "local" && <div className="pf-config-local">
         <p>{t.trust}</p>

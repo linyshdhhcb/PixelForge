@@ -15,7 +15,7 @@
 .pf-settings-heading h1 { margin: 0 0 6px; font-size: clamp(26px, 2.35vw, 34px); text-wrap: balance; }
 .pf-settings-heading p, .pf-config-panel p { margin: 0; max-width: 68ch; color: var(--pf-muted); line-height: 1.6; }
 .pf-settings-heading p { max-width: 50ch; }
-.pf-config-models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+.pf-config-models:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .pf-config-panel {
   min-width: 0;
   border: 1px solid var(--pf-border);
@@ -67,7 +67,7 @@
 .pf-config-panel p.pf-config-feedback { color: var(--pf-cyan); margin-top: 9px; }
 .pf-config-panel p.pf-config-error { color: #ffb9c6; margin-top: 9px; }
 .pf-config-sr { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
-@media (max-width: 1140px) { .pf-config-models { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1140px) { .pf-config-models:not([hidden]) { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 570px) {
   .pf-config-fields { grid-template-columns: minmax(0, 1fr); }
   .pf-settings { gap: 15px; padding: 16px; }
