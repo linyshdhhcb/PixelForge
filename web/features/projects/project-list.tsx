@@ -23,7 +23,7 @@ export function StudioEntry() {
 }
 
 function StudioProjects() {
-  const { locale, hash } = useWorkspace();
+  const { locale, hash, query, clearSearch } = useWorkspace();
   const ui = studioCopy[locale];
   const section = ["#run-history", "#quality", "#download"].includes(hash) ? hash : undefined;
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -41,6 +41,8 @@ function StudioProjects() {
     return () => controller.abort();
   }, [attempt]);
 
+  const term = query.trim().toLocaleLowerCase(locale);
+  const matches = projects?.filter(project => !term || (project.name + " " + project.id).toLocaleLowerCase(locale).includes(term));
   return (
     <main className="pf-studio pf-studio-main">
       <header className="pf-studio-heading pf-stage-heading pf-page-banner pf-projects-banner">
@@ -48,13 +50,17 @@ function StudioProjects() {
         <Link className={projects?.length ? "outline" : "primary"} href="/#create">{ui.createAtHome}</Link>
       </header>
       <section aria-labelledby="studio-projects-title">
+        {term && matches && <div className="pf-project-search-results">
+          <span role="status">{locale === "zh-CN" ? "匹配项目 " + matches.length + " 个" : "Matching projects " + matches.length}</span>
+          <button type="button" className="outline" onClick={clearSearch}>{locale === "zh-CN" ? "清除搜索" : "Clear search"}</button>
+        </div>}
         {failed ? <div className="pf-stage-empty" role="alert">
           <p>{ui.projectsUnavailable}</p>
           <button type="button" className="outline" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>{ui.tryAgain}</button>
         </div> : !projects?.length ? <div className="pf-stage-empty">
           <p role="status">{projects ? ui.noProjects : ui.projectsLoading}</p>
         </div> : <ul className="pf-card-grid pf-studio-project-list" role="list">
-          {projects.map(project => <li key={project.id}>
+          {matches?.map(project => <li key={project.id}>
             <ProjectCard project={project} locale={locale} section={section} changed={canManage ? (id, name) => {
               setProjects(current => updateProjectList(current ?? [], id, name));
               if (name === null) document.getElementById("studio-projects-title")?.focus();

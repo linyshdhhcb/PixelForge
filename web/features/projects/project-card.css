@@ -38,7 +38,14 @@
   .pf-project-tools button:hover { color: #8ef1e7; background: #28454e; }
   .pf-project-tools button:last-child:hover { color: #ffadaf; background: #482831; }
 }
-@media (pointer: coarse) { .pf-project-tools button { width: 40px; height: 40px; } }
+@media (max-width: 700px), (pointer: coarse) {
+  .pf-project-tile:has(.pf-project-tools) { display: flex; flex-direction: column; height: 100%; }
+  .pf-project-tile:has(.pf-project-tools) > .pf-card { flex: 1 0 auto; height: auto; border-radius: 12px 12px 0 0; }
+  .pf-project-tile .pf-card-art { aspect-ratio: 1.9; }
+  .pf-project-tools { position: static; padding: 0; gap: 0; background: #182237; border-top: 0; border-radius: 0 0 12px 12px; }
+  .pf-project-tools button { flex: 1; min-width: 44px; height: 44px; }
+  .pf-project-tools button + button { border-left: 1px solid #39445b; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+}
 .pf-project-dialog { position: fixed; inset: 0; margin: auto; width: min(420px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; color: #f1f5ff; background: #192234; border: 1px solid #4b5973; border-radius: 14px; box-shadow: 0 16px 64px #05081488; }
 .pf-project-dialog::backdrop { background: #080b16bb; }
 .pf-project-dialog form { display: grid; gap: 18px; padding: 24px; }

@@ -335,7 +335,9 @@ export function HomeDashboard() {
                   </button>
                 ))}
               </div>
-              {loaded && key && !(projects.length ? shownProjects.length : filteredThemes.length) && <p className="pf-empty">{t.noMatches}</p>}
+              {loaded && key && projects.length > 0 && !shownProjects.length && <p className="pf-empty">
+                {locale === "zh-CN" ? "未找到匹配的项目" : "No matching projects"}
+              </p>}
             </section>
 
             <section className="pf-section pf-template-section" id="templates" aria-labelledby="pf-templates-title">
@@ -355,7 +357,7 @@ export function HomeDashboard() {
                   );
                 })}
               </div>
-              {key && !filteredThemes.length && <p className="pf-empty">{t.noMatches}</p>}
+              {key && !filteredThemes.length && <p className="pf-empty">{locale === "zh-CN" ? "未找到匹配的模板" : "No matching templates"}</p>}
             </section>
           </main>
 

@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";
 
 type Locale = "zh-CN" | "en";
-type WorkspaceState = { localTools: boolean; locale: Locale; hash: string; query: string; searchRequested: boolean; finishSearch: () => void };
+type WorkspaceState = { localTools: boolean; locale: Locale; hash: string; query: string; clearSearch: () => void; searchRequested: boolean; finishSearch: () => void };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
 export function useWorkspace() {
@@ -46,6 +46,10 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const router = useRouter();
   const [locale, setLocale] = useState<Locale>("zh-CN");
   const [query, setQuery] = useState("");
+  const [projectQuery, setProjectQuery] = useState("");
+  const onProjects = pathname === "/studio";
+  const searchValue = onProjects ? projectQuery : query;
+  const updateSearch = onProjects ? setProjectQuery : setQuery;
   const [searchRequested, setSearchRequested] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -54,6 +58,10 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const menuButton = useRef<HTMLButtonElement>(null);
   const hash = useSyncExternalStore(watchHash, () => window.location.hash, () => "");
   const t = copy[locale];
+  const searchLabel = onProjects ? (locale === "zh-CN" ? "搜索项目…" : "Search projects…") : t.search;
+  useEffect(() => {
+    if (!onProjects) setProjectQuery("");
+  }, [onProjects]);
   const sidebarAction = sidebarCollapsed ? t.expandSidebar : t.collapseSidebar;
   const projectDetail = pathname.startsWith("/studio/projects/");
   const current = (pathname === "/studio" || pathname.startsWith("/studio/projects/")) ? "projects" : pathname === "/" ? "home" : null;
@@ -110,12 +118,17 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (onProjects) {
+      search.current?.blur();
+      document.getElementById("studio-projects-title")?.focus();
+      return;
+    }
     setSearchRequested(true);
     if (pathname !== "/") router.push("/");
   }
 
   return (
-    <WorkspaceContext.Provider value={{ localTools, locale, hash, query, searchRequested, finishSearch: () => setSearchRequested(false) }}>
+    <WorkspaceContext.Provider value={{ localTools, locale, hash, query: searchValue, clearSearch: () => updateSearch(""), searchRequested, finishSearch: () => setSearchRequested(false) }}>
       <div className="pf-shell" data-sidebar-collapsed={sidebarCollapsed}>
         <aside className="pf-sidebar" ref={sidebar}>
           <div className="pf-sidebar-top">
@@ -159,7 +172,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
             {projectDetail && <div id="workspace-project-location" className="pf-project-location" />}
             <form className="pf-search" onSubmit={submitSearch} role="search">
               <Icon name="search" />
-              <input ref={search} type="search" aria-label={t.search} value={query} onChange={event => setQuery(event.target.value)} placeholder={t.search} />
+              <input ref={search} type="search" aria-label={searchLabel} value={searchValue} onChange={event => updateSearch(event.target.value)} placeholder={searchLabel} />
               <kbd aria-hidden="true">Ctrl K</kbd>
             </form>
             <div className="pf-toolbar-end">

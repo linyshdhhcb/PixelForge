@@ -289,9 +289,14 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
   }
   await expectNoHorizontalOverflow(page);
 
-  await search.fill(recentProject.name);
-  await search.press("Enter");
-  await expect(page).toHaveURL(/\/$/);
+  const projectSearch = page.getByRole("searchbox", { name: "搜索项目…" });
+  await projectSearch.fill("无此项目");
+  await expect(page.getByText("匹配项目 0 个")).toBeVisible();
+  await page.getByRole("button", { name: "清除搜索" }).click();
+  await expect(projectSearch).toHaveValue("");
+  await projectSearch.fill(recentProject.name);
+  await projectSearch.press("Enter");
+  await expect(page).toHaveURL(/\/studio$/);
   await expect(page.getByRole("link", { name: new RegExp(recentProject.name) })).toBeVisible();
   await expect(page.getByRole("link", { name: /海岛航线/ })).toHaveCount(0);
   await page.getByRole("link", { name: new RegExp(recentProject.name) }).click();
@@ -314,6 +319,13 @@ test("查看全部项目打开卡片列表，项目卡片可以进入详情", as
   await expect(listing.getByRole("link", { name: /打开项目/ })).toHaveCount(projects.length);
   await expect(listing.getByRole("link", { name: /测试项目 1/ })).toHaveText(/2 个资产/);
   await expect(listing.getByRole("link", { name: /测试项目 1/ })).toHaveAttribute("href", "/studio/projects/prj_card0/overview");
+  if (isMobile) {
+    const first = listing.locator(".pf-project-tile").first();
+    const image = await first.locator(".pf-card-art").boundingBox();
+    const edit = await first.getByRole("button", { name: /编辑项目/ }).boundingBox();
+    expect(edit!.y).toBeGreaterThanOrEqual(image!.y + image!.height);
+    expect(edit!.height).toBeGreaterThanOrEqual(44);
+  }
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath("project-cards.png") });
   await listing.getByRole("link", { name: /测试项目 6/ }).click();

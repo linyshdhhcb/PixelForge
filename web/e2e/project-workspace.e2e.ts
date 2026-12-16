@@ -52,7 +52,7 @@ test("六个项目页面拥有独立地址、选中状态、旧链接映射与�
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(root + "/review$"));
   for (const [hash, destination] of [["plan", "scope"], ["run-history", "production"], ["quality", "review#quality"], ["results", "review"], ["download", "delivery"]]) {
-    await page.goto("/studio?project=" + recentProject.id + "#" + hash);
+    await page.goto("/studio?project=" + recentProject.id + "#" + hash, { waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(root + "/" + destination + "$"));
   }
   await page.getByRole("button", { name: "English" }).click();

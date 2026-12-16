@@ -60,6 +60,7 @@
 .pf-studio .examples > span { color: var(--muted); font-size: var(--pf-type-small); }
 .pf-studio .examples .color-swatch { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--control); border-radius: 3px; }
 .pf-stage-actions { justify-content: flex-end; gap: 10px; }
+.pf-project-search-results { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .pf-studio-project-list { list-style: none; padding: 0; margin: 0; }
 .pf-studio-project-list .pf-card { height: 100%; }
 .pf-studio .primary, .pf-studio .outline {
