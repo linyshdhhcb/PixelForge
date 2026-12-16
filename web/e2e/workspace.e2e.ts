@@ -73,6 +73,29 @@ test("首页编辑器支持回车提交、换行和输入法选字", async ({ pa
   }
   await expect(page).toHaveURL(new RegExp(`/studio/projects/${createdProjectId}/scope$`));
   expect(launches).toEqual([prompt]);
+  await page.goto("/");
+  await expect(editor).toHaveValue("");
+});
+
+test("新建草稿可撤回模板、刷新恢复，缺项清单显示实际数目", async ({ page }) => {
+  const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
+  const draft = "生成 3 个技能\n1. 赤曜熔环\n2. 霜雷";
+  await editor.fill(draft);
+  await page.getByRole("button", { name: "海岛生存", exact: true }).click();
+  await expect(editor).not.toHaveValue(draft);
+  await page.getByRole("button", { name: "恢复原输入" }).click();
+  await expect(editor).toHaveValue(draft);
+  await page.reload();
+  await expect(editor).toHaveValue(draft);
+  await page.route("**/api/v1/projects/launch", route => route.fulfill({
+    status: 422, json: { code: "coverage_incomplete", details: { expected: 3, listed: 2 } },
+  }));
+  await page.getByRole("button", { name: "创建项目" }).click();
+  await expect(page.locator(".pf-brief-status[data-error]")).toContainText("要求 3 项，识别到 2 项");
+  await expect(editor).toHaveValue(draft);
+  await editor.fill(draft + "\n3. 琉璃镜");
+  await expect(page.locator(".pf-brief-status[data-error]")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
 });
 
 test("首页动效适配鼠标、触控和减少动态效果", async ({ page, isMobile }, info) => {

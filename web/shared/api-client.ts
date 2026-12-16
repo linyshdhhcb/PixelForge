@@ -1,3 +1,9 @@
+export class ApiError extends Error {
+  constructor(code: string, readonly details?: { expected?: number; listed?: number }) {
+    super(code);
+  }
+}
+
 export async function requestApi(url: string, init: RequestInit = {}): Promise<Response> {
   if (init.signal && (!init.method || init.method === "GET" || init.method === "HEAD")) {
     // Let synchronous effect cleanup cancel a read before it reaches the server.
@@ -11,7 +17,7 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await requestApi(url, init);
   if (!response.ok) {
     const failure = await response.json().catch(() => null);
-    throw new Error(failure?.code ?? `http_${response.status}`);
+    throw new ApiError(failure?.code ?? `http_${response.status}`, failure?.details);
   }
   return response.json();
 }

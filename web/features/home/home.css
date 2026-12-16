@@ -91,6 +91,8 @@
 }
 .pf-brief textarea::placeholder { color: #d5cee5; }
 .pf-brief-actions { display: flex; flex-wrap: wrap; gap: 6px 13px; align-items: center; }
+.pf-brief-actions .pf-restore-brief { min-height: 42px; padding: 0 10px; border: 1px solid #61808f; border-radius: 9px; color: var(--pf-cyan); background: #132235; cursor: pointer; }
+.pf-brief-actions .pf-restore-brief:hover { border-color: currentColor; }
 .pf-brief-engine-trigger {
   display: inline-flex;
   align-items: center;

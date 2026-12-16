@@ -14,9 +14,21 @@ import { useAsepriteAvailability } from "../projects/pixel-engine-select";
 import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
 import { startProjectPlanning } from "../projects/project-planning";
 import { copy as propCopy } from "../../shared/copy/prop-copy";
-import { api, post } from "../../shared/api-client";
+import { ApiError, api, post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
+
+const newBriefKey = "pixelforge:new-project:brief";
+function readNewBrief() {
+  try { return sessionStorage.getItem(newBriefKey); } catch { return null; }
+}
+
+function saveNewBrief(value: string) {
+  try {
+    if (value) sessionStorage.setItem(newBriefKey, value);
+    else sessionStorage.removeItem(newBriefKey);
+  } catch { /* The editor remains usable with browser storage disabled. */ }
+}
 
 type BriefTarget = Project & { previousPlanId?: string };
 type Production = "agent" | "image";
@@ -50,6 +62,8 @@ export function HomeDashboard() {
   const [engineOverride, setEngineOverride] = useState<PixelEnginePreference>();
   const asepriteAvailable = useAsepriteAvailability(localTools);
   const [briefError, setBriefError] = useState("");
+  const [counts, setCounts] = useState<{ expected: number; listed: number }>();
+  const [displaced, setDisplaced] = useState<string | null>(null);
   const createRequest = useRef<AbortController | null>(null);
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -92,6 +106,8 @@ export function HomeDashboard() {
       }).finally(() => {
         if (!controller.signal.aborted) setBriefLoading(false);
       });
+    } else {
+      setCustomPrompt(readNewBrief());
     }
     return () => {
       controller.abort();
@@ -121,6 +137,8 @@ export function HomeDashboard() {
 
   function selectGenre(next: Theme | number, pointer: boolean) {
     if (blocked) return;
+    if (customPrompt?.trim()) setDisplaced(customPrompt);
+    setBriefError("");
     setGenre(next);
     setCustomPrompt(null);
     input.current?.focus();
@@ -133,7 +151,8 @@ export function HomeDashboard() {
     setBriefError("");
     setGenre(null);
     setProduction(undefined);
-    setCustomPrompt(null);
+    setDisplaced(null);
+    setCustomPrompt(readNewBrief());
     window.history.replaceState(null, "", "/#create");
     input.current?.focus({ preventScroll: true });
   }
@@ -148,6 +167,7 @@ export function HomeDashboard() {
     createRequest.current = controller;
     setSubmitting(true);
     setBriefError("");
+    setCounts(undefined);
     const brief = { prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
     try {
       let project = briefTarget;
@@ -168,10 +188,16 @@ export function HomeDashboard() {
       }
       if (controller.signal.aborted) return;
       if (!autoProduction) startProjectPlanning(project.id, brief);
+      if (!briefTarget) saveNewBrief("");
       router.push(projectLink(project.id, "scope") + (autoProduction ? "#release-inventory" : ""));
     } catch (error) {
       if (controller.signal.aborted) return;
       setBriefError(error instanceof Error ? error.message : "request");
+      const { expected, listed } = error instanceof ApiError ? error.details ?? {} : {};
+      if (typeof expected === "number" && typeof listed === "number" && Number.isSafeInteger(expected)
+        && Number.isSafeInteger(listed) && expected > 0 && listed >= 0 && expected !== listed) {
+        setCounts({ expected, listed });
+      }
       setSubmitting(false);
       createRequest.current = null;
     }
@@ -220,10 +246,23 @@ export function HomeDashboard() {
                     event.preventDefault();
                     if (!event.repeat && !submitBlocked && prompt.trim()) event.currentTarget.form?.requestSubmit();
                   }}
-                  onChange={event => setCustomPrompt(event.target.value === preset ? null : event.target.value)} />
+                  onChange={event => {
+                    const value = event.target.value;
+                    setCustomPrompt(value === preset ? null : value);
+                    setDisplaced(null);
+                    setBriefError("");
+                    if (!requestedProject && !briefTarget) saveNewBrief(value);
+                  }} />
                 <div className="pf-brief-actions">
                   {showPixelEngine && <HomePixelEnginePicker value={pixelEngine} available={asepriteAvailable}
                     onChange={setEngineOverride} disabled={blocked} zh={locale === "zh-CN"} />}
+                  {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
+                    setCustomPrompt(displaced);
+                    setGenre(null);
+                    setDisplaced(null);
+                    setBriefError("");
+                    input.current?.focus();
+                  }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
                   {imageConfigured && <label className="pf-brief-production">
                     {locale === "zh-CN" ? "生成方式" : "Production mode"}
                     <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
@@ -250,7 +289,12 @@ export function HomeDashboard() {
               </form>
               <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
               {briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
-              {briefError && <p className="pf-brief-status" data-error role="alert">{submitError}</p>}
+              {briefError && <p className="pf-brief-status" data-error role="alert">
+                {counts && (briefError === "coverage_incomplete" || briefError === "validation_failed") &&
+                  (locale === "zh-CN" ? "要求 " + counts.expected + " 项，识别到 " + counts.listed + " 项。" :
+                    "Requested " + counts.expected + " items, found " + counts.listed + ". ")}
+                {submitError}
+              </p>}
               <div className="pf-genres" role="group" aria-label={t.genres}>
                 {themes.map((theme, i) => (
                   <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={event => selectGenre(theme, event.detail > 0)}>
