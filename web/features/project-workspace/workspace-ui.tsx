@@ -57,6 +57,11 @@ export function useProjectQuery() {
   } };
 }
 
+export function projectProgress(inventory: NonNullable<WorkspaceSummary["projectInventory"]>, running: boolean) {
+  return inventory.accepted === inventory.expected ? "ready" : inventory.generated >= inventory.expected ? "generated"
+    : inventory.autoRun || running ? "running" : "paused";
+}
+
 export function scopeQuery(summary: WorkspaceSummary | null) {
   if (summary?.wholeProject) return new URLSearchParams();
   return new URLSearchParams(summary?.batch ? { batchId: summary.batch.id }

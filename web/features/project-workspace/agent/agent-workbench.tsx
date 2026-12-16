@@ -13,7 +13,8 @@ import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "../project-shell";
 import { WorkbenchReplies } from "./workbench-replies";
 import type { EditPlan, Variant } from "../types";
-import { Empty, errorCode, FrameStrip, Notice, profileIcon, profileLabel, scopeQuery, State, Thumb } from "../workspace-ui";
+import { Empty, errorCode, FrameStrip, Notice, profileIcon, profileLabel, projectProgress, scopeQuery, State, Thumb } from "../workspace-ui";
+import { preferredPreview } from "../review/preview-selection";
 
 const eventCopy: Record<string, { label: [string, string]; icon: string }> = {
   "plan.confirmed": { label: ["已确认生产范围", "Production scope confirmed"], icon: "list-check" },
@@ -44,14 +45,18 @@ export function AgentWorkbench() {
   const [selected, setSelected] = useState<string>();
   const [target, setTarget] = useState<Variant | null>(null);
   const [filter, setFilter] = useState<"all" | "passed">("all");
-  const [page, setPage] = useState(0);
   const previewRef = useRef<HTMLElement>(null);
   const focusPreview = useRef(false);
   const planning = useProjectPlanning(projectId);
   const variants = summary?.variants ?? [];
   const events = summary?.events ?? [];
   const plan = summary?.plan?.plan ?? summary?.latest?.plan;
-  const prompt = summary?.latest && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
+  const inventory = summary?.wholeProject ? summary.projectInventory : null;
+  const prompt = summary?.wholeProject ? summary.projectBrief :
+    summary?.latest && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
+  const planned = (summary?.wholeProject ? variants.map(item => item.slot) : plan?.slots ?? [])
+    .filter(slot => slot.requirement !== "excluded");
+  const assetCount = inventory?.expected ?? plan?.projectScope?.assetCount;
   const latestSlotEvents = new Map<string, string>();
   for (const event of events) {
     if (event.slotId && !latestSlotEvents.has(event.slotId)) latestSlotEvents.set(event.slotId, event.kind);
@@ -59,16 +64,16 @@ export function AgentWorkbench() {
   const latestPublished = events.find(event => event.kind === "slot.published" || event.kind === "slot.reused");
   const producing = variants.find(item => item.status === "running" &&
     ["slot.started", "slot.recipe_saved", "slot.recipe_reused"].includes(latestSlotEvents.get(item.slot.id) ?? ""));
-  const preview = variants.find(item => item.id === selected) ??
-    variants.find(item => item.slot.id === latestPublished?.slotId && item.artifact) ?? variants.find(item => item.artifact);
   const visible = filter === "all" ? variants : variants.filter(item => item.status === "passed" && item.artifact);
+  const latest = summary?.running ? visible.find(item => item.slot.id === latestPublished?.slotId && item.artifact) : undefined;
+  const preview = visible.find(item => item.id === selected) ?? latest ?? preferredPreview(visible);
   const pageCount = Math.max(1, Math.ceil(visible.length / 12));
-  const listPage = Math.min(page, pageCount - 1);
+  const listPage = Math.floor(Math.max(0, visible.findIndex(item => item.id === preview?.id)) / 12);
   const chosen = target && variants.find(item => item.id === target.id && item.artifact?.revisionId === target.artifact?.revisionId);
-  const status = planning?.state === "pending" ? "pending" : summary?.batch?.state ??
+  const status = planning?.state === "pending" ? "pending" : inventory ? projectProgress(inventory, Boolean(summary?.running)) : summary?.batch?.state ??
     (summary?.running ? "running" : summary?.jobs.at(-1)?.state);
   const scoped = scopeQuery(summary);
-  if (summary?.plan && !scoped.size) scoped.set("planId", summary.plan.planId);
+  if (summary?.plan && !summary.wholeProject && !scoped.size) scoped.set("planId", summary.plan.planId);
   const slotNames = new Map(variants.map(item => [item.slot.id, title(item)]));
   const activity = events.filter(event => eventCopy[event.kind]).slice(0, 30).reverse();
   const earlier = activity.slice(0, -1);
@@ -107,16 +112,16 @@ export function AgentWorkbench() {
           {plan && <>
             <ActivityStep icon="check-round" tone="done">
               <h2>{t("需求理解", "Brief understood")}</h2>
-              <p>{plan.projectScope
-                ? t(`已识别项目清单中的 ${formatNumber.format(plan.projectScope.assetCount)} 项素材。`,
-                    `Identified ${formatNumber.format(plan.projectScope.assetCount)} assets in the project brief.`)
+              <p>{assetCount != null
+                ? t(`已识别项目清单中的 ${formatNumber.format(assetCount)} 项素材。`,
+                    `Identified ${formatNumber.format(assetCount)} assets in the project brief.`)
                 : plan.intent.summary}</p>
-              {plan.intent.questions.map(question => <p key={question}>{question}</p>)}
+              {!summary?.wholeProject && plan.intent.questions.map(question => <p key={question}>{question}</p>)}
             </ActivityStep>
             <ActivityStep icon="layers" tone="done">
               <h2>{t("规划与依赖", "Plan and dependencies")}</h2>
-              <p>{t("已规划", "Planned")} {formatNumber.format(plan.slots.filter(slot => slot.requirement !== "excluded").length)} {t("个变体", "variants")} ·
-                {" "}{formatNumber.format(plan.slots.filter(slot => slot.dependencies.length > 0 && slot.requirement !== "excluded").length)} {t("个变体有上游依赖", "variants with upstream dependencies")}</p>
+              <p>{t("已规划", "Planned")} {formatNumber.format(planned.length)} {t("个变体", "variants")} ·
+                {" "}{formatNumber.format(planned.filter(slot => slot.dependencies.length > 0).length)} {t("个变体有上游依赖", "variants with upstream dependencies")}</p>
               <Link href={projectLink(projectId, "scope", scoped)}>{t("查看资产范围", "Review production scope")}</Link>
             </ActivityStep>
           </>}
@@ -164,7 +169,7 @@ export function AgentWorkbench() {
         </div>
         <div className="aw-filter" role="group" aria-label={t("筛选产物", "Filter outputs")}>
           {(["all", "passed"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value}
-            onClick={() => { setFilter(value); setPage(0); }}>
+            onClick={() => setFilter(value)}>
             {value === "all" ? t("全部", "All") : t("已完成", "Completed")}
           </button>)}
         </div>
@@ -186,9 +191,9 @@ export function AgentWorkbench() {
       </ul> : <Empty message={filter === "passed" ? t("暂无通过质检的产物。", "No outputs have passed quality checks yet.")
         : t("规划后的变体与产物会出现在这里。", "Planned variants and outputs will appear here.")} />}
       {pageCount > 1 && <div className="aw-pages">
-        <button className="outline" type="button" disabled={listPage === 0} onClick={() => setPage(listPage - 1)}>{t("上一页", "Previous")}</button>
+        <button className="outline" type="button" disabled={listPage === 0} onClick={() => setSelected(visible[(listPage - 1) * 12]?.id)}>{t("上一页", "Previous")}</button>
         <span>{formatNumber.format(listPage + 1)} / {formatNumber.format(pageCount)}</span>
-        <button className="outline" type="button" disabled={listPage + 1 === pageCount} onClick={() => setPage(listPage + 1)}>{t("下一页", "Next")}</button>
+        <button className="outline" type="button" disabled={listPage + 1 === pageCount} onClick={() => setSelected(visible[(listPage + 1) * 12]?.id)}>{t("下一页", "Next")}</button>
       </div>}
     </aside>
   </div>;
@@ -209,7 +214,8 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
       reviewControls scrub maxPreviewSize={250} onImageError={() => setImageFailed(true)} />
     {imageFailed && <p role="status">{t("预览暂时不可用，请刷新或尝试下载源文件。", "Preview unavailable. Reload or try downloading the source.")}</p>}
     <div className="aw-preview-actions">
-      <ImageDownloads media={url} name={output.assetId} t={strings} gifAsFormat animatedGif={output.preview?.kind === "animation"} />
+      <ImageDownloads media={url} name={output.assetId} t={strings} gifAsFormat preferGif
+        atlas={output.preview?.kind === "animation"} animatedGif={output.preview?.kind === "animation" && output.preview.frames.length > 1} />
       {output.metadataFileId && <a className="outline" href={media(projectId, output.metadataFileId) + "/download?format=json"} download>
         <Icon name="download" />{t("素材数据", "Asset data")}
       </a>}

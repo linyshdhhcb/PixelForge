@@ -49,7 +49,7 @@ export function ImageDownloads({ media, name, t, segmented = false, atlas = fals
           <input type="radio" name="format" value={value} checked={requestedFormat === value} onChange={() => setFormat(value as Format)} />
           <span>{label}</span>
         </label>)}</div>
-      </fieldset> : <label>{atlas ? t.atlasFormat : t.format}
+      </fieldset> : <label>{atlas && !gifOption ? t.atlasFormat : t.format}
         <select value={requestedFormat} disabled={busy} onChange={event => setFormat(event.target.value as Format)}>
           {Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>

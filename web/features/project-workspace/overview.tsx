@@ -4,7 +4,7 @@ import Link from "next/link";
 import { projectLink } from "../projects/project-workspace-links";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "./project-shell";
-import { artwork, Empty, FrameStrip, NextAction, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb } from "./workspace-ui";
+import { artwork, Empty, FrameStrip, NextAction, Panel, profileIcon, profileLabel, projectProgress, scopeQuery, State, Thumb } from "./workspace-ui";
 
 export function Overview() {
   const { projectId, summary, offline, t, locale } = useProjectWorkspace();
@@ -21,9 +21,7 @@ export function Overview() {
     : summary.latest?.prompt && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
   const cover = summary.coverFileId ? media(projectId, summary.coverFileId) : artwork + "river-workshop.webp";
   const inventory = summary.projectInventory;
-  const projectState = inventory ? (inventory.accepted === inventory.expected ? "ready"
-    : inventory.generated >= inventory.expected ? "generated"
-      : inventory.autoRun || summary.running ? "running" : "paused")
+  const projectState = inventory ? projectProgress(inventory, summary.running)
     : (summary.batch?.state ?? (summary.running ? "running" : summary.totals.pending ? "pending" : summary.next === "delivery" ? "ready" : "draft"));
   const scope = summary.wholeProject ? t("整个项目", "Entire project")
     : summary.batch ? t("当前批次", "Selected batch") : t("当前计划", "Selected plan");

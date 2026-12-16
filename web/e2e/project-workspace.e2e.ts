@@ -156,9 +156,13 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
     },
   }));
   const totals = { planned: 5, generated: 5, passed: 5, pending: 0, failed: 0 };
-  await page.route("**/generation/workspace-summary?*", route => route.fulfill({ json: fixtureSummary(recentProject, {
+  const report = fixtureSummary(recentProject, {
     totals, variants, groups: [{ id: "effect", ...totals, fileIds: variants.slice(0, 4).map(item => item.artifact!.fileId) }],
-  }) }));
+  });
+  await page.route("**/generation/workspace-summary?*", route => route.fulfill({ json: report }));
+  await page.route("**/generation/workspace-activity**", route => route.fulfill({
+    contentType: "text/event-stream", body: "data: " + JSON.stringify(report) + "\n\n",
+  }));
   await page.route("**/media/fil_*", route => route.fulfill({
     contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
   }));
@@ -218,6 +222,12 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   await page.getByRole("button", { name: "暂停动画" }).click();
   await expect(page.locator(".animation-timing")).toContainText("单次");
 
+  await page.goto(root + "/agent");
+  await expect(page.locator("#aw-preview-title")).toContainText("完整序列");
+  const format = page.locator(".aw-preview-actions select");
+  await expect(format).toHaveValue("gif");
+  await format.selectOption("png");
+  await expect(page.locator(".aw-preview-actions button").first()).toContainText("图集");
 
   await page.goto(root + "/delivery");
   const samples = page.locator(".pw-package-variant");
@@ -255,6 +265,8 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
     const visible = batch ? variants.filter(item => item.batchId === batch.id) : variants;
     const totals = { planned: visible.length, generated: visible.length, passed: visible.length, pending: 0, failed: 0 };
     return route.fulfill({ json: fixtureSummary(recentProject, { wholeProject: !batch, batches, variants: visible, next: "delivery",
+      plan: { planId: variants[2]!.planId, plan: { ...plan, slots: [variants[2]!.slot] }, locale: "zh-CN" },
+      projectBrief: "三批独立素材的原始需求",
       batch: batch ? { ...batch, traceId: "a".repeat(32), error: null, reservedModelRuns: 1, reservedBytes: 1024, chunkCount: 1 } : null,
       projectInventory: { autoRun: true, expected: 3, planned: 3, generated: 3, accepted: 0, blocked: 0, rework: 0 },
       libraryAssetCount: 3, totals, groups: [{ id: "prop", ...totals, fileIds: [] }] }) });
@@ -277,6 +289,10 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   await expect(page.getByRole("progressbar", { name: "当前批次已生成变体" })).toHaveAttribute("value", "1");
   await batchPicker.selectOption("");
   await expect(page.getByRole("progressbar", { name: "整项目已生成素材" })).toHaveAttribute("value", "3");
+  await page.getByRole("link", { name: "Agent 工作台" }).click();
+  await expect(page.locator(".aw-steps")).toContainText("已规划 3 个变体");
+  await expect(page.locator(".aw-brief")).toContainText("三批独立素材的原始需求");
+  await expect(page.getByRole("link", { name: "查看资产范围" })).toHaveAttribute("href", root + "/scope");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
 
