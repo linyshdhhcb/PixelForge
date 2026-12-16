@@ -460,6 +460,16 @@ test("动画详情区分 GIF 播放文件、精灵图集和动画数据", async 
   expect(await file.failure()).toBeNull();
 });
 
+test("模型未就绪时可以访问设置并在原项目重试", async ({ page }) => {
+  await page.route("**/generation/asset-plans", route =>
+    route.fulfill({ status: 422, json: { code: "capability_missing" } }), { times: 1 });
+  await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(brief);
+  await page.getByRole("button", { name: "创建项目" }).click();
+  await expect(page.getByRole("link", { name: "配置模型与 Agent" })).toHaveAttribute("href", "/settings");
+  await page.getByRole("button", { name: "重新规划", exact: true }).click();
+  await expect(page.getByRole("button", { name: "预检范围" })).toBeEnabled();
+});
+
 test("更新需求直接进入详情，规划失败可在原项目重试", async ({ page }) => {
   const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
   await prompt.fill(brief);

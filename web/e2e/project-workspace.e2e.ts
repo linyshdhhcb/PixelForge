@@ -387,9 +387,23 @@ test("发布清单提交一次就后台排队并显示自动生产进度", async
     group = { ...group, ...counts };
     return route.fulfill({ status: 201, json: view() });
   });
+  const ready = Promise.withResolvers<void>();
+  await page.route("**/generation/workspace-summary?*", async route => {
+    await ready.promise;
+    await route.fallback();
+  }, { times: 1 });
   await page.goto(root + "/scope");
-  await page.getByText("发布清单", { exact: true }).click();
-  await page.getByLabel("目标数量").fill("1");
+  const inventory = page.getByText("发布清单", { exact: true });
+  const engine = page.getByRole("combobox", { name: "像素引擎" });
+  try {
+    await expect(engine).toBeDisabled();
+    await inventory.click();
+    await page.getByLabel("目标数量").fill("1");
+  } finally {
+    ready.resolve();
+  }
+  await expect(engine).toBeEnabled();
+  await expect(page.getByLabel("目标数量")).toHaveValue("1");
   await page.getByLabel("目标素材清单").fill("惊雷落点｜俯视闪电");
   await page.getByRole("button", { name: "提交并自动生产" }).click();
   await expect(page.getByText("惊雷落点", { exact: true })).toBeVisible();

@@ -59,7 +59,7 @@ export function AssetScope() {
 
   async function saveEngine(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (engineDraft === undefined || savingEngine || engineDraft === enginePreference) return;
+    if (!summary || engineDraft === undefined || savingEngine || engineDraft === enginePreference) return;
     setSavingEngine(true);
     setEngineStatus(undefined);
     try {
@@ -156,14 +156,14 @@ export function AssetScope() {
       <Link className="outline" href={"/?project=" + encodeURIComponent(projectId) + "#create"}><Icon name="edit" />{t("在首页修改需求", "Edit brief on home")}</Link>
     }>{releaseScope ? t("在这里跟踪整份清单的后台规划、生成和质检进度。", "Track background planning, generation, and quality checks for the full inventory.")
       : t("查看 Agent 拆解的素材、方向和动作。需要启动新批次时，在此调整并预检范围。", "See the assets, directions, and actions planned by the Agent. Adjust and validate the scope to start a new batch.")}</PageHeading>
-    {localTools && summary && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine}>
-      <PixelEngineSelect className="pw-field" value={engineDraft ?? enginePreference} disabled={savingEngine}
+    {localTools && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine || !summary}>
+      <PixelEngineSelect className="pw-field" value={summary ? engineDraft ?? enginePreference : undefined} disabled={savingEngine || !summary}
         onChange={value => { setEngineDraft(value); setEngineStatus(undefined); }} />
-      <button className="outline" type="submit" disabled={savingEngine || engineDraft === undefined || engineDraft === enginePreference}>
+      <button className="outline" type="submit" disabled={!summary || savingEngine || engineDraft === undefined || engineDraft === enginePreference}>
         {savingEngine ? t("正在保存…", "Saving…") : t("保存引擎偏好", "Save engine preference")}</button>
       {engineStatus === "saved" && <span role="status">{t("已保存，下一份计划生效。", "Saved for the next plan.")}</span>}
       {engineStatus === "failed" && <span role="alert">{t("保存失败，请核对当前选择后重试。", "Save failed. Check the current choice and retry.")}</span>}
-      {!releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
+      {summary && !releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
         onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "agent",
           ...(summary.latest?.planId && { previousPlanId: summary.latest.planId }) })}>
         {t("用新引擎重新规划", "Replan with saved engine")}</button>}
@@ -171,6 +171,7 @@ export function AssetScope() {
     {localTools && <ReleaseInventory key={projectId} brief={brief} onInventory={setInventoryProject} />}
     {releaseScope ? null : planning?.state === "pending" ? <Panel title={prop.confirm} icon="layers"><p role="status">{strings.planningAssets}</p></Panel>
       : planning?.state === "failed" ? <Panel title={prop.confirm} icon="alert"><p role="alert">{prop[planning.error]}</p>
+        {localTools && planning.error === "modelMissing" && <Link className="primary" href="/settings"><Icon name="settings" />{t("配置模型与 Agent", "Configure models and agents")}</Link>}
         <button type="button" className="outline" onClick={() => startProjectPlanning(projectId, planning.brief)}>{strings.retryPlanning}</button>
       </Panel> : !main ? <Panel title={prop.confirm} icon="layers"><Empty image="scope-empty"
         message={summary ? strings.noPlan : strings.restoring} /></Panel> : <>

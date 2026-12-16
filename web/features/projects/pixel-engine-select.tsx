@@ -23,7 +23,7 @@ export function useAsepriteAvailability(enabled = true) {
 }
 
 export function PixelEngineSelect({ value, onChange, className, disabled = false }: {
-  value: PixelEnginePreference;
+  value: PixelEnginePreference | undefined;
   onChange: (value: PixelEnginePreference) => void;
   className: string;
   disabled?: boolean;
@@ -33,8 +33,9 @@ export function PixelEngineSelect({ value, onChange, className, disabled = false
   const available = useAsepriteAvailability();
   return <label className={className}>
     {zh ? "像素引擎" : "Pixel engine"}
-    <select name="pixelEnginePreference" value={value} disabled={disabled}
+    <select name="pixelEnginePreference" value={value ?? ""} disabled={disabled || value === undefined}
       onChange={event => onChange(event.target.value as PixelEnginePreference)}>
+      {value === undefined && <option value="" disabled>{zh ? "读取偏好…" : "Loading preference…"}</option>}
       <option value="auto">{zh ? "自动选择" : "Automatic"}</option>
       <option value="pixelbolt">Pixelbolt</option>
       <option value="aseprite" disabled={available !== true}>
