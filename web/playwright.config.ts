@@ -16,7 +16,12 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    { name: "mobile-webkit", use: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 } } },
+    {
+      name: "mobile-webkit",
+      // Windows 下并行启动多个 WebKit 实例会让页面计时器停顿数秒。仅限此项目，保留原断言时限。
+      ...(process.platform === "win32" ? { workers: 1 } : {}),
+      use: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 } },
+    },
   ],
   webServer: {
     command: `bun run build && bun run next start --hostname 127.0.0.1 --port ${port}`,
