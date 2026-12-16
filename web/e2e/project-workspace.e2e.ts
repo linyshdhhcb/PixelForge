@@ -245,6 +245,32 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   await expect(frame).toHaveAttribute("aria-valuetext", "1 / 5");
 });
 
+test("验收翻页同步预览并为不同产物暂存修订输入", async ({ page }) => {
+  await mockStudioApi(page);
+  const variants: Variant[] = Array.from({ length: 13 }, (_, i) => ({
+    id: "slot" + i, planId: "apn_multi", status: "passed", error: null, runId: null,
+    originalRevisionId: "rev_multi" + i, automatic: false, hasCandidate: false,
+    slot: { ...plan.slots[0]!, id: "slot" + i, spec: { ...plan.slots[0]!.spec, key: "prop" + i, name: "宝石 " + (i + 1) } },
+    artifact: { assetId: "ast_multi" + i, revisionId: "rev_multi" + i, fileId: "fil_multi" + i,
+      title: "宝石 " + (i + 1), sha256: "a".repeat(64), bytes: 1024, width: 32, height: 32 },
+  }));
+  await page.route("**/generation/workspace-summary?*", route => route.fulfill({
+    json: fixtureSummary(recentProject, { variants, totals: { planned: 13, generated: 13, passed: 13, failed: 0, pending: 0 } }),
+  }));
+  await page.goto("/studio/projects/" + recentProject.id + "/review");
+  const draft = page.locator("textarea[name=instruction]");
+  await draft.fill("保留高光，边缘改为淡蓝");
+  await page.getByText("保留要求与修改范围").click();
+  await page.locator("input[name=target-color]").fill("#aaddff");
+  await page.getByRole("button", { name: "下一页", exact: true }).click();
+  await expect(page.locator(".pw-review-selected")).toContainText("宝石 13");
+  await expect(page.locator(".pw-review-list button[aria-pressed=true]")).toContainText("宝石 13");
+  await expect(draft).toHaveValue("");
+  await page.getByRole("button", { name: "上一页", exact: true }).click();
+  await expect(draft).toHaveValue("保留高光，边缘改为淡蓝");
+  await expect(page.locator("input[name=target-color]")).toHaveValue("#aaddff");
+});
+
 test("自动拆批项目默认汇总全部产物，仍可查看单独批次", async ({ page }) => {
   await mockStudioApi(page);
   const root = "/studio/projects/" + recentProject.id;
@@ -278,6 +304,14 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   await expect(page).toHaveURL(/\/review\?profile=prop$/);
   const review = page.locator(".pw-review-list");
   for (const name of names) await expect(review.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.locator(".pw-page-heading")).toContainText("美术验收通过 0 / 3 项素材");
+  const search = page.getByRole("searchbox", { name: "搜索产物" });
+  await search.fill("竹篮");
+  await expect(page.locator(".pw-review-selected")).toContainText("竹篮");
+  await search.fill("没有这个名字");
+  await expect(page.locator(".pw-review-detail")).toHaveCount(0);
+  await page.getByRole("button", { name: "重置筛选" }).click();
+  await expect(search).toHaveValue("");
   const tabs = page.getByRole("navigation", { name: "项目导航" });
   await tabs.getByRole("link", { name: "交付", exact: true }).click();
   await expect(page.locator(".pw-export-selection strong")).toHaveText("3");

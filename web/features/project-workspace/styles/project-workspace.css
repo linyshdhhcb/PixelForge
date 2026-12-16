@@ -529,6 +529,14 @@
 /* 验收工作台 */
 .pw-review-layout, .pw-review-detail { display: grid; gap: clamp(12px, 1.3vw, 20px); min-width: 0; align-items: start; }
 .pw-review-queue { min-width: 0; padding: clamp(10px, 1vw, 14px); gap: 7px; background: #131b2d; }
+.pw-review-search { position: relative; display: flex; align-items: center; min-width: 0; }
+.pw-review-search .pf-icon { position: absolute; left: 11px; width: 17px; height: 17px; color: #a1b4ce; pointer-events: none; }
+.pf-studio .pw-review-search input {
+  width: 100%; min-width: 0; min-height: 44px; padding-inline: 36px 9px; color: var(--pw-ink);
+  background: #0e1626; border: 1px solid var(--pw-line); border-radius: 9px; appearance: none;
+}
+.pw-review-search input::placeholder { color: #a4b4ce; }
+.pw-review-search input:focus-visible { outline: 2px solid var(--pw-cyan); outline-offset: 1px; }
 .pw-review-queue h2 { font-size: 1.06rem; }
 .pw-review-queue .pw-panel-heading { gap: 4px 6px; }
 .pw-review-stepper { display: inline-flex; align-items: center; gap: 3px; }
@@ -548,7 +556,9 @@
 .pw-select-asset strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .875rem; line-height: 1.25; }
 .pw-select-asset small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; }
 @media (min-width: 1280px) {
-  .pw-review-layout[data-has-selection="true"] { grid-template-columns: clamp(214px, 17vw, 256px) minmax(0, 1fr); }
+  .pw-review-layout[data-has-selection="true"] { grid-template-columns: clamp(258px, 18vw, 292px) minmax(0, 1fr); }
+  .pw-review-queue .pw-panel-heading h2 { font-size: 1rem; gap: 5px; }
+  .pw-review-queue .pw-panel-heading h2 .pf-icon { width: 20px; height: 20px; }
   .pw-review-layout[data-has-selection="true"] > .pw-review-queue {
     position: sticky; top: calc(var(--pf-top-offset) + 12px);
     max-height: calc(100dvh - var(--pf-top-offset) - 24px); overflow: auto;

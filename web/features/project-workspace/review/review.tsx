@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { SlotOutput } from "../../../../src/contracts/asset-plan";
 import type { QualityReport } from "../../../../src/contracts/library-view";
 import { AssetPreview } from "../../../shared/assets/asset-preview";
@@ -28,13 +28,20 @@ export function ReviewWorkspace() {
   const profile = query.get("profile") ?? "all";
   const filter = query.get("status") ?? "all";
   const form = query.get("form") ?? "all";
-  const [page, setPage] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const inventory = summary?.wholeProject ? summary.projectInventory : null;
   const listRef = useRef<HTMLUListElement>(null);
   const selectedRef = useRef<HTMLLIElement>(null);
+  const drafts = useRef(new Map<string, FormData>());
   const available = summary?.variants ?? [];
   const filtered = available.filter(item => {
     if (profile !== "all" && item.slot.spec.profile !== profile) return false;
     if (form !== "all" && item.slot.spec.form !== form) return false;
+    if (terms.length) {
+      const text = [item.slot.spec.name, item.slot.spec.variant.label, item.artifact?.assetId, item.id].join(" ").toLowerCase();
+      if (!terms.every(term => text.includes(term))) return false;
+    }
     if (filter === "pending") return item.hasCandidate || item.status === "pending";
     if (filter === "editing") return Boolean(item.editing);
     return filter === "all" || item.status === filter;
@@ -42,14 +49,14 @@ export function ReviewWorkspace() {
   const assetId = query.get("assetId");
   const revisionId = query.get("revisionId");
   const slotId = query.get("slotId");
-  const chosen = (slotId && available.find(item => item.id === slotId))
-    || (revisionId && available.find(item => item.artifact?.revisionId === revisionId || item.originalRevisionId === revisionId))
-    || (assetId && available.find(item => item.artifact?.assetId === assetId))
+  const chosen = (slotId && filtered.find(item => item.id === slotId))
+    || (revisionId && filtered.find(item => item.artifact?.revisionId === revisionId || item.originalRevisionId === revisionId))
+    || (assetId && filtered.find(item => item.artifact?.assetId === assetId))
     || (form === "all" && profile === "all" && filtered.find(item => item.artifact && item.slot.spec.form === "layout"))
     || preferredPreview(filtered);
   const chosenIndex = filtered.findIndex(item => item.id === chosen?.id);
   const pageCount = Math.ceil(filtered.length / assetsPerPage);
-  const selectedPage = Math.min(page ?? Math.floor(Math.max(0, chosenIndex) / assetsPerPage), Math.max(0, pageCount - 1));
+  const selectedPage = Math.floor(Math.max(0, chosenIndex) / assetsPerPage);
 
   useEffect(() => {
     const list = listRef.current;
@@ -66,14 +73,12 @@ export function ReviewWorkspace() {
 
   function changePage(next: number) {
     listRef.current?.scrollTo({ left: 0, top: 0 });
-    setPage(next);
+    chooseAsset(next * assetsPerPage);
   }
 
   function chooseAsset(index: number) {
     const item = filtered[index];
     if (!item || item.id === chosen?.id) return;
-    const nextPage = Math.floor(index / assetsPerPage);
-    if (nextPage !== selectedPage) changePage(nextPage);
     replace({
       assetId: item.artifact?.assetId ?? null,
       revisionId: item.artifact?.revisionId ?? null,
@@ -83,18 +88,19 @@ export function ReviewWorkspace() {
   }
 
   const chooseFilter = (filters: Record<string, string>) => {
-    setPage(null);
     replace({ ...filters, assetId: null, slotId: null, revisionId: null, editId: null });
   };
   const quickFilters = <div className="pw-segments pw-review-filters" role="group" aria-label={t("验收筛选", "Review filter")}>
     <button type="button" aria-pressed={filter === "pending"} onClick={() => chooseFilter({ status: filter === "pending" ? "all" : "pending" })}>
       <Icon name="clock" />{t("待处理", "Pending")} {summary?.totals.pending ?? 0}</button>
     <button type="button" aria-pressed={filter === "passed"} onClick={() => chooseFilter({ status: filter === "passed" ? "all" : "passed" })}>
-      <Icon name="check-round" />{t("已通过", "Approved")} {summary?.totals.passed ?? 0}</button>
+      <Icon name="check-round" />{t("质检通过", "QA passed")} {summary?.totals.passed ?? 0}</button>
   </div>;
   return <>
     <PageHeading icon="sparkles" title={t("预览与验收", "Preview and review")}>
-      {t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
+      {inventory ? t(`美术验收通过 ${inventory.accepted} / ${inventory.expected} 项素材 · 技术质检通过 ${summary?.totals.passed} / ${summary?.totals.planned} 个变体`,
+        `Art approved for ${inventory.accepted} / ${inventory.expected} assets · Technical QA passed for ${summary?.totals.passed} / ${summary?.totals.planned} variants`)
+        : t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
     </PageHeading>
     <div className="pw-review-layout" data-has-selection={Boolean(chosen)}>
     <Panel title={t("产物列表", "Outputs")} icon="layers" className="pw-review-queue"
@@ -109,6 +115,11 @@ export function ReviewWorkspace() {
           <Icon name="chevron-right" />
         </button>
       </div>}>
+      {summary && <label className="pw-review-search">
+        <Icon name="search" />
+        <input type="search" aria-label={t("搜索产物", "Search outputs")} placeholder={t("名称、阶段或 ID", "Name, stage or ID")}
+          value={search} onChange={event => setSearch(event.target.value)} />
+      </label>}
       {summary && quickFilters}
       <details className="pw-secondary-disclosure">
         <summary>{t("按领域、状态或形态筛选", "Filter by domain, status, or form")}</summary>
@@ -119,7 +130,7 @@ export function ReviewWorkspace() {
         </select></label>
         <label className="pw-field">{t("验收状态", "Review state")}<select name="status" value={filter} onChange={event => chooseFilter({ status: event.target.value })}>
           <option value="all">{t("全部", "All")}</option><option value="pending">{t("待人工确认", "Awaiting adoption")}</option>
-          <option value="passed">{t("已通过", "Approved")}</option><option value="editing">{t("修改中", "Editing")}</option><option value="failed">{t("待复检", "Needs recheck")}</option>
+          <option value="passed">{t("质检通过", "QA passed")}</option><option value="editing">{t("修改中", "Editing")}</option><option value="failed">{t("待复检", "Needs recheck")}</option>
         </select></label>
         <label className="pw-field">{t("形态", "Form")}<select name="form" value={form} onChange={event => chooseFilter({ form: event.target.value })}>
           <option value="all">{t("全部", "All")}</option><option value="still">{t("静态", "Static")}</option><option value="clip">{t("动态", "Animated")}</option>
@@ -139,18 +150,22 @@ export function ReviewWorkspace() {
           </small></span>
           <State value={item.hasCandidate ? "candidate" : item.editing ? "running" : item.status} /></button>
       </li>)}</ul> : <Empty message={summary ? t("没有可验收的匹配结果。", "No matching results to review.") : offline ? t("无法读取验收数据。", "Review data unavailable.") : t("正在读取验收队列…", "Loading review queue…")} />}
+      {!filtered.length && available.length > 0 && <button type="button" className="outline" onClick={() => {
+        setSearch("");
+        chooseFilter({ status: "", form: "", profile: "" });
+      }}>{t("重置筛选", "Reset filters")}</button>}
       {pageCount > 1 && <div className="pw-actions pw-review-pages">
         <button type="button" className="outline" disabled={!selectedPage} onClick={() => changePage(selectedPage - 1)}>{t("上一页", "Previous")}</button>
         <span aria-live="polite">{selectedPage + 1} / {pageCount}</span>
         <button type="button" className="outline" disabled={selectedPage + 1 >= pageCount} onClick={() => changePage(selectedPage + 1)}>{t("下一页", "Next")}</button>
       </div>}
     </Panel>
-    {chosen && <div className="pw-review-detail"><ReviewDetail key={chosen.id} item={chosen} /></div>}
+    {chosen && <div className="pw-review-detail"><ReviewDetail key={chosen.id} item={chosen} drafts={drafts} /></div>}
     </div>
   </>;
 }
 
-function ReviewDetail({ item }: { item: Variant }) {
+function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject<Map<string, FormData>> }) {
   const { t, locale, base, projectId, summary, refresh, localTools } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
   const output = item.artifact;
@@ -162,6 +177,26 @@ function ReviewDetail({ item }: { item: Variant }) {
   const [problem, setProblem] = useState("");
   const [request, setRequest] = useState<EditPlan | null>(null);
   const instructionField = useRef<HTMLTextAreaElement>(null);
+  const draftKey = JSON.stringify([projectId, item.id, output?.revisionId]);
+  const bindDraft = useCallback((form: HTMLFormElement | null) => {
+    if (!form) return;
+    const saved = drafts.current.get(draftKey);
+    if (saved) {
+      for (const [name, value] of saved) {
+        const field = form.elements.namedItem(name);
+        if (typeof value !== "string") continue;
+        if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = true;
+        else if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value;
+      }
+    }
+    // Save only modified, unsubmitted text and bounds when switching outputs.
+    return () => {
+      if (Array.from(form.elements).some(field => field instanceof HTMLTextAreaElement ? Boolean(field.value) :
+        field instanceof HTMLInputElement && (field.type === "checkbox" ? field.checked : field.value !== field.defaultValue))) {
+        drafts.current.set(draftKey, new FormData(form));
+      } else drafts.current.delete(draftKey);
+    };
+  }, [draftKey, drafts]);
   const [view, setView] = useState<"asset" | "scene">("asset");
   const [message, setMessage] = useState("");
   const runUrl = item.runId ? base + "/generation/asset-runs/" + item.runId : undefined;
@@ -204,7 +239,8 @@ function ReviewDetail({ item }: { item: Variant }) {
   function previewRevision(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!output || !asset) return;
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const region = data.get("bounded") ? Object.fromEntries(["x", "y", "width", "height"].map(key => [key, Number(data.get(key))])) : undefined;
     void perform(async () => {
       const targetColor = String(data.get("target-color") ?? "").trim();
@@ -213,6 +249,7 @@ function ReviewDetail({ item }: { item: Variant }) {
         ...(targetColor && { targetColor }),
         ...(region && { region }), ...(frameCount > 1 && { frames: [Number(data.get("first")), Number(data.get("last"))] }),
       });
+      if (!form.isConnected) return;
       setRequest(result);
       replace({ editId: result.id });
     });
@@ -223,7 +260,8 @@ function ReviewDetail({ item }: { item: Variant }) {
     void perform(async () => {
       const next = await post<EditPlan>(asset + "/revision-plans/" + plan.id + "/confirm", { digest: plan.digest });
       setRequest(next);
-      if (instructionField.current) instructionField.current.value = "";
+      drafts.current.delete(draftKey);
+      instructionField.current?.form?.reset();
       setVersion(value => value + 1);
     });
   }
@@ -300,7 +338,7 @@ function ReviewDetail({ item }: { item: Variant }) {
         {!localEdit && output && <p>{t("这类资产需要专用修改引擎。可在范围页调整需求并重新生成。", "This asset needs a specialized edit engine. Adjust the scope to regenerate it.")}</p>}
         {localEdit && <section className="pw-review-editor">
           <h3><Icon name="edit" />{t("修订素材", "Revise asset")}</h3>
-          <form className="pw-form" onSubmit={previewRevision} aria-busy={busy}>
+          <form key={draftKey} ref={bindDraft} className="pw-form" onSubmit={previewRevision} aria-busy={busy}>
             <label className="pw-field">{t("修改要求", "Edit request")}
               <textarea ref={instructionField} name="instruction" rows={3} required minLength={3} maxLength={1000} placeholder={t("例如，把绿色披风改成深蓝…", "For example, make the green cape navy…")} />
             </label>
