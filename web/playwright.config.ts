@@ -2,10 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PIXELFORGE_E2E_PORT ?? 3101);
 const baseURL = `http://127.0.0.1:${port}`;
+const testHmr = process.env.PIXELFORGE_E2E_HMR === "1";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "**/*.e2e.ts",
+  testMatch: testHmr ? "**/*.hmr.ts" : "**/*.e2e.ts",
   forbidOnly: Boolean(process.env.CI),
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
@@ -24,7 +25,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `bun run build && bun run next start --hostname 127.0.0.1 --port ${port}`,
+    command: testHmr
+      ? `bun run next dev --hostname 127.0.0.1 --port ${port}`
+      : `bun run build && bun run next start --hostname 127.0.0.1 --port ${port}`,
     env: { PIXELFORGE_E2E: "1", NEXT_TELEMETRY_DISABLED: "1" },
     url: baseURL,
     timeout: 120_000,
