@@ -4,7 +4,7 @@ import * as pi from "@/agent/pi-session";
 import { requestedAssetCount } from "@/agent/project-inventory";
 import { PlanBrief } from "@/contracts/asset-plan";
 import { buildApi } from "../api";
-import { createProject } from "../catalog/catalog";
+import { createProject, getBlob, getRevision, publishRevision, reviewRevision } from "../catalog/catalog";
 import { removeProject } from "../catalog/project-removal";
 import { DomainFailure } from "../errors";
 import { getExport } from "../export/exports";
@@ -215,6 +215,41 @@ test("release scope, real renderer, revision ratings, export and download use th
     expect(releaseManifest(studio, project.id).items.flatMap(item => item.approvedRevisions.map(row => row.revisionId)).sort())
       .toEqual([...revisions].sort());
     expect(releaseOverview(studio, project.id, 1).groups[0]?.exportId).toBe(exportId);
+
+    // A historical ZIP is immutable, but only the reviewed selection belongs on the live group.
+    const currentPackages = () => [releaseOverview(studio, project.id).groups[0]?.exportId,
+      releaseManifest(studio, project.id).groups[0]?.exportId];
+    expect((await post(reviewPath, { decision: "rework", scores: { ...reviewScores, motion: 3 } })).statusCode).toBe(200);
+    const duringRework = currentPackages();
+    expect((await post("/release/groups/1/export", {})).json().code).toBe("coverage_incomplete");
+    expect((await post(reviewPath, { decision: "approved", scores: reviewScores })).statusCode).toBe(200);
+    expect((await post("/release/groups/1/export", {})).json().export.id).toBe(exportId);
+    const original = getRevision(studio.db, project.id, revisions[0]!);
+    const replacement = publishRevision(studio.db, studio.clock, {
+      projectId: project.id, assetId: original.assetId, origin: "edit", styleRevisionId: original.styleRevisionId,
+      payload: original.payload, technicalReport: original.technicalReport as Record<string, unknown>,
+      files: original.files.map(file => ({ ...file, blob: getBlob(studio.db, file.sha256)! })),
+    });
+    expect(currentPackages()).toEqual([exportId, exportId]);
+    reviewRevision(studio.db, studio.clock, { projectId: project.id, assetId: original.assetId,
+      revisionId: replacement.id, expectedActiveRevisionId: original.id, decision: "approve", reason: null });
+    expect((await post("/release/reviews/" + replacement.id, { decision: "approved", scores: reviewScores })).statusCode).toBe(200);
+    expect(releaseOverview(studio, project.id).counts.accepted).toBe(2);
+    const afterAdoption = currentPackages();
+    const reissued = (await post("/release/groups/1/export", {})).json().export;
+    expect(reissued.id).not.toBe(exportId);
+    expect(reissued.revisionIds).toEqual([replacement.id, revisions[1]!].sort());
+    expect(currentPackages()).toEqual([reissued.id, reissued.id]);
+    expect(await runner.runOnce()).toBe(true);
+    expect(getExport(studio.db, project.id, reissued.id).state).toBe("ready");
+    expect(currentPackages()).toEqual([reissued.id, reissued.id]);
+    const historical = await api.inject({ url: url + "/exports/" + exportId + "/download", headers });
+    expect(historical.statusCode).toBe(200);
+    expect(historical.rawPayload.equals(download.rawPayload)).toBe(true);
+    expect({ duringRework, afterAdoption }).toEqual({ duringRework: [null, null], afterAdoption: [null, null] });
+    const blocked = studio.db.get<{ attributes_json: string }>(
+      "SELECT attributes_json FROM observability_events WHERE name='release.export_blocked' ORDER BY id DESC LIMIT 1");
+    expect(JSON.parse(blocked!.attributes_json)).toMatchObject({ group: 1, expected: 2, completed: 1, code: "coverage_incomplete" });
   } finally { planner.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup(); }
 });
 

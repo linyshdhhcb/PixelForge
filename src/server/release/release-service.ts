@@ -344,6 +344,24 @@ export function releaseProgress(db: Studio["db"], projectId: string) {
   return inventory ? { ...counts(items({ db }, projectId)), autoRun: Boolean(inventory.auto_run) } : null;
 }
 
+// requestExport freezes sorted, distinct root revisions. Compare the same set in the
+// overview snapshot, even if a newly adopted revision has already passed review.
+function matchingExportGroups(db: Studio["db"], projectId: string) {
+  const matches = db.all<{ number: number }>(`WITH reviewed AS (
+    SELECT i.group_number AS number, g.export_id, json_group_array(DISTINCT r.id ORDER BY r.id) AS roots
+    ${deliveryRows} AND g.export_id IS NOT NULL AND art.decision='approved'
+    GROUP BY i.group_number, g.export_id
+  )
+  SELECT reviewed.number FROM reviewed JOIN exports e ON e.id=reviewed.export_id AND e.project_id=:project
+  WHERE json_extract(e.selection_json, '$.revisionIds')=reviewed.roots
+    AND NOT EXISTS (
+      SELECT 1 FROM export_entries x LEFT JOIN release_art_reviews review
+        ON review.revision_id=x.revision_id AND review.project_id=e.project_id
+      WHERE x.export_id=e.id AND review.decision IS NOT 'approved'
+    )`, { project: projectId, number: null });
+  return new Set(matches.map(match => match.number));
+}
+
 export function releaseOverview(studio: Studio, projectId: string, number?: number): ReleaseOverview {
   getProject(studio.db, projectId);
   // Read related progress and locks from one SQLite snapshot.
@@ -370,9 +388,14 @@ export function releaseOverview(studio: Studio, projectId: string, number?: numb
         else if ((row.error_code && !row.next_attempt_at) || row.batch_state === "confirmed" || row.batch_state === "cancelled" ||
             (row.plan_id && !row.batch_id)) state = "blocked";
         return { number: row.number, planId: row.plan_id, batchId: row.batch_id, batchState: row.batch_state ?? null,
-          exportId: row.export_id, ...progress, state, error: row.error_code,
+          exportId: progress.expected && progress.accepted === progress.expected ? row.export_id : null,
+          ...progress, state, error: row.error_code,
           canRetryPlanning: autoRun && state === "blocked" && Boolean(row.error_code || row.unassigned) };
       });
+    if (groups.some(group => group.exportId)) {
+      const matching = matchingExportGroups(studio.db, projectId);
+      for (const group of groups) if (!matching.has(group.number)) group.exportId = null;
+    }
     const selected = number === undefined ? undefined : index.get(number);
     return { autoRun, counts: counts(rows), groups, detail: selected ? { number: number!, items: selected.map(row => ({
       key: row.key, name: row.name, required: row.required, generated: row.generated, accepted: row.accepted,
@@ -432,6 +455,21 @@ export function saveArtReview(studio: Studio, projectId: string, revisionId: str
 }
 
 export async function exportReleaseGroup(studio: Studio, projectId: string, number: number) {
+  try {
+    const result = await enqueueReviewedGroup(studio, projectId, number);
+    observe("release.export_queued", { group: number, exportId: result.export.id,
+      slots: result.export.revisionIds.length, created: result.created });
+    return result;
+  } catch (error) {
+    // Log outside the transaction so a rejected selection does not roll back its own diagnostic.
+    const details = error instanceof DomainFailure ? error.details : undefined;
+    observe("release.export_blocked", { group: number, expected: details?.expected, completed: details?.accepted,
+      outcome: "blocked", code: errorCode(error) });
+    throw error;
+  }
+}
+
+async function enqueueReviewedGroup(studio: Studio, projectId: string, number: number) {
   function selection() {
     const progress = counts(items(studio, projectId, number));
     if (!progress.expected || progress.accepted !== progress.expected) {
@@ -456,7 +494,6 @@ export async function exportReleaseGroup(studio: Studio, projectId: string, numb
     const result = requestExport(studio, projectId, { revisionIds, profile: "portable-v1" });
     studio.db.run("UPDATE release_groups SET export_id=:id WHERE project_id=:project AND number=:number",
       { id: result.export.id, project: projectId, number });
-    observe("release.export_queued", { group: number, exportId: result.export.id, slots: revisionIds.length });
     return result;
   });
 }
