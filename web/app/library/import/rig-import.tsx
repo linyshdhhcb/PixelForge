@@ -264,7 +264,9 @@ export function RigImport() {
           <h3>{output.title}</h3>
           <div className="canvas"><AssetPreview key={output.revisionId} image={output} src={`${apiPath}/media/${output.fileId}`}
             preview={output.preview} t={previewCopy[locale]} /></div>
-          <ImageDownloads key={output.fileId} media={`${apiPath}/media/${output.fileId}`} name={fileStem} t={studioCopy[locale]} />
+          <ImageDownloads key={output.fileId} media={`${apiPath}/media/${output.fileId}`} name={fileStem} t={studioCopy[locale]}
+            atlas={output.preview?.kind === "animation"} animatedGif={output.preview?.kind === "animation" && output.preview.frames.length > 1}
+            gifAsFormat preferGif />
           <div className="downloads">
             {output.metadataFileId && <a className="outline" href={`${apiPath}/media/${output.metadataFileId}/download?format=json&name=${fileStem}`}>{t.downloadData}</a>}
             <Link className="outline" href={`/library?${new URLSearchParams({ project, asset: output.assetId, revision: output.revisionId })}`}>{t.openAsset}</Link>

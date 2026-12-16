@@ -42,8 +42,9 @@ test("Khronos Fox 通过真实 API 和 Worker 导入、播放并下载", async (
     await page.screenshot({ path: path.join(proofDir, "preview-viewport.png") });
   }
 
-  async function download(label: "png" | "json") {
-    const trigger = label === "png" ? page.getByRole("button", { name: "下载图片" }) : page.getByRole("link", { name: "下载动画 JSON" });
+  async function download(label: "png" | "json" | "gif") {
+    const trigger = label === "json" ? preview.getByRole("link", { name: "下载动画 JSON" }) :
+      preview.getByRole("button", { name: label === "gif" ? "下载 GIF 动画" : "下载精灵图集" });
     const event = page.waitForEvent("download");
     await trigger.click();
     const file = await event;
@@ -53,12 +54,18 @@ test("Khronos Fox 通过真实 API 和 Worker 导入、播放并下载", async (
     return { filename, bytes: await readFile(path.join(proofDir, filename)) };
   }
 
+  const gif = await download("gif");
+  const gifInfo = await sharp(gif.bytes, { animated: true }).metadata();
+  await preview.locator(".pf-studio-formats select").selectOption("png");
   const png = await download("png");
   const json = await download("json");
   const delivery = JSON.parse(json.bytes.toString("utf-8"));
   expect(delivery).toMatchObject({ imageFile: png.filename, sourceAnimation: { name }, skinnedJoints: 24 });
   const frames: { rect: [number, number, number, number] }[] = delivery.preview.frames;
   expect(frames).toHaveLength(isMobile ? 14 : 8);
+  expect(gifInfo.pages).toEqual(frames.length);
+  expect(gifInfo.width).toEqual(frames[0]!.rect[2]);
+  expect(gifInfo.pageHeight).toEqual(frames[0]!.rect[3]);
   const frameHashes = await Promise.all(frames.map(async ({ rect: [left, top, width, height] }) =>
     createHash("sha256").update(await sharp(png.bytes).extract({ left, top, width, height }).raw().toBuffer()).digest("hex")));
   expect(new Set(frameHashes).size).toBeGreaterThan(3);
@@ -78,7 +85,7 @@ test("Khronos Fox 通过真实 API 和 Worker 导入、播放并下载", async (
   await expect(page).toHaveURL(rigUrl.href);
   await expect(page.getByRole("heading", { name: "Fox · Rig", exact: true })).toBeVisible();
   await writeFile(path.join(proofDir, "evidence.json"), JSON.stringify({
-    testProject: info.project.name, source: delivery.source, clip: name, atlas: png.filename, animationData: json.filename,
+    testProject: info.project.name, source: delivery.source, clip: name, atlas: png.filename, gif: gif.filename, animationData: json.filename,
     frameCount: frames.length, distinctFrames: new Set(frameHashes).size, sha256, jobId,
     result: run.job.result, previewUrl: `${pageUrl.pathname}${pageUrl.search}`,
   }, null, 2));

@@ -42,6 +42,9 @@ test("从资产库上传骨骼模型并预览指定动画", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Rig · Walk · E" })).toBeVisible();
   await page.getByRole("button", { name: "播放动画", exact: true }).click();
   await expect(page.locator("[data-frame=f2]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "下载 GIF 动画" })).toBeVisible();
+  await page.locator(".pf-studio-formats select").selectOption("png");
+  await expect(page.getByRole("button", { name: "下载精灵图集" })).toBeVisible();
   await expect(page.getByRole("link", { name: "下载动画 JSON" })).toHaveAttribute("href", /format=json&name=rig-walk/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Rig · Walk · E" })).toBeVisible();
