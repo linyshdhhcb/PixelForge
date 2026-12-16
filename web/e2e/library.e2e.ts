@@ -260,12 +260,16 @@ test("接入页可以重新检查 API、切换客户端并复制项目配置", a
       readText: async () => value,
     } });
   });
-  let healthy = false;
+  let health = 0;
   await page.route("**/api/v1/projects", route => route.fulfill({ json: { projects: [recentProject] } }));
-  await page.route("**/api/v1/health", route => route.fulfill({ status: healthy ? 200 : 503, json: { ok: healthy } }));
+  await page.route("**/api/v1/health", route => route.fulfill({ status: health ? 200 : 503,
+    json: { ok: health === 2, worker: { online: health === 2 } } }));
   await page.goto("/integrations");
   await expect(page.getByRole("status")).toHaveText("本地 API 无法访问");
-  healthy = true;
+  health = 1;
+  await page.getByRole("button", { name: "重新检查" }).click();
+  await expect(page.getByRole("status")).toContainText("本地 API 可访问，Worker 离线");
+  health = 2;
   await page.getByRole("button", { name: "重新检查" }).click();
   await expect(page.getByRole("status")).toHaveText("本地 API 可访问");
   const copy = page.getByRole("button", { name: "复制配置" });

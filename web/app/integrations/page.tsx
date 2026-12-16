@@ -14,6 +14,7 @@ const strings = {
     title: "MCP 接入", intro: "让 Codex 或 Claude Code 使用指定项目的素材生成与交付工具。",
     settings: "连接设置", project: "授权项目", select: "选择项目", directory: "PixelForge 仓库绝对路径",
     available: "本地 API 可访问", loading: "正在检查本地 API…", unavailable: "本地 API 无法访问",
+    workerOffline: "本地 API 可访问，Worker 离线，生产任务需等待 Worker 启动。",
     refresh: "重新检查", noProjects: "还没有可选的项目。", projectsFailed: "无法读取项目列表。", browse: "前往项目",
     transport: "连接方式", process: "由客户端启动本地 MCP 进程。", pathHint: "填写包含 src/client/mcp.ts 的仓库目录。",
     pathError: "请输入完整的绝对路径，例如 C:/Dev/PixelForge。",
@@ -25,6 +26,7 @@ const strings = {
     title: "MCP integration", intro: "Give Codex or Claude Code access to asset generation and delivery for a selected project.",
     settings: "Connection settings", project: "Authorized project", select: "Choose a project", directory: "Absolute PixelForge repository path",
     available: "Local API reachable", loading: "Checking the local API…", unavailable: "Local API unavailable",
+    workerOffline: "Local API reachable. Worker offline. Start the worker to run production jobs.",
     refresh: "Check again", noProjects: "There are no projects to select.", projectsFailed: "Could not load projects.", browse: "View projects",
     transport: "Transport", process: "The client starts the local MCP process.", pathHint: "Enter the repository containing src/client/mcp.ts.",
     pathError: "Enter an absolute path, such as C:/Dev/PixelForge.",
@@ -40,7 +42,7 @@ const clients = {
 } as const;
 
 type Client = keyof typeof clients;
-type Health = "checking" | "available" | "unavailable";
+type Health = "checking" | "available" | "workerOffline" | "unavailable";
 
 function mcpEntry(directory: string) {
   const path = directory.trim();
@@ -80,8 +82,8 @@ export default function IntegrationsPage() {
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    void api<{ ok: boolean }>("/api/v1/health", options).then(({ ok }) => {
-      if (!controller.signal.aborted) setHealth(ok ? "available" : "unavailable");
+    void api<{ ok: boolean; worker?: { online?: boolean } }>("/api/v1/health", options).then(({ ok, worker }) => {
+      if (!controller.signal.aborted) setHealth(worker?.online === false ? "workerOffline" : ok ? "available" : "unavailable");
     }, () => { if (!controller.signal.aborted) setHealth("unavailable"); });
     void api<{ projects: Project[] }>("/api/v1/projects", options).then(({ projects }) => {
       if (!controller.signal.aborted) { setProjects(projects); setProjectsFailed(false); }

@@ -47,6 +47,7 @@
   font-size: var(--pf-type-small);
 }
 .pf-mcp-probe [data-health="available"] { color: #b0eca1; border-color: #517761; background: #162921; }
+.pf-mcp-probe [data-health="workerOffline"] { color: #ffdb9e; border-color: #87663e; background: #30271e; }
 .pf-mcp-probe [data-health="unavailable"] { color: var(--danger); border-color: #805361; }
 .pf-mcp-probe .pf-icon { width: 17px; height: 17px; }
 .pf-integrations .pf-mcp-probe button { width: 38px; min-height: 38px; padding: 0; background: var(--ground); }
