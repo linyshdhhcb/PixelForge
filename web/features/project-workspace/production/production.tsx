@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExecutionTiming } from "../../../../src/contracts/execution-timing";
 import { copy } from "../../../shared/copy/prop-copy";
 import { pixelEngineName } from "../../projects/pixel-engine-select";
@@ -19,6 +19,7 @@ export function Production() {
   const { t, base, projectId, summary, lastSummary, offline, refresh, locale, localTools, date } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
   const [filter, setFilter] = useState("all");
+  const historyList = useRef<HTMLDetailsElement>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const batch = summary?.batch;
@@ -176,7 +177,7 @@ export function Production() {
                 active ? "running" : running ? "queued" : "draft";
               return <details className="pw-unit pw-queue-group" key={group.id} open={active ? true : undefined} data-active={active} data-profile={group.id}>
                 <summary><Thumb icon={profileIcon(group.id)} /><span className="pw-fill"><strong>{profileLabel(group.id, t)}</strong>
-                  <small>{variants.slice(0, 2).map(item => item.slot.spec.name).filter((value, index, names) => names.indexOf(value) === index).join(" · ")}</small></span>
+                  <small>{[...new Set(variants.map(item => item.slot.spec.name))].slice(0, 2).join(" · ")}</small></span>
                   <div className="pw-group-progress"><div><strong>{group.generated} / {group.planned}</strong><State value={state} /></div>
                     <progress max={Math.max(1, group.planned)} value={group.generated} aria-label={t("资产组进度", "Asset group progress")} /></div>
                   {group.fileIds.length > 1 && <span className="pw-thumbs pw-queue-thumbs">{group.fileIds.slice(1).map(id => <Thumb key={id} fileId={id} />)}</span>}
@@ -211,7 +212,11 @@ export function Production() {
             {events.length ? <><Timeline events={events.slice(0, 6)} variants={summary.variants} />
               {events.length > 6 && <details><summary>{t("查看更早的记录", "Show earlier events")} · {events.length - 6}</summary>
                 <Timeline events={events.slice(6)} variants={summary.variants} /></details>}</> :
-              <p>{working ? t("生产中，正在同步执行记录。", "Production is running. Syncing events.") : t("尚无执行记录。", "No execution events yet.")}</p>}
+              <p>{working ? t("生产中，正在同步执行记录。", "Production is running. Syncing events.") : summary.batches.length ?
+                <a className="pw-history-link" href="#batch-history" onClick={() => {
+                  if (historyList.current) historyList.current.open = true;
+                }}>{t("暂无逐步事件，查看批次历史", "No step events available. View batch history")} <Icon name="chevron-right" /></a> :
+                t("尚无执行记录。", "No execution events yet.")}</p>}
           </Panel>
         </div>
         {(summary.totals.pending > 0 || summary.totals.failed > 0) && <Panel title={t("待处理事项", "Follow-up items")} icon="list-check">
@@ -221,8 +226,8 @@ export function Production() {
             <p>{t("在验收中查看失败项与可恢复的范围。", "Open review to inspect failed assets and the repair scope.")}</p></div>}
         </Panel>}
       </>}
-    {navigation && <Panel title={t("批次历史", "Batch history")} icon="clock" className="pw-history" aside={pickers}>
-      {navigation.batches.length > 0 && <details className="pw-secondary-disclosure"><summary>{t("查看批次和子任务", "Show batches and runs")}</summary>
+    {navigation && <Panel id="batch-history" title={t("批次历史", "Batch history")} icon="clock" className="pw-history" aside={pickers}>
+      {navigation.batches.length > 0 && <details ref={historyList} className="pw-secondary-disclosure"><summary>{t("查看批次和子任务", "Show batches and runs")}</summary>
       <ul className="pw-rows">{navigation.batches.map(item => <li className="pw-row" key={item.id}>
         <Link className="pw-fill" aria-current={batch?.id === item.id ? "true" : undefined}
           href={"?batchId=" + encodeURIComponent(item.id)}><Icon name={batch?.id === item.id ? "play" : "clock"} />{date(item.createdAt)} · {item.count} {t("变体", "variants")}</Link>

@@ -319,6 +319,9 @@
 .pw-group-progress > progress { width: 100%; height: 8px; accent-color: var(--pw-cyan); }
 .pw-queue-thumbs .pw-thumb { width: 38px; height: 38px; flex-basis: 38px; }
 .pw-queue-sample { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pf-studio .pw-history-link { display: inline-flex; align-items: center; gap: 6px; color: var(--pw-cyan); min-height: 44px; }
+.pw-history-link .pf-icon { flex-shrink: 0; width: 16px; height: 16px; }
+.pw-history-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pw-history li { border: 1px solid var(--pw-line); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
 .pw-history li:has([aria-current="true"]) { border-color: var(--pw-cyan); background: #24555b62; }
 .pw-history li a { display: flex; align-items: center; gap: 6px; }

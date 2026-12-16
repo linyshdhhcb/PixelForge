@@ -56,11 +56,16 @@ export function StyleWorkspace() {
   const impact = impactState?.key === viewKey ? impactState.value : undefined;
   const versionsList = [...(versions?.versions ?? []), ...older];
   const characterExamples = summary?.variants.filter(item => item.slot.spec.profile === "character" && item.artifact).slice(0, 4) ?? [];
-  const slots = plan?.plan.slots ?? [];
+  const slots = summary?.wholeProject ? summary.variants.map(item => item.slot) : plan?.plan.slots ?? [];
   const byId = new Map(slots.map(slot => [slot.id, slot]));
-  const results = new Map(summary?.variants.filter(item => item.planId === plan?.planId).map(item => [item.slot.id, item.artifact?.fileId]));
+  const results = new Map(summary?.variants.filter(item => summary.wholeProject || item.planId === plan?.planId).map(item => [item.slot.id, item.artifact?.fileId]));
   const visibleDependencies = slots.filter(slot => slot.dependencies.length && (filter === "all" || slot.spec.profile === filter));
   const name = (slot: (typeof slots)[number]) => slot.spec.name === slot.spec.variant.label ? slot.spec.name : slot.spec.name + " · " + slot.spec.variant.label;
+  const upstream = (slot: (typeof slots)[number]) => slot.dependencies.map(id => {
+    const source = byId.get(id);
+    if (!source) return id;
+    return source.spec.key === slot.spec.key ? source.spec.variant.label : name(source);
+  }).join(" / ");
 
   // Read-only impact uses POST so validated draft contracts can share this endpoint.
   const [requested, setRequested] = useState("");
@@ -179,13 +184,13 @@ export function StyleWorkspace() {
         <div className="pw-graph">
           <strong className="pw-graph-root"><Icon name="palette" />{t("风格合约", "Style contract")}</strong>
           <ul className="pw-graph-branches">{visibleDependencies.slice(0, 6).map(slot => <li className="pw-edge" data-profile={slot.spec.profile} key={slot.id}>
-            {slot.dependencies.length > 0 && <><span className="pw-upstream">{slot.dependencies.map(id => byId.get(id)?.spec.name ?? id).join(" / ")}</span><Icon name="arrow" /></>}
+            {slot.dependencies.length > 0 && <><span className="pw-upstream">{upstream(slot)}</span><Icon name="arrow" /></>}
             <strong><Thumb fileId={results.get(slot.id)} icon={profileIcon(slot.spec.profile)} />{name(slot)}</strong>
           </li>)}</ul>
         </div>
         <details><summary>{t("展开依赖清单", "Expand dependency list")}</summary><ul className="pw-rows">
           {visibleDependencies.map(slot => <li className="pw-row" key={slot.id}>
-            <strong className="pw-fill">{name(slot)}</strong><small>{slot.dependencies.map(id => byId.get(id)?.spec.name ?? id).join(" · ") || t("仅风格约束", "Style only")}</small></li>)}
+            <strong className="pw-fill">{name(slot)}</strong><small>{upstream(slot) || t("仅风格约束", "Style only")}</small></li>)}
         </ul></details>
       </> : <p>{slots.length
         ? t("此筛选范围内没有上游资产依赖，各变体仍遵循选定的风格合约。", "Variants in this selection have no upstream assets. They still follow the selected style contract.")
