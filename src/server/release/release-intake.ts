@@ -2,6 +2,7 @@ import { readNumberedAssets, requestedAssetCount } from "@/agent/project-invento
 import { PROJECT_ASSET_LIMIT, type PlanBrief } from "@/contracts/asset-plan";
 import { MAX_RELEASE_ITEMS, RELEASE_GROUP_SIZE, ReleaseInventoryInput } from "@/contracts/release";
 import { DomainFailure } from "../errors";
+import { observe } from "../observability";
 
 function item(name: string, text: string) {
   const dependency = /[｜|]\s*(?:依赖|depends on)\s*[:：]\s*([^|｜\r\n]+)$/i.exec(text);
@@ -50,6 +51,7 @@ export function recognizeReleaseInventory(brief: Pick<PlanBrief, "prompt" | "loc
   const listed = checklist.entries.length;
   const expected = requestedAssetCount(checklist.shared);
   if (expected !== undefined && listed !== expected) {
+    observe("plan.inventory_rejected", { reason: "checklist", outcome: "blocked", listed, expected });
     throw new DomainFailure("coverage_incomplete", "The list does not match the requested item count.", { expected, listed });
   }
   const input = ReleaseInventoryInput.safeParse({

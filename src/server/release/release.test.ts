@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import * as pi from "@/agent/pi-session";
+import { requestedAssetCount } from "@/agent/project-inventory";
 import { PlanBrief } from "@/contracts/asset-plan";
 import { buildApi } from "../api";
 import { createProject } from "../catalog/catalog";
@@ -18,6 +19,40 @@ import { processNextReleaseGroup, releaseManifest, releaseOverview, retryRelease
 import { workspaceSummary } from "../project-workspace/workspace-summary";
 
 const reviewScores = { silhouette: 4, readability: 5, style: 4, motion: 4, impact: 5 };
+
+test("P01 rejects a partial dynamic inventory before launch and queues a complete numbered list", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+  const launch = (prompt: string, locale: string) => api.inject({
+    method: "POST", url: "/api/v1/projects/launch", headers: { ...headers, "idempotency-key": randomUUID() },
+    payload: { name: "Inventory count", brief: { prompt, locale } },
+  });
+  try {
+    const incomplete = await launch("一次性生成 3 个动态技能特效\n雷鸣｜银白闪电\n落星｜星光坠落", "zh-CN");
+    const rejected = { code: incomplete.json().code, details: incomplete.json().details,
+      projects: studio.db.get<{ n: number }>("SELECT COUNT(*) n FROM projects")!.n };
+    const complete = await launch("Create 3 distinct animated sprites.\n1. Fox: Jump\n2. Owl: Fly\n3. Eel: Swim", "en");
+    expect(complete.statusCode).toBe(201);
+    const inventory = releaseManifest(studio, complete.json().project.id);
+    expect({ rejected, auto: complete.json().autoProduction, names: inventory.items.map(row => row.name) }).toEqual({
+      rejected: { code: "coverage_incomplete", details: { expected: 3, listed: 2 }, projects: 0 },
+      auto: true, names: ["Fox", "Owl", "Eel"],
+    });
+    expect(inventory.groups.map(group => group.state)).toEqual(["queued"]);
+    const event = studio.db.get<{ attributes_json: string }>("SELECT attributes_json FROM observability_events WHERE name='plan.inventory_rejected'");
+    expect(JSON.parse(event!.attributes_json)).toEqual({ reason: "checklist", outcome: "blocked", listed: 2, expected: 3 });
+  } finally { await api.close(); studio.cleanup(); }
+});
+
+test("P01 counts static and animated assets without confusing packs, dimensions, frames or increments", () => {
+  for (const prompt of ["生成 1 套动态素材包", "制作 3 个技能特效包", "Create 2 animated sprite packs",
+    "Generate 12 frames per sprite", "生成 32×32 像素图标", "再生成 3 个静态图标", "A blue lantern."]) {
+    expect(requestedAssetCount(prompt, true)).toBeUndefined();
+  }
+  expect(requestedAssetCount("制作 ３ 个独立的静态像素图标。\n１、海螺：使用 4 色")).toBe(3);
+  expect(requestedAssetCount("Generate 10 seamless looping effects.")).toBe(10);
+});
 
 test("the home project request atomically queues all fourteen named assets and survives a repeated submission", async () => {
   const studio = makeTestStudio();

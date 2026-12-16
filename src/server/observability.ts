@@ -12,6 +12,7 @@ import { type Clock, iso } from "./util";
 const names = [
   "release.home_submitted", "release.inventory_saved", "release.production_started", "release.group_claimed", "release.group_planned", "release.group_enqueued",
   "release.group_failed", "release.group_requeued", "release.art_reviewed", "release.export_queued",
+  "plan.inventory_rejected",
   "project.renamed", "project.pixel_engine_changed", "project.deleted", "project.cleanup_failed", "workspace.summary",
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.animation_required", "plan.compile", "plan.recompiled", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
   "model.submission_rejected", "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
@@ -28,7 +29,7 @@ type Source = Observation["source"];
 type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
-const numbers = new Set(["draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
+const numbers = new Set(["expected", "listed", "draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
   "turns", "attempt", "queueMs", "executionDurationMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "blocked", "failed", "peak"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled", "groupSkills", "artReferences"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
