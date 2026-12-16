@@ -63,6 +63,8 @@ node scripts/pixelforge.mjs setup
 | 停止并等待当前任务收尾 | `node scripts/pixelforge.mjs stop` |
 | 重启服务 | `node scripts/pixelforge.mjs restart` |
 
+本地开发保留 Fast Refresh，关闭 Turbopack 开发编译结果的跨进程复用，以免旧缓存引发连续刷新。重启后首次编译可能稍慢。运行 `bun run --cwd web test:hmr` 可单独验证桌面和手机端热更新连接及草稿保留，详见[开发服务器回归记录](docs/qa/next-dev-hmr.md)。
+
 ### 生成第一项素材
 
 1. 在「模型与 Agent」配置支持 OpenAI 兼容接口的 Chat / Coding 模型，或选择已安装并登录的本地 ACP Agent。Image 模型可独立配置。
