@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as pi from "@/agent/pi-session";
 import { deserialize, validate } from "@openbone/core";
 import { Skeleton, seekAnimation } from "@openbone/runtime";
 import type { AssetSpec } from "@/contracts/asset-plan";
@@ -7,7 +8,7 @@ import { CornerTilesetPayload, TilemapPayload } from "@/contracts/world";
 import { renderAgentAutotile } from "./pixelbolt/agent-autotile";
 import { renderAgentMap, validateMapInputs } from "./map/agent-map";
 import { selectMotionStudy } from "@/agent/motion-studies";
-import { renderAgentRig } from "./animation/agent-rig";
+import { planAgentRig, renderAgentRig } from "./animation/agent-rig";
 
 const base: AssetSpec = { key: "fixture", name: "Fixture", profile: "tile", form: "tile", production: "autotile",
   description: "Drawing fixture for the Agent IR", size: 16, palette: { policy: "guided", colors: [] }, variant: { key: "default", label: "Default" } };
@@ -52,7 +53,7 @@ test("publishes a structured map with connected roads and rejects a path across 
   await expect(renderAgentMap(crossing, spec, context)).rejects.toMatchObject({ details: { reason: expect.stringContaining("crosses water") } });
 });
 
-test("round-trips the generated native rig and changing a downloaded key changes its pose", () => {
+function waveFixture() {
   const spec: AssetSpec = { ...base, profile: "character", production: "openbone", form: "clip", size: 32,
     variant: { key: "e-wave", label: "Wave", direction: "E", action: "wave" } };
   const recipe = { type: "agent-rig/1", drawing: { pivot: [16, 26], bones: [{ id: "root", parent: null, at: [16, 26] },
@@ -60,6 +61,25 @@ test("round-trips the generated native rig and changing a downloaded key changes
     { id: "limb", bone: "arm", ops: [rect(18, 16, 8, 4, "#cb9235")] }], playback: "loop", frames: [
     { ms: 100, poses: [] }, { ms: 110, poses: [{ bone: "arm", rotate: 30 }] }, { ms: 100, poses: [{ bone: "arm", rotate: 62 }] },
   ] } };
+  return { spec, recipe };
+}
+
+test("P02 rejects a new rig drawing that contradicts the planned playback", async () => {
+  const { spec, recipe } = waveFixture();
+  const fixture = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    expect(input.schema.safeParse(recipe.drawing).success).toBe(false);
+    const value = input.schema.parse({ ...recipe.drawing, playback: "once" });
+    return { value, model: { id: "wave", fingerprint: "8".repeat(64) }, draftsReviewed: 0 };
+  });
+  try {
+    spec.variant.playback = "once";
+    const planned = await planAgentRig(spec, { dataDir: "", locale: "en", signal: new AbortController().signal });
+    expect(renderAgentRig(planned, spec).preview?.playback).toBe("once");
+  } finally { fixture.mockRestore(); }
+});
+
+test("round-trips the generated native rig and changing a downloaded key changes its pose", () => {
+  const { spec, recipe } = waveFixture();
   const result = renderAgentRig(recipe, spec);
   expect(renderAgentRig(recipe, spec, selectMotionStudy(spec)).png).toEqual(result.png);
   expect(() => renderAgentRig(recipe, spec, selectMotionStudy({ ...spec, variant: { ...spec.variant, action: "blink" } }))).toThrow("action-bearing part");

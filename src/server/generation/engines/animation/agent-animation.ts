@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
+import { clipPlayback } from "@/domain/production/animation-playback";
 import { animationFitsPixelBudget } from "@/lib/media/animation-budget";
 import { DurationMs, Slug } from "@/contracts/common";
 import { isMotionPart, type MotionStudy } from "@/agent/motion-studies";
@@ -50,8 +51,7 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, moti
   const count = drawing.frames.length;
   if (!animationFitsPixelBudget(spec.size, spec.size, count)) throw drawingIssue("animation_pixel_budget_exceeded");
   const durations = resolveFrameDurations(drawing.frames.map(frame => frame.durationMs), spec.variant);
-  const playback = spec.animation?.playback ?? (spec.profile === "character" ? spec.variant.playback ?? "loop"
-    : effectStage === "sustain" || spec.production === "water-loop" ? "loop" : "once");
+  const playback = clipPlayback(spec);
   const names = new Set(drawing.parts.map(part => part.name));
   if (names.size !== drawing.parts.length) throw drawingIssue("duplicate_animation_part");
   const authoredPivot = drawing.pivot;

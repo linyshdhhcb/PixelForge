@@ -1,18 +1,115 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import sharp from "sharp";
 import * as engines from "../engines/registry";
+import { renderAgentAnimation } from "../engines/animation/agent-animation";
 import { rasterImage } from "../engines/pixelbolt/pixelbolt";
 import { requestExport, getExport } from "../../export/exports";
 import * as pi from "@/agent/pi-session";
+import { animationRequirement, namedAnimationRequirement, scopedAnimationRequirement } from "@/agent/animation-requirements";
 import { readAssetChecklist, readNumberedAssets } from "@/agent/project-inventory";
 import { PlanBrief, type PlanIR } from "@/contracts/asset-plan";
 import { buildApi } from "../../api";
 import { createProject } from "../../catalog/catalog";
 import { makeTestStudio } from "../../testing";
 import { DomainFailure } from "../../errors";
-import { createAssetPlan } from "./asset-harness";
+import { createAssetPlan, readRun, requestPlanRun } from "./asset-harness";
 import { confirmBatch, createBatch, readBatch, scheduleWorkspaceBatches } from "../execution/workspace-batches";
 import { workspaceSummary } from "../../project-workspace/workspace-summary";
+
+const loopDrawing = {
+  pivot: { x: 32, y: 32 },
+  parts: [{ name: "core", ops: [{ op: "ellipse", x: 25, y: 21, w: 12, h: 12, color: "#8ed9ff" }] }],
+  frames: [0, 4, 0, -4].map(dx => ({ durationMs: 60, changes: [{ part: "core", dx }] })),
+};
+
+test("P02 rejects one-shot effects for a seamless loop even with a misleading animation field", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const model = { id: "ward", fingerprint: "8".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(model);
+  const fixture = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    if (input.toolName === "submit_animation_geometry") {
+      return { value: input.schema.parse(loopDrawing), model, draftsReviewed: 0 };
+    }
+    expect(input.toolName).toBe("submit_asset_intent");
+    const effect = { key: "ward", name: "青羽护阵", profile: "effect", size: 64, description: "Feathers orbit a glowing ward" };
+    const proposal = (production: string, extra = {}) => ({ summary: "Ward", assets: [{ ...effect, production, ...extra }] });
+    const wrong = input.schema.safeParse(proposal("hit-effect", { animation: { playback: "loop" } }));
+    expect(wrong.success).toBe(false);
+    if (!wrong.success) {
+      expect(wrong.error.issues[0]?.path).toEqual(["assets", 0, "animation"]);
+      expect(wrong.error.issues[0]?.message).toContain("loop");
+    }
+    expect(input.schema.safeParse(proposal("particle-effect", {
+      variants: [{ key: "sustain", label: "Sustain", requirement: "optional" }],
+    })).success).toBe(false);
+    return { value: input.schema.parse(proposal("particle-effect")), model, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Looping ward" });
+    const { plan, planId } = await createAssetPlan(studio, project.id, PlanBrief.parse({ locale: "zh-CN", prompt: "青羽护阵，羽毛环绕，无缝循环。" }));
+    expect(plan.slots.filter(slot => slot.requirement === "required").map(slot => slot.spec.variant.effectStage)).toEqual(["sustain"]);
+    expect(plan.slots.find(slot => slot.requirement === "required")?.blockedBy).toEqual([]);
+    const event = studio.db.get<{ attributes_json: string }>("SELECT attributes_json FROM observability_events WHERE name='plan.animation_required'");
+    expect(JSON.parse(event!.attributes_json)).toEqual({ affected: 1, reason: "animation_requirement_mismatch", outcome: "blocked" });
+    const { job } = requestPlanRun(studio, project.id, { planId, digest: plan.digest, slotIds: ["ward:sustain"] }, "ward-playback");
+    expect(await studio.runner().runOnce()).toBe(true);
+    const run = readRun(studio, project.id, job.id);
+    expect(run.job.state).toBe("succeeded");
+    const artifact = run.slots.find(slot => slot.id === "ward:sustain")!.artifact!;
+    expect(artifact.preview?.playback).toBe("loop");
+    expect(artifact.preview?.frames).toHaveLength(4);
+    const response = await api.inject({
+      url: "/api/v1/projects/" + project.id + "/media/" + artifact.fileId + "/download?format=gif",
+      headers: process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(await sharp(response.rawPayload, { animated: true }).metadata()).toMatchObject({ pages: 4, loop: 0 });
+  } finally { fixture.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup(); }
+});
+
+test("P02 scopes an English loop instruction, a one-shot override and a still exception", async () => {
+  const studio = makeTestStudio();
+  const fixture = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    const proposal = (first: string, second: string) => ({ summary: "Mixed playback", assets: [
+      { key: "item-1", name: "Lantern", profile: "prop", description: "Glowing", animation: { playback: first } },
+      { key: "item-2", name: "Gate", profile: "prop", description: "Opens", animation: { playback: second } },
+      { key: "item-3", name: "Badge", profile: "ui", production: "icon", description: "Shield badge" },
+    ] });
+    const reversed = input.schema.safeParse(proposal("once", "loop"));
+    expect(reversed.success).toBe(false);
+    if (!reversed.success) expect(reversed.error.issues.map(issue => issue.path)).toEqual([
+      ["assets", 0, "animation"], ["assets", 1, "animation"],
+    ]);
+    return { value: input.schema.parse(proposal("loop", "once")), model: { id: "playback", fingerprint: "8".repeat(64) }, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Playback overrides" });
+    const brief = PlanBrief.parse({ locale: "en", prompt: [
+      "Every item must be a seamless loop.",
+      "1. Lantern | Animated glow.",
+      "2. Gate | Opening animation. Play once, no looping.",
+      "3. Badge | Static only, no animation.",
+    ].join("\n") });
+    const { plan } = await createAssetPlan(studio, project.id, brief);
+    expect(plan.slots.map(slot => slot.spec.animation?.playback ?? slot.spec.form)).toEqual(["loop", "once", "still"]);
+  } finally { fixture.mockRestore(); studio.cleanup(); }
+});
+
+test("P02 distinguishes playback, negative instructions and materials without animation", () => {
+  expect(animationRequirement("无缝纹理，静态图即可。")).toBeUndefined();
+  expect(animationRequirement("No animation, just a seamless texture.")).toBeUndefined();
+  expect(animationRequirement("不要循环动画，只给图标。")).toBeUndefined();
+  expect(animationRequirement("Generate 10 seamless looping effects.", true)).toMatchObject({ playback: "loop" });
+  expect(animationRequirement("单次播放开场，接着持续循环。")?.playback).toBeUndefined();
+  expect(animationRequirement("待机循环和行走循环。挥剑单次播放。")?.playback).toBeUndefined();
+  expect(namedAnimationRequirement("全部要求循环动画。徽章只要静态。", "徽章")).toBeUndefined();
+  expect(animationRequirement("动画只播放一次，不要循环播放。")).toMatchObject({ playback: "once" });
+  expect(animationRequirement("A seamlessly looping animation.")).toMatchObject({ playback: "loop" });
+  expect(scopedAnimationRequirement("循环播放。", "每个都做动画，按「闭合 → 发光 → 闭合」顺序。"))
+    .toMatchObject({ playback: "loop", beats: ["闭合", "发光", "闭合"] });
+});
 
 test("explicit animation rejects static proposals while preserving static items in the same inventory", async () => {
   const studio = makeTestStudio();
@@ -55,7 +152,9 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
   const app = buildApi(studio);
   const identity = { id: "project-inventory-fixture", fingerprint: "8".repeat(64) };
   const prompt = readFileSync(new URL("../../../../docs/qa/game-art-xuanling-valley-prompt.md", import.meta.url), "utf8");
-  const mapParts = {
+  const scopedAssets = {
+    "forge-flame": { profile: "effect", production: "particle-effect", size: 64 },
+    "ward-loop": { profile: "effect", production: "particle-effect", size: 64 },
     "farm-terrain": { profile: "tile", production: "autotile", size: 16 },
     "farm-house": { profile: "environment", production: "building", size: 64 },
     "farm-tree": { profile: "environment", production: "tree", size: 32 },
@@ -69,11 +168,11 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
     plannedKeys.push(...assigned.map(entry => entry.key));
     const assets = assigned.map(entry => ({
       key: entry.key, name: entry.key, description: entry.brief.slice(0, 300),
-      ...(entry.key === "hero" ? { profile: "character", production: "npc", size: 64 } : mapParts[entry.key as keyof typeof mapParts] ??
+      ...(entry.key === "hero" ? { profile: "character", production: "npc", size: 64 } : scopedAssets[entry.key as keyof typeof scopedAssets] ??
         { profile: "prop", size: entry.key === "title-art" || entry.key === "ending-art" ? 320 : 32 }),
       variants: Array.from({ length: entry.variants! }, (_, index) => ({
         key: "v-" + (index + 1), label: "Variant " + (index + 1),
-        ...(entry.key === "hero" && { direction: "S", action: "motion-" + index }),
+        ...(entry.key === "hero" && { direction: "S", action: "motion-" + index, playback: index < 8 ? "loop" : "once" }),
       })),
     }));
     if (assets.length > 1) expect(input.schema.safeParse({ summary: "Fixture", assets: assets.slice(1) }).success).toBe(false);
@@ -118,6 +217,7 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
       if (!original) return;
       return { ...original, validateInputs: undefined, async prepare() { await Bun.sleep(3); return { fixture: true }; },
         generate(_recipe, spec) {
+          if (spec.profile === "effect") return renderAgentAnimation({ type: "agent-animation/1", drawing: loopDrawing }, spec);
           const pixels = new Uint8Array(spec.size * spec.size * 4);
           pixels.set([40, 100, 80, 255, 211, 172, 104, 255]);
           return rasterImage(pixels, spec.size, spec.size);
@@ -134,6 +234,9 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
       }
       const result = workspaceSummary(studio.db, project.id, {batchId:draftBatchId});
       expect(result.totals).toMatchObject({planned:207,generated:205,passed:205,failed:2});
+      for (const key of ["forge-flame", "ward-loop"]) {
+        expect(result.variants.find(item => item.slot.spec.key === key)?.artifact?.preview?.playback).toBe("loop");
+      }
       expect(result.batch!.state).toBe("blocked");
       expect(result.batch!.concurrencyPeak).toBe(2);
       expect(result.jobs.every(job => job.state === "succeeded")).toBe(true);

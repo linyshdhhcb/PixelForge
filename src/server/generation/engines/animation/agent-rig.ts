@@ -176,6 +176,10 @@ function render(drawing: RigDrawing, spec: AssetSpec, study?: MotionStudy): Grap
 
 export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
   const schema = RigDrawing.superRefine((draft, ctx) => {
+    if (spec.variant.playback && draft.playback !== spec.variant.playback) {
+      ctx.addIssue({ code: "custom", path: ["playback"], message: "Match the planned playback: " + spec.variant.playback });
+      return;
+    }
     try { render(draft, spec, context.artReference?.motion); }
     catch (error) {
       if (addDrawingFieldIssue(ctx, error)) return;
@@ -186,6 +190,7 @@ export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
   const { value } = await runPlanner({ ...context, schema, toolName: "submit_editable_rig", maxOutputTokens: 10000,
     description: "Draw original layered pixel art and author an editable 2D hierarchy with animation keys.", instruction: [
       "Invent the character's art, actual bone hierarchy, and motion. Use the requested facing and action. Author pivot and bones.at as [x,y] resting positions on the canvas, with one root and real attachment points, sized comfortably inside the frame. Put every part on a named bone.",
+      "If spec.variant.playback is specified, use it as the drawing playback.",
       "Draw all parts in their resting position on the artboard, ordered back to front. Use rect/ellipse x,y,w,h, polygon points [{x,y}], line x,y,x2,y2 and pixel x,y with color. Overlap joint ends so limbs stay connected during rotation. Separate outline, body color and highlight and respect the palette.",
       "Choose enough distinct key poses for readable anticipation, weight shifts, contact, and follow-through at game scale. Honor an explicit frameCount and use the hold duration for a held pose. Before submitting, check continuity in the limb paths and loop seam. For each frame pose bones with rotate in degrees counterclockwise and dx/dy in local pixels, y down, relative to rest. Frame poses do not accumulate. Use signed zero or omit an unused channel. Key actual action on the moving bones, with artist-controlled anticipation and follow-through. A loop should visually return toward its starting pose.",
       frameTimingInstruction("ms"),

@@ -21,6 +21,7 @@ const instruction = [
   "Use direction-action keys such as n-walk to mark optional or explicitly omitted combinations. Keep a requested combination in the inventory even if the engine lacks it; the compiler marks availability.",
   "For one static view such as three-quarter, frontal, top-down or side view, describe the viewpoint in description. Do not set directions or actions unless the user requests compass-facing variants, character actions, or a directional impact effect.",
   "Specify playback once or loop on character variants when requested, including animated idle. NPC and creature idle without an explicit playback setting is a still.",
+  "Respect requiredAnimations.playback. A looping effect needs particle-effect or weather-effect with a required sustain stage. Hit and skill effects play once. An animation field cannot change an effect stage's playback.",
   "Treat subject category and delivery form independently. For animated props, UI, and environment, keep the actual profile and production (e.g. crop, tree or chest) and set animation.playback to once or loop. For a continuous timeline use one clip per requested view, leave static state variants empty, and copy required animation.beats in exact order. Each beat describes a moment within the same clip, not a separate asset or output. Keep the subject's actual visual transitions and composition in description. Use the native character and effect clip routes for those profiles.",
   "Review each assigned brief and the project-wide requirements for explicitly animated deliveries, including when the same object would normally be static. If a tool check rejects a still or missing timeline, revise and resubmit the complete assigned inventory.",
   "Use dependsOn only for actual dependencies on other inventory assets. Ask about materially ambiguous details.",
@@ -46,17 +47,18 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
       const required = options?.scope ? byKey.get(asset.key) : intent.assets.length === 1
         ? animationRequirement(brief.prompt) : namedAnimationRequirement(brief.prompt, asset.name);
       if (!required) continue;
-      const hasClip = plansRequiredAnimation(asset, brief.locale);
+      const hasClip = plansRequiredAnimation(asset, brief.locale, required.playback);
       const missingTimeline = required.beats && ["prop", "environment", "ui"].includes(asset.profile) &&
         (asset.animation?.beats?.length !== required.beats.length ||
           required.beats.some((beat, position) => asset.animation?.beats?.[position] !== beat));
       if (hasClip && !missingTimeline) continue;
       affected++;
       ctx.addIssue({ code: "custom", path: ["assets", index, "animation"], message: "This deliverable requires a playable clip. " +
+        (required.playback ? "Required playback: " + required.playback + ". " : "") +
         (required.beats ? "Use one continuous animation and set animation.beats in this exact order: " + required.beats.join(" → ") + "." :
           "Use a matching animation route with at least one required clip.") });
     }
-    if (affected) observe("plan.animation_required", { affected, reason: "animation_requirement_mismatch", outcome: "retry" });
+    if (affected) observe("plan.animation_required", { affected, reason: "animation_requirement_mismatch", outcome: "blocked" });
   });
   return runPlanner({
     dataDir, execution, instruction: options?.scope ? planningInstructions + "\n" +

@@ -3,6 +3,7 @@ import { EffectStage, GrowthStage, ProductionState, PROJECT_VARIANT_LIMIT, Seaso
 import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
+import { clipPlayback } from "./animation-playback";
 import { compileEffectVariants, defaultEffectLook, effectProduction } from "./effect-profiles";
 import { expandMapIntent } from "./farm-components";
 
@@ -89,8 +90,14 @@ function variantForm(asset: AssetRequest, variant: AssetSpec["variant"]): AssetS
   return assetProfiles[asset.profile].form;
 }
 
-export function plansRequiredAnimation(asset: AssetRequest, locale: Locale) {
-  return variants(asset, locale).some(row => row.requirement === "required" && variantForm(asset, row.variant) === "clip");
+export function plansRequiredAnimation(asset: AssetRequest, locale: Locale, playback?: "loop" | "once") {
+  return variants(asset, locale).some(({ requirement, variant }) => {
+    if (requirement !== "required" || variantForm(asset, variant) !== "clip") return false;
+    if (!playback) return true;
+    if (asset.profile === "effect" && (!effectProduction(asset.production) || !variant.effectStage)) return false;
+    if (asset.production === "openbone" && !variant.playback) return false;
+    return clipPlayback({ profile: asset.profile, production: asset.production, variant, animation: genericAnimation(asset) }) === playback;
+  });
 }
 
 export function requiredVariantCount(asset: AssetRequest, locale: Locale) {

@@ -53,7 +53,7 @@ const enumFields: Record<string, Set<string>> = {
   format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip", "aseprite"]),
   preference: new Set(["auto", "pixelbolt", "aseprite"]),
   reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted",
-    "aseprite_executable_missing", "aseprite_unavailable", "aseprite_timeout", "aseprite_process_exited",
+    "animation_requirement_mismatch", "aseprite_executable_missing", "aseprite_unavailable", "aseprite_timeout", "aseprite_process_exited",
     "aseprite_version_mismatch", "aseprite_operation_failed", "aseprite_probe_failed", "aseprite_temp_cleanup_failed",
     "aseprite_review_no_edits", "aseprite_review_invalid_patch", "aseprite_review_invalid_render", "aseprite_review_no_change"]),
   code: errors,
