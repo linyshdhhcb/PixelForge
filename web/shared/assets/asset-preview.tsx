@@ -28,6 +28,11 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
   const viewport = useRef<HTMLDivElement>(null);
   const [previewSize, setPreviewSize] = useState(192);
   const [zoom, setZoom] = useState("fit");
+  const [background, setBackground] = useState<"checker" | "light" | "dark">("checker");
+  const [speed, setSpeed] = useState(1);
+  const [repeat, setRepeat] = useState<boolean>();
+  const looping = repeat ?? (preview?.playback !== "once");
+  const strip = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!studio || !viewport.current) return;
@@ -38,6 +43,8 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
     return () => observer.disconnect();
   }, [studio, maxPreviewSize]);
   const frame = preview?.frames[index];
+  const animationLength = preview?.kind === "animation" ? preview.frames.length : 0;
+  const duration = frame?.durationMs ?? 100;
   const last = index === (preview?.frames.length ?? 0) - 1;
   const total = preview?.frames.reduce((ms, item) => ms + (item.durationMs ?? 100), 0);
   const currentStage = preview?.stages?.findLast(stage => index >= stage.firstFrame);
@@ -51,13 +58,25 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
   }
 
   useEffect(() => {
-    if (!playing || preview?.kind !== "animation" || !frame) return;
+    if (!playing || animationLength < 2 || index >= animationLength) return;
     const next = window.setTimeout(() => {
-      if (last && preview.playback === "once") setPlaying(false);
-      else setIndex(current => (current + 1) % preview.frames.length);
-    }, frame.durationMs ?? 100);
+      if (last && !looping) setPlaying(false);
+      else setIndex(current => (current + 1) % animationLength);
+    }, duration / speed);
     return () => window.clearTimeout(next);
-  }, [frame, last, playing, preview]);
+  }, [animationLength, index, duration, last, playing, looping, speed]);
+
+  useEffect(() => {
+    const row = strip.current;
+    const button = row?.children[index];
+    if (!row || !button) return;
+    // Keep the playhead visible without moving the page or a parent inspector.
+    const bounds = row.getBoundingClientRect();
+    const active = button.getBoundingClientRect();
+    if (active.left < bounds.left + 3 || active.right > bounds.right - 3) {
+      row.scrollLeft += active.left - bounds.left - (row.clientWidth - active.width) / 2;
+    }
+  }, [index, preview?.frames.length]);
 
   const [x, y, w, h] = frame?.rect ?? [0, 0, image.width, image.height];
   const crop = !!frame && (preview?.kind !== "tiles" || tiled);
@@ -76,24 +95,33 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
       style={{ width: image.width * scale, height: "auto" }} />
       : <img alt={image.title} src={src} width={192} height={192} onError={onImageError} />}
   </div>;
-  const canvas = studio ? <div className="pf-detail-preview-surface">
-    <label className="pf-detail-zoom"><StudioIcon name="search" /><span className="pf-detail-sr">{studio.zoom}</span>
-      <select value={zoom} onChange={event => setZoom(event.target.value)}>
-        <option value="fit">{studio.fit}</option>
-        {[1, 2, 4, 8].map(value => <option key={value} value={value}>{value * 100}%</option>)}
-      </select>
-    </label>
-    <div className="pf-detail-preview-viewport" ref={viewport}>{artwork}</div>
-    {overlaySteps && <>
-      <button className="pw-frame-step pw-frame-step-previous" type="button" aria-label={t.previousFrame}
-        disabled={index === 0} onClick={() => seek(index - 1)}>
-        <StudioIcon name="chevron-right" />
-      </button>
-      <button className="pw-frame-step pw-frame-step-next" type="button" aria-label={t.nextFrame}
-        disabled={last} onClick={() => seek(index + 1)}>
-        <StudioIcon name="chevron-right" />
-      </button>
-    </>}
+  const canvas = studio ? <div className="pf-detail-preview-surface" data-backdrop={background}>
+    <div className="pf-preview-toolbar">
+      <div className="pf-preview-background" role="group" aria-label={t.backdrop}>
+        {(["checker", "light", "dark"] as const).map(choice => <button type="button" key={choice}
+          data-swatch={choice} title={t[choice]} aria-label={t[choice]} aria-pressed={background === choice}
+          onClick={() => setBackground(choice)} />)}
+      </div>
+      <label className="pf-detail-zoom"><StudioIcon name="search" /><span className="pf-detail-sr">{studio.zoom}</span>
+        <select value={zoom} onChange={event => setZoom(event.target.value)}>
+          <option value="fit">{studio.fit}</option>
+          {[1, 2, 4, 8].map(value => <option key={value} value={value}>{value * 100}%</option>)}
+        </select>
+      </label>
+    </div>
+    <div className="pf-preview-stage">
+      <div className="pf-detail-preview-viewport" ref={viewport}>{artwork}</div>
+      {overlaySteps && <>
+        <button className="pw-frame-step pw-frame-step-previous" type="button" aria-label={t.previousFrame}
+          disabled={index === 0} onClick={() => seek(index - 1)}>
+          <StudioIcon name="chevron-right" />
+        </button>
+        <button className="pw-frame-step pw-frame-step-next" type="button" aria-label={t.nextFrame}
+          disabled={last} onClick={() => seek(index + 1)}>
+          <StudioIcon name="chevron-right" />
+        </button>
+      </>}
+    </div>
   </div> : artwork;
 
   if (!preview || !frame) return canvas;
@@ -124,11 +152,19 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
         <div className="preview-tools animation-timing">
           <button className="outline" type="button" disabled={preview.frames.length < 2}
             onClick={() => {
-              if (!playing && last && preview.playback === "once") setIndex(0);
+              if (!playing && last) setIndex(0);
               setPlaying(value => !value);
             }}>
             {playing ? t.pause : t.play}
           </button>
+          {preview.frames.length > 1 && <>
+            <select className="pf-preview-speed" aria-label={t.speed} title={t.speed} value={speed}
+              onChange={event => setSpeed(Number(event.target.value))}>
+              {[0.25, 0.5, 1, 2].map(value => <option key={value} value={value}>{value}×</option>)}
+            </select>
+            <button type="button" className="outline pf-preview-loop" aria-pressed={looping}
+              title={t.previewOnly} onClick={() => setRepeat(!looping)}>{t.repeatPreview}</button>
+          </>}
           <span className="metrics" data-frame={frame.name} aria-live="off">
             {currentStage && `${t.phases[currentStage.stage]} · `}
             {t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
@@ -138,11 +174,20 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
             onChange={event => seek(Number(event.target.value))} />}
         </div>
       )}
-      {studio && preview.kind === "animation" && preview.frames.length > 1 && <div className="pf-detail-frames" role="group" aria-label={studio.animationFrames}>
+      {studio && preview.kind === "animation" && preview.frames.length > 1 && <div ref={strip} className="pf-detail-frames" role="group" aria-label={studio.animationFrames}>
         {preview.frames.map((item, number) => {
           const [left, top, width, height] = item.rect;
           const size = 32 / Math.max(width, height);
           return <button type="button" className="outline" aria-pressed={number === index} key={number}
+            tabIndex={number === index ? 0 : -1} onKeyDown={event => {
+              const target = event.key === "ArrowLeft" ? Math.max(0, number - 1) :
+                event.key === "ArrowRight" ? Math.min(preview.frames.length - 1, number + 1) :
+                event.key === "Home" ? 0 : event.key === "End" ? preview.frames.length - 1 : null;
+              if (target == null) return;
+              event.preventDefault();
+              seek(target);
+              (strip.current?.children[target] as HTMLButtonElement | undefined)?.focus({ preventScroll: true });
+            }}
             aria-label={`${t.frame} ${number + 1}`} onClick={() => seek(number)}>
             <span aria-hidden="true" style={{ width: width * size, height: height * size }}>
               <img alt="" src={src} loading="lazy" style={{ width: image.width * size, height: image.height * size,

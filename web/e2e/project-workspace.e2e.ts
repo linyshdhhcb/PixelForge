@@ -201,6 +201,23 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   await page.getByRole("button", { name: "帧 25", exact: true }).click();
   await expect(frame).toHaveAttribute("aria-valuetext", "25 / 25");
   await expect(next).toBeDisabled();
+  await expect.poll(() => page.locator(".pf-detail-frames").evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "帧 25", exact: true }).press("Home");
+  await expect(frame).toHaveAttribute("aria-valuetext", "1 / 25");
+  await canvas.getByRole("button", { name: "浅色背景" }).click();
+  await expect(canvas.locator(".pf-detail-preview-viewport")).toHaveCSS("background-color", "rgb(244, 246, 252)");
+  await canvas.getByRole("button", { name: "深色背景" }).click();
+  await expect(canvas.locator(".pf-detail-preview-viewport")).toHaveCSS("background-color", "rgb(9, 13, 22)");
+  await page.getByRole("combobox", { name: "预览速度" }).selectOption("2");
+  const toggle = page.getByRole("button", { name: "循环预览" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await page.getByRole("button", { name: "播放动画" }).click();
+  await expect.poll(() => page.locator(".pf-detail-frames").evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(() => page.locator(".pf-detail-frames").evaluate(el => el.scrollLeft), { intervals: [40] }).toBe(0);
+  await page.getByRole("button", { name: "暂停动画" }).click();
+  await expect(page.locator(".animation-timing")).toContainText("单次");
+
 
   await page.goto(root + "/delivery");
   const samples = page.locator(".pw-package-variant");

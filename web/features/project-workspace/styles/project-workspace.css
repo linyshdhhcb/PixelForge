@@ -339,6 +339,7 @@
   display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
   border: 0; border-radius: 8px; background: transparent; color: #fff;
 }
+.pf-detail-preview-surface[data-backdrop="light"] .pw-frame-step { color: #10192a; }
 .pw-frame-step-previous { inset-inline-start: 8px; }
 .pw-frame-step-next { inset-inline-end: 8px; }
 .pw-frame-step .pf-icon { width: 28px; height: 28px; opacity: .58; filter: drop-shadow(0 1px 2px #111827); }

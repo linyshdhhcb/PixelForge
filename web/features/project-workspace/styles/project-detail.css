@@ -139,13 +139,34 @@
 .pf-quality-media, .pf-detail-preview-surface, .pf-detail-empty-preview { border: 1px solid var(--detail-border); border-radius: 8px; background: #161e30 url("/icons/studio-checker.svg"); }
 .pf-quality-media { display: grid; place-items: center; min-height: 134px; padding: 9px; }
 .pf-quality-media img { width: 100%; height: 128px; object-fit: contain; image-rendering: pixelated; }
-.pf-detail-preview-surface { position: relative; }
-.pf-detail-preview-viewport { display: grid; overflow: auto; align-items: center; min-height: 328px; padding: 45px 0 12px; }
+.pf-detail-preview-surface { position: relative; overflow: clip; min-width: 0; }
+.pf-preview-stage { position: relative; min-width: 0; }
+.pf-detail-preview-viewport { display: grid; overflow: auto; align-items: center; min-height: 328px; padding: 10px 0; }
+.pf-preview-toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px; padding: 3px 7px; background: #131d30; border-bottom: 1px solid #334360; }
+.pf-preview-background { display: flex; gap: 1px; }
+.pf-studio .pf-preview-background button { display: grid; place-items: center; min-width: 36px; min-height: 38px; padding: 0; background: transparent; border: 0; border-radius: 7px; }
+.pf-preview-background button::before { content: ""; width: 21px; height: 21px; border-radius: 5px; border: 1px solid #8595b2; }
+.pf-preview-background button[aria-pressed="true"]::before { outline: 2px solid #66f3dd; outline-offset: 2px; }
+.pf-preview-background [data-swatch="checker"]::before { background: repeating-conic-gradient(#96a4ba 0 25%, #34405a 0 50%) 0 / 10px 10px; }
+[data-backdrop="checker"] .pf-detail-preview-viewport { background: #161e30 url("/icons/studio-checker.svg"); }
+.pf-preview-background [data-swatch="light"]::before, [data-backdrop="light"] .pf-detail-preview-viewport { background: #f4f6fc; }
+.pf-preview-background [data-swatch="dark"]::before, [data-backdrop="dark"] .pf-detail-preview-viewport { background: #090d16; }
+.pf-studio .animation-timing .pf-preview-speed { width: auto; min-width: 68px; padding-inline: 7px; }
+.pf-studio .animation-timing .outline, .pf-studio .animation-timing .pf-preview-speed { padding-inline: 8px; font-size: .875rem; min-height: 44px; }
+.pf-studio .pf-preview-toolbar .pf-detail-zoom select, .pf-studio .animation-timing .pf-preview-speed { background-color: #141e30; }
+.pf-studio .pf-preview-toolbar .pf-detail-zoom select { border: 0; }
+.pf-studio .pf-preview-background button:focus-visible { outline: 2px solid #e5f7ff; outline-offset: -2px; }
+.pf-studio .animation-timing .pf-preview-loop[aria-pressed="true"] { color: #84ffe6; background: #173d43; border-color: #58caba; }
+.pf-studio .animation-timing .metrics { flex-basis: 100%; text-align: center; }
+.pf-studio .animation-timing .pw-frame-scrubber { flex-basis: 100%; }
+@media (pointer: coarse) {
+  .pf-studio .pf-preview-background button, .pf-studio .pf-preview-toolbar .pf-detail-zoom select { min-height: 44px; min-width: 44px; }
+}
 .pf-detail-preview-viewport .transparency { min-width: max-content; }
 .pf-detail-preview-viewport .transparency > img { max-width: none; }
-.pf-detail-zoom { position: absolute; z-index: 1; inset-block-start: 8px; inset-inline-end: 8px; display: flex; align-items: center; gap: 5px; padding-inline-start: 6px; background: var(--ground); border: 1px solid var(--detail-border); border-radius: 6px; }
+.pf-detail-zoom { display: flex; align-items: center; gap: 5px; padding-inline-start: 6px; background: var(--ground); border: 1px solid var(--detail-border); border-radius: 6px; }
 .pf-project-detail .pf-detail-zoom select { min-height: 35px; width: auto; border: 0; font-size: var(--pf-type-small); }
-.pf-detail-frames { display: flex; gap: 7px; overflow-x: auto; padding: 3px; }
+.pf-detail-frames { display: flex; gap: 7px; overflow-x: auto; padding: 3px; scroll-behavior: auto; }
 .pf-detail-frames button { flex: none; width: 48px; min-height: 46px; }
 .pf-detail-frames button > span { position: relative; display: block; overflow: hidden; margin: auto; }
 .pf-detail-frames img { position: absolute; max-width: none; image-rendering: pixelated; }

@@ -146,7 +146,7 @@
 .pf-library-revisions, .pf-library-revision { display: grid; min-width: 0; gap: 8px; align-content: start; }
 .pf-library-revisions[data-comparing="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pf-library-revision h3 { font-size: var(--pf-type-small); color: var(--muted); }
-.pf-library .pf-detail-preview-viewport { min-height: clamp(215px, 18.5vw, 258px); padding-block: 30px 8px; }
+.pf-library .pf-detail-preview-viewport { min-height: clamp(215px, 18.5vw, 258px); padding-block: 8px; }
 .pf-library-revisions[data-comparing="true"] .pf-detail-preview-viewport { min-height: 173px; }
 .pf-library .pf-detail-zoom { display: flex; }
 .pf-library .pf-detail-zoom select { width: auto; min-height: 31px; padding-block: 3px; border: 0; }
