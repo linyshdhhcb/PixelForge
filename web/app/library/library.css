@@ -174,6 +174,11 @@
 .pf-library-disclosure p { color: var(--muted); font-size: var(--pf-type-small); }
 .pf-library-disclosure pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 270px; overflow: auto; }
 .pf-library-disclosure ul { padding-inline-start: 18px; }
+.pf-library-dependencies ul { padding: 0; list-style: none; }
+.pf-library-dependencies li + li { border-top: 1px solid var(--border); }
+.pf-library-dependencies a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: var(--accent); overflow-wrap: anywhere; }
+.pf-library-dependencies a .pf-icon { width: 16px; height: 16px; flex: none; }
+.pf-library-dependencies a:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .pf-library-disclosure .pf-library-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
 .pf-library-tag-form { align-items: end; }
 .pf-library-tag-form > label { flex: 1 1 105px; }

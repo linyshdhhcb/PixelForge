@@ -70,7 +70,13 @@ test("Khronos Fox 通过真实 API 和 Worker 导入、播放并下载", async (
   expect(sha256).toBe(run.job.result.output.sha256);
   await page.getByRole("link", { name: "查看资产修订" }).click();
   await expect(page.getByRole("heading", { name: `Fox · ${name} · E` })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Fox · Rig/ })).toBeVisible();
+  const rig = page.locator("#asset-detail").getByRole("link", { name: /Fox · Rig/ });
+  await expect(rig).toBeVisible();
+  const rigUrl = new URL((await rig.getAttribute("href"))!, page.url());
+  expect(rigUrl.searchParams.get("revision")).toMatch(/^rev_/);
+  await rig.click();
+  await expect(page).toHaveURL(rigUrl.href);
+  await expect(page.getByRole("heading", { name: "Fox · Rig", exact: true })).toBeVisible();
   await writeFile(path.join(proofDir, "evidence.json"), JSON.stringify({
     testProject: info.project.name, source: delivery.source, clip: name, atlas: png.filename, animationData: json.filename,
     frameCount: frames.length, distinctFrames: new Set(frameHashes).size, sha256, jobId,

@@ -175,12 +175,13 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         {selected.status === "approved" && selected.id !== data.asset.approvedRevisionId &&
           <button type="button" className="outline" disabled={saving} onClick={() => void review("promote")}>{t.promote}</button>}
         {reviewError && <p role="alert">{t.reviewFailed}</p>}
-        <details className="pf-library-disclosure">
+        <details key={selected.id} className="pf-library-disclosure pf-library-dependencies"
+          open={dependencies.length > 0 && dependencies.length <= 2}>
           <summary><Icon name="link" />{t.dependencies}{dependencies.length > 0 && <span>{dependencies.length}</span>}</summary>
           {dependencies.length ? <ul>
             {dependencies.map((ref, index) => <li key={ref.revisionId + index}>
               <Link href={"/library?" + new URLSearchParams({ project: projectId, asset: ref.assetId, revision: ref.revisionId })}>
-                {ref.assetName} · #{ref.number}
+                <span>{ref.assetName} · #{ref.number}</span><Icon name="chevron-right" />
               </Link>
             </li>)}
           </ul> : <p>{t.noDependencies}</p>}
