@@ -12,23 +12,39 @@ import { copy } from "../../../shared/copy/prop-copy";
 import { studioCopy } from "../../../shared/copy/studio-copy";
 import { api, post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
+import { CreationPlan } from "../creation/creation-plan";
+import { CreationProgress } from "../creation/creation-progress";
+import { AgentWorkbench } from "../agent/agent-workbench";
 import { ReleaseInventory } from "./release-inventory";
 import { useProjectWorkspace } from "../project-shell";
 import { artwork, Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, Thumb, useProjectQuery, useRemote } from "../workspace-ui";
 
 type Source = { planId: string; plan: PlanIR };
 type SourceInfo = { id: string; createdAt: string; styleRevisionId: string; prompt: string | null };
-type Preview = { id: string; digest: string; state: string; snapshot: {
+export type Preview = { id: string; digest: string; state: string; snapshot: {
+  selections?: { planId: string; slotIds: string[] }[];
   logical: { id: string; slot: PlanSlot; automatic: boolean }[]; chunks: unknown[]; estimatedModelRuns?: number; reservedModelRuns: number; reservedBytes: number;
 } };
 type Mode = "asset" | "unit" | "domain" | "project";
 
 export function AssetScope() {
-  const { t, base, summary, projectId, locale, date, refresh, localTools } = useProjectWorkspace();
+  const { projectId, localTools, summary } = useProjectWorkspace();
+  const { query } = useProjectQuery();
+  const creationId = query.get("creationId");
+  if (creationId) return <CreationProgress key={creationId} id={creationId} />;
+  if (query.get("view") === "inventory") return <>
+    <AgentWorkbench />
+    {localTools && <ReleaseInventory key={projectId} brief={summary?.projectBrief ?? ""} />}
+  </>;
+  return <PlanScope />;
+}
+
+function PlanScope() {
+  const { t, base, summary, projectId, locale, date, refresh, localTools, creation } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
   const router = useRouter();
   const selectedPlan = query.get("planId");
-  const { data: sourceResponse } = useRemote<{ plan: PlanIR }>(selectedPlan ? `${base}/generation/asset-plans/${selectedPlan}` : null);
+  const { data: sourceResponse } = useRemote<{ plan: PlanIR; prompt?: string }>(selectedPlan ? `${base}/generation/asset-plans/${selectedPlan}` : null);
   const [sources, setSources] = useState<Source[]>([]);
   const [mode, setMode] = useState<Mode>("unit");
   const [form, setForm] = useState("all");
@@ -47,14 +63,14 @@ export function AssetScope() {
   const automaticDraft = selectedPlan ? undefined : planning?.state === "completed" && planning.planId !== summary?.latest?.planId
     ? planning.draftBatchId : summary?.draftBatchId;
   const storedDraft = query.get("draftId") ?? (automaticDraft !== ignoredDraft ? automaticDraft : undefined);
-  const { data: available } = useRemote<{ plans: SourceInfo[] }>(base + "/generation/plans", planning?.state === "completed" ? 1 : 0);
-  const { data: savedPreview } = useRemote<Preview>(storedDraft ? `${base}/generation/batches/${storedDraft}/preview` : null);
+  const { data: available } = useRemote<{ plans: SourceInfo[] }>(creation ? null : base + "/generation/plans", planning?.state === "completed" ? 1 : 0);
+  const { data: savedPreview, error: draftError } = useRemote<Preview>(storedDraft && !currentPreview ? `${base}/generation/batches/${storedDraft}/preview` : null);
   const preview = currentPreview ?? savedPreview;
   const main = selectedPlan ? sourceResponse && { planId: selectedPlan, plan: sourceResponse.plan } : summary?.latest ?? summary?.plan;
   const all = main ? [main, ...(mode === "project" ? sources.filter(source => source.planId !== main.planId) : [])] : [];
   const prop = copy[locale];
   const strings = studioCopy[locale];
-  const brief = summary?.latest?.prompt ?? "";
+  const brief = sourceResponse?.prompt ?? summary?.latest?.prompt ?? "";
   const [imageMode, setImageMode] = useState(false);
 
   async function saveEngine(event: FormEvent<HTMLFormElement>) {
@@ -82,6 +98,8 @@ export function AssetScope() {
   }, [planning, summary?.latest?.planId, refresh]);
 
   function selected(source: Source) {
+    const restored = preview?.snapshot.selections?.find(item => item.planId === source.planId);
+    if (restored) return new Set(restored.slotIds);
     return selection[source.planId] ?? new Set(source.plan.slots.filter(slot => isRunnable(slot) && slot.requirement === "required").map(slot => slot.id));
   }
 
@@ -131,6 +149,7 @@ export function AssetScope() {
 
   function preflight(event: FormEvent) {
     event.preventDefault();
+    if (busy || !total || (creation && preview)) return;
     void perform(async () => {
       const result = await post<Preview>(base + "/generation/batches", {
         selections: all.map(source => ({ planId: source.planId, digest: source.plan.digest, slotIds: [...selected(source)] }))
@@ -143,12 +162,37 @@ export function AssetScope() {
   }
 
   function confirm() {
-    if (!preview) return;
+    if (!preview || busy) return;
     void perform(async () => {
       await post(base + "/generation/batches/" + preview.id + "/confirm", { digest: preview.digest });
       refresh();
-      router.push(projectLink(projectId, "production", new URLSearchParams({ batchId: preview.id })));
+      router.push(projectLink(projectId, "production", new URLSearchParams({ batchId: preview.id, ...(creation && { view: "canvas" }) })));
     });
+  }
+
+  const engineControls = localTools && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine || !summary}>
+      <PixelEngineSelect className="pw-field" value={summary ? engineDraft ?? enginePreference : undefined} disabled={savingEngine || !summary}
+        onChange={value => { setEngineDraft(value); setEngineStatus(undefined); }} />
+      <button className="outline" type="submit" disabled={!summary || savingEngine || engineDraft === undefined || engineDraft === enginePreference}>
+        {savingEngine ? t("正在保存…", "Saving…") : t("保存引擎偏好", "Save engine preference")}</button>
+      {engineStatus === "saved" && <span role="status">{t("已保存，下一份计划生效。", "Saved for the next plan.")}</span>}
+      {engineStatus === "failed" && <span role="alert">{t("保存失败，请核对当前选择后重试。", "Save failed. Check the current choice and retry.")}</span>}
+      {summary && !creation && !releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
+        onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "agent",
+          ...(summary.latest?.planId && { previousPlanId: summary.latest.planId }) })}>
+        {t("用新引擎重新规划", "Replan with saved engine")}</button>}
+    </form>;
+  if (creation && !releaseScope) {
+    return <CreationPlan plan={main?.plan} planId={main?.planId} brief={brief}
+      selected={main ? selected(main) : new Set()} toggle={(id, checked) => main && select(main, [id], checked)}
+      loadingDraft={Boolean(storedDraft && !preview && !draftError)}
+      preflight={preflight} confirm={confirm} preview={preview} busy={busy || savingEngine} problem={problem || draftError || ""}
+      engineChanged={engineDraft !== undefined && engineDraft !== enginePreference}
+      engineControls={engineControls} onReplan={() => {
+        clearPreview();
+        setProblem("");
+        setSelection({});
+      }} />;
   }
 
   return <>
@@ -156,18 +200,7 @@ export function AssetScope() {
       <Link className="outline" href={"/?project=" + encodeURIComponent(projectId) + "#create"}><Icon name="edit" />{t("在首页修改需求", "Edit brief on home")}</Link>
     }>{releaseScope ? t("在这里跟踪整份清单的后台规划、生成和质检进度。", "Track background planning, generation, and quality checks for the full inventory.")
       : t("查看 Agent 拆解的素材、方向和动作。需要启动新批次时，在此调整并预检范围。", "See the assets, directions, and actions planned by the Agent. Adjust and validate the scope to start a new batch.")}</PageHeading>
-    {localTools && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine || !summary}>
-      <PixelEngineSelect className="pw-field" value={summary ? engineDraft ?? enginePreference : undefined} disabled={savingEngine || !summary}
-        onChange={value => { setEngineDraft(value); setEngineStatus(undefined); }} />
-      <button className="outline" type="submit" disabled={!summary || savingEngine || engineDraft === undefined || engineDraft === enginePreference}>
-        {savingEngine ? t("正在保存…", "Saving…") : t("保存引擎偏好", "Save engine preference")}</button>
-      {engineStatus === "saved" && <span role="status">{t("已保存，下一份计划生效。", "Saved for the next plan.")}</span>}
-      {engineStatus === "failed" && <span role="alert">{t("保存失败，请核对当前选择后重试。", "Save failed. Check the current choice and retry.")}</span>}
-      {summary && !releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
-        onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "agent",
-          ...(summary.latest?.planId && { previousPlanId: summary.latest.planId }) })}>
-        {t("用新引擎重新规划", "Replan with saved engine")}</button>}
-    </form>}
+    {engineControls}
     {localTools && <ReleaseInventory key={projectId} brief={brief} onInventory={setInventoryProject} />}
     {releaseScope ? null : planning?.state === "pending" ? <Panel title={prop.confirm} icon="layers"><p role="status">{strings.planningAssets}</p></Panel>
       : planning?.state === "failed" ? <Panel title={prop.confirm} icon="alert"><p role="alert">{prop[planning.error]}</p>

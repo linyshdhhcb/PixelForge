@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
 import { api } from "../../shared/api-client";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -11,15 +11,17 @@ export function pixelEngineName(id: string) {
 
 export function useAsepriteAvailability(enabled = true) {
   const [available, setAvailable] = useState<boolean>();
+  const probe = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    void api<{ aseprite: { available: boolean } }>("/api/v1/generation/pixel-engines", { signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) setAvailable(result.aseprite.available);
-    }).catch(() => { if (!controller.signal.aborted) setAvailable(false); });
-    return () => controller.abort();
+    const pending = api<{ aseprite: { available: boolean } }>("/api/v1/generation/pixel-engines", { signal: controller.signal })
+      .then(result => result.aseprite.available, () => false);
+    probe.current = pending;
+    void pending.then(value => { if (!controller.signal.aborted) setAvailable(value); });
+    return () => { controller.abort(); probe.current = null; };
   }, [enabled]);
-  return available;
+  return { available, whenReady: () => probe.current ?? Promise.resolve(false) };
 }
 
 export function PixelEngineSelect({ value, onChange, className, disabled = false }: {
@@ -30,7 +32,7 @@ export function PixelEngineSelect({ value, onChange, className, disabled = false
 }) {
   const { locale } = useWorkspace();
   const zh = locale === "zh-CN";
-  const available = useAsepriteAvailability();
+  const { available } = useAsepriteAvailability();
   return <label className={className}>
     {zh ? "像素引擎" : "Pixel engine"}
     <select name="pixelEnginePreference" value={value ?? ""} disabled={disabled || value === undefined}

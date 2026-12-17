@@ -8,7 +8,7 @@ import { post } from "../../../shared/api-client";
 import { useProjectWorkspace } from "../project-shell";
 import { errorCode, useRemote } from "../workspace-ui";
 
-export function ReleaseInventory({ brief, onInventory }: { brief: string; onInventory: (projectId: string) => void }) {
+export function ReleaseInventory({ brief, onInventory }: { brief: string; onInventory?: (projectId: string) => void }) {
   const { t, base, projectId, locale } = useProjectWorkspace();
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDetailsElement>(null);
@@ -25,7 +25,7 @@ export function ReleaseInventory({ brief, onInventory }: { brief: string; onInve
   useEffect(() => {
     if (!hasInventory || openedInventory.current) return;
     openedInventory.current = true;
-    onInventory(projectId);
+    onInventory?.(projectId);
     if (panel.current && !panel.current.open) panel.current.open = true;
   }, [hasInventory, onInventory, projectId]);
   const group = data?.groups.find(row => row.number === number);

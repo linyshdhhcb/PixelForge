@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { projectLink } from "../projects/project-workspace-links";
 import type { RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
 import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
 import { useRouter } from "next/navigation";
@@ -12,6 +11,7 @@ import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
 import { useAsepriteAvailability } from "../projects/pixel-engine-select";
 import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
+import { creationLink, rememberSubmission } from "../projects/automatic-creation";
 import { startProjectPlanning } from "../projects/project-planning";
 import { copy as propCopy } from "../../shared/copy/prop-copy";
 import { ApiError, api, post } from "../../shared/api-client";
@@ -55,12 +55,13 @@ export function HomeDashboard() {
   const [notice, setNotice] = useState(false);
   const [briefTarget, setBriefTarget] = useState<BriefTarget | null>(null);
   const [requestedProject, setRequestedProject] = useState<string | null>(null);
-  const [briefLoading, setBriefLoading] = useState(false);
+  // The server cannot read the tab's draft. Enable input only after restoring it.
+  const [briefLoading, setBriefLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
   const [engineOverride, setEngineOverride] = useState<PixelEnginePreference>();
-  const asepriteAvailable = useAsepriteAvailability(localTools);
+  const { available: asepriteAvailable, whenReady } = useAsepriteAvailability(localTools);
   const [briefError, setBriefError] = useState("");
   const [counts, setCounts] = useState<{ expected: number; listed: number }>();
   const [displaced, setDisplaced] = useState<string | null>(null);
@@ -74,7 +75,6 @@ export function HomeDashboard() {
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
   const showPixelEngine = localTools && !briefTarget && production !== "image";
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
-  const submitBlocked = blocked || (showPixelEngine && pixelEngine === undefined);
   const submitLabel = briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
@@ -108,6 +108,7 @@ export function HomeDashboard() {
       });
     } else {
       setCustomPrompt(readNewBrief());
+      setBriefLoading(false);
     }
     return () => {
       controller.abort();
@@ -158,7 +159,7 @@ export function HomeDashboard() {
   }
 
   async function create(draftPrompt: string, theme?: Theme) {
-    if (submitBlocked || createRequest.current) return;
+    if (blocked || createRequest.current) return;
     if (!draftPrompt.trim()) {
       input.current?.focus();
       return;
@@ -172,24 +173,25 @@ export function HomeDashboard() {
     try {
       let project = briefTarget;
       let autoProduction: boolean | undefined;
+      let creationId: string | undefined;
       if (project) {
-        ({ autoProduction } = await post<{ autoProduction: boolean }>(
-          `/api/v1/projects/${project.id}/release/intake`, brief, undefined, controller.signal));
+        ({ autoProduction, creationId } = await post<{ autoProduction?: boolean; creationId?: string }>(
+          `/api/v1/projects/${project.id}/release/intake`, { ...brief, autoGenerate: true },
+          rememberSubmission(lastSubmission, { projectId: project.id, brief }), controller.signal));
       } else {
         const suggested = theme && t.cards[theme].prompt === draftPrompt ? t.cards[theme].name : undefined;
         const name = suggested ?? (draftPrompt.trim().split(/[。！？.!?\n]/, 1)[0]?.slice(0, 60) || "PixelForge");
-        const payload = { name, brief, ...(showPixelEngine && pixelEngine && pixelEngine !== "auto" && { pixelEnginePreference: pixelEngine }) };
-        const signature = JSON.stringify(payload);
-        if (lastSubmission.current?.payload !== signature) {
-          lastSubmission.current = { payload: signature, key: crypto.randomUUID() };
-        }
-        ({ project, autoProduction } = await post<{ project: Project; autoProduction?: boolean }>(
-          "/api/v1/projects/launch", payload, lastSubmission.current.key, controller.signal));
+        // Enter can precede the local engine probe. Await that same request, keeping the submitted prompt locked.
+        const engine = showPixelEngine ? pixelEngine ?? (await whenReady() ? "aseprite" : "auto") : "auto";
+        if (controller.signal.aborted) return;
+        const payload = { name, brief, autoGenerate: true, ...(engine !== "auto" && { pixelEnginePreference: engine }) };
+        ({ project, autoProduction, creationId } = await post<{ project: Project; autoProduction?: boolean; creationId?: string }>(
+          "/api/v1/projects/launch", payload, rememberSubmission(lastSubmission, payload), controller.signal));
       }
       if (controller.signal.aborted) return;
-      if (!autoProduction) startProjectPlanning(project.id, brief);
+      if (!autoProduction && !creationId) startProjectPlanning(project.id, brief);
       if (!briefTarget) saveNewBrief("");
-      router.push(projectLink(project.id, "scope") + (autoProduction ? "#release-inventory" : ""));
+      router.push(creationLink(project.id, { creationId, autoProduction }));
     } catch (error) {
       if (controller.signal.aborted) return;
       setBriefError(error instanceof Error ? error.message : "request");
@@ -244,7 +246,7 @@ export function HomeDashboard() {
                     // Some browsers report the final IME keydown with keyCode 229 after composition ends.
                     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                     event.preventDefault();
-                    if (!event.repeat && !submitBlocked && prompt.trim()) event.currentTarget.form?.requestSubmit();
+                    if (!event.repeat && !blocked && prompt.trim()) event.currentTarget.form?.requestSubmit();
                   }}
                   onChange={event => {
                     const value = event.target.value;
@@ -279,7 +281,7 @@ export function HomeDashboard() {
                     </span>}
                     <span title={submitting ? t.submitting : submitLabel}>
                       <button className="pf-brief-submit" type="submit" aria-label={submitLabel}
-                        data-submitting={submitting || undefined} disabled={submitBlocked || !prompt.trim()}>
+                        data-submitting={submitting || undefined} disabled={blocked || !prompt.trim()}>
                         {submitting ? <Icon name="loader" className="pf-brief-submit-loader" />
                           : <Icon name="arrow" className="pf-brief-send-arrow" />}
                       </button>
@@ -288,7 +290,7 @@ export function HomeDashboard() {
                 </div>
               </form>
               <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
-              {briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
+              {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
               {briefError && <p className="pf-brief-status" data-error role="alert">
                 {counts && (briefError === "coverage_incomplete" || briefError === "validation_failed") &&
                   (locale === "zh-CN" ? "要求 " + counts.expected + " 项，识别到 " + counts.listed + " 项。" :
