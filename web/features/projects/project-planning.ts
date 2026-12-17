@@ -9,7 +9,7 @@ type BriefInput = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "prod
 type PlanningError = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
 type Planning = { activityId: string } & (
   | { state: "pending" }
-  | { state: "completed"; planId: string; draftBatchId?: string }
+  | { state: "completed"; planId: string; draftBatchId?: string; previousPlanId?: string }
   | { state: "failed"; brief: BriefInput; error: PlanningError });
 
 export const planningActivityKey = (projectId: string) => `pixelforge.planning-activity.${projectId}`;
@@ -51,7 +51,7 @@ export function startProjectPlanning(projectId: string, brief: BriefInput) {
     .then(({ planId, draftBatchId }) => {
       if (attempts.get(projectId)?.activityId !== activityId) return;
       try { sessionStorage.removeItem(draftKey); } catch {}
-      update(projectId, { state: "completed", planId, draftBatchId, activityId });
+      update(projectId, { state: "completed", planId, draftBatchId, activityId, previousPlanId: brief.previousPlanId });
     }, failure => {
       if (attempts.get(projectId)?.activityId === activityId) update(projectId, { state: "failed", brief, error: planningError(failure), activityId });
     });

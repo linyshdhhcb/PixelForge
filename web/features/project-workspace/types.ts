@@ -21,6 +21,7 @@ export type WorkspaceSummary = {
     createdAt: string; updatedAt: string };
   latest: { planId: string; plan: PlanIR; model: string | null; prompt: string | null } | null;
   draftBatchId?: string;
+  creation?: { id: string; state: string };
   plan: { planId: string; plan: PlanIR; locale: string } | null;
   batch: Batch | null;
   batches: BatchRef[];

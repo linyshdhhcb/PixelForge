@@ -5,6 +5,7 @@ import { useSelectedLayoutSegment, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { projectLink, projectSections, type ProjectSection } from "../projects/project-workspace-links";
+import { useProjectPlanning } from "../projects/project-planning";
 import { api } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -19,6 +20,7 @@ const Scope = createContext<{
   summary: WorkspaceSummary | null;
   lastSummary: WorkspaceSummary | null;
   offline: boolean;
+  creation: boolean;
   refresh: () => void;
 } | null>(null);
 
@@ -42,6 +44,12 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const scopeKey = [batch, run, plan].join("/");
   const [record, setRecord] = useState<{ key: string; data: WorkspaceSummary } | null>(null);
   const summary = record?.key === scopeKey ? record.data : null;
+  const planning = useProjectPlanning(projectId);
+  const inventoryCanvas = section === "scope" && search.get("view") === "inventory";
+  const planningCanvas = section === "scope" && !search.has("details") && (
+    search.has("creationId") || search.get("view") === "canvas" ||
+    (!plan && !batch && !run && !summary?.projectInventory?.expected && (Boolean(planning) || Boolean(summary?.latest && !summary.batch))));
+  const creation = planningCanvas || inventoryCanvas || agentView || (section === "production" && search.get("view") === "canvas");
   const [problem, setProblem] = useState("");
   const [locationSlot, setLocationSlot] = useState<HTMLElement | null>(null);
   const [version, setVersion] = useState(0);
@@ -85,9 +93,9 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         setRecord({ key: scopeKey, data: result });
         setProblem("");
         const inventory = result.projectInventory;
-        const tracksProject = (section === "overview" || section === "production") && inventory?.autoRun &&
+        const tracksProject = (section === "overview" || section === "production" || inventoryCanvas) && inventory?.autoRun &&
           inventory.generated + inventory.blocked < inventory.expected;
-        if (result.running || tracksProject) poll = setTimeout(read, 2200);
+        if (result.running || tracksProject || ["queued", "running"].includes(result.creation?.state ?? "")) poll = setTimeout(read, 2200);
         else if (section === "review") poll = setTimeout(read, 15_000);
       } catch (error) {
         if (stop.signal.aborted) return;
@@ -97,7 +105,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     }
     void read();
     return () => { stop.abort(); clearTimeout(poll); };
-  }, [base, batch, run, plan, scopeKey, section, agentView, version]);
+  }, [base, batch, run, plan, scopeKey, section, agentView, inventoryCanvas, version]);
 
   const loaded = Boolean(summary);
   useEffect(() => {
@@ -108,6 +116,9 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
 
   function href(page: ProjectSection | "agent") {
     const query = new URLSearchParams();
+    if (page === "scope" && !batch && !plan && (planning || (summary?.latest && !summary.batch && !summary.projectInventory?.expected))) {
+      query.set("details", "1");
+    }
     if (batch) query.set("batchId", batch);
     if (run && page !== "scope" && page !== "style") query.set("runId", run);
     if (plan && (page === "scope" || page === "style" || page === "agent")) query.set("planId", plan);
@@ -121,27 +132,40 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     return projectLink(projectId, page, query);
   }
 
-  const switcher = <nav className="pw-view-switch" aria-label={zh ? "项目视图" : "Project view"}>
-    <Link href={href(returnSection)} aria-current={!agentView ? "page" : undefined}>
-      <Icon name="grid" />{zh ? "工作流" : "Workflow"}
-    </Link>
-    <Link href={href("agent")} aria-current={agentView ? "page" : undefined}>
+  const detailQuery = new URLSearchParams(search);
+  detailQuery.set("details", "1");
+  detailQuery.delete("view");
+  detailQuery.delete("creationId");
+  const canvasQuery = new URLSearchParams(search);
+  canvasQuery.delete("details");
+  const workLink = section === "scope" && search.has("details") && !plan && !batch && !run && summary?.latest &&
+    !summary.batch && !summary.projectInventory?.expected;
+  const switcher = <nav className="pw-view-switch pw-view-link" aria-label={zh ? "项目视图" : "Project view"}>
+    {creation ? <Link href={planningCanvas || inventoryCanvas ? projectLink(projectId, "scope", detailQuery) : href(returnSection)}>
+      <Icon name="grid" />{zh ? "工作流工具" : "Workflow tools"}
+    </Link> : <Link href={workLink ? projectLink(projectId, "scope", canvasQuery) : href("agent")}>
       <Icon name="sparkles" />{zh ? "Agent 工作台" : "Agent Workbench"}
-    </Link>
+    </Link>}
   </nav>;
-  return <Scope.Provider value={{ projectId, base, summary, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh }}>
-    <main className="pf-studio pf-project-workspace" data-section={section}>
+  return <Scope.Provider value={{ projectId, base, summary, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
+    <main className="pf-studio pf-project-workspace" data-section={section} data-creation={creation || undefined}>
       <a className="pf-detail-skip" href="#project-content">{zh ? "跳到项目内容" : "Skip to project content"}</a>
       {locationSlot && createPortal(<div className="pw-location-bar"><nav className="pw-crumb" aria-label={zh ? "当前位置" : "Breadcrumb"}>
         <Link href="/studio"><Icon name="folder" />{zh ? "项目" : "Projects"}</Link>
         <Icon name="chevron-right" /><span>{record?.data.project.name ?? (zh ? "项目工作区" : "Project workspace")}</span>
       </nav>{switcher}</div>, locationSlot)}
       <div className="pw-mobile-view">{switcher}</div>
-      {!agentView && <nav className="pw-tabs" aria-label={zh ? "项目导航" : "Project navigation"}>
+      {!creation && <nav className="pw-tabs" aria-label={zh ? "项目导航" : "Project navigation"}>
         {projectSections.map(([page, chinese, english, icon]) => <Link key={page} href={href(page)}
           aria-current={page === section ? "page" : undefined}><Icon name={icon} />{zh ? chinese : english}</Link>)}
       </nav>}
       <div id="project-content" tabIndex={-1} className="pw-content">
+        {summary?.creation && !search.has("creationId") &&
+          <Link className="pw-notice" href={projectLink(projectId, "scope", new URLSearchParams({ creationId: summary.creation.id }))}>
+            <Icon name="sparkles" />{["queued", "running"].includes(summary.creation.state)
+              ? (zh ? "Agent 正在规划，查看进度" : "Agent is planning · View progress")
+              : (zh ? "上次规划未完成，查看原因并重试" : "Planning stopped · Inspect and retry")}
+          </Link>}
         {problem && <p className="pw-notice" role="alert">{problem === "not_found" || problem === "http_404"
           ? (zh ? "找不到该项目或深链接记录。" : "This project or linked record could not be found.")
           : (zh ? "读取失败，正在尝试恢复连接。" : "Connection lost. Retrying…")}

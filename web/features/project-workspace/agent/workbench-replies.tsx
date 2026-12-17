@@ -7,7 +7,7 @@ import { planningActivityKey, useProjectPlanning } from "../../projects/project-
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { useProjectWorkspace } from "../project-shell";
 
-export function WorkbenchReplies() {
+export function WorkbenchReplies({ planningId }: { planningId?: string } = {}) {
   const { base, projectId, summary, t, date } = useProjectWorkspace();
   const search = useSearchParams();
   const planning = useProjectPlanning(projectId);
@@ -18,14 +18,14 @@ export function WorkbenchReplies() {
     ? summary.jobs.findLast(job => job.state === "running") ?? summary.jobs.at(-1) : summary?.jobs[0];
   const run = search.get("runId") ?? (!batch ? current?.id : undefined);
   const plan = search.get("planId") ?? (!batch && !run ? summary?.plan?.planId : undefined);
-  const activity = planning?.activityId ?? savedActivity;
+  const activity = planningId ?? planning?.activityId ?? savedActivity;
   const params = new URLSearchParams();
-  if (batch) params.set("batchId", batch);
-  if (run) params.set("runId", run);
-  if (plan) params.set("planId", plan);
+  if (batch && !planningId) params.set("batchId", batch);
+  if (run && !planningId) params.set("runId", run);
+  if (plan && !planningId) params.set("planId", plan);
   if (activity) params.set("planningActivityId", activity);
   const scope = params.toString();
-  if (planning?.state === "pending") params.set("planningPending", "1");
+  if (planningId || planning?.state === "pending") params.set("planningPending", "1");
   const url = scope ? `${base}/generation/workspace-reply-stream?${params}` : "";
   const replies = record?.scope === scope ? record.value.replies : [];
   const recent = replies.slice(-3);

@@ -6,6 +6,7 @@ import "../../../../shared/layout/studio.css";
 import "../../../../features/project-workspace/styles/project-detail.css";
 import "../../../../features/project-workspace/styles/project-workspace.css";
 import "../../../../features/project-workspace/agent/agent-workbench.css";
+import "../../../../features/project-workspace/creation/creation.css";
 
 export default async function ProjectLayout({ children, params }: {
   children: ReactNode;
