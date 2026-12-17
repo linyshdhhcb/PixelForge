@@ -18,6 +18,7 @@ const names = [
   "model.submission_rejected", "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.fallback_recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
+  "slot.correcting", "slot.corrected", "slot.reviewing", "slot.refining", "slot.refined", "slot.review_kept", "slot.review_unavailable", "slot.loop_adjusted",
   "aseprite.probe", "aseprite.cleanup_failed", "aseprite.visual_review", "aseprite.visual_patch",
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
   "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
@@ -39,6 +40,7 @@ const errors = new Set([
   "unsupported_media", "storage_full", "cancelled", "rate_limited", "invalid_log_filter", "method_not_allowed",
 ]);
 const enumFields: Record<string, Set<string>> = {
+  correction: new Set(["loop", "bounds", "points", "shapes", "timing", "motion", "truncated", "structure"]),
   failureKind: new Set(submissionFailures),
   drawingReason: new Set(drawingReasons),
   issueCode: new Set(["custom", "invalid_type", "invalid_union", "invalid_value", "invalid_format", "unrecognized_keys", "too_big", "too_small",
@@ -54,7 +56,7 @@ const enumFields: Record<string, Set<string>> = {
   preference: new Set(["auto", "pixelbolt", "aseprite"]),
   reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted",
     "planning_incomplete", "capability_unavailable", "unsupported_size", "unsupported_dimensions", "style_conflict", "dependency_unavailable",
-    "missing_animation", "unexpected_animation", "incorrect_animation_frame_count", "incorrect_playback", "invalid_frame_time",
+    "missing_animation", "unexpected_animation", "incorrect_animation_frame_count", "incorrect_playback", "invalid_frame_time", "loop_seam_jump",
     "frame_outside_canvas", "invalid_frame_size", "invalid_raster_size", "invalid_editable_source", "missing_editable_source", "invalid_stored_delivery",
     "animation_requirement_mismatch", "incompatible_delivery", "aseprite_executable_missing", "aseprite_unavailable", "aseprite_timeout", "aseprite_process_exited",
     "aseprite_version_mismatch", "aseprite_operation_failed", "aseprite_probe_failed", "aseprite_temp_cleanup_failed",

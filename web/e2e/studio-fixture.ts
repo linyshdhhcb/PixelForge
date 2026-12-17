@@ -116,7 +116,8 @@ export async function mockStudioApi(page: Page, automatic?: { ready: boolean }) 
       prompt = request.postDataJSON().prompt;
       return route.fulfill({ status: 201, json: { planId } });
     }
-    if (path.endsWith("/generation/workspace-summary") && method === "GET") {
+    const activity = path === createdUrl + "/generation/workspace-activity";
+    if ((activity || path.endsWith("/generation/workspace-summary")) && method === "GET") {
       const projectId = path.split("/")[4];
       const project = projects.find(item => item.id === projectId) ??
         { ...recentProject, id: projectId, name: projectId };
@@ -137,6 +138,7 @@ export async function mockStudioApi(page: Page, automatic?: { ready: boolean }) 
         }), running: active && Boolean(latest), totals,
         groups: selected.length ? [{ ...totals, id: "prop", fileIds: done ? ["file_closed", "file_open"] : [] }] : [],
         next: done ? "delivery" : active ? "production" : "scope" });
+      if (activity) return route.fulfill({ contentType: "text/event-stream", body: "retry: 250\ndata: " + JSON.stringify(report) + "\n\n" });
       return route.fulfill({ json: report });
     }
     if (path.endsWith("/release/intake") && method === "POST") return route.fulfill({ json: { autoProduction: false } });

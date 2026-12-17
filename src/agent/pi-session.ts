@@ -11,8 +11,8 @@ import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
 import { elapsedMs, measure, observe } from "@/server/observability";
-import { submissionIssue, type SubmissionIssue, type SubmissionFailure } from "@/contracts/submission-diagnostics";
-import { modelReplyRecorder } from "@/server/generation/agent-replies";
+import { correctionReason, submissionIssue, type CorrectionReason, type SubmissionIssue, type SubmissionFailure } from "@/contracts/submission-diagnostics";
+import { drawingProgressReporter, modelReplyRecorder } from "@/server/generation/agent-replies";
 import { reservePlannerSession } from "@/server/trial-quota";
 
 import type { Provider } from "@/contracts/runtime-settings";
@@ -89,8 +89,14 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= (input.draftLimit ?? 2));
   let issues: SubmissionIssue[] | undefined;
   let submissionAttempts = 0;
+  const report = drawingProgressReporter();
+  let round = 0;
+  let correcting: CorrectionReason | undefined;
   function rejected(found: SubmissionIssue[]) {
     issues = found;
+    correcting = correctionReason(found);
+    round++;
+    report?.({ kind: "slot.correcting", round, reason: correcting });
     for (const issue of found) observe("model.submission_rejected", { submissionAttempts, issuePath: issue.path,
       issueCode: issue.code, drawingReason: issue.reason, frameIndex: issue.frameIndex, operationIndex: issue.operationIndex },
       { level: "warn", source: "agent" });
@@ -118,6 +124,10 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
       rejected([{ path: "drawing", code: "custom", reason: review.reason }]);
       validationFeedback = review.feedback;
       return review.feedback;
+    }
+    if (correcting) {
+      report?.({ kind: "slot.corrected", round, reason: correcting });
+      correcting = undefined;
     }
     if (review && "pending" in review) {
       validationFeedback = review.feedback;

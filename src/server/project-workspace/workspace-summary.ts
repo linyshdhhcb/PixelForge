@@ -183,10 +183,10 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     else if (variant.status === "running" || variant.status === "waiting" || variant.status === "backoff" ||
       variant.status === "blocked" || variant.status === "failed") production[variant.status]++;
   }
-  const events = db.all<{ seq: number; kind: string; slot_id: string | null; details_json: string | null; created_at: string }>(`
-    SELECT seq, kind, slot_id, details_json, created_at FROM asset_plan_events
+  const events = db.all<{ seq: number; job_id: string; kind: string; slot_id: string | null; details_json: string | null; created_at: string }>(`
+    SELECT seq, job_id, kind, slot_id, details_json, created_at FROM asset_plan_events
     WHERE job_id IN (SELECT value FROM json_each(:jobs)) ORDER BY seq DESC LIMIT 30`, { jobs: JSON.stringify(jobIds) })
-    .map((row): RunEvent => ({ seq: row.seq, kind: row.kind, slotId: row.slot_id, details: parseJson(row.details_json), createdAt: row.created_at }));
+    .map((row): RunEvent => ({ seq: row.seq, jobId: row.job_id, kind: row.kind, slotId: row.slot_id, details: parseJson(row.details_json), createdAt: row.created_at }));
   const cover = db.get<{ id: string }>(`SELECT f.id FROM assets a JOIN revision_files f ON f.revision_id = a.approved_revision_id
     JOIN blobs b ON b.sha256 = f.blob_sha256 WHERE a.project_id = :p AND a.archived_at IS NULL AND b.mime = 'image/png'
     AND EXISTS (SELECT 1 FROM asset_tags t WHERE t.asset_id = a.id AND t.tag = 'cover') ORDER BY a.updated_at DESC LIMIT 1`, { p: projectId });

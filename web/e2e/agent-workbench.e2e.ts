@@ -14,6 +14,11 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   const artifact = { assetId: "ast_closed", revisionId: "rev_closed", fileId: publishedFile, sha256: "a".repeat(64),
     bytes: 341, width: 16, height: 16, title: "铜边宝箱 · 关闭状态" };
   let published = false;
+  let correction = 0;
+  const corrections = ["slot.correcting", "slot.corrected"].map((kind, index) => ({
+    jobId: runId, seq: index + 2, kind, slotId: "chest:closed", createdAt: "2026-01-01T12:00:01Z",
+    details: { round: 1, reason: "loop", raw: "DO_NOT_DISPLAY_MODEL_PAYLOAD" },
+  }));
   let writes = 0;
   let subscriptions = 0;
   const update = () => fixtureSummary(project, {
@@ -25,7 +30,10 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
       artifact: published && index === 0 ? artifact : null,
       originalRevisionId: published && index === 0 ? artifact.revisionId : null, hasCandidate: false, error: null,
     })),
-    events: [{ seq: published ? 2 : 1, kind: published ? "slot.published" : "slot.started",
+    events: [...(published ? [{ jobId: runId, seq: 4, kind: "slot.published",
+      slotId: "chest:closed", createdAt: "2026-01-01T12:00:03Z" }] : []),
+      ...corrections.slice(0, correction).reverse(),
+      { seq: 1, kind: "slot.started",
       slotId: "chest:closed", createdAt: "2026-01-01T12:00:00Z" }],
     totals: published ? stat : { ...stat, generated: 0, passed: 0 },
     running: true, next: "production",
@@ -48,6 +56,15 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await expect(page).toHaveURL(/\/agent\?runId=job_browserchest/);
   await expect(page.getByRole("heading", { name: "Agent 工作台" })).toBeVisible();
   await expect(page.getByText("开始生成", { exact: true })).toBeVisible();
+  const stage = page.locator(".cr-stage").getByRole("status");
+  correction = 1;
+  await expect(stage).toHaveText("Agent 正在自动修正 · 第 1 次 · 循环接缝跳变");
+  await expect(page.getByText("DO_NOT_DISPLAY_MODEL_PAYLOAD")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("auto-correction.png"), fullPage: true });
+  correction = 2;
+  await expect(stage).toHaveText("修正已通过校验 · 第 1 次 · 循环接缝跳变");
+  await expect(page.getByText(/读取失败，正在尝试恢复连接/)).toHaveCount(0);
   await page.getByRole("textbox", { name: "工作台提示词" }).fill("后续增加铜矿素材");
   await expect(page.getByRole("button", { name: "发送" })).toBeDisabled();
   await switcher.getByRole("link", { name: "工作流" }).click();
@@ -57,6 +74,8 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await expect(page.getByRole("textbox", { name: "工作台提示词" })).toHaveValue("后续增加铜矿素材");
   published = true;
   await expect(page.getByText("质检通过，产物已登记")).toBeVisible();
+  await page.getByText(/较早的生产事件/).click();
+  await expect(page.locator(".aw-history li").filter({ hasText: "循环接缝跳变" })).toHaveCount(2);
   if (isMobile) await page.getByRole("link", { name: "产物", exact: true }).click();
   await page.getByRole("button", { name: "已完成", exact: true }).click();
   await expect(page.getByRole("button", { name: /关闭状态/ })).toHaveCount(1);

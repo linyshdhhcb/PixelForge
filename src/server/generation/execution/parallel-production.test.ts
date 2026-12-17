@@ -14,6 +14,8 @@ import { createProject } from "../../catalog/catalog";
 import { makeTestStudio } from "../../testing";
 import { createAssetPlan, readRun, requestPlanRun } from "../planning/asset-harness";
 import { lockedEngine } from "../engines/registry";
+import { drawingProgressReporter } from "../agent-replies";
+import { workspaceSummary } from "../../project-workspace/workspace-summary";
 
 const recipe = {
   drawing: {
@@ -35,9 +37,13 @@ test.each([1, 2, 4])("runs four independent props with concurrency %i", async li
   const engine = lockedEngine(slot.engine!, slot.spec)!;
   let active = 0;
   let peak = 0;
-  const mock = spyOn(engine, "prepare").mockImplementation(async () => {
+  const mock = spyOn(engine, "prepare").mockImplementation(async spec => {
     peak = Math.max(peak, ++active);
+    const report = drawingProgressReporter();
+    const reason = spec.key === "jade" ? "points" : "shapes";
+    report?.({ kind: "slot.correcting", round: 1, reason });
     await Bun.sleep(80);
+    report?.({ kind: "slot.corrected", round: 1, reason });
     active--;
     return recipe;
   });
@@ -51,6 +57,18 @@ test.each([1, 2, 4])("runs four independent props with concurrency %i", async li
     console.info("four props", { peak, elapsedMs: Math.round(performance.now() - start) });
     expect(studio.queue.get(job.id)?.state).toBe("succeeded");
     expect(peak).toBe(limit);
+    const { events } = workspaceSummary(studio.db, project.id, { runId: job.id });
+    const log = studio.telemetry.list({ jobId: job.id, limit: 100 }).entries;
+    for (const slot of created.plan.slots) {
+      const history = events.filter(e => e.slotId === slot.id && e.kind.startsWith("slot.correct")).reverse();
+      expect(log.find(e => e.name === "slot.corrected" && e.slotId === slot.id)?.attributes)
+        .toMatchObject({ attempt: 1, correction: slot.spec.key === "jade" ? "points" : "shapes" });
+      expect(history.map(e => e.kind)).toEqual(["slot.correcting", "slot.corrected"]);
+      for (const event of history) {
+        expect(event.jobId).toBe(job.id);
+        expect(event.details).toEqual({ round: 1, reason: slot.spec.key === "jade" ? "points" : "shapes" });
+      }
+    }
   } finally { mock.mockRestore(); studio.cleanup(); }
 });
 

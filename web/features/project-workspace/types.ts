@@ -37,7 +37,7 @@ export type WorkspaceSummary = {
   recoveryBatches?: string[];
   libraryAssetCount?: number;
   retryBudget?: RetryBudget | null;
-  events: { seq: number; kind: string; slotId: string | null; createdAt: string }[];
+  events: { seq: number; jobId?: string; kind: string; slotId: string | null; details?: unknown; createdAt: string }[];
   runs: Run[];
   coverFileId: string | null;
   running: boolean;

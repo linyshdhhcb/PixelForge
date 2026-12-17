@@ -16,12 +16,21 @@ import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "../project-shell";
 import { CreationStage } from "../creation/creation-stage";
 import { WorkbenchReplies } from "./workbench-replies";
-import type { EditPlan, Variant } from "../types";
+import type { CorrectionReason } from "../../../../src/contracts/submission-diagnostics";
+import type { EditPlan, Variant, WorkspaceSummary } from "../types";
 import { Empty, errorCode, FrameStrip, Notice, profileIcon, profileLabel, projectProgress, scopeQuery, State, Thumb } from "../workspace-ui";
 import { preferredPreview } from "../review/preview-selection";
 
 const eventCopy: Record<string, { label: [string, string]; icon: string }> = {
   "plan.confirmed": { label: ["已确认生产范围", "Production scope confirmed"], icon: "list-check" },
+  "slot.correcting": { label: ["Agent 正在自动修正", "Agent correcting draft"], icon: "refresh" },
+  "slot.corrected": { label: ["修正已通过校验", "Correction validated"], icon: "check-round" },
+  "slot.loop_adjusted": { label: ["已调整动画循环接缝", "Loop transition adjusted"], icon: "refresh" },
+  "slot.reviewing": { label: ["Agent 正在检查渲染效果", "Agent reviewing the render"], icon: "shield" },
+  "slot.refining": { label: ["Agent 正在根据预览局部修订", "Agent refining the preview"], icon: "sparkles" },
+  "slot.refined": { label: ["局部修订已通过校验", "Refinement validated"], icon: "check-round" },
+  "slot.review_kept": { label: ["评审完成，保留原稿", "Review complete, original kept"], icon: "shield" },
+  "slot.review_unavailable": { label: ["看图评审不可用，保留原稿", "Visual review unavailable, original kept"], icon: "alert" },
   "slot.started": { label: ["开始生成", "Generation started"], icon: "bolt" },
   "slot.recipe_saved": { label: ["生成方案已保存，准备渲染", "Recipe saved, preparing to render"], icon: "clipboard" },
   "slot.recipe_reused": { label: ["复用生成方案", "Generation recipe reused"], icon: "layers" },
@@ -32,6 +41,31 @@ const eventCopy: Record<string, { label: [string, string]; icon: string }> = {
   "slot.needs_attention": { label: ["模型调用待确认", "Model call needs attention"], icon: "alert" },
   "run.completed": { label: ["子任务已完成", "Run completed"], icon: "check-round" },
 };
+
+type Activity = WorkspaceSummary["events"][number];
+const reasons: Record<CorrectionReason, [string, string]> = {
+  points: ["多边形顶点数量", "polygon vertex count"],
+  shapes: ["部件形状数量", "shape count"],
+  loop: ["循环接缝跳变", "loop discontinuity"],
+  bounds: ["画面越界", "out-of-bounds geometry"],
+  timing: ["帧时序", "frame timing"],
+  motion: ["动作轨迹", "motion path"],
+  truncated: ["配方不完整", "incomplete recipe"],
+  structure: ["配方结构", "recipe structure"],
+};
+
+function activityLabel(event: Activity, t: (zh: string, en: string) => string) {
+  const label = t(...eventCopy[event.kind]!.label);
+  if (event.kind !== "slot.correcting" && event.kind !== "slot.corrected") return label;
+  const details = event.details as { round?: number; reason?: CorrectionReason } | null;
+  if (!details?.round || !Number.isSafeInteger(details.round) || details.round < 1) return label;
+  const reason = details.reason && Object.hasOwn(reasons, details.reason) ? reasons[details.reason] : reasons.structure;
+  return [label, t(`第 ${details.round} 次`, `attempt ${details.round}`), t(...reason)].join(" · ");
+}
+
+function matches(event: Activity, item: Variant) {
+  return event.slotId === item.slot.id && (!event.jobId || event.jobId === item.runId);
+}
 
 function title(item: Variant) {
   const { name, variant } = item.slot.spec;
@@ -61,15 +95,16 @@ export function AgentWorkbench() {
   const planned = (summary?.wholeProject ? variants.map(item => item.slot) : plan?.slots ?? [])
     .filter(slot => slot.requirement !== "excluded");
   const assetCount = inventory?.expected ?? plan?.projectScope?.assetCount;
-  const latestSlotEvents = new Map<string, string>();
-  for (const event of events) {
-    if (event.slotId && !latestSlotEvents.has(event.slotId)) latestSlotEvents.set(event.slotId, event.kind);
-  }
+  const latestFor = (item: Variant) => events.find(event => matches(event, item));
+  const running = variants.filter(item => item.status === "running");
+  const producing = running.find(item => latestFor(item)?.kind === "slot.correcting") ??
+    running.find(item => latestFor(item));
+  const progress = producing && latestFor(producing);
+  const progressLabel = progress && eventCopy[progress.kind] && progress.kind !== "slot.started"
+    ? activityLabel(progress, t) : null;
   const latestPublished = events.find(event => event.kind === "slot.published" || event.kind === "slot.reused");
-  const producing = variants.find(item => item.status === "running" &&
-    ["slot.started", "slot.recipe_saved", "slot.recipe_reused"].includes(latestSlotEvents.get(item.slot.id) ?? ""));
   const visible = filter === "all" ? variants : variants.filter(item => item.status === "passed" && item.artifact);
-  const latest = summary?.running ? visible.find(item => item.slot.id === latestPublished?.slotId && item.artifact) : undefined;
+  const latest = summary?.running ? visible.find(item => latestPublished && matches(latestPublished, item) && item.artifact) : undefined;
   const targetKey = useSearchParams().get("targetKey");
   const focused = targetKey ? preferredPreview(visible.filter(item => item.slot.spec.key === targetKey)) : undefined;
   const preview = visible.find(item => item.id === selected) ?? focused ?? latest ?? preferredPreview(visible);
@@ -80,7 +115,10 @@ export function AgentWorkbench() {
     (summary?.running ? "running" : summary?.jobs.at(-1)?.state);
   const scoped = scopeQuery(summary);
   if (summary?.plan && !summary.wholeProject && !scoped.size) scoped.set("planId", summary.plan.planId);
-  const slotNames = new Map(variants.map(item => [item.slot.id, title(item)]));
+  const slotName = (event: Activity) => {
+    const item = variants.find(item => matches(event, item));
+    return item ? title(item) : event.slotId;
+  };
   const activity = events.filter(event => eventCopy[event.kind]).slice(0, 30).reverse();
   const earlier = activity.slice(0, -1);
   const formatNumber = new Intl.NumberFormat(locale);
@@ -134,7 +172,7 @@ export function AgentWorkbench() {
           ? <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={() => setTarget(preview)} />
           : <CreationStage live={summary?.running} label={!summary ? t("正在读取项目…", "Loading project…")
             : interrupted ? t("任务中断，等待处理", "Interrupted · action needed")
-            : summary.running ? (producing ? t(`正在生成 ${title(producing)}`, `Generating ${title(producing)}`) : t("正在生产…", "In production…"))
+            : summary.running ? progressLabel ?? (producing ? t(`正在生成 ${title(producing)}`, `Generating ${title(producing)}`) : t("正在生产…", "In production…"))
             : inventory?.autoRun && inventory.generated < inventory.expected
               ? t(`已生成 ${inventory.generated} / ${inventory.expected} 项，等待下一组`, `${inventory.generated} / ${inventory.expected} generated · waiting for the next group`)
             : !plan ? t("写下你想制作的素材", "Describe what you want to create")
@@ -159,8 +197,8 @@ export function AgentWorkbench() {
             {earlier.length > 0 && <ActivityStep icon="clock">
               <details className="aw-history">
                 <summary>{t("较早的生产事件", "Earlier production events")} · {formatNumber.format(earlier.length)}</summary>
-                <ul>{earlier.map(event => <li key={event.seq}>{t(...eventCopy[event.kind]!.label)}
-                  {event.slotId && <small>{slotNames.get(event.slotId) ?? event.slotId}</small>}
+                <ul>{earlier.map(event => <li key={event.seq}>{activityLabel(event, t)}
+                  {event.slotId && <small>{slotName(event)}</small>}
                 </li>)}</ul>
               </details>
             </ActivityStep>}
@@ -168,14 +206,15 @@ export function AgentWorkbench() {
               const entry = eventCopy[event.kind]!;
               return <ActivityStep key={event.seq} icon={entry.icon}
                 tone={entry.icon === "alert" ? "attention" : event.kind === "slot.published" ? "done" : undefined}>
-                <strong>{t(...entry.label)}</strong>
-                {event.slotId && <p>{slotNames.get(event.slotId) ?? event.slotId}</p>}
+                <strong>{activityLabel(event, t)}</strong>
+                {event.slotId && <p>{slotName(event)}</p>}
               </ActivityStep>;
             })}
           </ol>
           <div className="aw-live" role="status" aria-atomic="true">
             {planning?.state === "pending" ? t("Agent 正在规划资产规格和变体…", "The Agent is planning assets and variants…")
               : offline ? t("正在重新连接任务进度…", "Reconnecting to task updates…")
+              : summary?.running && progressLabel && producing ? (preview?.artifact ? `${title(producing)} · ${progressLabel}` : title(producing))
               : summary?.running ? (producing ? t(`正在生成 ${title(producing)}…`, `Generating ${title(producing)}…`)
                 : t("等待下一条生产进度…", "Waiting for the next production update…")) : null}
           </div>
@@ -221,13 +260,16 @@ export function AgentWorkbench() {
       {visible.length ? <ul className="aw-assets">
         {visible.slice(listPage * 12, (listPage + 1) * 12).map(item => {
           const spec = item.slot.spec;
-          const status = item.status === "running" && !latestSlotEvents.has(item.slot.id) ? "queued" : item.status;
+          const last = item.status === "running" ? latestFor(item) : undefined;
+          const status = item.status === "running" && !last ? "queued" : item.status;
           return <li key={item.id}>
             <button type="button" className="aw-asset" aria-pressed={preview?.id === item.id}
               onClick={() => choose(item)}>
               {item.artifact?.preview?.kind === "animation" ? <FrameStrip artifact={item.artifact} count={1} />
                 : <Thumb fileId={item.artifact?.fileId} icon={profileIcon(spec.profile)} />}
-              <span className="aw-asset-name"><strong>{title(item)}</strong><small>{profileLabel(spec.profile, t)}</small></span>
+              <span className="aw-asset-name"><strong>{title(item)}</strong><small>
+                {last && eventCopy[last.kind] && last.kind !== "slot.started" ? t(...eventCopy[last.kind]!.label) : profileLabel(spec.profile, t)}
+              </small></span>
               <State value={status} /><Icon name="chevron-right" className="aw-asset-arrow" />
             </button>
           </li>;

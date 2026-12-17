@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { AgentReply, AgentReplySnapshot } from "@/contracts/agent-replies";
+import type { DrawingProgress } from "@/contracts/submission-diagnostics";
 import { getProject } from "../catalog/catalog";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
@@ -7,9 +8,18 @@ import type { Attempt } from "../jobs/queue";
 import { currentObservation, observe } from "../observability";
 import { iso, newId, type Clock } from "../util";
 
-type ReplyScope = { db: Db; clock: Clock; projectId: string; planId: string; activityId?: string; attempt?: Attempt };
+type ReplyScope = { db: Db; clock: Clock; projectId: string; planId: string; activityId?: string; attempt?: Attempt;
+  report?: (slotId: string, progress: DrawingProgress) => void };
 const replyScope = new AsyncLocalStorage<ReplyScope>();
 export const withAgentReplyScope = <T>(scope: ReplyScope, work: () => T) => replyScope.run(scope, work);
+
+// Capture the slot before SDK tool callbacks cross async boundaries. No free text.
+export function drawingProgressReporter() {
+  const report = replyScope.getStore()?.report;
+  const slotId = currentObservation()?.fields.slotId;
+  if (!slotId || !report) return;
+  return (progress: DrawingProgress) => report(slotId, progress);
+}
 
 const textLimit = 16_384;
 const partialPrefix = (text: string, secret: string) => {

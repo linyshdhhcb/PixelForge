@@ -296,7 +296,7 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
 }
 
 export type SlotCheckpoint = { output?: SlotOutput; recipe?: unknown; engine?: EngineChoice };
-export type RunEvent = { seq: number; kind: string; slotId: string | null; details: unknown; createdAt: string };
+export type RunEvent = { seq: number; jobId?: string; kind: string; slotId: string | null; details: unknown; createdAt: string };
 
 export function readRun(studio: Studio, projectId: string, jobId: string, after?: number) {
   const job = studio.queue.getForProject(projectId, jobId);

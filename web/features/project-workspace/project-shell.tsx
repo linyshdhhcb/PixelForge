@@ -46,10 +46,11 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const summary = record?.key === scopeKey ? record.data : null;
   const planning = useProjectPlanning(projectId);
   const inventoryCanvas = section === "scope" && search.get("view") === "inventory";
+  const productionCanvas = section === "production" && search.get("view") === "canvas";
   const planningCanvas = section === "scope" && !search.has("details") && (
     search.has("creationId") || search.get("view") === "canvas" ||
     (!plan && !batch && !run && !summary?.projectInventory?.expected && (Boolean(planning) || Boolean(summary?.latest && !summary.batch))));
-  const creation = planningCanvas || inventoryCanvas || agentView || (section === "production" && search.get("view") === "canvas");
+  const creation = planningCanvas || inventoryCanvas || agentView || productionCanvas;
   const [problem, setProblem] = useState("");
   const [locationSlot, setLocationSlot] = useState<HTMLElement | null>(null);
   const [version, setVersion] = useState(0);
@@ -66,9 +67,14 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     if (batch) query.set("batchId", batch);
     if (run) query.set("runId", run);
     if (plan) query.set("planId", plan);
-    if (agentView) {
+    if (agentView || productionCanvas) {
       const stream = new EventSource(`${base}/generation/workspace-activity?${query}`);
+      let received = false;
+      let reconnect: ReturnType<typeof setTimeout> | undefined;
       stream.onmessage = event => {
+        received = true;
+        clearTimeout(reconnect);
+        reconnect = undefined;
         const result = JSON.parse(event.data) as WorkspaceSummary;
         setRecord(previous => {
           const sameRun = previous?.key === scopeKey && previous.data.batch?.id === result.batch?.id &&
@@ -80,8 +86,12 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         });
         setProblem("");
       };
-      stream.onerror = () => setProblem("api_unavailable");
-      return () => stream.close();
+      stream.onerror = () => {
+        // Keep the last valid progress during EventSource's first reconnect.
+        if (!received || stream.readyState === EventSource.CLOSED) setProblem("api_unavailable");
+        else reconnect ??= setTimeout(() => setProblem("api_unavailable"), 3500);
+      };
+      return () => { clearTimeout(reconnect); stream.close(); };
     }
 
     const stop = new AbortController();
@@ -105,7 +115,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     }
     void read();
     return () => { stop.abort(); clearTimeout(poll); };
-  }, [base, batch, run, plan, scopeKey, section, agentView, inventoryCanvas, version]);
+  }, [base, batch, run, plan, scopeKey, section, agentView, inventoryCanvas, productionCanvas, version]);
 
   const loaded = Boolean(summary);
   useEffect(() => {

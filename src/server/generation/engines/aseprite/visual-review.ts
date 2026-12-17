@@ -1,4 +1,5 @@
 import { clipPlayback } from "@/domain/production/animation-playback";
+import { drawingProgressReporter } from "../../agent-replies";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -111,12 +112,18 @@ export async function reviewAsepriteArtwork(drawing: GeometryDrawing, spec: Asse
   context: { dataDir: string; directory: string; signal: AbortSignal; runtimeVersion: string; rendered?: Rendered }) {
   const { signal, directory, runtimeVersion } = context;
   const initial = context.rendered ?? await renderNativeDrawing(compileAsepriteGeometry(drawing, spec), spec, directory, signal, runtimeVersion);
-  const result = (review: VisualReviewRecord, next = drawing, rendered = initial) => ({ drawing: next, review, initial, rendered });
+  const progress = drawingProgressReporter();
+  const result = (review: VisualReviewRecord, next = drawing, rendered = initial) => {
+    progress?.({ kind: review.status === "applied" ? "slot.refined" :
+      review.status === "kept" ? "slot.review_kept" : "slot.review_unavailable" });
+    return { drawing: next, review, initial, rendered };
+  };
   function keep(reason: string, findings: VisualReview["findings"] = []) {
     observe("aseprite.visual_patch", { outcome: "skipped", reason, findings: findings.length });
     return result({ status: "kept", edits: 0, findings });
   }
   try {
+    progress?.({ kind: "slot.reviewing" });
     const review = await measure("aseprite.visual_review", () => askReviewer(options, drawing, initial, spec, signal, context.dataDir), "agent");
     signal.throwIfAborted();
     const patch = selectVisualPatch(drawing, review, spec, initial.frames.length);
@@ -124,6 +131,7 @@ export async function reviewAsepriteArtwork(drawing: GeometryDrawing, spec: Asse
       const hasEdits = review.colors.length || review.shapes.length || review.poses.length || review.timing.length || review.durationMs !== null;
       return keep(hasEdits ? "aseprite_review_invalid_patch" : "aseprite_review_no_edits");
     }
+    progress?.({ kind: "slot.refining" });
     let rendered: Rendered;
     try {
       rendered = await renderNativeDrawing(compileAsepriteGeometry(patch.drawing, spec), spec, directory, signal, runtimeVersion);

@@ -24,7 +24,21 @@ import { withAgentReplyScope } from "../agent-replies";
 
 export function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
-  return withAgentReplyScope({ db: ctx.db, clock: ctx.clock, projectId: ctx.job.project_id, planId: input.planId, attempt: ctx.attempt },
+  return withAgentReplyScope({ db: ctx.db, clock: ctx.clock, projectId: ctx.job.project_id, planId: input.planId, attempt: ctx.attempt,
+    report(slotId, progress) {
+      if (ctx.signal.aborted) return;
+      const { kind, ...details } = progress;
+      try {
+        ctx.queue.fenced(ctx.attempt, () => {
+          addRunEvent(ctx.db, ctx.job.id, iso(ctx.clock.now()), kind, slotId, details);
+        });
+        observe(kind, "round" in progress ? { attempt: progress.round, correction: progress.reason } : {},
+          { fields: { slotId } });
+      } catch {
+        // Progress must never turn a paid submission into an uncertain retry.
+        observe("agent.reply_write_failed", { reason: "storage" }, { level: "warn", fields: { slotId } });
+      }
+    } },
     () => runAssetPlan(ctx, input));
 }
 

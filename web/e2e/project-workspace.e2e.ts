@@ -285,17 +285,21 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   });
   const batches = variants.map(item => ({ id: item.batchId!, createdAt: recentProject.lastActivityAt, state: "succeeded", count: 1,
     planIds: [item.planId] })).reverse();
-  await page.route("**/generation/workspace-summary?*", route => {
+  await page.route(/\/generation\/workspace-(summary|activity)(\?|$)/, route => {
     const selected = new URL(route.request().url()).searchParams.get("batchId");
     const batch = batches.find(item => item.id === selected);
     const visible = batch ? variants.filter(item => item.batchId === batch.id) : variants;
     const totals = { planned: visible.length, generated: visible.length, passed: visible.length, pending: 0, failed: 0 };
-    return route.fulfill({ json: fixtureSummary(recentProject, { wholeProject: !batch, batches, variants: visible, next: "delivery",
+    const result = fixtureSummary(recentProject, { wholeProject: !batch, batches, variants: visible, next: "delivery",
       plan: { planId: variants[2]!.planId, plan: { ...plan, slots: [variants[2]!.slot] }, locale: "zh-CN" },
       projectBrief: "三批独立素材的原始需求",
       batch: batch ? { ...batch, traceId: "a".repeat(32), error: null, reservedModelRuns: 1, reservedBytes: 1024, chunkCount: 1 } : null,
       projectInventory: { autoRun: true, expected: 3, planned: 3, generated: 3, accepted: 0, blocked: 0, rework: 0 },
-      libraryAssetCount: 3, totals, groups: [{ id: "prop", ...totals, fileIds: [] }] }) });
+      libraryAssetCount: 3, totals, groups: [{ id: "prop", ...totals, fileIds: [] }] });
+    if (new URL(route.request().url()).pathname.endsWith("workspace-activity")) {
+      return route.fulfill({ contentType: "text/event-stream", body: "data: " + JSON.stringify(result) + "\n\n" });
+    }
+    return route.fulfill({ json: result });
   });
   await page.goto(root + "/overview");
   const breakdown = page.getByRole("link").filter({ hasText: /3 个变体/ });
