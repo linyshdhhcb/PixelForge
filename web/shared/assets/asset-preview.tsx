@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AssetPreview as AssetPreviewData } from "../../../src/contracts/asset-plan";
 import type { copy } from "../copy/prop-copy";
 import type { StudioCopy } from "../copy/studio-copy";
@@ -10,7 +10,9 @@ type Props = {
   preview?: AssetPreviewData;
   t: (typeof copy)[keyof typeof copy];
   studio?: StudioCopy;
-  autoPlay?: boolean;
+  autoPlay?: boolean | "all";
+  sceneLabel?: string;
+  actions?: ReactNode;
   stagePicker?: boolean;
   reviewControls?: boolean;
   scrub?: boolean;
@@ -18,17 +20,18 @@ type Props = {
   onImageError?: () => void;
 };
 
-export function AssetPreview({ image, src, preview, t, studio, autoPlay = false, stagePicker = true, reviewControls = false, scrub = false,
+export function AssetPreview({ image, src, preview, t, studio, sceneLabel, actions, autoPlay = false, stagePicker = true, reviewControls = false, scrub = false,
     maxPreviewSize = 300, onImageError }: Props) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(() => autoPlay && preview?.kind === "animation" &&
-    preview.playback === "once" && typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    (preview.playback === "once" || autoPlay === "all") && preview.frames.length > 1 &&
+    typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [tiled, setTiled] = useState(false);
   const phaseId = useId();
   const viewport = useRef<HTMLDivElement>(null);
   const [previewSize, setPreviewSize] = useState(192);
   const [zoom, setZoom] = useState("fit");
-  const [background, setBackground] = useState<"checker" | "light" | "dark">("checker");
+  const [background, setBackground] = useState<"checker" | "light" | "dark" | "scene">(sceneLabel ? "scene" : "checker");
   const [speed, setSpeed] = useState(1);
   const [repeat, setRepeat] = useState<boolean>();
   const looping = repeat ?? (preview?.playback !== "once");
@@ -98,6 +101,8 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
   const canvas = studio ? <div className="pf-detail-preview-surface" data-backdrop={background}>
     <div className="pf-preview-toolbar">
       <div className="pf-preview-background" role="group" aria-label={t.backdrop}>
+        {sceneLabel && <button type="button" data-swatch="scene" title={sceneLabel} aria-label={sceneLabel}
+          aria-pressed={background === "scene"} onClick={() => setBackground("scene")} />}
         {(["checker", "light", "dark"] as const).map(choice => <button type="button" key={choice}
           data-swatch={choice} title={t[choice]} aria-label={t[choice]} aria-pressed={background === choice}
           onClick={() => setBackground(choice)} />)}
@@ -124,11 +129,12 @@ export function AssetPreview({ image, src, preview, t, studio, autoPlay = false,
     </div>
   </div> : artwork;
 
-  if (!preview || !frame) return canvas;
+  if (!preview || !frame) return <>{canvas}{actions}</>;
 
   return (
     <>
       {canvas}
+      {actions}
       {preview.kind === "layers" && (
         <div className="preview-option">
           <label htmlFor={`${phaseId}-layer`}>{t.layer}</label>

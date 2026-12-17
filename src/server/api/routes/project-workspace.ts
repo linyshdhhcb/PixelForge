@@ -80,8 +80,13 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   app.get<AssetRoute>(asset + "/revision-plans", ({ params }) => ({
     plans: listRevisionPlans(studio.db, params.projectId, params.assetId),
   }));
-  app.post<AssetRoute>(asset + "/revision-plans", async (req, reply) => reply.code(201).send(await prepareRevision(studio,
-    req.params.projectId, req.params.assetId, readJson(req, RevisionPlanInput), publicTrial(req))));
+  app.post<AssetRoute>(asset + "/revision-plans", async (req, reply) => {
+    const { projectId, assetId } = req.params;
+    const { autoGenerate, ...input } = readJson(req, RevisionPlanInput.extend({ autoGenerate: z.boolean().optional() }));
+    const plan = await prepareRevision(studio, projectId, assetId, input, publicTrial(req));
+    if (autoGenerate) return reply.code(202).send(confirmRevision(studio, projectId, assetId, plan.id, plan.digest, publicTrial(req)));
+    return reply.code(201).send(plan);
+  });
   app.post<RevisionPlanRoute>(asset + "/revision-plans/:revisionPlanId/confirm", (req, reply) => {
     const { projectId, assetId, revisionPlanId } = req.params;
     return reply.code(202).send(confirmRevision(studio, projectId, assetId, revisionPlanId, readJson(req, BatchConfirmation).digest, publicTrial(req)));

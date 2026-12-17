@@ -77,13 +77,13 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await page.screenshot({ path: testInfo.outputPath("agent-workbench.png"), fullPage: true });
 
   await page.route("**" + base + "/assets/ast_closed/revision-plans", route => route.fulfill({
-    status: 201, json: { id: "edit_closed", state: "draft", sourceRevisionId: "rev_closed" },
+    status: 202, json: { id: "edit_closed", state: "queued", sourceRevisionId: "rev_closed" },
   }));
-  await preview.getByRole("button", { name: "修订此素材" }).click();
+  await preview.getByRole("button", { name: "仅修改配色" }).click();
   await page.getByRole("textbox", { name: "工作台提示词" }).fill("把宝箱的铜边改成银色");
   const createDraft = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/assets/ast_closed/revision-plans"));
   await page.getByRole("button", { name: "发送", exact: true }).click();
-  expect((await createDraft).postDataJSON()).toEqual({ sourceRevisionId: "rev_closed", instruction: "把宝箱的铜边改成银色" });
-  await expect(page.getByRole("link", { name: "查看并确认修订方案" })).toHaveAttribute("href", /\/review\?.*editId=edit_closed/);
+  expect((await createDraft).postDataJSON()).toEqual({ sourceRevisionId: "rev_closed", instruction: "把宝箱的铜边改成银色", autoGenerate: true });
+  await expect(page.getByRole("link", { name: "查看修订结果" })).toHaveAttribute("href", /\/review\?.*editId=edit_closed/);
   expect(writes).toBe(1);
 });
