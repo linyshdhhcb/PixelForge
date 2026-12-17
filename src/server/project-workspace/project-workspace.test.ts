@@ -84,6 +84,14 @@ test("partitions more than 24 variants and resolves cross-run dependencies after
     expect(summary.jobs).toHaveLength(draft.snapshot.chunks.length);
     expect(summary.totals).toEqual({ planned: 33, generated: 33, passed: 33, pending: 0, failed: 0 });
     expect(summary.plan.plan.styleRevisionId).toBe(style.id);
+    const byPlan = (await app.inject({ url: gen + "/workspace-summary?planId=" + one.planId, headers })).json();
+    expect(byPlan.totals).toEqual(summary.totals);
+    expect(byPlan.batch.id).toBe(draft.id);
+    const otherPlan = await createAssetPlan(studio, project.id, brief, { summary: "Separate", assets: [courier("separate")] });
+    for (const explicit of ["batchId=" + draft.id, "runId=" + summary.jobs[0].id]) {
+      const mismatched = await app.inject({ url: gen + "/workspace-summary?" + explicit + "&planId=" + otherPlan.planId, headers });
+      expect(mismatched.statusCode).toBe(404);
+    }
     const later = studio.queue.get(summary.jobs.at(-1).id);
     expect(JSON.parse(later!.request_json).upstreamJobs).toEqual({ "base:s-idle": first });
     const another = createProject(studio.db, studio.clock, { name: "Other project" });
@@ -157,5 +165,18 @@ test("adopts the frame-scoped candidate and exports exactly its registered bytes
     expect(manifest.entries[0].revisionId).toBe(candidate.id);
     expect(manifest.files[0].sha256).toBe(file.sha256);
     expect(download.headers.etag).toBe('"' + sha256Hex(download.rawPayload) + '"');
+    // The active revision can move backwards even when a higher revision number remains approved.
+    expect((await appCall(asset + "/reviews", { revisionId: original.revisionId, expectedActiveRevisionId: candidate.id,
+      decision: "promote" })).statusCode).toBe(200);
+    const restored = (await appCall(scope)).json().variants[0].artifact;
+    expect(restored.revisionId).toBe(original.revisionId);
+    expect(restored.fileId).toBe(original.fileId);
+    expect((await appCall(asset + "/reviews", { revisionId: candidate.id, expectedActiveRevisionId: original.revisionId,
+      decision: "promote" })).statusCode).toBe(200);
+    const direct = await appCall(asset + "/revision-plans", { sourceRevisionId: candidate.id,
+      instruction: "Change another shade", autoGenerate: true });
+    expect(direct.statusCode).toBe(202);
+    expect(direct.json().state).toBe("queued");
+    expect(direct.json().jobId).toBeTruthy();
   } finally { planner.mockRestore(); active.mockRestore(); restore(); await app.close(); studio.cleanup(); }
 });

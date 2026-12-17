@@ -16,7 +16,7 @@ import { readReleaseWorkspace } from "./release-workspace";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };
-type Registered = { id: string; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; file_id: string | null;
+type Registered = { id: string; active_id: string | null; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; file_id: string | null;
   sha256: string | null; bytes: number | null; metadata_file_id: string | null; metadata_sha256: string | null; metadata_bytes: number | null };
 
 function outputs(db: Db, projectId: string, ids: string[]) {
@@ -25,8 +25,8 @@ function outputs(db: Db, projectId: string, ids: string[]) {
     UNION
     SELECT r.id FROM asset_revisions r JOIN descendants n ON r.predecessor_id = n.id
       WHERE r.project_id = :p AND json_type(r.technical_report_json, '$.workspaceEdit') = 'object'
-  ) SELECT r.id, r.asset_id, r.status, r.number, r.predecessor_id,
-    json_extract(r.technical_report_json, '$.workspaceEdit') AS edit,
+  ) SELECT r.id, a.approved_revision_id AS active_id, r.asset_id, r.status, r.number, r.predecessor_id,
+    json_type(r.technical_report_json, '$.workspaceEdit') AS edit,
     f.id AS file_id, f.blob_sha256 AS sha256, b.bytes, m.id AS metadata_file_id,
     m.blob_sha256 AS metadata_sha256, mb.bytes AS metadata_bytes
   FROM descendants d JOIN asset_revisions r ON r.id = d.id AND r.project_id = :p
@@ -71,23 +71,30 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
       AND json_extract(snapshot_json, '$.entireProject') = 1
       AND json_extract(snapshot_json, '$.selections[0].planId') = :plan ORDER BY rowid DESC LIMIT 1`,
     { project: projectId, plan: latest.planId })?.id : undefined;
-  const requestedRun = query.runId ? db.get<{ id: string; request_json: string; state: string; created_at: string; batchId: string | null }>(`
-    SELECT j.id, j.request_json, j.state, j.created_at, b.batch_id AS batchId FROM jobs j
-      LEFT JOIN workspace_batch_jobs b ON b.job_id = j.id
-      WHERE j.id = :id AND j.project_id = :project AND j.kind = 'generation' AND (json_extract(j.request_json, '$.type') IS NULL OR json_extract(j.request_json, '$.type') = 'asset-plan/1')`,
-    { id: query.runId, project: projectId }) : undefined;
-  if (query.runId && !requestedRun) throw new DomainFailure("not_found", "Run not found in this project.");
-  if (query.batchId && requestedRun && query.batchId !== requestedRun.batchId) {
-    throw new DomainFailure("not_found", "The run is outside this batch.");
+  // Resolve a link through the persisted run → batch relation. The recent-runs
+  // window is for navigation and cannot define a plan's scope.
+  const linkedRun = (query.runId || (!query.batchId && query.planId))
+    ? db.get<{ id: string; planId: string | null; state: string; created_at: string; batchId: string | null }>(`
+        SELECT j.id, json_extract(j.request_json, '$.planId') AS planId, j.state, j.created_at, b.batch_id AS batchId
+        FROM jobs j LEFT JOIN workspace_batch_jobs b ON b.job_id = j.id
+        WHERE j.project_id = :project AND j.kind = 'generation'
+          AND (json_extract(j.request_json, '$.type') IS NULL OR json_extract(j.request_json, '$.type') = 'asset-plan/1')
+          AND ${query.runId ? "j.id = :key" : "json_extract(j.request_json, '$.planId') = :key"}
+        ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1`,
+      { key: query.runId ?? query.planId!, project: projectId }) : undefined;
+  if (query.runId && (!linkedRun || (query.planId && query.planId !== linkedRun.planId) ||
+      (query.batchId && query.batchId !== linkedRun.batchId))) {
+    throw new DomainFailure("not_found", "Run not found in the requested scope.");
   }
-  const batchId = query.batchId ?? requestedRun?.batchId ??
-    (!projectScope && !query.runId && !query.planId && batches[0] && (!runs[0] || batches[0].createdAt >= runs[0].createdAt || runs[0].id ===
-      db.get<{ job_id: string }>("SELECT job_id FROM workspace_batch_jobs WHERE batch_id = :id ORDER BY ordinal DESC LIMIT 1",
-        { id: batches[0].id })?.job_id) ? batches[0].id : null);
+  const recent = !projectScope && !query.planId && !query.runId && !query.batchId ? batches[0] : undefined;
+  const batchId = query.batchId ?? linkedRun?.batchId ?? (recent && (!runs[0] || recent.createdAt >= runs[0].createdAt ||
+    db.get("SELECT 1 FROM workspace_batch_jobs WHERE job_id=:id", { id: runs[0].id })) ? recent.id : null);
   const batch = batchId ? readBatch(db, projectId, batchId) : null;
-  const run = requestedRun ?? (!batch && !projectScope ? runs.find(item => item.planId && (!query.planId || query.planId === item.planId)) : undefined);
-  const planId = query.planId ?? batch?.snapshot.selections[0]?.planId ??
-    (requestedRun ? AssetRunRequest.safeParse(JSON.parse(requestedRun.request_json)).data?.planId : (run && "planId" in run ? run.planId : latest?.planId));
+  if (query.planId && batch && !batch.snapshot.selections.some(item => item.planId === query.planId)) {
+    throw new DomainFailure("not_found", "Plan not found in this batch.");
+  }
+  const run = !batch && !projectScope ? linkedRun ?? (!query.planId ? runs.find(item => item.planId) : undefined) : undefined;
+  const planId = query.planId ?? batch?.snapshot.selections[0]?.planId ?? run?.planId ?? latest?.planId;
   const plan = planId ? { planId, ...lookupAssetPlan(db, projectId, planId) } : null;
   const scopeRun = run ? db.get<Pick<JobRow, "id" | "project_id" | "request_json" | "stage" | "error_json" | "additional_model_runs">>(
     "SELECT id, project_id, request_json, stage, error_json, additional_model_runs FROM jobs WHERE id = :id", { id: run.id }) : null;
@@ -129,8 +136,11 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     let hasCandidate = false;
     const queue = first ? [first] : [];
     for (const revision of queue) {
-      if (revision.status === "approved" && (!approved || revision.number >= approved.number)) approved = revision;
-      if (revision.status === "candidate") hasCandidate = true;
+      // Promoting an earlier approved edit changes the active pointer, not its number.
+      // Keep historical batches scoped to their own original and edit descendants.
+      if (revision.status === "approved" && (revision.id === revision.active_id ||
+          !approved || (approved.id !== approved.active_id && revision.number >= approved.number))) approved = revision;
+      if (revision.status === "candidate" && revision.predecessor_id === revision.active_id) hasCandidate = true;
       queue.push(...(children.get(revision.id) ?? []));
     }
     const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
