@@ -26,6 +26,118 @@ const loopDrawing = {
   frames: [0, 4, 0, -4].map(dx => ({ durationMs: 60, changes: [{ part: "core", dx }] })),
 };
 
+test("home submission survives disconnect, launches one checked batch and supports targeted follow-ups", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+  const model = { id: "ward", fingerprint: "8".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(model);
+  let plans = 0;
+  const fixture = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    if (input.toolName === "submit_animation_geometry") {
+      return { value: input.schema.parse(loopDrawing), model, draftsReviewed: 0 };
+    }
+    const ward = { key: "ward", name: "青羽护阵", profile: "effect", size: 64, production: "particle-effect",
+      description: ++plans === 1 ? "Orbit feathers" : "Orbit golden feathers" };
+    const assets = plans === 1 ? [ward, { ...ward, key: "mist", name: "雾环", description: "Orbit mist" }] : [ward];
+    return { value: input.schema.parse({ summary: "Ward", assets }), model, draftsReviewed: 0 };
+  });
+  const brief = { locale: "zh-CN", prompt: "青羽护阵与雾环，分别无缝循环。" };
+  const post = (url: string, payload: object, key = crypto.randomUUID()) => api.inject({
+    method: "POST", url, payload: { ...payload, autoGenerate: true }, headers: { ...headers, "idempotency-key": key },
+  });
+  try {
+    const key = crypto.randomUUID();
+    const launch = (name = "Ward") => post("/api/v1/projects/launch", { name, brief }, key);
+    const response = await launch();
+    expect(response.statusCode).toBe(201);
+    const { project, creationId } = response.json();
+    expect((await launch()).json()).toEqual(response.json());
+    expect((await launch("Other")).json().code).toBe("idempotency_conflict");
+    const base = "/api/v1/projects/" + project.id;
+    const status = async (id: string) => (await api.inject({ url: base + "/jobs/" + id, headers })).json().job;
+    expect((await status(creationId)).state).toBe("queued");
+    expect(workspaceSummary(studio.db, project.id, {}).creation).toEqual({ id: creationId, state: "queued" });
+    expect(plans).toBe(0);
+    const worker = studio.runner();
+    await worker.runOnce();
+    const job = await status(creationId);
+    expect(job.error).toBeNull();
+    expect(job.state).toBe("succeeded");
+    expect(workspaceSummary(studio.db, project.id, {}).creation).toBeUndefined();
+    const { planId, batchId } = job.result;
+    expect(batchId).toBeTruthy();
+    expect(workspaceSummary(studio.db, project.id, { batchId }).running).toBe(true);
+    await worker.runOnce();
+    const summary = workspaceSummary(studio.db, project.id, { batchId });
+    expect(summary.totals.passed).toBe(2);
+    expect(summary.runs).toHaveLength(1);
+    const file = summary.variants[0]!.artifact!.fileId;
+    const gif = await api.inject({ url: base + "/media/" + file + "/download?format=gif", headers });
+    expect(await sharp(gif.rawPayload, { animated: true }).metadata()).toMatchObject({ pages: 4, loop: 0 });
+    const edit = { ...brief, prompt: "给青羽加金边", previousPlanId: planId, targetKey: "ward" };
+    const editKey = crypto.randomUUID();
+    const submit = () => post(base + "/release/intake", edit, editKey);
+    const revision = (await submit()).json();
+    expect((await submit()).json()).toEqual(revision);
+    await worker.runOnce();
+    const revised = await status(revision.creationId);
+    expect(revised.error).toBeNull();
+    expect(revised.result.batchId).not.toBe(batchId);
+    await worker.runOnce();
+    const updated = workspaceSummary(studio.db, project.id, { batchId: revised.result.batchId });
+    expect(updated.variants.map(item => item.slot.spec.key)).toEqual(["ward"]);
+    expect(updated.latest?.plan.intent.assets.map(item => item.key)).toEqual(["ward", "mist"]);
+    expect(updated.latest?.changes?.removed).toEqual([]);
+    expect(updated.latest?.changes?.affected).toEqual(["ward:sustain"]);
+    expect(updated.latest?.plan.projectScope).toMatchObject({ assetCount: 2, requiredVariants: 2 });
+    expect(updated.totals.passed).toBe(1);
+    expect(workspaceSummary(studio.db, project.id, { batchId }).totals.passed).toBe(2);
+    expect(plans).toBe(2);
+    expect((await launch()).json().creationId).toBe(creationId);
+    expect(await worker.runOnce()).toBe(false);
+  } finally { fixture.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup(); }
+});
+
+test("automatic creation preserves an explicit unsupported size, surfaces failures and never silently retries", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+  const brief = { locale: "zh-CN", prompt: "16 px 的电锯" };
+  const launch = (key: string) => api.inject({ method: "POST", url: "/api/v1/projects/launch",
+    headers: { ...headers, "idempotency-key": key }, payload: { name: "Chainsaw", brief, pixelEnginePreference: "aseprite", autoGenerate: true } });
+  let engineInstruction = "";
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    engineInstruction = input.instruction;
+    return { value: input.schema.parse({ summary: "A tool", assets: [
+      { key: "saw", name: "电锯", profile: "prop", production: "equipment", size: 16, description: "Chainsaw" },
+    ] }), model: { id: "fixture", fingerprint: "1".repeat(64) }, draftsReviewed: 0 };
+  });
+  try {
+    const worker = studio.runner();
+    expect((await launch("invalid")).statusCode).toBe(400);
+    const { project, creationId } = (await launch(crypto.randomUUID())).json();
+    await worker.runOnce();
+    expect(engineInstruction).toContain("32 or 64 px");
+    const blocked = studio.queue.getForProject(project.id, creationId);
+    expect(blocked.state).toBe("succeeded");
+    expect(JSON.parse(blocked.result_json!).batchId).toBeNull();
+    const summary = workspaceSummary(studio.db, project.id, {});
+    expect(summary.latest?.plan.slots[0]?.spec.size).toBe(16);
+    expect(summary.batches).toHaveLength(0);
+    planner.mockRejectedValueOnce(new DomainFailure("provider_auth", "Test failure"));
+    const key = crypto.randomUUID();
+    const second = (await launch(key)).json();
+    await worker.runOnce();
+    expect(workspaceSummary(studio.db, second.project.id, {}).creation?.state).toBe("failed");
+    expect((await launch(key)).json().creationId).toBe(second.creationId);
+    const cancelled = (await launch(crypto.randomUUID())).json();
+    studio.queue.requestCancel(cancelled.project.id, cancelled.creationId);
+    expect(await worker.runOnce()).toBe(false);
+    expect(planner).toHaveBeenCalledTimes(2);
+  } finally { planner.mockRestore(); await api.close(); studio.cleanup(); }
+});
+
 test("P02 rejects one-shot effects for a seamless loop even with a misleading animation field", async () => {
   const studio = makeTestStudio();
   const api = buildApi(studio);

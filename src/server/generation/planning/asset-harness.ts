@@ -54,7 +54,8 @@ export function lookupAssetPlan(db: Db, projectId: string, planId: string) {
 
 type PlanView = { planId: string; traceId: string; plan: PlanIR; model: string | null; changes: ReturnType<typeof changedSlots> | null };
 type PlanOptions = {
-  inventory: AssetInventory;
+  inventory?: AssetInventory;
+  targetKey?: string;
   styleRevisionId: string;
   executionId: string;
   replanKeys?: ReadonlySet<string>;
@@ -80,7 +81,8 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const style = getStyleRevision(studio.db, projectId, styleRevisionId);
   const preceding = brief.previousPlanId ? lookupAssetPlan(studio.db, projectId, brief.previousPlanId) : undefined;
   const previous = preceding?.plan;
-  const production = brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
+  const production = options ? executionById(studio, options.executionId, publicProxy).production :
+    brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
   const frozen = options
     ? { id: options.executionId, execution: executionById(studio, options.executionId, publicProxy) }
     : freezeExecution(studio, production, publicProxy, project.pixelEnginePreference);
@@ -117,13 +119,52 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       if (!(error instanceof PlanProblem)) throw error;
     }
   }
-  const planned = intentInput === undefined
+  let inventory = options?.inventory;
+  if (previous && options?.targetKey) {
+    // Freeze the target and its transitive dependencies. Only the target goes back to the planner.
+    const byKey = new Map(previous.intent.assets.map(asset => [asset.key, asset]));
+    const keys = new Set([options.targetKey]);
+    for (const key of keys) for (const dependency of byKey.get(key)?.dependsOn ?? []) keys.add(dependency);
+    inventory = {
+      shared: brief.prompt,
+      entries: previous.intent.assets.filter(asset => keys.has(asset.key)).map(asset => ({
+        key: asset.key, name: asset.name, unit: asset.unit ?? asset.name.slice(0, 64),
+        brief: asset.key === options.targetKey ? brief.prompt : asset.description, dependsOn: asset.dependsOn,
+      })),
+    };
+    replanKeys = new Set([options.targetKey]);
+  }
+  // On an unchanged, fully blocked brief, a repaired route can unlock the validated intent
+  // without another model call. Never reuse a partial plan or swallow a user edit.
+  const required = previous?.slots.filter(slot => slot.requirement === "required");
+  const retryRouting = previous && options && !inventory && !replanKeys && intentInput === undefined &&
+    previous.styleRevisionId === style.id && preceding?.locale === brief.locale && required?.length &&
+    required.every(slot => slot.blockedBy.length && slot.blockedBy.every(reason =>
+      reason === "capability_unavailable" || reason === "dependency_unavailable")) &&
+    studio.db.get("SELECT 1 FROM asset_plans WHERE project_id = :p AND id = :id AND prompt = :prompt",
+      { p: projectId, id: brief.previousPlanId!, prompt: brief.prompt });
+  const recovered = retryRouting ? compile(previous.intent, previous.projectScope) : undefined;
+  const reusable = recovered && recovered.slots.some(slot => slot.requirement === "required") &&
+    recovered.slots.every(slot => slot.requirement !== "required" || (slot.engine && !slot.blockedBy.length));
+  if (reusable) observe("plan.recompiled", { affected: required?.length, outcome: "ok" });
+  const planned = reusable
+    ? { value: recovered.intent, projectScope: recovered.projectScope, unresolvedAssets: undefined, model: preceding?.planner }
+    : intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
-      frozen.execution, previous?.intent, options?.inventory, replanKeys), "agent")
+      frozen.execution, previous?.intent, inventory, replanKeys), "agent")
     : { value: ProjectAssetIntent.parse(intentInput), model: null, projectScope: undefined, unresolvedAssets: undefined };
+  if (previous && options?.targetKey) {
+    // A focused planner call is a patch, not a replacement inventory. Do not
+    // rename retained dependencies or lose unrelated assets on the next turn.
+    const target = planned.value.assets.find(asset => asset.key === options.targetKey);
+    if (!target) throw new DomainFailure("coverage_incomplete", "The planner omitted the selected asset.");
+    const assets = previous.intent.assets.map(asset => asset.key === target.key ? { ...target, unit: asset.unit } : asset);
+    planned.value = { ...planned.value, assets };
+    if (planned.projectScope) planned.projectScope.assetCount = previous.projectScope?.assetCount ?? assets.length;
+  }
   let plan: PlanIR;
   try {
-    plan = await measure("plan.compile", () => compile(planned.value, planned.projectScope, planned.unresolvedAssets), "agent");
+    plan = await measure("plan.compile", () => reusable ? recovered : compile(planned.value, planned.projectScope, planned.unresolvedAssets), "agent");
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
     if (error.reason === "too_many_slots") throw new DomainFailure("budget_exceeded", "The project exceeds the project variant limit.");
@@ -154,7 +195,7 @@ export function readProjectWorkspace(db: Db, projectId: string) {
   const runs = db.all<{ id: string; state: string; created_at: string; plan_id: string | null; kind: string | null }>(
     `SELECT id, state, created_at, json_extract(request_json, '$.planId') AS plan_id, json_extract(request_json, '$.type') AS kind
      FROM jobs WHERE project_id = :project AND kind = 'generation'
-     AND COALESCE(json_extract(request_json, '$.type'), '') <> 'workspace-revision/1'
+     AND COALESCE(json_extract(request_json, '$.type'), '') NOT IN ('workspace-revision/1', 'workspace-creation/1')
      ORDER BY created_at DESC, rowid DESC LIMIT 20`, { project: projectId },
   ).map(row => ({ id: row.id, state: row.state, createdAt: row.created_at, planId: row.plan_id,
     statusUrl: `/api/v1/projects/${projectId}/${row.kind === "asset-plan/1" ? "generation/asset-runs" : "jobs"}/${row.id}` }));

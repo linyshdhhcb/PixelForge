@@ -63,6 +63,12 @@ export function workspaceSummary(db: Db, projectId: string, query: z.infer<typeo
 
 function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQuery>) {
   const { project, plan: latest, runs } = readProjectWorkspace(db, projectId);
+  // Planning jobs have no render slots. Expose their resume link separately from production runs.
+  const creation = !query.batchId && !query.runId && !query.planId
+    ? db.get<{ id: string; state: string }>(`SELECT id, state FROM jobs
+      WHERE project_id = :project AND kind = 'generation' AND json_extract(request_json, '$.type') = 'workspace-creation/1'
+      ORDER BY rowid DESC LIMIT 1`, { project: projectId }) : undefined;
+  const pendingCreation = creation && ["queued", "running"].includes(creation.state);
   const projectInventory = releaseProgress(db, projectId);
   const projectScope = projectInventory && !query.batchId && !query.runId && !query.planId ? readReleaseWorkspace(db, projectId) : null;
   const batches = listBatches(db, projectId, false);
@@ -189,7 +195,8 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
   const libraryAssetCount = countLibraryAssets(db, projectId);
   const stoppedRun = !batch && run && ["failed", "needs_attention"].includes(run.state) ? scopeRun : null;
-  return { project, latest, draftBatchId, plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
+  return { project, latest, draftBatchId, ...(creation && (pendingCreation || ["failed", "needs_attention"].includes(creation.state)) && { creation }),
+    plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
     batch: batch && { id: batch.id, state: batch.state, execution: batch.execution, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
       concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk, retryBudgets: batch.retryBudgets,
       reservedModelRuns: batch.snapshot.reservedModelRuns, reservedBytes: batch.snapshot.reservedBytes, chunkCount: batch.snapshot.chunks.length },

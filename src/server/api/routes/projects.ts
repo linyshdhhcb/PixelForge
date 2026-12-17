@@ -5,7 +5,8 @@ import { DomainFailure } from "../../errors";
 import { addObservationFields, observe } from "../../observability";
 import { z } from "zod";
 import { Id } from "@/contracts";
-import { PixelEnginePreference } from "@/contracts/asset-plan";
+import { enqueueCreation } from "../../generation/planning/creation-job";
+import { PlanBrief, PixelEnginePreference } from "@/contracts/asset-plan";
 import { MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief } from "@/contracts/release";
 import { canonicalDigest } from "@/domain/canonical-json";
 import {
@@ -21,7 +22,7 @@ import type { ProjectRoute } from "./types";
 
 const ProjectBody = z.strictObject({ name: z.string().trim().min(1).max(120) });
 const ProjectCreateBody = ProjectBody.extend({ pixelEnginePreference: PixelEnginePreference.default("auto") });
-const ProjectLaunchBody = ProjectCreateBody.extend({ brief: ProjectLaunchBrief });
+const ProjectLaunchBody = ProjectCreateBody.extend({ brief: ProjectLaunchBrief, autoGenerate: z.boolean().default(false) });
 const ProjectEngineBody = z.strictObject({ preference: PixelEnginePreference, expectedPreference: PixelEnginePreference });
 const SubmissionKey = z.uuid();
 const StyleBody = z.strictObject({ payload: z.unknown(), expectedActiveStyleRevisionId: Id.nullable() });
@@ -36,31 +37,33 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     return reply.code(201).send({ project });
   });
   app.post("/api/v1/projects/launch", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
-    const { name, brief, pixelEnginePreference } = readJson(req, ProjectLaunchBody);
+    const { name, brief, pixelEnginePreference, autoGenerate } = readJson(req, ProjectLaunchBody);
     const inventory = recognizeReleaseInventory(brief);
     if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];
-    const key = inventory ? SubmissionKey.safeParse(submittedKey).data : undefined;
-    if (inventory && submittedKey !== undefined && !key) {
+    const key = inventory || autoGenerate ? SubmissionKey.safeParse(submittedKey).data : undefined;
+    if ((autoGenerate || (inventory && submittedKey !== undefined)) && !key) {
       throw new HttpError(400, "invalid_idempotency_key", "The project submission key must be a UUID.");
     }
-    const digest = key ? canonicalDigest({ name, inventory, ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
-    const { project, created } = studio.db.transaction(() => {
+    const digest = key ? canonicalDigest({ name, ...(inventory ? { inventory } : { brief }), ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
+    const schedule = (id: string) => autoGenerate && !inventory && key
+      ? enqueueCreation(studio, id, PlanBrief.parse(brief), key, req.headers["x-pixelforge-public-proxy"] === "1") : undefined;
+    const { project, created, creationId } = studio.db.transaction(() => {
       const existing = key && studio.db.get<{ project_id: string; request_digest: string }>(
         "SELECT project_id,request_digest FROM project_release_submissions WHERE id=:key", { key });
       if (existing) {
         if (existing.request_digest !== digest) throw new DomainFailure("idempotency_conflict", "This submission key was used for a different project.");
-        return { project: getProject(studio.db, existing.project_id), created: false };
+        return { project: getProject(studio.db, existing.project_id), created: false, creationId: schedule(existing.project_id) };
       }
       const project = createProject(studio.db, studio.clock, { name, pixelEnginePreference });
       addObservationFields({ projectId: project.id });
       if (inventory) saveReleaseInventory(studio, project.id, inventory);
       if (key) studio.db.run("INSERT INTO project_release_submissions VALUES (:key,:project,:digest)", { key, project: project.id, digest });
-      return { project, created: true };
+      return { project, created: true, creationId: schedule(project.id) };
     });
     addObservationFields({ projectId: project.id });
     if (inventory) observe("release.home_submitted", { created, slots: inventory.expectedCount, outcome: "ok" });
-    return reply.code(created ? 201 : 200).send({ project, ...(inventory && { autoProduction: true }) });
+    return reply.code(created ? 201 : 200).send({ project, creationId, ...(inventory && { autoProduction: true }) });
   });
 
   const project = "/api/v1/projects/:projectId";

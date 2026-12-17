@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { PlanBrief } from "@/contracts/asset-plan";
+import { enqueueCreation } from "../../generation/planning/creation-job";
 import { ArtReviewInput, MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief, ReleaseInventoryInput } from "@/contracts/release";
 import { lookupAssetPlan } from "../../generation/planning/asset-harness";
 import { recognizeReleaseInventory } from "../../release/release-intake";
@@ -36,9 +38,18 @@ export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
     return reply.code(201).send(saveReleaseInventory(studio, req.params.projectId, readJson(req, ReleaseInventoryInput)));
   });
   app.post<ProjectRoute>(release + "/intake", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
-    const brief = readJson(req, ProjectLaunchBrief);
-    const inventory = recognizeReleaseInventory(brief);
-    if (!inventory) return { autoProduction: false };
+    const { autoGenerate, targetKey, ...brief } = readJson(req, ProjectLaunchBrief.extend({
+      autoGenerate: z.boolean().default(false), targetKey: z.string().min(1).optional(),
+    }));
+    const inventory = targetKey ? null : recognizeReleaseInventory(brief);
+    if (!inventory) {
+      if (!autoGenerate) return { autoProduction: false };
+      const key = z.uuid().safeParse(req.headers["idempotency-key"]);
+      if (!key.success) throw new HttpError(400, "invalid_idempotency_key", "The submission key must be a UUID.");
+      const creationId = enqueueCreation(studio, req.params.projectId, PlanBrief.parse(brief), key.data,
+        req.headers["x-pixelforge-public-proxy"] === "1", targetKey);
+      return reply.code(202).send({ creationId });
+    }
     local(req);
     const { projectId } = req.params;
     if (!brief.productionMode && brief.previousPlanId) {
