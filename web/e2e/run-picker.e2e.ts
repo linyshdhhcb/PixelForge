@@ -78,7 +78,8 @@ test("执行记录下拉支持键盘、触控和长列表", async ({ page, isMob
   await expect(menu).toBeHidden();
   await expect(picker).toContainText("素材已生成");
   await expect(page).toHaveURL(/runId=job_history1/);
-  await expect(page.locator("#run-history").getByText("已完成", { exact: true })).toBeVisible();
+  await expect(page.locator(".pw-page-heading").getByText("已完成", { exact: true })).toBeVisible();
+  await expect(page.locator("#run-history").getByRole("progressbar")).toBeVisible();
 });
 
 test("生成进行中禁用执行记录下拉", async ({ page }) => {

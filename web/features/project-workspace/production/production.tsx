@@ -13,7 +13,7 @@ import { post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { useProjectWorkspace } from "../project-shell";
 import { useRunEvents } from "./run-events";
-import { artwork, Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, Timeline, useProjectQuery, useRemote } from "../workspace-ui";
+import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, Timeline, useProjectQuery, useRemote } from "../workspace-ui";
 
 export function Production() {
   const { t, base, projectId, summary, lastSummary, offline, refresh, locale, localTools, date } = useProjectWorkspace();
@@ -103,36 +103,39 @@ export function Production() {
   const navigation = summary ?? lastSummary;
   const pickers = navigation && <div className="pw-actions pw-pipeline-controls">
     {navigation.batches.length > 0 && <label className="pw-field">{t("生产批次", "Production batch")}
-      <select name="batch" value={query.get("batchId") ?? navigation.batch?.id ?? ""} onChange={event => replace({ batchId: event.target.value || null, runId: null, planId: null })}>
+      <select name="batch" value={query.get("batchId") ?? navigation.batch?.id ?? ""} onChange={event => replace({
+        batchId: event.target.value || null, runId: null, planId: null, slotId: null, assetId: null,
+      })}>
         <option value="">{navigation.projectInventory ? t("整个项目", "Entire project") : t("最近记录", "Latest activity")}</option>
         {navigation.batches.map(item => <option key={item.id} value={item.id}>{date(item.createdAt)} · {item.count} {t("变体", "variants")}</option>)}
       </select></label>}
     <RunPicker runs={navigation.runs as RunSummary[]} value={navigation.runs.find(item => item.id === (query.get("runId") ?? job?.id))?.statusUrl}
       disabled={busy || running} locale={locale} t={copy[locale]} ui={studioCopy[locale]} select={url => {
         const run = navigation.runs.find(item => item.statusUrl === url);
-        if (run) replace({ batchId: null, planId: null, runId: run.id });
+        if (run) replace({ batchId: null, planId: null, runId: run.id, slotId: null, assetId: null });
       }} />
-    {localTools && <Link className="outline" href={"/studio/logs?" + new URLSearchParams({ project: projectId, ...(job && { jobId: job.id }) })}>
-      <Icon name="clipboard" />{t("执行日志", "Execution logs")}</Link>}
+    {localTools && <Link className="outline" aria-label={t("执行日志", "Execution logs")} title={t("执行日志", "Execution logs")}
+      href={"/studio/logs?" + new URLSearchParams({ project: projectId, ...(job && { jobId: job.id }) })}>
+      <Icon name="clipboard" /><span>{t("执行日志", "Execution logs")}</span></Link>}
   </div>;
 
   return <>
-    <div className="pw-panel pw-pipeline">
-      <PageHeading icon="network" title={t("生产流水线", "Production pipeline")} actions={summary && summary.totals.generated > 0 &&
+    <PageHeading icon="network" title={t("生产流水线", "Production pipeline")}
+      status={pipelineState && <State value={pipelineState} />} actions={summary && summary.totals.generated > 0 &&
         <NextAction section="review" query={reviewQuery}>{t("验收已生成素材", "Review generated assets")}</NextAction>}>
         {t("跟踪 Agent 生成、质检和登记产物的进度。", "Follow the Agent as it generates, checks, and registers assets.")}
       </PageHeading>
-      {summary && (job || batch || wholeProject) && <>
+    {pickers}
+    {summary && (job || batch || wholeProject) && <div className="pw-panel pw-pipeline">
         <ol className="pw-stages" aria-label={t("生产阶段", "Production stages")}>{stages.map(([icon, label], index) =>
           <li key={icon} data-state={stageState(index)}
             aria-current={!batchView && !wholeProject && index === step && running ? "step" : undefined}>
             <Icon name={icon} />{label}</li>)}</ol>
-        <div id="run-history" className="pw-progress pw-accent">
+        <div id="run-history" className="pw-progress">
           <Icon name="layers" /><strong>{generated} / {expected}</strong><span>{progressLabel}</span>
           <progress max={Math.max(1, expected)} value={generated} aria-label={progressLabel} />
-          <div className="pw-progress-stripes" aria-hidden="true" style={{ gridTemplateColumns: `${generated}fr ${Math.max(0, expected - generated)}fr` }}><span /><span /></div>
-          <State value={pipelineState ?? "queued"} />
         </div>
+        <div className="pw-run-meta">
         {(summary.projectInventory || Boolean(summary.libraryAssetCount)) && <p>
           {!wholeProject && summary.projectInventory && <>{t("发布清单已生成", "Release inventory generated")} {summary.projectInventory.generated} / {summary.projectInventory.expected}{" · "}</>}
           {Boolean(summary.libraryAssetCount) && <>{t("资产库素材", "Assets in library")} {summary.libraryAssetCount}{" · "}</>}
@@ -142,6 +145,7 @@ export function Production() {
             : t("累计实际执行时间，排除排队和重试间隔。", "Cumulative execution time, excluding queue and retry delays.")}>
           <Icon name="clock" /><span>{durationLabel}</span><Elapsed timing={timing} locale={locale} />
         </div>}
+        </div>
         {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
         {wholeProject && localTools && <ProjectRecovery />}
         {(canCancel || canRetry) && <div className="pw-actions">
@@ -152,8 +156,7 @@ export function Production() {
         </div>}
         {canRetry && additionalNeeded > 0 && <p>{t(`所选未完成项需追加最多 ${additionalNeeded} 次模型调用。`, `The selected unfinished items need up to ${additionalNeeded} additional model calls.`)}</p>}
         {recoveryError && <Notice code={recoveryError} />}
-      </>}
-    </div>
+    </div>}
     {!summary ? (offline ? null : <p role="status">{t("正在读取生产状态…", "Loading production…")}</p>)
       : !job && !batch && !summary.variants.length ? <Panel title={t("生产队列", "Production queue")} icon="layers">
         <Empty image="production-empty" message={t("确认范围后，任务会进入生产队列。", "Confirm the scope to queue production.")}>
@@ -175,17 +178,24 @@ export function Production() {
               const animation = variants.find(item => item.artifact?.preview?.kind === "animation")?.artifact;
               const state = group.failed ? "blocked" : group.generated === group.planned ? "succeeded" :
                 active ? "running" : running ? "queued" : "draft";
-              return <details className="pw-unit pw-queue-group" key={group.id} open={active ? true : undefined} data-active={active} data-profile={group.id}>
+              return <details className="pw-unit pw-queue-group" key={group.id} open={active || summary.groups.length === 1 ? true : undefined} data-active={active} data-profile={group.id}>
                 <summary><Thumb icon={profileIcon(group.id)} /><span className="pw-fill"><strong>{profileLabel(group.id, t)}</strong>
                   <small>{[...new Set(variants.map(item => item.slot.spec.name))].slice(0, 2).join(" · ")}</small></span>
                   <div className="pw-group-progress"><div><strong>{group.generated} / {group.planned}</strong><State value={state} /></div>
                     <progress max={Math.max(1, group.planned)} value={group.generated} aria-label={t("资产组进度", "Asset group progress")} /></div>
-                  {group.fileIds.length > 1 && <span className="pw-thumbs pw-queue-thumbs">{group.fileIds.slice(1).map(id => <Thumb key={id} fileId={id} />)}</span>}
+                  <span className="pw-thumbs pw-queue-thumbs" aria-hidden="true">
+                    {variants.filter(item => item.artifact).slice(0, 3).map(item =>
+                      item.artifact && <FrameStrip key={item.id} artifact={item.artifact} count={1} />)}
+                  </span>
                 </summary>
                 <ul className="pw-rows pw-unit-body">{variants.map(item => <li className="pw-row" key={item.id}>
-                  <Thumb fileId={item.artifact?.fileId} /><div className="pw-fill"><strong>{item.slot.spec.name}</strong>
-                    <p>{item.slot.spec.variant.label}{item.slot.engine ? ` · ${pixelEngineName(item.slot.engine.id)}`
-                      : item.slot.requestedPixelEngine ? ` · ${pixelEngineName(item.slot.requestedPixelEngine)}` : ""}</p></div>
+                  {item.artifact ? <FrameStrip artifact={item.artifact} count={1} /> : <Thumb icon={profileIcon(group.id)} />}
+                  <div className="pw-fill"><strong>{item.slot.spec.name}</strong>
+                    <p>{[item.slot.spec.name !== item.slot.spec.variant.label && item.slot.spec.variant.label,
+                      item.slot.engine ? pixelEngineName(item.slot.engine.id)
+                        : item.slot.requestedPixelEngine && pixelEngineName(item.slot.requestedPixelEngine),
+                      item.artifact?.preview?.kind === "animation" && t(`${item.artifact.preview.frames.length} 帧`, `${item.artifact.preview.frames.length} frames`),
+                    ].filter(Boolean).join(" · ")}</p></div>
                   {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
                   {!item.artifact && item.slot.blockedBy.length > 0 && <small>{item.slot.blockedBy.map(code => copy[locale].blockers[code]).join(" · ")}</small>}
                   <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}
@@ -197,18 +207,14 @@ export function Production() {
                   {item.error != null && <code>{errorCode(item.error)}</code>}
                 </li>)}</ul>
                 {animation && <div className="pw-unit-body pw-queue-sample"><small>{t("组预览", "Group preview")}</small>
-                  <FrameStrip artifact={animation} /></div>}
+                  <FrameStrip artifact={animation} sampleAcrossClip /></div>}
               </details>;
             })}
             {filtered.length === 0 && <Empty message={t("没有匹配此状态的变体。", "No variants match this status.")} />}
           </Panel>
-          <Panel title={t("执行记录", "Execution timeline")} icon="clipboard" description={wholeProject
+          <Panel title={t("执行记录", "Execution timeline")} icon="clipboard" className="pw-run-activity" description={wholeProject
             ? t("项目关键事件 · 最新在上", "Project events · Newest first") : t("批次关键事件 · 最新在上", "Batch events · Newest first")}>
-            <div className="pw-agent-banner">
-              <div><strong>{t("Agent 活动", "Agent activity")}</strong>{events[0] &&
-                <time dateTime={events[0].createdAt}>{date(events[0].createdAt)}</time>}</div>
-              <img src={artwork + "agent-workspace.webp"} alt="" loading="lazy" width={144} height={112} />
-            </div>
+
             {events.length ? <><Timeline events={events.slice(0, 6)} variants={summary.variants} />
               {events.length > 6 && <details><summary>{t("查看更早的记录", "Show earlier events")} · {events.length - 6}</summary>
                 <Timeline events={events.slice(6)} variants={summary.variants} /></details>}</> :
@@ -226,8 +232,8 @@ export function Production() {
             <p>{t("在验收中查看失败项与可恢复的范围。", "Open review to inspect failed assets and the repair scope.")}</p></div>}
         </Panel>}
       </>}
-    {navigation && <Panel id="batch-history" title={t("批次历史", "Batch history")} icon="clock" className="pw-history" aside={pickers}>
-      {navigation.batches.length > 0 && <details ref={historyList} className="pw-secondary-disclosure"><summary>{t("查看批次和子任务", "Show batches and runs")}</summary>
+    {navigation && navigation.batches.length > 0 && <Panel id="batch-history" title={t("批次历史", "Batch history")} icon="clock" className="pw-history">
+      <details ref={historyList} className="pw-secondary-disclosure"><summary>{t("查看批次和子任务", "Show batches and runs")}</summary>
       <ul className="pw-rows">{navigation.batches.map(item => <li className="pw-row" key={item.id}>
         <Link className="pw-fill" aria-current={batch?.id === item.id ? "true" : undefined}
           href={"?batchId=" + encodeURIComponent(item.id)}><Icon name={batch?.id === item.id ? "play" : "clock"} />{date(item.createdAt)} · {item.count} {t("变体", "variants")}</Link>
@@ -238,7 +244,7 @@ export function Production() {
           {t("子任务", "Run")} {item.ordinal + 1} · <code>{item.id}</code></Link>
         {item.execution && <span className="pw-execution-duration">{t("耗时", "Runtime")} <Elapsed timing={item.execution} locale={locale} /></span>}
         <State value={item.state} /></li>)}</ul>}
-      </details>}
+      </details>
     </Panel>}
   </>;
 }
