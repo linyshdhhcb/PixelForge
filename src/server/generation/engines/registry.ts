@@ -1,3 +1,5 @@
+import { planCollection, renderAgentCollection, requestedGlyphs } from "./pixelbolt/agent-collections";
+import { dedicatedDelivery, spriteCapabilities, validSpriteVariant } from "@/domain/production/sprite-contract";
 import type { DrawingReference } from "@/agent/pixelbolt-references";
 import type { AssetSpec, EffectStage, EngineChoice, PixelEnginePreference, SlotOutput } from "@/contracts/asset-plan";
 import type { PropBrief } from "@/contracts/static-prop";
@@ -12,7 +14,7 @@ import { PIXELBOLT_ENGINE, type Graphic } from "./pixelbolt/pixelbolt";
 import { assembleEffect } from "./pixelfx/pixelfx";
 import type { AsepriteReviewSettings, Execution } from "../../runtime-settings";
 import { canonicalDigest } from "@/domain/canonical-json";
-import { imageAssetEngine } from "./image-engine";
+import { imageAssetEngine, legacyImageAssetEngine } from "./image-engine";
 import { asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine } from "./aseprite/aseprite-engine";
 import { asepriteAvailability } from "./aseprite/runtime";
 
@@ -41,20 +43,12 @@ export interface AssetEngine {
 }
 
 const sizes = [16, 32, 64];
-const stillCapabilities: Capability[] = [
-  ...([undefined, "chest", "equipment", "vehicle-part", "icon"] as const).map(production => ({ profile: "prop" as const, form: "still" as const, production, sizes })),
-  ...([undefined, "icon", "button"] as const).map(production => ({ profile: "ui" as const, form: "still" as const, production, sizes })),
-  ...([undefined, "tree", "crop", "building", "interior", "furniture", "decal", "map-object"] as const).map(production => ({ profile: "environment" as const, form: "still" as const, production, sizes })),
-];
 const capabilities: Capability[] = [
-  ...stillCapabilities,
-  ...stillCapabilities.filter(capability => capability.production !== "map-object")
-    .map(capability => ({ ...capability, form: "clip" as const, loops: true })),
+  ...spriteCapabilities(sizes),
+  { profile: "prop", form: "still", production: "chest", sizes },
+  { profile: "ui", form: "still", production: "button", sizes },
+  { profile: "environment", form: "still", production: "map-object", sizes },
   ...([undefined, "decal", "terrain-texture", "fence"] as const).map(production => ({ profile: "tile" as const, form: "tile" as const, production, sizes })),
-  ...(["npc", "creature"] as const).flatMap(production => (["still", "clip"] as const).map(form => ({ profile: "character" as const, form, production, sizes }))),
-  { profile: "character", form: "clip", sizes },
-  { profile: "character", form: "still", production: "portrait", sizes },
-  { profile: "environment", form: "clip", production: "water-loop", sizes },
   ...(["skill-effect", "hit-effect", "particle-effect", "weather-effect"] as const).map(production => ({ profile: "effect" as const,
     form: "clip" as const, production, sizes: [...sizes, 128] })),
 ];
@@ -66,11 +60,10 @@ export const agentArtEngine: AssetEngine = {
   supports: spec => capabilities.some(capability => capability.profile === spec.profile && capability.form === spec.form &&
     capability.production === spec.production && capability.sizes.includes(spec.size)) &&
     !spec.variant.outfit && !spec.variant.frameEdit &&
-    (spec.form !== "clip" || !["prop", "environment", "ui"].includes(spec.profile) || spec.production === "water-loop" || Boolean(spec.animation)) &&
+    (dedicatedDelivery(spec) || validSpriteVariant(spec)) &&
     (spec.form === "clip" || spec.production !== "chest" || spec.variant.state === "open" || spec.variant.state === "closed") &&
     (spec.form === "clip" || spec.production !== "button" || ["normal", "hover", "disabled"].some(state => state === spec.variant.state)) &&
-    (spec.profile !== "effect" || Boolean(spec.variant.effectStage)) &&
-    (spec.profile !== "character" || spec.production === "portrait" || Boolean(spec.variant.expression || (spec.variant.action && spec.variant.direction))),
+    (spec.profile === "effect" ? Boolean(spec.variant.effectStage) : !spec.variant.effectStage),
   estimate: spec => ({ modelRuns: spec.variant.effectStage === "sequence" ? 0 : 1,
     outputBytes: spec.form === "clip" ? 80 * 1024 : 32 * 1024 }),
   async prepare(spec, context) {
@@ -102,7 +95,17 @@ const mapCapability: Capability = { profile: "map", form: "layout", production: 
 const rigCapability: Capability = { profile: "character", form: "clip", production: "openbone", sizes: [32, 64] };
 const matches = (spec: AssetSpec, capability: Capability) => spec.profile === capability.profile && spec.form === capability.form &&
   spec.production === capability.production && capability.sizes.includes(spec.size);
+const collections: Capability[] = [
+  { profile: "environment", form: "still", production: "background", sizes },
+  { profile: "ui", form: "still", production: "glyphs", sizes },
+];
 const additionalEngines: AssetEngine[] = [
+  { id: "pixelbolt", version: PIXELBOLT_ENGINE + "+agent-collection.1", capabilities: () => collections,
+    supports: spec => collections.some(item => matches(spec, item)) &&
+      !spec.animation && !spec.variant.frameEdit && !spec.variant.outfit && !spec.variant.effectStage &&
+      (spec.production === "glyphs" ? requestedGlyphs(spec).length > 0 : !spec.glyphs),
+    estimate: () => ({ modelRuns: 1, outputBytes: 128 * 1024 }),
+    prepare: planCollection, generate: renderAgentCollection, inspect: agentArtEngine.inspect },
   { id: "pixelbolt", version: `${PIXELBOLT_ENGINE}+agent-autotile.2`, capabilities: () => [autotileCapability],
     supports: spec => matches(spec, autotileCapability), estimate: () => ({ modelRuns: 1, outputBytes: 96 * 1024 }),
     prepare: planAgentAutotile, generate: renderAgentAutotile, inspect: agentArtEngine.inspect },
@@ -136,19 +139,19 @@ const visualStillEngine: AssetEngine = {
 const engines = [adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
   engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine];
 
-export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true) {
+export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true, preference?: PixelEnginePreference) {
   const selected = production === "image" ? [imageAssetEngine]
     : includeLocal && asepriteAvailability().available ? [...engines, asepriteEngine] : engines;
   return selected.flatMap(engine => engine.capabilities()
+    .filter(capability => production === "image" || !preference ||
+      (dedicatedDelivery(capability) ? engine.id !== "aseprite" : engine.id === (preference === "auto" ? "pixelbolt" : preference)))
     .filter(capability => engine !== agentArtEngine || (capability.form !== "clip" &&
       (capability.form !== "still" || capability.production === "button" || capability.production === "chest")))
     .map(capability => ({ id: engine.id, version: engine.version, ...capability })));
 }
 
 export function requestedPixelEngine(spec: AssetSpec, preference: PixelEnginePreference = "auto") {
-  const dedicated = spec.profile === "effect" || spec.form === "layout" || spec.form === "tile" ||
-    spec.production === "openbone" || spec.production === "map-object";
-  return preference === "auto" || dedicated ? undefined : preference;
+  return preference === "auto" || dedicatedDelivery(spec) ? undefined : preference;
 }
 
 export function routeEngine(spec: AssetSpec, preference?: PixelEnginePreference, asepriteReady = false, reviewer?: AsepriteReviewSettings): EngineChoice | null {
@@ -166,7 +169,7 @@ export function engineCandidates(spec: AssetSpec, preference?: PixelEnginePrefer
 }
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {
-  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine] :
+  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine, legacyImageAssetEngine] :
     [...engines, originalRigEngine, asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine];
   return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
 }

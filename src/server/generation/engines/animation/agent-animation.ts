@@ -143,7 +143,7 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, moti
     return packEffect(spec, [{ stage: effectStage, pivot, playback,
       frames: frames.map(frame => ({ ...frame, ...inspectStageFrame(frame.pixels, spec.size) })), evidence: metadata }]);
   }
-  if (spec.profile === "character") return animationGraphic(spec, frames, playback, metadata, { atlasColumns: 8 });
+  if (spec.profile === "character" && spec.production !== "portrait") return animationGraphic(spec, frames, playback, metadata, { atlasColumns: 8 });
   const { graphic, rects } = ppaeStrip(frames, spec.size, definitions.map(definition => definition.name), undefined, 2, 8);
   return { ...graphic, pivot, metadata: { ...metadata, playback }, preview: { kind: "animation" as const, playback,
     frames: rects.map((frame, index) => ({ ...frame, durationMs: frames[index]!.durationMs })) } };

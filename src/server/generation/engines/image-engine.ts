@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AssetSpec, EngineChoice } from "@/contracts/asset-plan";
+import { spriteCapabilities, validSpriteVariant } from "@/domain/production/sprite-contract";
 import { canonicalDigest } from "@/domain/canonical-json";
 import type { Execution } from "../../runtime-settings";
 import { DomainFailure } from "../../errors";
@@ -29,7 +30,7 @@ function quantize(pixels: Buffer, spec: AssetSpec) {
   }
 }
 
-export const imageAssetEngine: AssetEngine = {
+export const legacyImageAssetEngine: AssetEngine = {
   id: "image-provider", version: "image-provider/1",
   capabilities: () => capabilities,
   supports: spec => profiles.some(profile => spec.profile === profile) && spec.form === "still" && sizes.includes(spec.size) &&
@@ -61,6 +62,17 @@ export const imageAssetEngine: AssetEngine = {
     return { ...rasterImage(pixels, spec.size, spec.size, { allowOpaque: true }), metadata: { source: "image-model" } };
   },
   inspect: ({ foreground, paletteColors }) => ({ foreground, paletteColors }),
+};
+
+// An image model can supply one bitmap, never a layered scene, a glyph atlas
+// or an editable rig. Retain v1 for already frozen work only.
+const stills = spriteCapabilities([16, 32, 64]).filter(entry => entry.form === "still");
+export const imageAssetEngine: AssetEngine = {
+  ...legacyImageAssetEngine,
+  version: "image-provider/2",
+  capabilities: () => stills,
+  supports: spec => validSpriteVariant(spec) && stills.some(entry => entry.profile === spec.profile &&
+    entry.form === spec.form && entry.production === spec.production && entry.sizes.includes(spec.size)),
 };
 
 export function imageRoute(spec: AssetSpec): EngineChoice | null {
