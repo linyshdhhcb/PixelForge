@@ -62,7 +62,7 @@ export function fixtureSummary(project: ProjectSummary, override: Partial<Worksp
     running: false, next: "scope", ...override };
 }
 
-export async function mockStudioApi(page: Page) {
+export async function mockStudioApi(page: Page, automatic?: { ready: boolean }) {
   const projects = [{ ...recentProject }, { ...recentProject, id: "prj_island", name: "海岛航线" }];
   const createdUrl = `/api/v1/projects/${createdProjectId}`;
   const statusUrl = `${createdUrl}/generation/asset-runs/${jobId}`;
@@ -92,8 +92,24 @@ export async function mockStudioApi(page: Page) {
       if (method === "POST") {
         const project = { ...recentProject, id: createdProjectId, name: request.postDataJSON().name };
         projects.unshift(project);
+        if (automatic && request.postDataJSON().autoGenerate) {
+          prompt = request.postDataJSON().brief.prompt;
+          return route.fulfill({ status: 201, json: { project, creationId: "job_creation" } });
+        }
         return route.fulfill({ status: 201, json: { project } });
       }
+    }
+    if (automatic && path === createdUrl + "/jobs/job_creation" && method === "GET") {
+      if (automatic.ready) {
+        planned = true;
+        selectedIds = [plan.slots[0]!.id];
+        runs = [{ id: jobId, planId, statusUrl, state: "queued", createdAt: recentProject.lastActivityAt }];
+      }
+      return route.fulfill({ json: { job: {
+        state: automatic.ready ? "succeeded" : "running",
+        request: { type: "workspace-creation/1", brief: { prompt, locale: "zh-CN" }, activityId: "ff290707-bcd9-47ff-ac73-66e5c0eda32a" },
+        result: automatic.ready ? { batchId, planId } : null,
+      } } });
     }
     if (path === `${createdUrl}/generation/asset-plans` && method === "POST") {
       planned = true;

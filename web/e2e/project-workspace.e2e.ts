@@ -324,7 +324,8 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   await batchPicker.selectOption("");
   await expect(page.getByRole("progressbar", { name: "整项目已生成素材" })).toHaveAttribute("value", "3");
   await page.getByRole("link", { name: "Agent 工作台" }).click();
-  await expect(page.locator(".aw-steps")).toContainText("已规划 3 个变体");
+  await page.getByText("需求与规划", { exact: true }).click();
+  await expect(page.locator(".cr-history .aw-steps")).toContainText("已规划 3 个变体");
   await expect(page.locator(".aw-brief")).toContainText("三批独立素材的原始需求");
   await expect(page.getByRole("link", { name: "查看资产范围" })).toHaveAttribute("href", root + "/scope");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);

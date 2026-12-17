@@ -221,7 +221,8 @@ test("首页提交十四项清单直接排队两组，刷新后保留素材进�
   });
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(list);
   await page.getByRole("button", { name: "创建项目" }).click();
-  await expect(page).toHaveURL(/\/scope#release-inventory$/);
+  await expect(page).toHaveURL(/\/scope\?view=inventory$/);
+  await expect(page.getByRole("heading", { name: "Agent 工作台" })).toBeVisible();
   await expect(page.getByRole("progressbar", { name: "全清单生成进度" })).toHaveAttribute("max", "14");
   await expect(page.getByRole("button", { name: "确认范围并生成" })).toHaveCount(0);
   await page.reload();
@@ -525,7 +526,7 @@ test("质检可筛选真实响应中的问题，并确认只修复该变体", as
   } } }));
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(brief);
   await page.getByRole("button", { name: "创建项目" }).click();
-  await page.getByRole("checkbox", { name: variants[1].label, exact: true }).check();
+  await page.getByRole("checkbox", { name: "铜边宝箱 · " + variants[1].label, exact: true }).check();
   await page.getByRole("button", { name: "预检范围" }).click();
   await page.getByRole("button", { name: "确认范围并生成" }).click();
   await page.getByRole("link", { name: "验收已生成素材" }).click();
@@ -547,7 +548,10 @@ test("英文生成需求保留在编辑页，项目页头显示本地化摘要",
   await expect(page.getByRole("heading", { name: "产出范围" })).toBeVisible();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();
+  await page.getByRole("link", { name: "Workflow tools", exact: true }).click();
   await expect(page.getByRole("link", { name: "Scope", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Agent Workbench", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();
   await page.getByRole("button", { name: "中文" }).click();
   await page.getByRole("link", { name: "在首页修改需求" }).click();
   await expect(prompt).toHaveValue(englishBrief);
