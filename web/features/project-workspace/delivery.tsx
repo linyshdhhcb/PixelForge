@@ -176,7 +176,7 @@ export function Delivery() {
           {archive && <a className="pw-inline-link" href="#package-status">{t("查看资源包状态", "View package status")}<Icon name="arrow" /></a>}
         </form>
         {selected && <div className="pw-divider pw-single-download"><h3>{t("单素材下载", "Individual downloads")}</h3>
-          <div className="pw-row" data-profile={selected.slot.spec.profile}><Thumb icon={profileIcon(selected.slot.spec.profile)} /><div><strong>{selected.slot.spec.name}</strong>
+          <div className="pw-row" data-profile={selected.slot.spec.profile}><FrameStrip artifact={selected.artifact} count={1} /><div><strong>{selected.slot.spec.name}</strong>
             {selected.slot.spec.name !== selected.slot.spec.variant.label && <p>{selected.slot.spec.variant.label}</p>}</div></div>
           {selectedAnimation && <dl className="pw-facts">
             <div><dt>{t("单帧尺寸", "Frame size")}</dt><dd>{selectedAnimation.frames[0]?.rect.slice(2).join(" × ")} px</dd></div>

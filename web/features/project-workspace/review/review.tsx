@@ -90,6 +90,7 @@ export function ReviewWorkspace() {
   const chooseFilter = (filters: Record<string, string>) => {
     replace({ ...filters, assetId: null, slotId: null, revisionId: null, editId: null });
   };
+  const single = available.length === 1 && chosen && !terms.length && filter === "all" && profile === "all" && form === "all";
   const quickFilters = <div className="pw-segments pw-review-filters" role="group" aria-label={t("验收筛选", "Review filter")}>
     <button type="button" aria-pressed={filter === "pending"} onClick={() => chooseFilter({ status: filter === "pending" ? "all" : "pending" })}>
       <Icon name="clock" />{t("待处理", "Pending")} {summary?.totals.pending ?? 0}</button>
@@ -102,8 +103,8 @@ export function ReviewWorkspace() {
         `Art approved for ${inventory.accepted} / ${inventory.expected} assets · Technical QA passed for ${summary?.totals.passed} / ${summary?.totals.planned} variants`)
         : t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
     </PageHeading>
-    <div className="pw-review-layout" data-has-selection={Boolean(chosen)}>
-    <Panel title={t("产物列表", "Outputs")} icon="layers" className="pw-review-queue"
+    <div className="pw-review-layout" data-has-selection={Boolean(chosen && !single)}>
+    {!single && <Panel title={t("产物列表", "Outputs")} icon="layers" className="pw-review-queue"
       aside={filtered.length > 0 && <div className="pw-review-stepper" role="group" aria-label={t("切换产物", "Switch output")}>
         <button type="button" className="outline" aria-label={t("上一个产物", "Previous output")}
           title={t("上一个产物", "Previous output")} disabled={chosenIndex <= 0} onClick={() => chooseAsset(chosenIndex - 1)}>
@@ -159,7 +160,7 @@ export function ReviewWorkspace() {
         <span aria-live="polite">{selectedPage + 1} / {pageCount}</span>
         <button type="button" className="outline" disabled={selectedPage + 1 >= pageCount} onClick={() => changePage(selectedPage + 1)}>{t("下一页", "Next")}</button>
       </div>}
-    </Panel>
+    </Panel>}
     {chosen && <div className="pw-review-detail"><ReviewDetail key={chosen.id} item={chosen} drafts={drafts} /></div>}
     </div>
   </>;
@@ -319,7 +320,9 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
           : <Empty message={t("这项变体还没有登记的产物。", "This variant has no registered output.")} />}
       </section>
       <Panel title={t("验收详情", "Review details")} icon="shield" id="quality" className="pw-review-inspector">
-        <div className="pw-review-selected" data-profile={item.slot.spec.profile}><Thumb icon={profileIcon(item.slot.spec.profile)} /><div>
+        <div className="pw-review-selected" data-profile={item.slot.spec.profile}>
+          {output && visibleFile === output.fileId ? <FrameStrip artifact={output} count={1} />
+            : <Thumb fileId={visibleFile} icon={profileIcon(item.slot.spec.profile)} />}<div>
           <h3>{[item.slot.spec.name, item.slot.spec.variant.label].filter((value, index, labels) => labels.indexOf(value) === index).join(" · ")}</h3>
           <p>{width ?? item.slot.spec.size} × {height ?? item.slot.spec.size} px
             {preview?.kind === "animation" && ` · ${frameCount} ${t("帧", "frames")}`}
