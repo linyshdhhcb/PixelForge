@@ -1,3 +1,4 @@
+import { deliveryMismatch, registeredDelivery } from "../delivery-integrity";
 import { PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import type { RepairInput } from "@/contracts/library";
 import type { QualityFinding, QualityReport, RepairPlanView } from "@/contracts/library-view";
@@ -58,10 +59,9 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
         ) SELECT id AS revisionId FROM refs`,
         { id: revision.id, project: projectId });
       const files = [...revision.files];
-      if (slot.engine?.id === "aseprite" && !output.sourceFiles?.some(source => files.some(file =>
-        file.id === source.fileId && file.sha256 === source.sha256 && file.fileKey === "aseprite-source" && file.role === "editable-source"))) {
-        add("missing_or_invalid_files", { format: "aseprite" });
-      }
+      const issue = deliveryMismatch(slot, output);
+      if (issue) add(issue);
+      if (!registeredDelivery(studio.db, projectId, output)) add("missing_or_invalid_files", { revisionId: revision.id });
       for (const ref of referenced) {
         const linked = studio.db.get<{ id: string; status: string }>("SELECT id, status FROM asset_revisions WHERE id = :id AND project_id = :project",
           { id: ref.revisionId, project: projectId });
@@ -84,16 +84,6 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
         entries.push({ slotId: slot.id, direction: variant.direction, occupancy: metadata.foreground / (output.width * output.height),
           pivotY: metadata.qa?.pivot?.[1] === undefined ? undefined : metadata.qa.pivot[1] / size });
         silhouette.set(group, entries);
-      }
-      const frameSource = output.preview?.kind === "layers" ? output.auxiliary?.find(file => file.key === "layers") ?? output : output;
-      for (const frame of output.preview?.frames ?? []) {
-        const [x, y, width, height] = frame.rect;
-        if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > frameSource.width || y + height > frameSource.height) {
-          add("frame_outside_canvas", frame.name);
-        }
-        if (output.preview?.kind === "animation" && !(frame.durationMs && frame.durationMs > 0)) {
-          add("invalid_frame_time", frame.name);
-        }
       }
     }
     return { slot, state: findings.length ? "blocked" : output ? "passed" : execution ? "pending" : "not_generated", findings };

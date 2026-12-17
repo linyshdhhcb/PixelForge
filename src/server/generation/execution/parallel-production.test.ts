@@ -8,11 +8,11 @@ import { acquireProductionSlot, releaseProductionSlot } from "./production-permi
 import { makeCheckpoint, type HandlerContext } from "../../jobs/context";
 import { openStudio } from "../../studio";
 import { JobRunner } from "../../jobs/runner";
-import { changeBatch, confirmBatch, createBatch, readBatch } from "./workspace-batches";
+import { changeBatch, confirmBatch, createBatch, readBatch, upstreamOutput } from "./workspace-batches";
 import { PlanBrief } from "@/contracts/asset-plan";
 import { createProject } from "../../catalog/catalog";
 import { makeTestStudio } from "../../testing";
-import { createAssetPlan, requestPlanRun } from "../planning/asset-harness";
+import { createAssetPlan, readRun, requestPlanRun } from "../planning/asset-harness";
 import { lockedEngine } from "../engines/registry";
 
 const recipe = {
@@ -418,4 +418,122 @@ test("upgrading preserves a stopped historical batch while leaving active or new
     studio.db.exec(migration.sql);
     expect(dirty()).toBe(1);
   } finally { studio.cleanup(); }
+});
+
+test("cache repairs lost files with the locked recipe, even with zero new model calls", async () => {
+  const studio = makeTestStudio();
+  const project = createProject(studio.db, studio.clock, { name: "Repair cache" });
+  const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "An astrolabe", locale: "en" }),
+    { summary: "Instrument", assets: [{ key: "sphere", name: "Sphere", description: "Brass rings", profile: "prop" }] });
+  const slot = plan.slots[0]!;
+  const prepare = spyOn(lockedEngine(slot.engine!, slot.spec)!, "prepare").mockResolvedValue(recipe);
+  const submit = (key: string, modelRuns: number) => requestPlanRun(studio, project.id,
+    { planId, digest: plan.digest, slotIds: [slot.id], modelRuns }, key).job.id;
+  try {
+    const runner = studio.runner();
+    const initial = submit("original", 1);
+    await runner.runOnce();
+    const approved = readRun(studio, project.id, initial).slots[0]!.artifact!;
+    await studio.blobs.remove(approved.sha256);
+    await studio.blobs.remove(approved.metadataSha256!);
+    const rerun = submit("recover", 0);
+    await runner.runOnce();
+    const result = readRun(studio, project.id, rerun);
+    expect(result.job.error).toBeNull();
+    expect(result.job.state).toBe("succeeded");
+    expect(result.slots[0]?.artifact).toEqual(approved);
+    expect(result.events.some(event => event.kind === "slot.recipe_reused")).toBe(true);
+    expect(await studio.blobs.verify(approved.sha256)).toBe(true);
+    expect(await studio.blobs.verify(approved.metadataSha256!)).toBe(true);
+    expect(prepare).toHaveBeenCalledTimes(1);
+  } finally { prepare.mockRestore(); studio.cleanup(); }
+});
+
+test("a stale preview cannot be reused as an upstream input or win the final publish race on identical PNG bytes", async () => {
+  const studio = makeTestStudio();
+  const project = createProject(studio.db, studio.clock, { name: "Stale preview" });
+  const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "A relic", locale: "en" }),
+    { summary: "Relic", assets: [{ key: "relic", name: "Relic", description: "Brass rings", profile: "prop" }] });
+  const slot = plan.slots[0]!;
+  const prepare = spyOn(lockedEngine(slot.engine!, slot.spec)!, "prepare").mockResolvedValue(recipe);
+  const submit = (key: string, modelRuns: number) => requestPlanRun(studio, project.id,
+    { planId, digest: plan.digest, slotIds: [slot.id], modelRuns }, key).job.id;
+  try {
+    const runner = studio.runner();
+    const initial = submit("original", 1);
+    await runner.runOnce();
+    const original = upstreamOutput(studio.db, project.id, initial, planId, slot);
+    const stale = { ...original, preview: { kind: "animation", frames: [], playback: "once" } };
+    studio.db.run("UPDATE job_parts SET processed_json=:part WHERE job_id=:job",
+      { part: JSON.stringify({ output: stale }), job: initial });
+    studio.db.run("UPDATE asset_plan_outputs SET output_json=:output WHERE revision_id=:revision",
+      { output: JSON.stringify(stale), revision: original.revisionId });
+    expect(() => upstreamOutput(studio.db, project.id, initial, planId, slot)).toThrow(DomainFailure);
+    const repair = submit("repair", 0);
+    await runner.runOnce();
+    const restored = upstreamOutput(studio.db, project.id, repair, planId, slot);
+    expect(restored.sha256).toBe(original.sha256);
+    expect(restored.preview).toEqual(original.preview);
+    expect(prepare).toHaveBeenCalledTimes(1);
+  } finally { prepare.mockRestore(); studio.cleanup(); }
+});
+
+test("a missing checkpoint file blocks resume until restored without recharging the finished slot", async () => {
+  const studio = makeTestStudio();
+  const project = createProject(studio.db, studio.clock, { name: "Resume files" });
+  const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Relics", locale: "en" }),
+    { summary: "Relics", assets: ["amber", "bronze"].map(key => ({ key, name: key, description: key, profile: "prop" })) });
+  const slot = plan.slots[0]!;
+  let first = true;
+  const prepare = spyOn(lockedEngine(slot.engine!, slot.spec)!, "prepare").mockImplementation(async spec => {
+    if (spec.key === "bronze" && first) { first = false; throw new DomainFailure("validation_failed", "Rejected drawing"); }
+    return recipe;
+  });
+  try {
+    const { job } = requestPlanRun(studio, project.id, { planId, digest: plan.digest, slotIds: plan.slots.map(s => s.id) }, "missing-checkpoint");
+    const runner = studio.runner();
+    await runner.runOnce();
+    const output = readRun(studio, project.id, job.id).slots[0]!.artifact!;
+    const metadata = await studio.blobs.read(output.metadataSha256!);
+    await studio.blobs.remove(output.metadataSha256!);
+    studio.queue.retry(project.id, job.id);
+    await runner.runOnce();
+    const stopped = readRun(studio, project.id, job.id);
+    expect(stopped.job.state).toBe("failed");
+    expect(stopped.slots[0]).toMatchObject({ artifact: null, executionState: "blocked", error: { code: "coverage_incomplete" } });
+    expect(stopped.slots[1]?.artifact).toBeTruthy();
+    await studio.blobs.putBytes(metadata);
+    studio.queue.retry(project.id, job.id);
+    await runner.runOnce();
+    const restored = readRun(studio, project.id, job.id);
+    expect(restored.job.state).toBe("succeeded");
+    expect(restored.slots[0]?.artifact?.revisionId).toBe(output.revisionId);
+    expect(prepare.mock.calls.filter(([spec]) => spec.key === "amber")).toHaveLength(1);
+  } finally { prepare.mockRestore(); studio.cleanup(); }
+});
+
+test("a clip renderer returning one still cannot publish or unlock its dependents", async () => {
+  const studio = makeTestStudio();
+  const project = createProject(studio.db, studio.clock, { name: "Clip guard" });
+  const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Animated relic", locale: "en" }),
+    { summary: "Animated relic", assets: [
+      { key: "loop", name: "Tide", description: "Glowing ring", profile: "ui", animation: { playback: "loop" } },
+      { key: "downstream", name: "Panel", description: "Tide panel", profile: "ui", dependsOn: ["loop"] },
+    ] });
+  const slot = plan.slots[0]!;
+  const engine = lockedEngine(slot.engine!, slot.spec)!;
+  const prepare = spyOn(engine, "prepare").mockResolvedValue(recipe);
+  const png = new Uint8Array(32 * 32 * 4);
+  png.set([128, 40, 40, 255, 45, 45, 230, 255]);
+  const generate = spyOn(engine, "generate").mockReturnValue(rasterImage(png, 32, 32));
+  try {
+    const { job } = requestPlanRun(studio, project.id, { planId, digest: plan.digest, slotIds: plan.slots.map(s => s.id) }, "wrong-form");
+    await studio.runner().runOnce();
+    const run = readRun(studio, project.id, job.id);
+    expect(run.job.state).toBe("failed");
+    expect(run.slots[0]?.error).toMatchObject({ details: { reason: "missing_animation" } });
+    expect(run.slots[1]?.executionState).toBe("blocked");
+    expect(studio.db.get("SELECT count(*) n FROM asset_revisions")).toEqual({ n: 0 });
+    expect(studio.db.get("SELECT count(*) n FROM asset_plan_outputs")).toEqual({ n: 0 });
+  } finally { generate.mockRestore(); prepare.mockRestore(); studio.cleanup(); }
 });

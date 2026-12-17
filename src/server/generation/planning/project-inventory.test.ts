@@ -19,7 +19,10 @@ import { workspaceSummary } from "../../project-workspace/workspace-summary";
 
 const loopDrawing = {
   pivot: { x: 32, y: 32 },
-  parts: [{ name: "core", ops: [{ op: "ellipse", x: 25, y: 21, w: 12, h: 12, color: "#8ed9ff" }] }],
+  parts: [{ name: "core", ops: [
+    { op: "ellipse", x: 25, y: 21, w: 12, h: 12, color: "#8ed9ff" },
+    { op: "ellipse", x: 28, y: 24, w: 4, h: 4, color: "#14141c" },
+  ] }],
   frames: [0, 4, 0, -4].map(dx => ({ durationMs: 60, changes: [{ part: "core", dx }] })),
 };
 
@@ -217,7 +220,7 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
       if (!original) return;
       return { ...original, validateInputs: undefined, async prepare() { await Bun.sleep(3); return { fixture: true }; },
         generate(_recipe, spec) {
-          if (spec.profile === "effect") return renderAgentAnimation({ type: "agent-animation/1", drawing: loopDrawing }, spec);
+          if (spec.form === "clip") return renderAgentAnimation({ type: "agent-animation/1", drawing: loopDrawing }, spec);
           const pixels = new Uint8Array(spec.size * spec.size * 4);
           pixels.set([40, 100, 80, 255, 211, 172, 104, 255]);
           return rasterImage(pixels, spec.size, spec.size);
@@ -234,6 +237,13 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
       }
       const result = workspaceSummary(studio.db, project.id, {batchId:draftBatchId});
       expect(result.totals).toMatchObject({planned:207,generated:205,passed:205,failed:2});
+      const hero = result.variants.filter(item => item.slot.spec.key === "hero");
+      expect(hero).toHaveLength(16);
+      for (const playback of ["once", "loop"]) {
+        expect(hero.filter(item => item.artifact?.preview?.kind === "animation" &&
+          item.artifact.preview.frames.length === 4 && item.artifact.preview.playback === playback &&
+          item.slot.spec.variant.playback === playback)).toHaveLength(8);
+      }
       for (const key of ["forge-flame", "ward-loop"]) {
         expect(result.variants.find(item => item.slot.spec.key === key)?.artifact?.preview?.playback).toBe("loop");
       }

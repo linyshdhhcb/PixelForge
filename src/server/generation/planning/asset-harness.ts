@@ -275,7 +275,7 @@ export function readRun(studio: Studio, projectId: string, jobId: string, after?
     job: jobView(studio, job), planId: request.data.planId, events,
     slots: request.data.slots.map(id => {
       const part = parts.get(id);
-      const checkpoint = parseJson<SlotCheckpoint>(part?.processed_json);
+      const checkpoint = part?.error_json ? null : parseJson<SlotCheckpoint>(part?.processed_json);
       const spec = slotsById.get(id)?.spec;
       const variant = spec?.variant;
       const motion = spec?.profile === "character" && variant?.action && variant.direction && !variant.expression

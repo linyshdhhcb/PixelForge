@@ -191,7 +191,7 @@ async function planClaimedGroup(studio: Studio, group: ClaimedGroup) {
         available = false;
         if (job) {
           try {
-            upstreamOutput(db, projectId, job, planId, slot.id);
+            upstreamOutput(db, projectId, job, planId, slot);
             upstreamJobs[slot.id] = job;
             available = true;
           } catch (error) {

@@ -1,4 +1,5 @@
 import { getCachedOutput, getSharedRecipe, precedingSlotOutput, productionKeys } from "../production-cache";
+import { deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
 import { tryAcpLease } from "@/agent/acp-gate";
 import type { PlanIR, PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import { DomainFailure, toDomainError } from "../../errors";
@@ -17,7 +18,7 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
   const projectId = ctx.job.project_id;
   const parts = new Map(ctx.queue.ensureParts(ctx.attempt, input.slots.map(partKey => ({ partKey }))).map(part => [part.part_key, part]));
   const output = new Map<string, SlotOutput>();
-  const resolve = dependencyResolver(ctx, input);
+  const resolve = dependencyResolver(ctx, input, plan.slots);
   const pending = new Map(slots.map(slot => [slot.id, slot]));
   const active = new Map<string, Promise<void>>();
   const baselines = new Map<string, SlotOutput | null>();
@@ -41,7 +42,7 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
       });
       const kind = uncertain ? "slot.needs_attention" : "slot.failed";
       addRunEvent(ctx.db, ctx.job.id, now(), kind, slot.id, { code: failure.code });
-      observe(kind, { code: failure.code }, { level: uncertain ? "warn" : "error", fields: { slotId: slot.id } });
+      observe(kind, { code: failure.code, reason: failure.details?.reason }, { level: uncertain ? "warn" : "error", fields: { slotId: slot.id } });
     });
     failures.push(failure);
   }
@@ -65,7 +66,20 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
         if (active.size >= ctx.config.generationConcurrency) break;
         const part = parts.get(id)!;
         const saved = parseJson<SlotCheckpoint>(part.processed_json);
-        if (saved?.output) { output.set(id, saved.output); pending.delete(id); progress = true; continue; }
+        if (saved?.output) {
+          // A checkpoint is an immutable reference, not proof that its delivery
+          // is still approved, registered and readable after downtime.
+          const artifact = saved.output;
+          const issue = deliveryMismatch(slot, artifact);
+          if (issue || !await verifyDeliveryFiles(ctx.blobs, artifact) || !registeredDelivery(ctx.db, projectId, artifact)) {
+            failSlot(slot, new DomainFailure("coverage_incomplete", "The saved delivery must be restored before resuming.",
+              { reason: issue ?? "invalid_stored_delivery" }));
+          } else {
+            if (part.error_json) ctx.queue.updatePart(ctx.attempt, id, { execution_state: "published", error_json: null, wait_for: null });
+            output.set(id, artifact);
+          }
+          pending.delete(id); progress = true; continue;
+        }
         if (["blocked", "failed", "uncertain"].includes(part.execution_state ?? "") && part.error_json) {
           const stored = JSON.parse(part.error_json);
           failures.push(new DomainFailure(stored.code, stored.message, stored.details));

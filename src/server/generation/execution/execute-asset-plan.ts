@@ -1,4 +1,5 @@
 import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys } from "../production-cache";
+import { assertRenderedDelivery, deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
 import { runProductionSlots } from "./production-scheduler";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
@@ -73,7 +74,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
   async function produce(plannedSlot: PlanSlot, dependencies: BoundInput[], signal: AbortSignal, previous: SlotOutput | null) {
     ctx.checkpoint();
     let part = ctx.queue.parts(ctx.job.id).find(item => item.part_key === plannedSlot.id)!;
-    assertBoundInputs(ctx, input, dependencies, part.dependency_json);
+    assertBoundInputs(ctx, input, byId, dependencies, part.dependency_json);
     ctx.queue.updatePart(ctx.attempt, part.part_key, { dependency_json: JSON.stringify(dependencies), execution_state: "running", execution_stage: "prepare", wait_for: null });
     await verifyInputFiles(ctx, dependencies);
     let checkpoint = parseJson<SlotCheckpoint>(part.processed_json);
@@ -126,14 +127,12 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       return bytes;
     } : undefined;
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
-    if (cached && (engine.id !== "aseprite" || cached.sourceFiles?.some(file => file.format === "aseprite")) &&
-        await ctx.blobs.verify(cached.sha256) &&
-        (!cached.metadataSha256 || await ctx.blobs.verify(cached.metadataSha256)) &&
-        (await Promise.all([...(cached.auxiliary ?? []), ...(cached.sourceFiles ?? [])].map(file => ctx.blobs.verify(file.sha256)))).every(Boolean)) {
+    if (cached && !deliveryMismatch(slot, cached) && registeredDelivery(ctx.db, projectId, cached) &&
+        await verifyDeliveryFiles(ctx.blobs, cached)) {
       ctx.checkpoint();
       ctx.queue.fenced(ctx.attempt, () => {
-        assertBoundInputs(ctx, input, dependencies, part.dependency_json);
-        if (getCachedOutput(ctx.db, projectId, cacheKey)?.revisionId !== cached.revisionId) throw new DomainFailure("revision_conflict", "Cached revision changed.");
+        assertBoundInputs(ctx, input, byId, dependencies, part.dependency_json);
+        if (getCachedOutput(ctx.db, projectId, cacheKey)?.revisionId !== cached.revisionId || !registeredDelivery(ctx.db, projectId, cached)) throw new DomainFailure("revision_conflict", "Cached revision changed.");
         canFit(cached);
         change(part, { processed_json: JSON.stringify({ output: cached }), accounted_bytes: artifactBytes(cached), remote_state: "completed", execution_state: "published", execution_stage: "publish", error_json: null },
           "slot.reused", { revisionId: cached.revisionId, sha256: cached.sha256 });
@@ -141,6 +140,21 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       return cached;
     }
 
+    // A hit was budgeted at zero model calls. Repair missing blobs from the
+    // frozen recipe or stop, never substitute an unreserved provider call.
+    if (cached && !checkpoint?.recipe) {
+      const stored = ctx.db.get<{ report: string }>(`SELECT technical_report_json AS report FROM asset_revisions
+        WHERE project_id=:project AND id=:revision`, { project: projectId, revision: cached.revisionId });
+      const prior = parseJson<{ recipe?: unknown; engineVersion: string; slotDigest: string }>(stored?.report);
+      if (!prior?.recipe || prior.engineVersion !== engine.version || prior.slotDigest !== slot.digest ||
+          !registeredDelivery(ctx.db, projectId, cached)) {
+        throw new DomainFailure("coverage_incomplete", "The cached delivery cannot be restored from a verified recipe.",
+          { slotId: slot.id, reason: "invalid_stored_delivery" });
+      }
+      checkpoint = { recipe: prior.recipe, ...(choice && { engine: choice }) };
+      part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_reused",
+        { reason: "invalid_stored_delivery" });
+    }
     const savedRecipe = getSharedRecipe(ctx.db, projectId, recipeKey);
     if (!checkpoint?.recipe && savedRecipe) {
       checkpoint = { recipe: savedRecipe, ...(choice && { engine: choice }) };
@@ -236,7 +250,11 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     };
     try {
       const render = () => withObservationFields({ slotId: slot.id }, () =>
-        measure("slot.render", () => engine.generate(recipe, slot.spec, renderContext), "worker", { engine: loggedEngine }));
+        measure("slot.render", async () => {
+          const rendered = await engine.generate(recipe, slot.spec, renderContext);
+          assertRenderedDelivery(slot, rendered);
+          return rendered;
+        }, "worker", { engine: loggedEngine }));
       image = await render();
       if (recipeKey && !savedRecipe) {
         const storedRecipe = ctx.queue.fenced(ctx.attempt, () => {
@@ -273,9 +291,6 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         layersFile: `pixelforge-${slot.id.replaceAll(":", "-")}-layers.png` }),
       ...(image.preview ? { preview: image.preview } : { pivot: image.pivot }), ...image.metadata,
     }));
-    if (engine.id === "aseprite" && !image.sourceFiles?.some(file => file.format === "aseprite")) {
-      throw new DomainFailure("validation_failed", "The Aseprite revision is missing its editable source.");
-    }
     const extraBytes = (image.auxiliary?.reduce((total, raster) => total + raster.png.byteLength, 0) ?? 0) +
       (image.sourceFiles?.reduce((total, file) => total + file.bytes.byteLength, 0) ?? 0);
     const baseBytes = image.riggedMotion?.base.png.byteLength ?? 0;
@@ -296,12 +311,15 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     ctx.queue.updatePart(ctx.attempt, slot.id, { execution_stage: "publish" });
     const artifact = await withObservationFields({ slotId: slot.id }, () =>
       measure("slot.publish", () => ctx.queue.fenced(ctx.attempt, () => {
-      assertBoundInputs(ctx, input, dependencies, part.dependency_json);
+      assertBoundInputs(ctx, input, byId, dependencies, part.dependency_json);
       if (publishedBytes() + image.png.byteLength + extraBytes + baseBytes + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
         throw new DomainFailure("budget_exceeded", "Output byte budget exceeded", { slotId: slot.id });
       }
       const candidate = getCachedOutput(ctx.db, projectId, cacheKey);
+      // Matching PNG bytes alone cannot authorize reuse of stale animation or file metadata.
       const existing = candidate?.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256 &&
+        candidate.width === image.width && candidate.height === image.height &&
+        !deliveryMismatch(slot, candidate) && registeredDelivery(ctx.db, projectId, candidate) &&
         (candidate.auxiliary?.length ?? 0) === auxiliary.length &&
         auxiliary.every(file => candidate.auxiliary?.some(saved => saved.key === file.key && saved.sha256 === file.stored.sha256)) &&
         (candidate.sourceFiles?.length ?? 0) === sources.length &&

@@ -1,3 +1,4 @@
+import { deliveryMismatch, registeredDelivery } from "../delivery-integrity";
 import { activeAttempt, batchExecutionTiming, executionColumns, jobExecutionTiming, type JobExecutionRow } from "../../jobs/execution-time";
 import type { z } from "zod";
 import { PROJECT_VARIANT_LIMIT, type PlanIR, type PlanSlot, type SlotOutput } from "@/contracts/asset-plan";
@@ -70,7 +71,7 @@ function nextChunk(db: Db, snapshot: Snapshot, jobs: ReturnType<typeof jobsFor>)
   const published = new Set(db.all<{ job_id: string; part_key: string }>(`SELECT p.job_id, p.part_key FROM job_parts p
     JOIN asset_revisions r ON r.id=json_extract(p.processed_json,'$.output.revisionId') AND r.status='approved'
     JOIN assets a ON a.id=r.asset_id AND a.archived_at IS NULL
-    WHERE p.job_id IN (SELECT value FROM json_each(:ids)) AND p.remote_state='completed'`,
+    WHERE p.job_id IN (SELECT value FROM json_each(:ids)) AND p.remote_state='completed' AND p.error_json IS NULL`,
     { ids: JSON.stringify(jobs.map(job => job.id)) }).map(p => p.job_id + "/" + p.part_key));
   return snapshot.logical.find(item => item.ordinal >= 0 && !owners.has(item.ordinal) &&
     item.slot.dependencies.every(dep => {
@@ -160,6 +161,7 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
     if (executionId) executionById(studio, executionId, publicProxy);
 
     const requiredSlots = input.entireProject ? plan.slots.filter(slot => slot.requirement === "required") : [];
+    const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
     const requested = new Set(selection.slotIds);
     const owners = new Map<string, number>();
     const maxVariants = Math.min(24, plan.budget.maxVariants);
@@ -190,7 +192,7 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
       for (const dependency of slot.dependencies) {
         const source = upstreamJobs[dependency];
         if (source) {
-          upstreamOutput(studio.db, projectId, source, selection.planId, dependency);
+          upstreamOutput(studio.db, projectId, source, selection.planId, byId.get(dependency));
           (chunk.upstreamJobs ??= {})[dependency] = source;
           continue;
         }
@@ -397,19 +399,20 @@ export function changeBatch(studio: WorkerDeps, projectId: string, batchId: stri
   return readBatch(studio.db, projectId, batchId);
 }
 
-export function upstreamOutput(db: Db, projectId: string, sourceJobId: string, planId: string, slotId: string): SlotOutput {
+export function upstreamOutput(db: Db, projectId: string, sourceJobId: string, planId: string, slot: PlanSlot | undefined): SlotOutput {
+  if (!slot) throw new DomainFailure("coverage_incomplete", "The dependency is missing from the frozen plan.");
+  const slotId = slot.id;
   const row = db.get<{ request_json: string; processed_json: string | null }>(`SELECT j.request_json, p.processed_json
     FROM jobs j JOIN job_parts p ON p.job_id = j.id WHERE j.id = :job AND j.project_id = :project
-    AND p.part_key = :slot AND p.remote_state = 'completed'`, { job: sourceJobId, project: projectId, slot: slotId });
+    AND p.part_key = :slot AND p.remote_state = 'completed' AND p.error_json IS NULL`, { job: sourceJobId, project: projectId, slot: slotId });
   const input = AssetRunRequest.safeParse(parseJson(row?.request_json));
   const output = parseJson<SlotCheckpoint>(row?.processed_json)?.output;
-  const registered = output && db.get(`SELECT 1 FROM asset_revisions r JOIN assets a ON a.id=r.asset_id AND a.archived_at IS NULL
-    JOIN revision_files f ON f.revision_id=r.id AND f.id=:file AND f.blob_sha256=:sha
-    WHERE r.id=:id AND r.project_id=:project AND r.status='approved' AND r.asset_id=:asset`,
-    { id: output.revisionId, project: projectId, asset: output.assetId, file: output.fileId, sha: output.sha256 });
+  const registered = output && registeredDelivery(db, projectId, output);
   if (!input.success || !input.data.slots.includes(slotId) || !output || !registered) {
     throw new DomainFailure("coverage_incomplete", "The frozen upstream variant has no approved output.", { slotId });
   }
+  const reason = deliveryMismatch(slot, output);
+  if (reason) throw new DomainFailure("coverage_incomplete", "Upstream delivery differs from its specification.", { slotId, reason });
   if (input.data.planId !== planId) {
     const source = lookupAssetPlan(db, projectId, input.data.planId);
     const target = lookupAssetPlan(db, projectId, planId);

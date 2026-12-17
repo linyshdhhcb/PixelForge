@@ -106,7 +106,7 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
   const records = logical.map(logicalSlot => {
     const job = picked.get(`${logicalSlot.batchId ?? ""}/${logicalSlot.ordinal}`);
     const part = job && parts.get(`${job.id}/${logicalSlot.slot.id}`);
-    return { ...logicalSlot, job, part, original: parseJson<SlotCheckpoint>(part?.processed_json)?.output ?? null };
+    return { ...logicalSlot, job, part, original: part?.error_json ? null : parseJson<SlotCheckpoint>(part?.processed_json)?.output ?? null };
   });
   const { byId, children } = outputs(db, projectId, records.flatMap(row => row.original?.revisionId ? [row.original.revisionId] : []));
   const editing = new Set(db.all<{ asset_id: string }>(`SELECT p.asset_id FROM workspace_revision_plans p JOIN jobs j ON j.id = p.job_id
