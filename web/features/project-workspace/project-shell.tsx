@@ -9,6 +9,7 @@ import { useProjectPlanning } from "../projects/project-planning";
 import { api } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
+import { WorkflowTools } from "./workflow-tools";
 import type { WorkspaceSummary } from "./types";
 
 export const media = (projectId: string, fileId: string) =>
@@ -40,7 +41,6 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const run = search.get("runId");
   const plan = search.get("planId");
   const agentView = section === "agent";
-  const returnSection = projectSections.find(([page]) => page === (agentView ? search.get("workflow") : section))?.[0] ?? "production";
   const scopeKey = [batch, run, plan].join("/");
   const [record, setRecord] = useState<{ key: string; data: WorkspaceSummary } | null>(null);
   const summary = record?.key === scopeKey ? record.data : null;
@@ -126,12 +126,17 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
 
   function href(page: ProjectSection | "agent") {
     const query = new URLSearchParams();
-    if (page === "scope" && !batch && !plan && (planning || (summary?.latest && !summary.batch && !summary.projectInventory?.expected))) {
+    if (page === "scope" && !batch && !plan && (creation || planning || (summary?.latest && !summary.batch && !summary.projectInventory?.expected))) {
       query.set("details", "1");
     }
     if (batch) query.set("batchId", batch);
     if (run && page !== "scope" && page !== "style") query.set("runId", run);
     if (plan && (page === "scope" || page === "style" || page === "agent")) query.set("planId", plan);
+    // Carry the selection between tools without narrowing the project summary.
+    for (const key of ["slotId", "assetId"]) {
+      const value = search.get(key);
+      if (value) query.set(key, value);
+    }
     if (page === "agent" && !agentView) {
       if (section) query.set("workflow", section);
       if (!batch && !run && !plan && !summary?.wholeProject) {
@@ -142,20 +147,20 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     return projectLink(projectId, page, query);
   }
 
-  const detailQuery = new URLSearchParams(search);
-  detailQuery.set("details", "1");
-  detailQuery.delete("view");
-  detailQuery.delete("creationId");
   const canvasQuery = new URLSearchParams(search);
   canvasQuery.delete("details");
   const workLink = section === "scope" && search.has("details") && !plan && !batch && !run && summary?.latest &&
     !summary.batch && !summary.projectInventory?.expected;
-  const switcher = <nav className="pw-view-switch pw-view-link" aria-label={zh ? "项目视图" : "Project view"}>
-    {creation ? <Link href={planningCanvas || inventoryCanvas ? projectLink(projectId, "scope", detailQuery) : href(returnSection)}>
-      <Icon name="grid" />{zh ? "工作流工具" : "Workflow tools"}
-    </Link> : <Link href={workLink ? projectLink(projectId, "scope", canvasQuery) : href("agent")}>
-      <Icon name="sparkles" />{zh ? "Agent 工作台" : "Agent Workbench"}
-    </Link>}
+  const pendingCreation = summary?.creation && ["queued", "running"].includes(summary.creation.state) && !batch && !run && !plan;
+  const workbenchHref = pendingCreation
+    ? projectLink(projectId, "scope", new URLSearchParams({ creationId: summary.creation!.id }))
+    : workLink ? projectLink(projectId, "scope", canvasQuery) : href("agent");
+  const switcher = <nav className="pw-view-switch" aria-label={zh ? "项目视图" : "Project view"}>
+    {creation ? <WorkflowTools href={href} previous={search.get("workflow")} />
+      : <Link href={workbenchHref} className="pw-tool-trigger" aria-label={zh ? "Agent 工作台" : "Agent Workbench"}
+          onNavigate={() => window.scrollTo({ top: 0, behavior: "instant" })}>
+        <Icon name="sparkles" /><span>{zh ? "Agent 工作台" : "Agent Workbench"}</span><span className="pw-short">Agent</span>
+      </Link>}
   </nav>;
   return <Scope.Provider value={{ projectId, base, summary, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
     <main className="pf-studio pf-project-workspace" data-section={section} data-creation={creation || undefined}>
@@ -164,9 +169,9 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         <Link href="/studio"><Icon name="folder" />{zh ? "项目" : "Projects"}</Link>
         <Icon name="chevron-right" /><span>{record?.data.project.name ?? (zh ? "项目工作区" : "Project workspace")}</span>
       </nav>{switcher}</div>, locationSlot)}
-      <div className="pw-mobile-view">{switcher}</div>
-      {!creation && <nav className="pw-tabs" aria-label={zh ? "项目导航" : "Project navigation"}>
-        {projectSections.map(([page, chinese, english, icon]) => <Link key={page} href={href(page)}
+      {!creation && <nav className="pw-tabs" lang={locale} aria-label={zh ? "项目导航" : "Project navigation"}>
+        {projectSections.map(([page, chinese, english, icon]) => <Link key={page} data-tool={page} href={href(page)}
+          onNavigate={() => window.scrollTo({ top: 0, behavior: "instant" })}
           aria-current={page === section ? "page" : undefined}><Icon name={icon} />{zh ? chinese : english}</Link>)}
       </nav>}
       <div id="project-content" tabIndex={-1} className="pw-content">

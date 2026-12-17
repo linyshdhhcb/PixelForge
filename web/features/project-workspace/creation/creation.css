@@ -1,6 +1,4 @@
 /* Keep the same visual frame from the plan through the published revision. */
-.pw-view-link { border: 0; background: none; padding: 0; }
-.pw-view-link a { background: #1b293b; border-color: #384e63; color: #9befe8; }
 .cr-grid {
   --scene: url("/studio/project-workspace/creation-stage.webp");
   --gutter: clamp(14px, 1.6vw, 26px);

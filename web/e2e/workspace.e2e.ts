@@ -548,7 +548,10 @@ test("英文生成需求保留在编辑页，项目页头显示本地化摘要",
   await expect(page.getByRole("heading", { name: "产出范围" })).toBeVisible();
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();
-  await page.getByRole("link", { name: "Workflow tools", exact: true }).click();
+  await page.getByRole("button", { name: "Workflow tools", exact: true }).click();
+  const tools = page.getByRole("dialog", { name: "Workflow tools" });
+  await tools.getByRole("link", { name: "Scope", exact: true }).click();
+  await expect(tools).toBeHidden();
   await expect(page.getByRole("link", { name: "Scope", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Agent Workbench", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();

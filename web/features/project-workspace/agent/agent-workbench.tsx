@@ -80,7 +80,17 @@ function ActivityStep({ icon, children, tone }: { icon: string; children: ReactN
 
 export function AgentWorkbench() {
   const { projectId, summary, offline, t, locale } = useProjectWorkspace();
-  const [selected, setSelected] = useState<string>();
+  const search = useSearchParams();
+  const selected = search.get("slotId");
+  const selectedAsset = search.get("assetId");
+  function setSelected(id: string | undefined) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("slotId", id);
+    else url.searchParams.delete("slotId");
+    url.searchParams.delete("assetId");
+    url.searchParams.delete("targetKey");
+    window.history.replaceState(null, "", url);
+  }
   const [target, setTarget] = useState<Variant | null>(null);
   const [filter, setFilter] = useState<"all" | "passed">("all");
   const previewRef = useRef<HTMLElement>(null);
@@ -105,9 +115,10 @@ export function AgentWorkbench() {
   const latestPublished = events.find(event => event.kind === "slot.published" || event.kind === "slot.reused");
   const visible = filter === "all" ? variants : variants.filter(item => item.status === "passed" && item.artifact);
   const latest = summary?.running ? visible.find(item => latestPublished && matches(latestPublished, item) && item.artifact) : undefined;
-  const targetKey = useSearchParams().get("targetKey");
+  const targetKey = search.get("targetKey");
   const focused = targetKey ? preferredPreview(visible.filter(item => item.slot.spec.key === targetKey)) : undefined;
-  const preview = visible.find(item => item.id === selected) ?? focused ?? latest ?? preferredPreview(visible);
+  const preview = visible.find(item => item.id === selected) ??
+    (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined) ?? focused ?? latest ?? preferredPreview(visible);
   const pageCount = Math.max(1, Math.ceil(visible.length / 12));
   const listPage = Math.floor(Math.max(0, visible.findIndex(item => item.id === preview?.id)) / 12);
   const chosen = target && variants.find(item => item.id === target.id && item.artifact?.revisionId === target.artifact?.revisionId);

@@ -27,10 +27,15 @@ test("六个项目页面拥有独立地址、选中状态、旧链接映射与�
   const navigation = page.getByRole("navigation", { name: "项目导航" });
   for (const [label, route, heading] of tabs) {
     const tab = navigation.getByRole("link", { name: label, exact: true });
+    if (route === "production") {
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+      await expect(tab).toBeInViewport();
+    }
     await tab.click();
     await expect(page).toHaveURL(new RegExp(root + "/" + route + "$"));
     await expect(tab).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    if (route === "production") await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(2);
     if (route === "overview") {
       await expect(page.getByText("生成完成", { exact: true })).toBeVisible();
       await expect(page.getByText("资产库素材 3", { exact: true })).toBeVisible();
@@ -332,6 +337,14 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   await expect(page.locator(".cr-history .aw-steps")).toContainText("已规划 3 个变体");
   await expect(page.locator(".aw-brief")).toContainText("三批独立素材的原始需求");
   await expect(page.getByRole("link", { name: "查看资产范围" })).toHaveAttribute("href", root + "/scope");
+  await page.locator(".aw-asset").filter({ hasText: names[1] }).click();
+  await page.getByRole("button", { name: "工作流工具" }).click();
+  const reviewTool = page.getByRole("dialog").getByRole("link", { name: "验收" });
+  await expect(reviewTool).toHaveAttribute("href", /review\?slotId=release-2$/);
+  await reviewTool.click();
+  await expect(page.locator(".pw-review-selected")).toContainText(names[1]!);
+  await tabs.getByRole("link", { name: "生产", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Agent 工作台" })).toHaveAttribute("href", /slotId=release-2/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });
 
