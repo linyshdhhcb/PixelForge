@@ -11,6 +11,8 @@ import { createAsset, createProject, getRevision, publishRevision, reviewRevisio
 import { executionById, freezeExecution, saveSettings } from "../../../runtime-settings";
 import { makeTestStudio } from "../../../testing";
 import { createAssetPlan, readRun, requestPlanRun } from "../../planning/asset-harness";
+import { enqueueCreation } from "../../planning/creation-job";
+import { workspaceSummary } from "../../../project-workspace/workspace-summary";
 import { lockedEngine, routeEngine } from "../registry";
 import { asepriteEngine, asepriteLegacyEngine } from "./aseprite-engine";
 import { compileAsepriteGeometry } from "./geometry-compile";
@@ -131,6 +133,48 @@ const hingedDrawing: GeometryDrawing = {
     { atMs: 480, ease: "hold", changes: [] },
   ] },
 };
+
+test.skipIf(!asepriteExecutable())("an unchanged castle blocked by an old route resumes from its intent and publishes native files", async () => {
+  const studio = makeTestStudio();
+  const previousReviewer = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH;
+  delete process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH;
+  const model = { id: "castle-fixture", fingerprint: "c".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(model);
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    expect(input.toolName).toBe("submit_aseprite_geometry");
+    expect(input.context).toMatchObject({ profile: "environment", production: "building", size: 64 });
+    const { pivot, parts, materials } = hingedDrawing;
+    return { value: input.schema.parse({ drawing: { pivot, parts, materials } }), model, draftsReviewed: 0 };
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Castle", pixelEnginePreference: "aseprite" });
+    const brief = PlanBrief.parse({ prompt: "生成一个城堡", locale: "zh-CN" });
+    const old = spyOn(asepriteEngine, "supports").mockReturnValue(false);
+    const blocked = await createAssetPlan(studio, project.id, brief, {
+      summary: "Castle", assets: [{ key: "castle", name: "蓝顶石城堡", profile: "environment",
+        production: "building", description: "Blue roofs, two stone towers", size: 64 }],
+    }).finally(() => old.mockRestore());
+    expect(blocked.plan.slots[0]!.blockedBy).toEqual(["capability_unavailable"]);
+    const id = enqueueCreation(studio, project.id, { ...brief, previousPlanId: blocked.planId }, crypto.randomUUID(), false);
+    const runner = studio.runner();
+    await runner.runOnce();
+    const job = studio.queue.getForProject(project.id, id);
+    expect(job.error_json).toBeNull();
+    const { batchId } = JSON.parse(job.result_json!);
+    expect(batchId).toBeTruthy();
+    expect(planner).not.toHaveBeenCalled();
+    await runner.runOnce();
+    const result = workspaceSummary(studio.db, project.id, { batchId });
+    expect(result.jobs[0]!.error).toBeNull();
+    expect(result.totals.passed).toBe(1);
+    expect(planner).toHaveBeenCalledTimes(1);
+    const artifact = result.variants[0]!.artifact!;
+    expect(readAsepriteHeader(await studio.blobs.read(artifact.sourceFiles![0]!.sha256))).toEqual({ width: 64, height: 64, frames: 1 });
+  } finally {
+    if (previousReviewer !== undefined) process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH = previousReviewer;
+    planner.mockRestore(); active.mockRestore(); studio.cleanup();
+  }
+}, 35_000);
 
 test("geometry authoring preserves requested beats and duration, and animates the real joint", () => {
   const schema = geometryDraftSchema(hingedSpec);
@@ -355,5 +399,81 @@ test.skipIf(!asepriteExecutable())("visual review failure and Worker interruptio
     else process.env[reviewerVariable] = previousReviewer;
     await api.close();
     studio.cleanup();
+  }
+}, 45_000);
+
+test.skipIf(!asepriteExecutable())("home launch mixes a novel subject, authored character motion and specialized atlases through download", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  const previousReviewer = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH;
+  delete process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH;
+  const headers = process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN ? { authorization: "Bearer " + process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN } : {};
+  const model = { id: "routing-fixture", fingerprint: "b".repeat(64) };
+  const active = spyOn(pi, "activePlannerModel").mockReturnValue(model);
+  const assets = [
+    { key: "oracle", profile: "other", name: "折光潮汐仪", description: "Brass hinged plates", archetype: "tide-oracle" },
+    { key: "shell", profile: "character", production: "creature", name: "铜贝兽", description: "Hinged shell opens east",
+      actions: ["chant"], directions: ["E"], frameCount: 8 },
+    { key: "horizon", profile: "environment", production: "background", name: "星湖", description: "Night and lake shore" },
+    { key: "runes", profile: "ui", production: "glyphs", name: "天文符号", description: "Two bitmap symbols", glyphs: "☽✦" },
+  ];
+  const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+    const accept = (draft: unknown) => ({ value: input.schema.parse(draft), model, draftsReviewed: 0 });
+    if (input.toolName === "submit_asset_intent") {
+      const wrong = { ...assets[0], production: "building" };
+      expect(input.schema.safeParse({ summary: "Bad type", assets: [wrong] }).success).toBe(false);
+      return accept({ summary: "星湖", assets });
+    }
+    if (input.toolName === "submit_background_layers") return accept({
+      far: [{ op: "rect", x: 0, y: 0, w: 32, h: 32, color: "#111122" }],
+      middle: [{ op: "rect", x: 0, y: 12, w: 32, h: 20, color: "#334488" }],
+      near: [{ op: "rect", x: 0, y: 23, w: 16, h: 9, color: "#335522" }],
+    });
+    if (input.toolName === "submit_glyph_grids") return accept({ color: "#ddaa77", glyphs: [
+      { character: "☽", rows: [".##", "#..", "#..", "#..", ".##"] },
+      { character: "✦", rows: [".#.", ".#.", "###", ".#.", ".#."] },
+    ] });
+    expect(input.toolName).toBe("submit_aseprite_geometry");
+    const { pivot, materials, parts, motion } = hingedDrawing;
+    if ((input.context as { profile: string }).profile === "character") {
+      expect(input.context).toMatchObject({ variant: { direction: "E", action: "chant" }, playback: "loop" });
+      return accept({ drawing: { pivot, materials, parts, motion: { ...motion, beatTimes: undefined } } });
+    }
+    expect(input.context).toMatchObject({ profile: "other", archetype: "tide-oracle" });
+    return accept({ drawing: { pivot, materials, parts } });
+  });
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "星湖", pixelEnginePreference: "aseprite" });
+    const brief = PlanBrief.parse({ prompt: "星湖素材包，折光潮汐仪、铜贝兽、星湖背景、天文符号", locale: "zh-CN" });
+    const id = enqueueCreation(studio, project.id, brief, crypto.randomUUID(), false);
+    const worker = studio.runner();
+    await worker.runOnce();
+    const job = studio.queue.getForProject(project.id, id);
+    expect(job.error_json).toBeNull();
+    const { batchId } = JSON.parse(job.result_json!);
+    expect(batchId).toBeTruthy();
+    await worker.runOnce();
+    const result = workspaceSummary(studio.db, project.id, { batchId });
+    expect(result.jobs[0]!.error).toBeNull();
+    expect(result.totals.passed).toBe(4);
+    const outputs = result.variants.map(row => row.artifact!);
+    const clip = outputs.find(output => output.preview?.kind === "animation")!;
+    expect(clip.preview?.playback).toBe("loop");
+    expect(outputs.filter(output => output.sourceFiles?.length)).toHaveLength(2);
+    expect(readAsepriteHeader(await studio.blobs.read(clip.sourceFiles![0]!.sha256))?.frames).toBe(8);
+    expect(outputs.find(output => output.preview?.kind === "layers")?.preview?.frames.map(frame => frame.name))
+      .toEqual(["composite", "far", "middle", "near"]);
+    const base = "/api/v1/projects/" + project.id + "/media/";
+    for (const output of outputs) {
+      const format = output === clip ? "gif" : "png";
+      const response = await api.inject({ url: base + output.fileId + "/download?format=" + format, headers });
+      expect(response.statusCode).toBe(200);
+      const info = await sharp(response.rawPayload, { animated: true }).metadata();
+      expect(info.format).toBe(format);
+      if (output === clip) expect(info).toMatchObject({ pages: 8, loop: 0 });
+    }
+  } finally {
+    if (previousReviewer !== undefined) process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH = previousReviewer;
+    planner.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup();
   }
 }, 45_000);
