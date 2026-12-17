@@ -15,7 +15,7 @@ import { enqueueCreation } from "../../planning/creation-job";
 import { workspaceSummary } from "../../../project-workspace/workspace-summary";
 import { lockedEngine, routeEngine } from "../registry";
 import { asepriteEngine, asepriteLegacyEngine } from "./aseprite-engine";
-import { compileAsepriteGeometry } from "./geometry-compile";
+import { compileAsepriteGeometry, periodicPoses } from "./geometry-compile";
 import { geometryDraftSchema, resolveGeometryDraft, type GeometryDrawing } from "./geometry-recipe";
 import { draftSchema, expandGridRows, type AsepriteDrawing } from "./recipe";
 import { renderAseprite } from "./render";
@@ -134,6 +134,37 @@ const hingedDrawing: GeometryDrawing = {
   ] },
 };
 
+test("periodic rotation closes in the authored direction for every layer without changing the saved recipe", () => {
+  const motion = { driver: "lid", durationMs: 800, poses: [0, 1, 2, 3].map(i => ({
+    atMs: i * 200, changes: [...(i ? [{ part: "lid", angle: i * 90 }] : []), { part: "case", angle: 30 - i * 90 }],
+  })) };
+  const original = structuredClone(motion);
+  const { closing, poses, adjusted } = periodicPoses(motion);
+  expect(adjusted).toBe(true);
+  expect(poses).toEqual(original.poses);
+  expect(closing).toEqual({ atMs: 800, changes: [{ part: "case", angle: -330 }, { part: "lid", angle: 360 }] });
+  expect(motion).toEqual(original);
+  const rotating = { ...hingedDrawing, pivot: { x: 15, y: 16 }, motion };
+  const loop = { ...hingedSpec, animation: { playback: "loop" as const } };
+  const compiled = compileAsepriteGeometry(rotating, loop);
+  expect(compiled.frames).toHaveLength(8);
+  expect(compiled.frames.map(f => f.durationMs)).toEqual(Array(8).fill(100));
+  expect(compiled.frames.at(-1)).not.toEqual(compileAsepriteGeometry(rotating, loop, false).frames.at(-1));
+  expect(compileAsepriteGeometry(hingedDrawing, hingedSpec)).toEqual(compileAsepriteGeometry(hingedDrawing, hingedSpec, false));
+});
+
+test("compressed closing intervals recover the usual cadence while respecting beats and holds", () => {
+  const motion = { driver: "rotor", durationMs: 800, poses: [0, 200, 400, 780].map(atMs => ({
+    atMs, changes: [{ part: "rotor", angle: atMs * 360 / 800 }, { part: "float", dy: atMs === 780 ? 3 : 0 }],
+  })) };
+  expect(periodicPoses(motion).poses.at(-1)).toEqual({ atMs: 600, changes: [
+    { part: "rotor", angle: 270 }, { part: "float", dy: 3 },
+  ] });
+  expect(periodicPoses({ ...motion, beatTimes: [780] }).poses.at(-1)?.atMs).toBe(780);
+  expect(periodicPoses({ ...motion, poses: motion.poses.map(p => ({ ...p, ease: "hold" })) }).poses.at(-1)?.atMs).toBe(780);
+  expect(motion.poses.at(-1)?.atMs).toBe(780);
+});
+
 test.skipIf(!asepriteExecutable())("an unchanged castle blocked by an old route resumes from its intent and publishes native files", async () => {
   const studio = makeTestStudio();
   const previousReviewer = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH;
@@ -229,7 +260,7 @@ test("a visual review can retime the cited pose and edit only the observed layer
   }, hingedSpec, 8)).toMatchObject({ partial: true, edits: 1, drawing: { motion: { beatTimes: [180, 270, 480] } } });
 
   const route = routeEngine(hingedSpec, "aseprite", true, { codexPath: "codex" })!;
-  expect(route.version).toEndWith("+agent-art.3");
+  expect(route.version).toEndWith("+agent-art.5");
   expect(route.modelRuns).toBe(2);
   expect(route.configurationHash).not.toBe(routeEngine(hingedSpec, "aseprite", true, { codexPath: "another-reviewer" })?.configurationHash);
   expect(lockedEngine(route, hingedSpec)?.id).toBe("aseprite");
@@ -296,7 +327,8 @@ test.skipIf(!asepriteExecutable())("isolated native sessions reopen editable sti
     await writeFile(unavailable, "");
     expect(await checkAseprite(unavailable)).toEqual({ available: false, reason: "aseprite_probe_failed" });
     const choice = routeEngine(animated, "aseprite", true)!;
-    expect(choice.version).toEndWith("+agent-art.2");
+    expect(choice.version).toEndWith("+agent-art.4");
+    expect(lockedEngine({ ...choice, version: "aseprite/pebbly-0.8.5+agent-art.2" }, animated)).toBeDefined();
     const legacy = lockedEngine({ ...choice, version: "aseprite/pebbly-0.8.5+agent-art.1" }, animated)!;
     const signal = AbortSignal.timeout(40_000);
     const [still, graphic] = await Promise.all([
@@ -367,7 +399,7 @@ test.skipIf(!asepriteExecutable())("visual review failure and Worker interruptio
           summary: name, assets: [{ key, name, description, profile, size, frameCount, animation: { ...animation, playback: "loop" } }],
         });
       const slot = plan.slots[0]!;
-      expect(slot.engine).toMatchObject({ id: "aseprite", version: "aseprite/pebbly-0.8.5+agent-art.3", modelRuns: 2 });
+      expect(slot.engine).toMatchObject({ id: "aseprite", version: "aseprite/pebbly-0.8.5+agent-art.5", modelRuns: 2 });
       const { job } = requestPlanRun(studio, project.id, { planId, digest: plan.digest, slotIds: [slot.id] }, outcome);
       const callsBefore = planner.mock.calls.length;
       expireAfterSave = outcome === "interrupted";

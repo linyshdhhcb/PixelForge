@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { DomainFailure } from "@/server/errors";
 import { runObserved } from "@/server/observability";
+import { withAgentReplyScope } from "@/server/generation/agent-replies";
 import { makeTestStudio } from "@/server/testing";
 import { planAgentAnimation, renderAgentAnimation } from "@/server/generation/engines/animation/agent-animation";
 import { ArtRecipe } from "@/contracts/pixelbolt-recipe";
@@ -68,6 +69,44 @@ for (const transport of ["chat", "acp"] as const) for (const [imageInput, seeded
     } finally { await service.stop(true); studio.cleanup(); }
   }, 15000);
 }
+
+test("a bad loop gets actionable feedback and reports the repair before the next model response", async () => {
+  const studio = makeTestStudio();
+  const progress: unknown[] = [];
+  let calls = 0, sawReason = false, beforeRetry: unknown;
+  const sprite = (steps: number[]) => ({
+    pivot: { x: 15, y: 24 },
+    parts: [{ name: "gear", ops: [{ op: "rect", x: 10, y: 12, w: 5, h: 7, color: "#884433" }, pixel] }],
+    frames: steps.map(dx => ({ durationMs: 100, changes: [{ part: "gear", dx }] })),
+  });
+  const service = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
+    if (++calls === 1) return stream(sprite([0, 1, 2, 3, 4, 5]));
+    if (calls === 2) {
+      beforeRetry = structuredClone(progress);
+      sawReason = (await req.text()).includes("last-to-first");
+      return stream(sprite([0, 1, 2, 3, 2, 1]));
+    }
+    return stream();
+  } });
+  try {
+    const gear: AssetSpec = { ...spec, profile: "prop", production: undefined, frameCount: 6, animation: { playback: "loop" } };
+    const recipe = await withAgentReplyScope({ db: studio.db, clock: studio.clock, projectId: "fixture", planId: "plan",
+      report: (slotId, event) => progress.push({ slotId, ...event }) },
+      () => runObserved(studio.telemetry, "worker", { slotId: "gear:idle" }, () => planAgentAnimation(gear, {
+        dataDir: studio.config.paths.dataDir, locale: "en", signal: AbortSignal.timeout(10000),
+        execution: { production: "agent", agent: { mode: "builtin" }, chat: {
+          provider: "test", baseUrl: service.url.href + "v1", modelId: "local-test", apiKey: "PRIVATE_KEY" } },
+      })));
+    const first = { slotId: "gear:idle", kind: "slot.correcting", round: 1, reason: "loop" };
+    expect(beforeRetry).toEqual([first]);
+    expect(sawReason).toBe(true);
+    expect(progress).toEqual([first, { ...first, kind: "slot.corrected" }]);
+    expect(renderAgentAnimation(recipe, gear).preview?.playback).toBe("loop");
+  } finally {
+    await service.stop(true);
+    studio.cleanup();
+  }
+}, 15000);
 
 test("a loopback submission can omit ordinary frame holds and specify one pause", async () => {
   const studio = makeTestStudio();

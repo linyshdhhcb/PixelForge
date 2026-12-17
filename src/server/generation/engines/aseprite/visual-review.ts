@@ -29,6 +29,10 @@ function sampleFrames(rendered: Rendered, drawing: GeometryDrawing) {
   });
   const landmarks = drawing.motion?.poses ?? [];
   const selected = new Set([0, frames.length - 1]);
+  if (rendered.graphic.preview?.playback === "loop" && frames.length >= 4) {
+    selected.add(1);
+    selected.add(frames.length - 2);
+  }
   const cues = landmarks.length > 8 ? landmarks.filter((_, i) => i % Math.ceil(landmarks.length / 8) === 0) : landmarks;
   for (const { atMs } of cues) {
     const frame = timeline.reduce((best, current) => Math.abs(current.timeMs - atMs) < Math.abs(best.timeMs - atMs) ? current : best);

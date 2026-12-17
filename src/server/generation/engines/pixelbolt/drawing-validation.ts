@@ -50,6 +50,10 @@ export function checkedDrawingOps(ops: z.infer<typeof ArtOperation>[], size: num
 }
 
 export function addDrawingFieldIssue(ctx: z.RefinementCtx, error: unknown) {
+  if (error instanceof DomainFailure && error.details?.reason === "loop_seam_jump") {
+    ctx.addIssue({ code: "custom", message: error.message, params: { drawingReason: "loop_seam_jump" } });
+    return true;
+  }
   if (!(error instanceof DrawingFieldError)) return false;
   ctx.addIssue({ code: "custom", path: error.path, message: error.message, params: { drawingReason: error.reason, ...error.location } });
   return true;

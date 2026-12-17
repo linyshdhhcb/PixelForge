@@ -15,7 +15,7 @@ import { assembleEffect } from "./pixelfx/pixelfx";
 import type { AsepriteReviewSettings, Execution } from "../../runtime-settings";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { imageAssetEngine, legacyImageAssetEngine } from "./image-engine";
-import { asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine } from "./aseprite/aseprite-engine";
+import { asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine, previousGeometryEngines } from "./aseprite/aseprite-engine";
 import { asepriteAvailability } from "./aseprite/runtime";
 
 export type PrepareContext = { artReference?: DrawingReference; execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
@@ -170,6 +170,6 @@ export function engineCandidates(spec: AssetSpec, preference?: PixelEnginePrefer
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {
   const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine, legacyImageAssetEngine] :
-    [...engines, originalRigEngine, asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine];
+    [...engines, originalRigEngine, asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine, ...previousGeometryEngines];
   return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
 }

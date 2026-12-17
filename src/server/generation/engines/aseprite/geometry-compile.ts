@@ -89,7 +89,60 @@ function motionDistance(from: GeometryPose, to: GeometryPose, radius: number) {
   return maximum;
 }
 
-export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpec): NativeDrawing {
+// Angles in authored intervals can intentionally include multiple turns. Only
+// the implicit closing key is periodic. A 330° pose must approach 360°, not
+// rewind by 330°. Include parts omitted from the first key (rest angle zero).
+export function periodicPoses(motion: NonNullable<GeometryDrawing["motion"]>) {
+  const poses = motion.poses.slice();
+  const first = poses[0]!, last = poses.at(-1)!, prior = poses.at(-2)!;
+  const closing: GeometryPose = { ...first, atMs: motion.durationMs, changes: [...first.changes] };
+  let wrapped = false;
+  for (const end of last.changes) {
+    const index = closing.changes.findIndex(c => c.part === end.part);
+    const start = closing.changes[index] ?? { part: end.part };
+    const delta = (end.angle ?? 0) - (start.angle ?? 0);
+    if (Math.abs(delta) < 180) continue;
+    const turns = Math.sign(delta) * Math.round(Math.abs(delta) / 360);
+    const equivalent = { ...start, angle: (start.angle ?? 0) + turns * 360 };
+    if (index < 0) closing.changes.push(equivalent);
+    else closing.changes[index] = equivalent;
+    wrapped = true;
+  }
+
+  // Some drafts place a final key one display tick before the end, after a
+  // double-length interval. Rebalance only that pair. Preserve explicit holds,
+  // beat timestamps, total duration and steady rotation/translation speeds.
+  const tail = motion.durationMs - last.atMs;
+  const span = motion.durationMs - prior.atMs;
+  let retimed = false;
+  if (poses.length >= 4 && last.ease !== "hold" && prior.ease !== "hold" &&
+      !motion.beatTimes?.includes(last.atMs)) {
+    const times = poses.slice(1, -1).map((p, i) => p.atMs - poses[i]!.atMs).sort((a,b) => a - b);
+    const cadence = times[Math.floor(times.length / 2)]!;
+    if (tail * 2 < cadence && span - tail > cadence * 1.25) {
+      const gap = Math.min(cadence, Math.floor(span / 2));
+      const changes = last.changes.map(change => {
+        const before = prior.changes.find(c => c.part === change.part);
+        const after = closing.changes.find(c => c.part === change.part);
+        const result = { ...change };
+        for (const channel of ["dx", "dy", "angle"] as const) {
+          const a = before?.[channel] ?? 0, b = after?.[channel] ?? 0;
+          if (a === b) continue;
+          // Relocate a key on an already uniform trajectory without slowing it down.
+          if (Math.abs(mix(a, b, 1 - tail / span) - (change[channel] ?? 0)) > 0.001) continue;
+          const value = mix(a, b, 1 - gap / span);
+          if (channel === "angle" || Number.isInteger(value)) result[channel] = value;
+        }
+        return result;
+      });
+      poses[poses.length - 1] = { ...last, atMs: motion.durationMs - gap, changes };
+      retimed = true;
+    }
+  }
+  return { poses, closing, adjusted: wrapped || retimed };
+}
+
+export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpec, continuous = true): NativeDrawing {
   const palette = [...new Set(drawing.materials.flatMap(({ name: _, ...tones }) =>
     Object.values(tones).filter((color): color is string => !!color).map(color => color.toLowerCase())))];
   const pivot = [drawing.pivot.x, drawing.pivot.y] as [number, number];
@@ -101,9 +154,11 @@ export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpe
   }
 
   const loop = clipPlayback(spec) === "loop";
-  const intervals = motion.poses.map((from, i) => {
-    const next = motion.poses[i + 1];
-    const to = next ?? (loop ? motion.poses[0]! : from);
+  const cycle = loop && continuous ? periodicPoses(motion) : undefined;
+  const poses = cycle?.poses ?? motion.poses;
+  const intervals = poses.map((from, i) => {
+    const next = poses[i + 1];
+    const to = next ?? cycle?.closing ?? (loop ? poses[0]! : from);
     const span = (next?.atMs ?? motion.durationMs) - from.atMs;
     const travel = from.ease === "hold" ? 0 : motionDistance(from, to, spec.size / 3);
     const target = Math.max(1, Math.min(Math.ceil(span / 50), Math.ceil(travel)));
@@ -134,5 +189,6 @@ export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpe
     throw new DomainFailure("validation_failed", "Make the primary moving part move visibly at native pixel size.",
       { reason: "aseprite_primary_motion_flat" });
   }
-  return { palette, pivot, layers, frames, motionDriver: motion.driver };
+  return { palette, pivot, layers, frames, motionDriver: motion.driver,
+    ...(cycle && { loopCheck: { adjusted: cycle.adjusted } }) };
 }

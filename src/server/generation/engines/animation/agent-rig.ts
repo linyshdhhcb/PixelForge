@@ -1,3 +1,4 @@
+import { checkLoop, loopInstruction } from "./loop-continuity";
 import { apply, createDocument, invert, sortBones, validate, type BoneData, type OpenBoneDocument, type Timeline } from "@openbone/core";
 import { seekAnimation, Skeleton as OpenBoneSkeleton } from "@openbone/runtime";
 import { isMotionPart, type MotionStudy } from "@/agent/motion-studies";
@@ -47,7 +48,7 @@ function crop(pixels: Uint8Array, size: number) {
   return { left, top, width, height, data };
 }
 
-function render(drawing: RigDrawing, spec: AssetSpec, study?: MotionStudy): Graphic {
+function render(drawing: RigDrawing, spec: AssetSpec, study?: MotionStudy, validateLoop = false): Graphic {
   const { size, variant } = spec;
   if (spec.frameCount && drawing.frames.length !== spec.frameCount) throw drawingIssue("incorrect_animation_frame_count");
   if (!animationFitsPixelBudget(size, size, drawing.frames.length)) throw drawingIssue("animation_pixel_budget_exceeded");
@@ -156,6 +157,7 @@ function render(drawing: RigDrawing, spec: AssetSpec, study?: MotionStudy): Grap
   }
   const reference = sample();
   const frames = keys.map(key => ({ ...sample(key), durationMs: key.duration, pivot }));
+  if (validateLoop && drawing.playback === "loop") checkLoop(frames.map(f => f.pixels), size);
   if (study) checkPrimaryMotion(study, size, frames.map(frame => frame.pixels), parts.some(driver),
     (index, mode) => sample(keys[index], mode).pixels);
   const source = canonicalDigest({ bones: drawing.bones, parts: drawing.parts, pivot, sockets, palette: spec.palette, direction });
@@ -180,7 +182,7 @@ export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
       ctx.addIssue({ code: "custom", path: ["playback"], message: "Match the planned playback: " + spec.variant.playback });
       return;
     }
-    try { render(draft, spec, context.artReference?.motion); }
+    try { render(draft, spec, context.artReference?.motion, true); }
     catch (error) {
       if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure || error instanceof z.ZodError)) throw error;
@@ -189,6 +191,7 @@ export async function planAgentRig(spec: AssetSpec, context: ArtContext) {
   });
   const { value } = await runPlanner({ ...context, schema, toolName: "submit_editable_rig", maxOutputTokens: 10000,
     description: "Draw original layered pixel art and author an editable 2D hierarchy with animation keys.", instruction: [
+      "For loop playback: " + loopInstruction,
       "Invent the character's art, actual bone hierarchy, and motion. Use the requested facing and action. Author pivot and bones.at as [x,y] resting positions on the canvas, with one root and real attachment points, sized comfortably inside the frame. Put every part on a named bone.",
       "If spec.variant.playback is specified, use it as the drawing playback.",
       "Draw all parts in their resting position on the artboard, ordered back to front. Use rect/ellipse x,y,w,h, polygon points [{x,y}], line x,y,x2,y2 and pixel x,y with color. Overlap joint ends so limbs stay connected during rotation. Separate outline, body color and highlight and respect the palette.",

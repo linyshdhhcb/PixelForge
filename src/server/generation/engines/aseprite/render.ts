@@ -1,4 +1,5 @@
 import { clipPlayback } from "@/domain/production/animation-playback";
+import { checkLoop } from "../animation/loop-continuity";
 import { animationGraphic } from "../animation/character-animation";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -32,6 +33,7 @@ export type NativeDrawing = {
   pivot: [number, number];
   frames: { durationMs: number; beat?: number; ops: Record<string, unknown>[][] }[];
   motionDriver?: string;
+  loopCheck?: { adjusted: boolean };
 };
 
 export function renderAseprite(drawing: AsepriteDrawing, spec: AssetSpec, directory: string, signal: AbortSignal, expectedRuntime?: string) {
@@ -112,11 +114,13 @@ export function renderNativeDrawing(drawing: NativeDrawing, spec: AssetSpec, dir
       if (!frame.data.some((value, idx) => idx % 4 === 3 && value < 255)) invalid("aseprite_frame_needs_transparency");
       frames.push({ pixels: frame.data, durationMs: duration[i]!, pivot: drawing.pivot, anchors: {} });
     }
+    const continuity = drawing.loopCheck && playback === "loop" ? checkLoop(frames.map(frame => frame.pixels), size) : undefined;
     const first = frames[0]!.pixels;
     const previewPixels = frames.find(frame => frame.pixels.some((value, i) => i % 4 === 3 && value !== 0))?.pixels;
     if (!previewPixels) invalid("aseprite_artwork_is_empty");
     const metadata = { source: "agent-authored-aseprite", asepriteVersion: runtimeVersion, authoredLayers: drawing.layers,
       ...(drawing.motionDriver && { motionDriver: drawing.motionDriver }),
+      ...(continuity && { loopContinuity: { ...continuity, adjusted: drawing.loopCheck!.adjusted } }),
       ...(count > 1 && { playback, animationTag: tag, animationBeats: drawing.frames.flatMap((frame, index) =>
         frame.beat === undefined ? [] : [{ frame: index, label: spec.animation?.beats?.[frame.beat] }]) }) };
     const sourceFiles = [{ format: "aseprite" as const, bytes }];

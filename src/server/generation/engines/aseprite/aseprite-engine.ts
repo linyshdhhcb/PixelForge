@@ -9,12 +9,14 @@ import { DomainFailure } from "../../../errors";
 import type { AsepriteReviewSettings } from "../../../runtime-settings";
 import { reviewPixelDraft } from "../pixelbolt/pixel-art-review";
 import type { AssetEngine, Capability, PrepareContext } from "../registry";
-import { compileAsepriteGeometry } from "./geometry-compile";
+import { compileAsepriteGeometry, periodicPoses } from "./geometry-compile";
 import { AsepriteGeometryRecipe, geometryDraftSchema, resolveGeometryDraft, type GeometryDrawing } from "./geometry-recipe";
 import { AsepriteRecipe, draftSchema, resolveDraft, type AsepriteDrawing } from "./recipe";
 import { renderAseprite, renderNativeDrawing } from "./render";
 import { checkAseprite } from "./runtime";
 import { reviewAsepriteArtwork } from "./visual-review";
+import { drawingProgressReporter } from "../../agent-replies";
+import { loopInstruction } from "../animation/loop-continuity";
 
 const sizes = [...asepriteSizes];
 const legacyCapabilities: Capability[] = [
@@ -115,6 +117,12 @@ export const asepriteLegacyEngine: AssetEngine = {
 };
 
 async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewer?: AsepriteReviewSettings) {
+  const progress = drawingProgressReporter();
+  function reportLoop(drawing: GeometryDrawing) {
+    if (animation && drawing.motion && clipPlayback(spec) === "loop" && periodicPoses(drawing.motion).adjusted) {
+      progress?.({ kind: "slot.loop_adjusted" });
+    }
+  }
   const { workDir, runtimeVersion } = await requireRuntime(context);
   let first: GeometryDrawing | undefined;
   let composition: GeometryDrawing | undefined;
@@ -135,7 +143,9 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
       'An ellipse shape is {"op":"ellipse","x":8,"y":10,"w":16,"h":14,"tone":"base"}. A polygon uses op, tone and points, with each point as {"x":8,"y":10}. Use exactly the allowed field names.',
       "Use different value ramps for the actual materials requested. With a guided palette choose colors that communicate the requested material. With a strict palette use only its colors. Use one light direction, distinct shaded faces and small deliberate highlights. Keep texture within its part.",
       "Order parts back to front. Use unique lowercase names with hyphens, a sprite pivot and transparent margins. Mark the recognizable main form as body. Use separate parts for movable pieces, materials or effects.",
-      "Start with simple broad shapes and a few distinct details. Keep each tool call compact and valid JSON.",
+      "Use up to 8 materials, 10 parts, 20 shapes per part or replacement, and 3 to 12 points per polygon. Split long outlines into overlapping polygons or simplify them. Keep each call compact and valid JSON.",
+      ...(animation && clipPlayback(spec) === "loop" ? [loopInstruction,
+        "For continuous turns keep angles unwrapped in the intended direction. The compiler takes the nearest equivalent angle when closing the cycle."] : []),
       "Draw exactly this variant. Respect its direction, color, pose, state, season, growth stage and expression. Preserve the identity and proportions described in the brief.",
       ...(spec.profile === "character" ? [
         spec.production === "portrait" || spec.variant.expression ? "Frame the face and make the expression legible." :
@@ -144,7 +154,7 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
       ...(spec.profile === "environment" ? [
         "Draw one reusable transparent environment sprite. Respect the requested view, footprint, light, season and growth state. Anchor its pivot at the base where it meets the ground. Avoid a background scene.",
         "Separate depth planes into editable parts. Use overlapping silhouettes and material-specific highlights. For buildings, align the roof planes, wall thickness, openings and cast shadows to the same perspective.",
-        "Fit within 8 materials, 10 parts and 20 shapes per part. Keep names short and group related details by material and depth.",
+        "Keep names short and group related details by material and depth.",
       ] : []),
       ...(animation ? [
         "First submit drawing with pivot, materials and parts only. After it is accepted as a composition, submit motion at the top level using the saved part names, without copying all the shapes.",
@@ -171,7 +181,7 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
         rendered = await renderNativeDrawing(document, spec, workDir, context.signal, runtimeVersion);
       } catch (error) {
         const reason = error instanceof DomainFailure ? error.details?.reason : undefined;
-        if (reason === "aseprite_pose_outside_canvas" || reason === "aseprite_primary_motion_flat") {
+        if (reason === "aseprite_pose_outside_canvas" || reason === "aseprite_primary_motion_flat" || reason === "loop_seam_jump") {
           return { rejected: true, reason, feedback: (error as DomainFailure).message };
         }
         if (typeof reason !== "string" || !Object.hasOwn(drawingFeedback, reason)) throw error;
@@ -197,11 +207,15 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
   });
   const drawing = resolveGeometryDraft(result.value, first)!;
   const recipe = { type: "aseprite/2" as const, runtimeVersion, drawing };
-  if (!reviewer) return recipe;
+  if (!reviewer) {
+    reportLoop(drawing);
+    return recipe;
+  }
   context.saveFallbackRecipe?.({ ...recipe, visualReview: { status: "interrupted" } });
   const reviewed = await reviewAsepriteArtwork(drawing, spec, reviewer, {
     dataDir: context.dataDir, directory: workDir, signal: context.signal, runtimeVersion, rendered: firstRender,
   });
+  reportLoop(reviewed.drawing);
   return { ...recipe, drawing: reviewed.drawing, visualReview: reviewed.review };
 }
 
@@ -210,24 +224,28 @@ export const asepriteEngine: AssetEngine = {
   capabilities: () => capabilities,
   supports: spec => capabilities.some(entry => entry.profile === spec.profile && entry.production === spec.production &&
     entry.form === spec.form && entry.sizes.includes(spec.size)) && validSpriteVariant(spec),
-  version: "aseprite/pebbly-0.8.5+agent-art.2",
+  version: "aseprite/pebbly-0.8.5+agent-art.4",
   prepare: prepareGeometry,
-  async generate(recipe, spec, context) {
+  generate: generateGeometry(true),
+};
+
+function generateGeometry(continuous: boolean): AssetEngine["generate"] {
+  return async (recipe, spec, context) => {
     const parsed = AsepriteGeometryRecipe.safeParse(recipe);
     if (!parsed.success || !geometryDraftSchema(spec).safeParse({ drawing: parsed.data.drawing }).success) {
       throw new DomainFailure("validation_failed", "Invalid saved Aseprite geometry recipe.");
     }
-    const drawing = compileAsepriteGeometry(parsed.data.drawing, spec);
+    const drawing = compileAsepriteGeometry(parsed.data.drawing, spec, continuous);
     const { graphic } = await renderNativeDrawing(drawing, spec, context.stagingDir ?? context.workDir, context.signal, parsed.data.runtimeVersion);
     return { ...graphic, metadata: { ...graphic.metadata, ...(parsed.data.visualReview && {
       visualReview: { status: parsed.data.visualReview.status, edits: parsed.data.visualReview.edits ?? 0 },
     }) } };
-  },
-};
+  };
+}
 
 export const asepriteReviewedEngine: AssetEngine = {
   ...asepriteEngine,
-  version: "aseprite/pebbly-0.8.5+agent-art.3",
+  version: "aseprite/pebbly-0.8.5+agent-art.5",
   estimate: spec => ({ ...asepriteEngine.estimate(spec), modelRuns: 2 }),
   prepare(spec, context) {
     const reviewer = context.execution?.asepriteReview;
@@ -235,3 +253,9 @@ export const asepriteReviewedEngine: AssetEngine = {
     return prepareGeometry(spec, context, reviewer);
   },
 };
+
+// Old jobs must reproduce the exact interpolation of their frozen recipe.
+export const previousGeometryEngines: AssetEngine[] = [
+  { ...asepriteEngine, version: "aseprite/pebbly-0.8.5+agent-art.2", generate: generateGeometry(false) },
+  { ...asepriteReviewedEngine, version: "aseprite/pebbly-0.8.5+agent-art.3", generate: generateGeometry(false) },
+];

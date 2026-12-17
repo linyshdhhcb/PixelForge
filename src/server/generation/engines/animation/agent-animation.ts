@@ -1,3 +1,4 @@
+import { checkLoop, loopInstruction } from "./loop-continuity";
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
@@ -44,7 +45,7 @@ function enlarge(pixels: Uint8Array, size: number, base: number) {
   return scaled;
 }
 
-function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, motion?: MotionStudy): Graphic {
+function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, motion?: MotionStudy, validateLoop = false): Graphic {
   const base = Math.min(64, spec.size);
   const effect = spec.profile === "effect";
   const { effectStage } = spec.variant;
@@ -118,6 +119,7 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, moti
     });
   }
   const pixels = native.map(pixel => enlarge(pixel, spec.size, base));
+  if (validateLoop && playback === "loop") checkLoop(pixels, spec.size);
   const first = pixels[0]!;
   if (pixels.every(frame => Buffer.from(frame).equals(first))) throw drawingIssue("animation_frames_must_move");
   const hasForeground = pixels.map(frame => frame.some((value, offset) => offset % 4 === 3 && value !== 0));
@@ -156,7 +158,7 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
       ctx.addIssue({ code: "custom", message: "Use exactly " + spec.frameCount + " frames.", path: ["frames"], params: { drawingReason: "invalid_frame_count" } });
       return;
     }
-    try { render(drawing, spec, context.artReference?.motion); }
+    try { render(drawing, spec, context.artReference?.motion, true); }
     catch (error) {
       if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure)) throw error;
@@ -167,6 +169,7 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
     ...context, schema, toolName: "submit_animation_geometry", maxOutputTokens: 10000,
     description: "Draw original moving pixel-art geometry using ordered parts and keyframes.",
     instruction: [
+      ...(clipPlayback(spec) === "loop" ? [loopInstruction] : []),
       ...(stage ? [`Submit only the ${stage} stage, ${spec.variant.stageDurationMs ? `lasting ${spec.variant.stageDurationMs} ms` : "with the requested timing"}. Other stages in the brief are context for continuity. Do not design or submit them.`,
         "Use reusable parts and small frame overrides so the current clip stays compact. Preserve the shared palette, center and silhouette as the effect evolves."] : []),
       "Invent a motion and visual design specific to the brief. Draw every part yourself using whole-pixel geometry. Choose frame count for the action and intended playback. Honor an explicit frameCount. Add distinct intermediate frames where the silhouette, spacing, or effect evolves too abruptly. Hold an unchanged pose with its duration instead of repeating identical frames.",
