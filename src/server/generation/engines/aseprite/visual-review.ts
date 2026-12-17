@@ -1,3 +1,4 @@
+import { clipPlayback } from "@/domain/production/animation-playback";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -75,7 +76,7 @@ async function askReviewer(options: AsepriteReviewSettings, drawing: GeometryDra
       "Pose fields are angle in degrees, integer dx/dy or hidden (0/1). Use the exact original atMs from the recipe, even if the rendered frame time differs. Rotate only parts that already have a pivot. Keep the first pose at zero, preserve all requested beats and keep pose times strictly increasing and below durationMs.",
       "Keep joints, layers, material identities, and existing good designs. Prefer a handful of independent, high-impact edits. Check existing indices, pose times and names before returning.",
       JSON.stringify({ brief: spec.description, size: spec.size, palette: spec.palette, beats: spec.animation?.beats,
-        playback: spec.animation?.playback, renderedFrames: sheet.frames, drawing }),
+        playback: spec.form === "clip" ? clipPlayback(spec) : undefined, variant: spec.variant, renderedFrames: sheet.frames, drawing }),
     ].join("\n");
     const deadline = AbortSignal.timeout(110_000);
     signal.throwIfAborted();

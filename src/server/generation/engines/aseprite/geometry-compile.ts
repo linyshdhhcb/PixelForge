@@ -1,3 +1,4 @@
+import { clipPlayback } from "@/domain/production/animation-playback";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import type { DrawOp } from "@/contracts/pixelbolt-recipe";
 import { ANIMATION_PIXEL_BUDGET } from "@/lib/media/animation-budget";
@@ -99,7 +100,7 @@ export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpe
     return { palette, pivot, layers, frames: [{ durationMs: 100, ops: layerPoses(drawing, rest, rest, 0, spec.size) }] };
   }
 
-  const loop = (spec.animation?.playback ?? spec.variant.playback) === "loop";
+  const loop = clipPlayback(spec) === "loop";
   const intervals = motion.poses.map((from, i) => {
     const next = motion.poses[i + 1];
     const to = next ?? (loop ? motion.poses[0]! : from);

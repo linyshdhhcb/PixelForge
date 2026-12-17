@@ -1,3 +1,5 @@
+import { clipPlayback } from "@/domain/production/animation-playback";
+import { animationGraphic } from "../animation/character-animation";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { compileGrid } from "@pebbly/aseprite-ai-artist/dist/lib/grid.js";
@@ -62,7 +64,7 @@ export function renderNativeDrawing(drawing: NativeDrawing, spec: AssetSpec, dir
     const { size } = spec;
     const count = drawing.frames.length;
     const duration = resolveFrameDurations(drawing.frames.map(frame => frame.durationMs), spec.variant);
-    const playback = spec.animation?.playback ?? spec.variant.playback ?? "once";
+    const playback = clipPlayback(spec);
     const tag = spec.variant.action ?? (playback === "loop" ? "loop" : "play-once");
     const canvas = { width: size, height: size };
     await session.call("sprite.manage", { op: "new", ...canvas, colorMode: "rgb" });
@@ -121,6 +123,8 @@ export function renderNativeDrawing(drawing: NativeDrawing, spec: AssetSpec, dir
     let graphic: Graphic;
     if (count === 1) {
       graphic = { ...rasterImage(first, size, size), pivot: drawing.pivot, metadata, sourceFiles };
+    } else if (spec.profile === "character" && spec.production !== "portrait") {
+      graphic = { ...animationGraphic(spec, frames, playback, metadata, { atlasColumns: 8 }), sourceFiles };
     } else {
       if (frames.every(frame => Buffer.from(first).equals(frame.pixels))) invalid("animation_frames_must_move");
       const { graphic: atlas, rects } = ppaeStrip(frames, size, frames.map((_, index) => "frame-" + (index + 1)), undefined, 2, 8);

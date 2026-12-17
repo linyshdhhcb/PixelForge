@@ -1,7 +1,10 @@
+import { spriteCapabilities, validSpriteVariant } from "@/domain/production/sprite-contract";
+import { clipPlayback } from "@/domain/production/animation-playback";
 import path from "node:path";
 import sharp from "sharp";
 import { runPlanner } from "@/agent/pi-session";
 import type { AssetSpec } from "@/contracts/asset-plan";
+import { asepriteSizes } from "@/contracts/aseprite-sizes";
 import { DomainFailure } from "../../../errors";
 import type { AsepriteReviewSettings } from "../../../runtime-settings";
 import { reviewPixelDraft } from "../pixelbolt/pixel-art-review";
@@ -13,16 +16,25 @@ import { renderAseprite, renderNativeDrawing } from "./render";
 import { checkAseprite } from "./runtime";
 import { reviewAsepriteArtwork } from "./visual-review";
 
-const sizes = [32, 64];
-const capabilities: Capability[] = [
+const sizes = [...asepriteSizes];
+const legacyCapabilities: Capability[] = [
   { profile: "prop", form: "still", sizes },
   { profile: "prop", form: "still", production: "equipment", sizes },
   { profile: "prop", form: "still", production: "icon", sizes },
   { profile: "ui", form: "still", production: "icon", sizes },
   { profile: "prop", form: "clip", sizes, loops: true },
 ];
+const capabilities = spriteCapabilities(sizes);
+
+function supports(entries: Capability[], spec: AssetSpec) {
+  return entries.some(capability => capability.profile === spec.profile && capability.form === spec.form &&
+    capability.production === spec.production && capability.sizes.includes(spec.size)) &&
+    !spec.variant.frameEdit && !spec.variant.outfit && (spec.form !== "clip" || Boolean(spec.animation));
+}
 
 const drawingFeedback: Record<string, string> = {
+  invalid_frame_geometry: "Keep the character visible and its ground pivot inside the canvas in every pose. Paint at least 16 pixels per frame.",
+  identical_animation_frames: "Give the character a visibly different pose in at least two frames.",
   animation_frames_must_move: "The rendered frames are identical. Change the subject's visible pose or silhouette over time.",
   aseprite_frame_needs_transparency: "The rendered background is opaque. Preserve transparent space around the subject.",
   aseprite_artwork_is_empty: "The rendered artwork is empty. Put visible pixel clusters on the layers.",
@@ -86,10 +98,8 @@ async function prepare(spec: AssetSpec, context: PrepareContext): Promise<Asepri
 export const asepriteLegacyEngine: AssetEngine = {
   id: "aseprite",
   version: "aseprite/pebbly-0.8.5+agent-art.1",
-  capabilities: () => capabilities,
-  supports: spec => capabilities.some(capability => capability.profile === spec.profile && capability.form === spec.form &&
-    capability.production === spec.production && capability.sizes.includes(spec.size)) &&
-    !spec.variant.frameEdit && !spec.variant.outfit && (spec.form !== "clip" || Boolean(spec.animation)),
+  capabilities: () => legacyCapabilities,
+  supports: spec => supports(legacyCapabilities, spec),
   estimate: spec => ({ modelRuns: 1, outputBytes: spec.form === "still" ? 128 * 1024
     : Math.min(12 * 1024 * 1024, Math.max(384 * 1024, (spec.frameCount ?? 12) * spec.size * spec.size * 3)) }),
   async preflight(context) { await requireRuntime(context); },
@@ -116,7 +126,8 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
     schema: geometryDraftSchema(spec, () => first ?? composition, true), maxOutputTokens: 7000,
     ...(reviewer && { draftLimit: 1 as const }),
     context: { name: spec.name, description: spec.description, size: spec.size, palette: spec.palette, form: spec.form,
-      ...(animation && { playback: spec.animation?.playback ?? spec.variant.playback, beats: spec.animation?.beats, frameCount: spec.frameCount }) },
+      profile: spec.profile, production: spec.production, archetype: spec.archetype, variant: spec.variant, color: spec.color,
+      ...(animation && { playback: clipPlayback(spec), beats: spec.animation?.beats, frameCount: spec.frameCount }) },
     instruction: [
       "Create original pixel art from the brief. Work at the given canvas size. Establish a readable silhouette at game size before shading or decoration.",
       "Design each named part with compact filled polygons, rectangles or ellipses, then add controlled light and shadow. Use lines or single pixels for accents. Use the subject's view, shape and negative space to distinguish it from a generic icon.",
@@ -125,6 +136,16 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
       "Use different value ramps for the actual materials requested. With a guided palette choose colors that communicate the requested material. With a strict palette use only its colors. Use one light direction, distinct shaded faces and small deliberate highlights. Keep texture within its part.",
       "Order parts back to front. Use unique lowercase names with hyphens, a sprite pivot and transparent margins. Mark the recognizable main form as body. Use separate parts for movable pieces, materials or effects.",
       "Start with simple broad shapes and a few distinct details. Keep each tool call compact and valid JSON.",
+      "Draw exactly this variant. Respect its direction, color, pose, state, season, growth stage and expression. Preserve the identity and proportions described in the brief.",
+      ...(spec.profile === "character" ? [
+        spec.production === "portrait" || spec.variant.expression ? "Frame the face and make the expression legible." :
+          "Keep a stable ground pivot and the specified facing. Separate moving limbs and model weight transfer for the requested action. Keep the subject visible throughout.",
+      ] : []),
+      ...(spec.profile === "environment" ? [
+        "Draw one reusable transparent environment sprite. Respect the requested view, footprint, light, season and growth state. Anchor its pivot at the base where it meets the ground. Avoid a background scene.",
+        "Separate depth planes into editable parts. Use overlapping silhouettes and material-specific highlights. For buildings, align the roof planes, wall thickness, openings and cast shadows to the same perspective.",
+        "Fit within 8 materials, 10 parts and 20 shapes per part. Keep names short and group related details by material and depth.",
+      ] : []),
       ...(animation ? [
         "First submit drawing with pivot, materials and parts only. After it is accepted as a composition, submit motion at the top level using the saved part names, without copying all the shapes.",
         "Define the primary visibly moving part as motion.driver. Put its pivot at the attached joint. Use role effect for glow or sparks. Set parent on a dependent part to follow an earlier part around its joint.",
@@ -186,6 +207,9 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
 
 export const asepriteEngine: AssetEngine = {
   ...asepriteLegacyEngine,
+  capabilities: () => capabilities,
+  supports: spec => capabilities.some(entry => entry.profile === spec.profile && entry.production === spec.production &&
+    entry.form === spec.form && entry.sizes.includes(spec.size)) && validSpriteVariant(spec),
   version: "aseprite/pebbly-0.8.5+agent-art.2",
   prepare: prepareGeometry,
   async generate(recipe, spec, context) {

@@ -12,6 +12,7 @@ import { executionById, freezeExecution, saveSettings } from "../../../runtime-s
 import { makeTestStudio } from "../../../testing";
 import { createAssetPlan, readRun, requestPlanRun } from "../../planning/asset-harness";
 import { lockedEngine, routeEngine } from "../registry";
+import { asepriteEngine, asepriteLegacyEngine } from "./aseprite-engine";
 import { compileAsepriteGeometry } from "./geometry-compile";
 import { geometryDraftSchema, resolveGeometryDraft, type GeometryDrawing } from "./geometry-recipe";
 import { draftSchema, expandGridRows, type AsepriteDrawing } from "./recipe";
@@ -39,6 +40,24 @@ test("explicit routing never substitutes Pixelbolt for an unavailable Aseprite c
   expect(routeEngine(spec, "aseprite", true)?.id).toBe("aseprite");
   expect(routeEngine({ ...spec, size: 16 }, "aseprite", true)).toBeNull();
   expect(routeEngine({ ...spec, profile: "tile", form: "tile", size: 16, production: "autotile" }, "aseprite", true)?.id).toBe("pixelbolt");
+});
+
+test("static environment sprites use native geometry while dedicated and unsupported forms stay separate", () => {
+  for (const production of [undefined, "building", "tree", "crop", "interior", "furniture", "decal"] as const) {
+    for (const size of [32, 64]) {
+      const sprite: AssetSpec = { ...spec, profile: "environment", production, size };
+      expect(asepriteEngine.capabilities().some(entry => entry.profile === sprite.profile &&
+        entry.form === sprite.form && entry.production === production && entry.sizes.includes(size))).toBe(true);
+      expect(asepriteLegacyEngine.supports(sprite)).toBe(false);
+      const choice = routeEngine(sprite, "aseprite", true)!;
+      expect(lockedEngine(choice, sprite)).toBe(asepriteEngine);
+      expect(routeEngine(sprite, "aseprite", false)).toBeNull();
+      expect(routeEngine({ ...sprite, size: 16 }, "aseprite", true)).toBeNull();
+      expect(routeEngine({ ...sprite, form: "clip" }, "aseprite", true)).toBeNull();
+      expect(routeEngine(sprite, "pixelbolt", true)?.id).toBe("pixelbolt");
+    }
+  }
+  expect(routeEngine({ ...spec, profile: "environment", production: "map-object" }, "aseprite", true)?.id).toBe("pixelbolt");
 });
 
 test("project switch protects an earlier execution and the launch idempotency key", async () => {
