@@ -1,19 +1,21 @@
 import type { z } from "zod";
 import { AssetIntent, type PlanBrief } from "@/contracts/asset-plan";
 import { assetProfiles } from "@/domain/production/asset-profiles";
+import { asepriteSizes } from "@/contracts/aseprite-sizes";
 import type { StylePayload } from "@/contracts/style";
 import { runPlanner } from "./pi-session";
 import { assetPlanningSkills } from "./asset-planning-skills";
 import type { Execution } from "@/server/runtime-settings";
 import { engineCapabilities } from "@/server/generation/engines/registry";
-import { plansRequiredAnimation } from "@/domain/production/compile-plan";
+import { deliveryIssue, plansRequiredAnimation } from "@/domain/production/compile-plan";
 import { observe } from "@/server/observability";
 import { animationRequirement, namedAnimationRequirement, scopedAnimationRequirement } from "./animation-requirements";
 
 const instruction = [
   "You are the PixelForge asset director. Turn a brief into an inventory of distinct game assets.",
   "Call submit_asset_intent directly with a compact inventory. Omit unused optional fields. Return labels and questions in the user's locale.",
-  "Classify by the supplied profiles, even for assets with no active renderer. Do not downgrade a character, tile, scene or effect to a prop.",
+  "Choose the real profile and output form first. production is optional and describes a supported delivery convention only. For a new subject omit production and put the actual subject in name, description and optionally archetype. Never invent production tags. Use other only for an original standalone sprite or clip outside the named profiles. Never flatten a map, rig, layered scene, font, effect or tile set into a sprite.",
+  "Use the supplied capabilities. If a tool check rejects the profile or form, correct the routing fields and resubmit the whole inventory without removing requested functionality or changing explicit dimensions. For multiple axes such as direction and color or action, supply only the explicitly requested variant tuples.",
   "Asset and variant keys must be stable short lowercase ASCII. Use explicit variants for requested prop colors. If unambiguous, map requested colors to hex.",
   "Use a strict palette only when required by the style or brief. When listing an asset palette, include all selected asset and variant colors. Shared anchor colors alone do not forbid supplemental colors.",
   "The renderer will draw original geometry. Archetype is a semantic object or species name, never a catalog lookup. Capture viewpoint, silhouette, anatomy, construction, materials, focal details, and motion explicitly. Preserve unusual requirements even when unsupported.",
@@ -22,7 +24,7 @@ const instruction = [
   "For one static view such as three-quarter, frontal, top-down or side view, describe the viewpoint in description. Do not set directions or actions unless the user requests compass-facing variants, character actions, or a directional impact effect.",
   "Specify playback once or loop on character variants when requested, including animated idle. NPC and creature idle without an explicit playback setting is a still.",
   "Respect requiredAnimations.playback. A looping effect needs particle-effect or weather-effect with a required sustain stage. Hit and skill effects play once. An animation field cannot change an effect stage's playback.",
-  "Treat subject category and delivery form independently. For animated props, UI, and environment, keep the actual profile and production (e.g. crop, tree or chest) and set animation.playback to once or loop. For a continuous timeline use one clip per requested view, leave static state variants empty, and copy required animation.beats in exact order. Each beat describes a moment within the same clip, not a separate asset or output. Keep the subject's actual visual transitions and composition in description. Use the native character and effect clip routes for those profiles.",
+  "Treat subject category and delivery form independently. For animated props, UI, environment, portraits and other standalone subjects, keep the actual profile and production (e.g. crop, tree or chest) and set animation.playback to once or loop. For a continuous timeline use one clip per requested view, leave static state variants empty, and copy required animation.beats in exact order. Each beat describes a moment within the same clip, not a separate asset or output. Keep the subject's actual visual transitions and composition in description. Use the native character and effect clip routes for those profiles.",
   "Review each assigned brief and the project-wide requirements for explicitly animated deliveries, including when the same object would normally be static. If a tool check rejects a still or missing timeline, revise and resubmit the complete assigned inventory.",
   "Use dependsOn only for actual dependencies on other inventory assets. Ask about materially ambiguous details.",
   "Use the previous plan, when present, to keep keys and existing specifications stable outside the requested changes.",
@@ -41,14 +43,23 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
       inventoryNames: Record<string, string>;
     } }) {
   const byKey = new Map(options?.scope?.assigned.map(entry => [entry.key, scopedAnimationRequirement(entry.brief, brief.prompt)]));
+  const capabilities = engineCapabilities(execution?.production, true, execution?.pixelEnginePreference ?? "auto");
+  // Check structural compatibility separately from runtime installation, explicit size and budget.
+  const contracts = execution?.production === "image" ? undefined : engineCapabilities("agent", false);
   const schema = (options?.schema ?? AssetIntent).superRefine((intent, ctx) => {
     let affected = 0;
+    let incompatible = 0;
     for (const [index, asset] of intent.assets.entries()) {
+      const issue = contracts && deliveryIssue(asset, brief.locale, contracts);
+      if (issue) {
+        incompatible++;
+        ctx.addIssue({ code: "custom", path: ["assets", index, asset.animation ? "animation" : "production"], message: issue });
+      }
       const required = options?.scope ? byKey.get(asset.key) : intent.assets.length === 1
         ? animationRequirement(brief.prompt) : namedAnimationRequirement(brief.prompt, asset.name);
       if (!required) continue;
       const hasClip = plansRequiredAnimation(asset, brief.locale, required.playback);
-      const missingTimeline = required.beats && ["prop", "environment", "ui"].includes(asset.profile) &&
+      const missingTimeline = required.beats && ["prop", "environment", "ui", "other"].includes(asset.profile) &&
         (asset.animation?.beats?.length !== required.beats.length ||
           required.beats.some((beat, position) => asset.animation?.beats?.[position] !== beat));
       if (hasClip && !missingTimeline) continue;
@@ -58,20 +69,25 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
         (required.beats ? "Use one continuous animation and set animation.beats in this exact order: " + required.beats.join(" → ") + "." :
           "Use a matching animation route with at least one required clip.") });
     }
+    if (incompatible) observe("plan.delivery_mismatch", { affected: incompatible, reason: "incompatible_delivery", outcome: "blocked" });
     if (affected) observe("plan.animation_required", { affected, reason: "animation_requirement_mismatch", outcome: "blocked" });
   });
+  const instructions = execution?.pixelEnginePreference === "aseprite"
+    ? planningInstructions + "\nFor all standalone still and animated sprites, including characters, portraits, scenery, props and UI, the user selected Aseprite. When the user did not specify a size, choose " +
+      asepriteSizes.join(" or ") + " px. Use prop/equipment for tools and weapons and environment/building for standalone architecture. Keep explicit dimensions and dedicated asset types unchanged."
+    : planningInstructions;
   return runPlanner({
-    dataDir, execution, instruction: options?.scope ? planningInstructions + "\n" +
+    dataDir, execution, instruction: options?.scope ? instructions + "\n" +
       "This call handles one subset of a complete project inventory. Return only assigned assets with their exact IDs, supplied names, and required variant counts where provided. " +
       "For characters with sparse action coverage, or more than one instruction for the same character, enumerate all requested direction/action pairs. " +
       "Use inventoryNames to resolve asset names to IDs, and inventoryByUnit to find assets across groups. When a map brief requires same-unit terrain and objects, explicitly use those IDs even if they are planned in another call. Keep exact requirements across groups. " +
       "For standalone static dialogue portraits use character/portrait, no directions or actions, one explicit variant for each requested expression. Put the expression in the label. The npc portrait skill is for expressions added to an existing directional NPC. " +
-      "For a non-square size keep both dimensions in the description and the larger dimension in size so unsupported art remains visible." : planningInstructions,
+      "For a non-square size keep both dimensions in the description and the larger dimension in size so unsupported art remains visible." : instructions,
     schema, toolName: "submit_asset_intent",
     maxOutputTokens: 6000,
     description: "Submit the requested asset inventory, explicit variants, dependencies and questions.",
-    context: { prompt: brief.prompt, locale: brief.locale, style, capabilities: engineCapabilities(execution?.production),
-      previousIntent, projectScope: options?.scope,
+    context: { prompt: brief.prompt, locale: brief.locale, style, capabilities,
+      pixelEnginePreference: execution?.pixelEnginePreference, previousIntent, projectScope: options?.scope,
       requiredAnimations: options?.scope ? Object.fromEntries([...byKey].filter(([, value]) => value)) : animationRequirement(brief.prompt, true),
       profiles: Object.entries(assetProfiles).map(([id, profile]) => ({ id, ...profile })) },
   });
