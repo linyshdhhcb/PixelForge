@@ -4,7 +4,7 @@ import studies from "../../resources/pixelbolt-art/library/studies.json";
 import type { AssetSpec, PlanSlot } from "@/contracts/asset-plan";
 import type { Execution } from "@/server/runtime-settings";
 import { canonicalDigest } from "@/domain/canonical-json";
-import { slotCacheKey, sharedRecipeKey } from "@/server/generation/planning/asset-harness";
+import { slotCacheKey, sharedRecipeKey } from "@/server/generation/production-cache";
 import { drawingReference, previousReferencePack, referencePack, selectedReferencePack } from "./pixelbolt-references";
 import { curatedReferencePack, validatedReferencePack } from "./reference-edition";
 import { searchArtLibrary } from "./art-library-search";

@@ -1,3 +1,4 @@
+import { getCachedOutput, getSharedRecipe, precedingSlotOutput, productionKeys } from "../production-cache";
 import { tryAcpLease } from "@/agent/acp-gate";
 import type { PlanIR, PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import { DomainFailure, toDomainError } from "../../errors";
@@ -6,18 +7,20 @@ import { CancelRequestedError, StaleAttemptError } from "../../jobs/queue";
 import { observe } from "../../observability";
 import type { Execution } from "../../runtime-settings";
 import { iso, parseJson } from "../../util";
-import { addRunEvent, getCachedOutput, getSharedRecipe, sharedRecipeKey, slotCacheKey, type AssetRunRequest, type SlotCheckpoint } from "../planning/asset-harness";
+import { addRunEvent, type AssetRunRequest, type SlotCheckpoint } from "../planning/asset-harness";
 import { acquireProductionSlot, releaseProductionSlot, reportBatchProgress } from "./production-permits";
 import { dependencyResolver, type BoundInput } from "./production-dependencies";
 
 export async function runProductionSlots(ctx: HandlerContext, input: AssetRunRequest, plan: PlanIR, execution: Execution | undefined,
-  scope: string, slots: PlanSlot[], produce: (slot: PlanSlot, dependencies: BoundInput[], signal: AbortSignal) => Promise<SlotOutput | null>) {
+  scope: string, slots: PlanSlot[], previousPlanId: string | null,
+  produce: (slot: PlanSlot, dependencies: BoundInput[], signal: AbortSignal, previous: SlotOutput | null) => Promise<SlotOutput | null>) {
   const projectId = ctx.job.project_id;
   const parts = new Map(ctx.queue.ensureParts(ctx.attempt, input.slots.map(partKey => ({ partKey }))).map(part => [part.part_key, part]));
   const output = new Map<string, SlotOutput>();
   const resolve = dependencyResolver(ctx, input);
   const pending = new Map(slots.map(slot => [slot.id, slot]));
   const active = new Map<string, Promise<void>>();
+  const baselines = new Map<string, SlotOutput | null>();
   const failures: DomainFailure[] = [];
   let wake = Promise.withResolvers<void>();
   let interrupt: unknown;
@@ -75,8 +78,9 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
         try {
           const { inputs, waiting } = resolve(slot);
           if (waiting) { wait(slot, "waiting", waiting); continue; }
-          const key = sharedRecipeKey(slot, plan, input, inputs.map(item => item.revisionId));
-          const cacheKey = slotCacheKey(slot, input, inputs.length ? inputs.map(item => item.revisionId) : undefined);
+          if (!baselines.has(id)) baselines.set(id, precedingSlotOutput(ctx.db, projectId, previousPlanId, id));
+          const previous = baselines.get(id) ?? null;
+          const { recipeKey: key, cacheKey } = productionKeys(slot, plan, input, inputs.map(item => item.revisionId), previous);
           const needsModel = slot.engine?.modelRuns && !saved?.recipe &&
             !getSharedRecipe(ctx.db, projectId, key) && !getCachedOutput(ctx.db, projectId, cacheKey);
           if (throttle && needsModel) {
@@ -89,7 +93,8 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
           try { acquired = acquireProductionSlot(ctx, id, key ? [cacheKey, key] : [cacheKey]); }
           finally { if (!acquired) lease?.release(); }
           if (!acquired) { wait(slot, "ready", null); continue; }
-          const work = lease ? lease.run(() => produce(slot, inputs, AbortSignal.any([ctx.signal, lease.signal]))) : produce(slot, inputs, ctx.signal);
+          const work = lease ? lease.run(() => produce(slot, inputs, AbortSignal.any([ctx.signal, lease.signal]), previous))
+            : produce(slot, inputs, ctx.signal, previous);
           const task = work.then(result => {
             if (result) output.set(id, result);
             else {

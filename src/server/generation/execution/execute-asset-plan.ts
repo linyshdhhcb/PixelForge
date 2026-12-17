@@ -1,3 +1,4 @@
+import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys } from "../production-cache";
 import { runProductionSlots } from "./production-scheduler";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
@@ -11,7 +12,7 @@ import type { HandlerContext } from "../../jobs/context";
 import type { PartRow } from "../../jobs/queue";
 import { type EventName, measure, observe, withObservationFields } from "../../observability";
 import { iso, parseJson } from "../../util";
-import { addRunEvent, artifactBytes, AssetRunRequest, getCachedOutput, getSharedRecipe, lookupAssetPlan, precedingSlotOutput, sharedRecipeKey, slotCacheKey, type SlotCheckpoint } from "../planning/asset-harness";
+import { addRunEvent, AssetRunRequest, lookupAssetPlan, type SlotCheckpoint } from "../planning/asset-harness";
 import { lockedEngine, type RenderContext } from "../engines/registry";
 import { recordGeneratedProp, stageProp } from "./publish-artifact";
 import { environmentProvider, executionById } from "../../runtime-settings";
@@ -69,7 +70,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     }
   }
 
-  async function produce(plannedSlot: PlanSlot, dependencies: BoundInput[], signal: AbortSignal) {
+  async function produce(plannedSlot: PlanSlot, dependencies: BoundInput[], signal: AbortSignal, previous: SlotOutput | null) {
     ctx.checkpoint();
     let part = ctx.queue.parts(ctx.job.id).find(item => item.part_key === plannedSlot.id)!;
     assertBoundInputs(ctx, input, dependencies, part.dependency_json);
@@ -116,8 +117,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     }
     await engine.validateInputs?.(slot.spec, { dependencies, readDependencyMetadata });
     const isFarm = slot.spec.production === "farm-map";
-    const previous = precedingSlotOutput(ctx.db, projectId, previousPlanId, slot.id);
-    const base = isFarm && slot.spec.layout?.repair ? previous : null;
+    const { cacheKey, recipeKey, base } = productionKeys(slot, plan, input, dependencies.map(item => item.revisionId), previous);
     const previousMetadata = base?.metadataSha256 ? async () => {
       const bytes = await ctx.blobs.read(base.metadataSha256!);
       if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== base.metadataSha256) {
@@ -125,9 +125,6 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       }
       return bytes;
     } : undefined;
-    const linkedRevisions = dependencies.map(item => item.revisionId);
-    if (base) linkedRevisions.push(base.revisionId);
-    const cacheKey = slotCacheKey(slot, input, linkedRevisions.length ? linkedRevisions : undefined);
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
     if (cached && (engine.id !== "aseprite" || cached.sourceFiles?.some(file => file.format === "aseprite")) &&
         await ctx.blobs.verify(cached.sha256) &&
@@ -144,7 +141,6 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       return cached;
     }
 
-    const recipeKey = sharedRecipeKey(slot, plan, input, linkedRevisions);
     const savedRecipe = getSharedRecipe(ctx.db, projectId, recipeKey);
     if (!checkpoint?.recipe && savedRecipe) {
       checkpoint = { recipe: savedRecipe, ...(choice && { engine: choice }) };
@@ -341,7 +337,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     return artifact;
   }
 
-  const output = await runProductionSlots(ctx, input, plan, execution, scope, slots, produce);
+  const output = await runProductionSlots(ctx, input, plan, execution, scope, slots, previousPlanId, produce);
   if (!output) return;
   const spent = submitted();
   const outputBytes = publishedBytes();
