@@ -10,6 +10,8 @@ import { projectLink, type ProjectSection } from "../projects/project-workspace-
 import { media, useProjectWorkspace } from "./project-shell";
 import type { WorkspaceSummary } from "./types";
 
+import { activityLabel, eventCopy, matches } from "./agent/activity";
+
 export const artwork = "/studio/project-workspace/";
 export const errorCode = (error: unknown) => (error as { code?: string } | null)?.code ?? (error instanceof Error ? error.message : "");
 
@@ -160,24 +162,17 @@ export function NextAction({ section, children, query, primary = true }: { secti
 export function Timeline({ events, variants = [] }: {
   events: WorkspaceSummary["events"]; variants?: WorkspaceSummary["variants"];
 }) {
-  const { t, date } = useProjectWorkspace();
-  const messages: Record<string, [string, string]> = {
-    "plan.confirmed": ["确认生产范围", "Production scope confirmed"],
-    "slot.started": ["开始生成", "Generation started"], "slot.recipe_saved": ["已保存生成方案", "Generation recipe saved"],
-    "slot.reused": ["复用登记产物", "Registered output reused"], "slot.published": ["已登记产物", "Output published"],
-    "slot.needs_attention": ["模型调用待确认", "Model call needs attention"],
-    "slot.failed": ["生成失败", "Generation failed"], "slot.qa_failed": ["未通过质检", "Quality check failed"],
-    "run.completed": ["本次运行完成", "Run completed"],
-  };
-  const slots = new Map(variants.map(item => [item.slot.id, item]));
+  const { t, date, locale } = useProjectWorkspace();
+  const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+  const bySlot = new Map(variants.map(item => [item.slot.id, item]));
   return <ol className="pw-timeline">{events.map(event => {
-    const message = messages[event.kind];
-    const item = event.slotId ? slots.get(event.slotId) : undefined;
-    const tone = ["run.completed", "slot.published", "slot.reused"].includes(event.kind) ? "complete"
-      : ["slot.failed", "slot.qa_failed", "slot.needs_attention"].includes(event.kind) ? "attention" : "active";
-    return <li key={event.seq} data-tone={tone}><time dateTime={event.createdAt}>{date(event.createdAt)}</time>
-      <Icon name={tone === "complete" ? "check-round" : tone === "attention" ? "alert" : "clock"} />
-      <div className="pw-timeline-copy"><strong>{message ? t(...message) : event.kind}</strong>
+    const entry = eventCopy[event.kind];
+    const item = event.jobId ? variants.find(v => matches(event, v)) : event.slotId ? bySlot.get(event.slotId) : undefined;
+    const tone = ["run.completed", "slot.published", "slot.reused", "slot.corrected", "slot.refined"].includes(event.kind) ? "complete"
+      : entry?.icon === "alert" ? "attention" : "active";
+    return <li key={event.seq} data-tone={tone}><time dateTime={event.createdAt} title={date(event.createdAt)}>{clock.format(new Date(event.createdAt))}</time>
+      <Icon name={entry?.icon ?? "clock"} />
+      <div className="pw-timeline-copy"><strong>{activityLabel(event, t)}</strong>
         {event.slotId && <small>{item ? [item.slot.spec.name, item.slot.spec.variant.label].filter((value, index, names) => names.indexOf(value) === index).join(" · ") : event.slotId}</small>}</div>
     </li>;
   })}</ol>;

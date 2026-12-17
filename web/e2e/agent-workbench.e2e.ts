@@ -84,6 +84,8 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await tools.click();
   await panel.getByRole("link", { name: "生产" }).click();
   await expect(page).toHaveURL(/\/production\?runId=job_browserchest/);
+  await expect(page.locator(".pw-timeline")).toContainText("修正已通过校验 · 第 1 次 · 循环接缝跳变");
+  await expect(page.locator(".pw-timeline")).not.toContainText("slot.correct");
   await expect(tabs.getByRole("link")).toHaveCount(6);
   await switcher.getByRole("link", { name: "Agent 工作台" }).click();
   await expect(page.getByRole("textbox", { name: "工作台提示词" })).toHaveValue("后续增加铜矿素材");
