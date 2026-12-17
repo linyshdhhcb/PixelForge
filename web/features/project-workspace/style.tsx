@@ -142,8 +142,7 @@ export function StyleWorkspace() {
         </details>}
         <div className="pw-style-meta">
           <div><h3><Icon name="grid" />{keys.palette} <small>（{style.payload.palette.colors.length}）</small></h3>
-            <div className="pw-swatches">{style.payload.palette.colors.map(color => <span style={{ backgroundColor: color.hex }} key={color.index}
-              title={[color.name, color.hex].filter(Boolean).join(" ")} />)}</div></div>
+            <Palette key={chosen} colors={style.payload.palette.colors} /></div>
           <div><h3>{t("色板规则", "Palette policy")}</h3><div className="pw-style-tags">
             <span><Icon name="palette" />{style.payload.palette.policy === "strict" ? t("严格色板", "Strict palette") : t("指导性色板", "Guided palette")}</span>
           </div></div>
@@ -233,5 +232,31 @@ export function StyleWorkspace() {
     {summary?.latest?.prompt && <div className="pw-actions"><Link className="outline" href={"/studio/projects/" + projectId + "/scope"} onNavigate={replan}>
       <Icon name="sparkles" />{t("用当前版本重新规划", "Replan with the active version")}
     </Link></div>}
+  </>;
+}
+
+function Palette({ colors }: { colors: StylePayload["palette"]["colors"] }) {
+  const { t } = useProjectWorkspace();
+  const [selected, setSelected] = useState("");
+  const [copied, setCopied] = useState("");
+  async function copyColor(hex: string) {
+    setSelected(hex);
+    setCopied("");
+    try {
+      await navigator.clipboard.writeText(hex);
+      setCopied(hex);
+    } catch {
+      // Leave a selectable value when clipboard access is unavailable.
+    }
+  }
+  return <>
+    <div className="pw-swatches">{colors.map(color => {
+      const label = [color.name, color.hex].filter(Boolean).join(" ");
+      return <button key={color.index} type="button" style={{ backgroundColor: color.hex }}
+        title={label} aria-label={t("复制色值 ", "Copy color ") + label}
+        data-selected={selected === color.hex} onClick={() => void copyColor(color.hex)} />;
+    })}</div>
+    <small className="pw-color-value" role="status">{!selected ? t("点击色块复制色值", "Select a color to copy its hex value")
+      : <>{copied === selected ? t("已复制 ", "Copied ") : t("色值 ", "Hex ")}<code>{selected}</code></>}</small>
   </>;
 }

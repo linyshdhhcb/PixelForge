@@ -34,7 +34,12 @@ export function Overview() {
         <div>
           <State value={projectState} />
           <h1>{summary.project.name}</h1>
-          <p>{t("资产库素材", "Assets in library")} {summary.libraryAssetCount ?? 0}</p>
+          <div className="pw-hero-counts">
+            <Link href={"/library?" + new URLSearchParams({ project: projectId })}><Icon name="layers" />{t("资产库素材", "Assets in library")} {summary.libraryAssetCount ?? 0}</Link>
+            {summary.totals.generated > 0 && <Link href={projectLink(projectId, "review", query)}>
+              <Icon name="shield" />{t("质检通过", "QA passed")} {summary.totals.passed} / {summary.totals.planned}
+            </Link>}
+          </div>
           {inventory ? <p>{t("发布清单已生成", "Release inventory generated")} {inventory.generated} / {inventory.expected}
             {" · "}{t("美术通过", "Art approved")} {inventory.accepted}</p> : null}
         </div>
