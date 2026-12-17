@@ -1,10 +1,11 @@
-import { EffectStage, GrowthStage, ProductionState, PROJECT_VARIANT_LIMIT, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
+import { dedicatedDelivery, isSpriteProfile } from "./sprite-contract";
+import { ASSETS_PER_PLANNING_CALL, EffectStage, GrowthStage, ProductionState, PROJECT_VARIANT_LIMIT, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
   type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
 import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
 import { clipPlayback } from "./animation-playback";
-import { compileEffectVariants, defaultEffectLook, effectProduction } from "./effect-profiles";
+import { compileEffectVariants, defaultEffectLook, effectProduction, effectProfiles } from "./effect-profiles";
 import { expandMapIntent } from "./farm-components";
 
 type Route = (spec: AssetSpec) => EngineChoice | null;
@@ -16,10 +17,14 @@ export class PlanProblem extends Error {
   }
 }
 
-function genericAnimation(asset: AssetRequest) {
-  return asset.animation && ["prop", "environment", "ui"].includes(asset.profile) &&
-    !["map-object", "background", "glyphs"].some(production => production === asset.production)
-    ? asset.animation : undefined;
+function genericAnimation(asset: AssetRequest, variant?: AssetSpec["variant"]) {
+  if (!isSpriteProfile(asset.profile) || asset.production === "spritekiln" ||
+      dedicatedDelivery({ ...asset, form: "clip" })) return undefined;
+  if (asset.animation) return asset.animation;
+  // Ordinary animated variants may coexist with a static variant in one asset.
+  // Character actions already carry their native playback convention.
+  return variant?.playback && (asset.profile !== "character" || asset.production === "portrait")
+    ? { playback: variant.playback } : undefined;
 }
 
 function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
@@ -44,14 +49,28 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
     const fixedColor = extra.length === 1 && extra[0]?.requirement === "required" ? extra[0].color : undefined;
     const coverage = combinations.map(({ key, direction, action }) => {
       const override = asset.variants.find(variant => variant.key === key);
+      const playback = override?.playback ?? (asset.production === "openbone" ? asset.animation?.playback : undefined);
       return {
         variant: { key, label: override?.label ?? `${direction} / ${action}`, direction, action,
           color: override?.color ?? fixedColor, outfit: override?.outfit, frameDurationMs: override?.frameDurationMs, frameEdit: override?.frameEdit,
-          ...(override?.playback && { playback: override.playback }) },
+          ...(playback && { playback }) },
         requirement: override?.requirement ?? "required" as const,
       };
     });
     return fixedColor && !extra[0]?.expression ? coverage : [...coverage, ...extra.map(({ requirement, ...variant }) => ({ requirement, variant }))];
+  }
+  // One axis can be expanded safely. Multiple axes need explicit variant
+  // tuples so that views, colors and actions are never silently multiplied.
+  if (!asset.variants.length && isSpriteProfile(asset.profile) &&
+      !dedicatedDelivery({ ...asset, form: genericAnimation(asset) ? "clip" : "still" })) {
+    const directions = [...new Set(asset.directions)];
+    const actions = [...new Set(asset.actions)];
+    if (directions.length && actions.length <= 1) return directions.map(direction => ({
+      variant: { key: direction.toLowerCase(), label: direction, direction, action: actions[0] }, requirement: "required",
+    }));
+    if (actions.length && directions.length <= 1) return actions.map(action => ({
+      variant: { key: action, label: action, action, direction: directions[0] }, requirement: "required",
+    }));
   }
   if (!genericAnimation(asset) && (asset.production === "tree" || asset.production === "crop")) {
     const definitions = asset.production === "tree"
@@ -83,11 +102,72 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
 }
 
 function variantForm(asset: AssetRequest, variant: AssetSpec["variant"]): AssetSpec["form"] {
-  if (genericAnimation(asset) || (asset.production === "water-loop" && asset.profile === "environment")) return "clip";
+  if (asset.profile === "character" && asset.production === "npc" && variant.expression) return "still";
+  if (genericAnimation(asset, variant) || (asset.production === "water-loop" && asset.profile === "environment")) return "clip";
   if (asset.profile === "character" && (asset.production === "portrait" ||
-    ((asset.production === "npc" || asset.production === "creature") &&
+    ((!asset.production || asset.production === "npc" || asset.production === "creature") &&
       (variant.expression || (variant.action === "idle" && !variant.playback))))) return "still";
   return assetProfiles[asset.profile].form;
+}
+
+type Delivery = Pick<AssetSpec, "profile" | "production" | "form">;
+
+function missingViews(asset: AssetRequest, rows: ReturnType<typeof variants>) {
+  return asset.directions.some(direction => !rows.some(row => row.variant.direction === direction)) ||
+    asset.actions.some(action => !rows.some(row => row.variant.action === action));
+}
+
+// Run the same loss-of-intent checks for planner tools and structured inputs.
+// Runtime availability and a specific engine's size limits belong to routing.
+function deliveryChecks(asset: AssetRequest, rows: ReturnType<typeof variants>) {
+  const effect = asset.profile === "effect" && effectProduction(asset.production);
+  const incompatibleStage = effect && asset.variants.some(item => {
+    const stage = item.effectStage ?? EffectStage.safeParse(item.key).data;
+    return item.requirement !== "excluded" && stage && !effectProfiles[effect].stages.some(value => value === stage);
+  });
+  const missing = missingViews(asset, rows);
+  const hasClip = rows.some(row => row.requirement === "required" && variantForm(asset, row.variant) === "clip");
+  return (variant: AssetSpec["variant"], form: AssetSpec["form"]) => {
+    if (asset.production === "glyphs" && !asset.glyphs?.trim()) return "List the requested printable characters in glyphs.";
+    if (asset.glyphs && asset.production !== "glyphs") return "A glyph atlas needs ui/glyphs.";
+    if (asset.layout && asset.production !== "farm-map") return "A layout needs map/farm-map and its tile dependencies.";
+    if (asset.effect && !effect) return "Use an effect production for a staged effect. Omit effect metadata for an ordinary sprite.";
+    if (incompatibleStage || (variant.effectStage && !effect))
+      return "The requested stage does not belong to this production. Use the correct effect or animation.beats for an ordinary clip.";
+    if (effect && asset.animation && (asset.animation.beats || asset.animation.playback !== (effectProfiles[effect].loops ? "loop" : "once")))
+      return "Use the matching effect stages and playback. Particle/weather effects loop, hit and skill effects play once.";
+    if (asset.animation && !genericAnimation(asset) && !effect && (asset.production !== "openbone" || asset.animation.beats))
+      return "This delivery cannot encode that timeline. Preserve the specialized output and use a compatible motion specification.";
+    if (asset.profile === "character" && asset.production !== "portrait") {
+      if (!(asset.production === "npc" && variant.expression) && (!variant.direction || !variant.action))
+        return "Give each character action a direction and action.";
+    } else if (isSpriteProfile(asset.profile) && !dedicatedDelivery({ ...asset, form })) {
+      if (missing) return "List the requested views as explicit direction/action tuples.";
+    } else if (asset.directions.length > (effect === "hit-effect" ? 1 : 0) || asset.actions.length)
+      return "This delivery cannot represent these directions or actions.";
+    if ((variant.frameEdit && asset.production !== "openbone") || (variant.outfit && asset.production !== "npc"))
+      return "Use frameEdit only for editable rigs and outfit only for a swappable NPC.";
+    if (form === "still" && (variant.playback || variant.frameDurationMs || ((asset.frameCount ?? 1) > 1 && !hasClip)))
+      return "A still cannot encode motion. Set animation.playback on the sprite or playback on the character action.";
+    if (form === "clip" && asset.frameCount === 1) return "A playable clip needs at least two frames.";
+    if (form === "still" && asset.production === "chest" && !["open", "closed"].some(value => value === variant.state))
+      return "Use open or closed for each chest state.";
+    if (form === "still" && asset.production === "button" && !["normal", "hover", "disabled"].some(value => value === variant.state))
+      return "Use normal, hover or disabled for each button state.";
+  };
+}
+
+export function deliveryIssue(asset: AssetRequest, locale: Locale, contracts: readonly Delivery[]) {
+  const rows = variants(asset, locale);
+  const check = deliveryChecks(asset, rows);
+  for (const { variant, requirement } of rows) {
+    if (requirement === "excluded") continue;
+    const form = variantForm(asset, variant);
+    const issue = check(variant, form);
+    if (issue) return issue;
+    if (!contracts.some(contract => contract.profile === asset.profile && contract.production === asset.production && contract.form === form))
+      return "Unsupported profile, production and form combination. Select a listed delivery convention for this profile, or omit production for a standalone sprite. Keep the subject in the description.";
+  }
 }
 
 export function plansRequiredAnimation(asset: AssetRequest, locale: Locale, playback?: "loop" | "once") {
@@ -96,7 +176,7 @@ export function plansRequiredAnimation(asset: AssetRequest, locale: Locale, play
     if (!playback) return true;
     if (asset.profile === "effect" && (!effectProduction(asset.production) || !variant.effectStage)) return false;
     if (asset.production === "openbone" && !variant.playback) return false;
-    return clipPlayback({ profile: asset.profile, production: asset.production, variant, animation: genericAnimation(asset) }) === playback;
+    return clipPlayback({ profile: asset.profile, production: asset.production, variant, animation: genericAnimation(asset, variant) }) === playback;
   });
 }
 
@@ -163,9 +243,10 @@ export function compilePlan(input: {
     if (new Set(compiledVariants.map(row => row.variant.key)).size !== compiledVariants.length) {
       throw new PlanProblem("duplicate_variant", key);
     }
+    const check = deliveryChecks(asset, compiledVariants);
     for (const { variant, requirement } of compiledVariants) {
       const form = variantForm(asset, variant);
-      const animation = genericAnimation(asset);
+      const animation = form === "clip" ? genericAnimation(asset, variant) : undefined;
       const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
         ...(animation && { animation }),
@@ -173,12 +254,9 @@ export function compilePlan(input: {
         ...(effect && { effect: asset.effect ?? defaultEffectLook(effect) }),
         ...(asset.production === "farm-map" && { layout: asset.layout }) };
       const blockedBy: PlanBlocker[] = [];
-      if (input.unresolvedAssets?.has(key)) blockedBy.push("planning_incomplete");
+      if (input.unresolvedAssets?.has(key) || (asset.profile === "other" && /^unplanned-\d+$/.test(variant.key))) blockedBy.push("planning_incomplete");
       else if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
-      const dimensionsUnsupported = asset.profile === "character" && asset.production !== "portrait" ? !variant.direction && !(asset.production === "npc" && variant.expression)
-        : asset.directions.length > (effect === "hit-effect" ? 1 : 0) || asset.actions.length > 0;
-      if (dimensionsUnsupported || (variant.frameEdit && asset.production !== "openbone") ||
-          (variant.outfit && asset.production !== "npc")) blockedBy.push("unsupported_dimensions");
+      if (requirement !== "excluded" && check(variant, form)) blockedBy.push("unsupported_dimensions");
       if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {
         blockedBy.push("style_conflict");
       }
@@ -193,7 +271,8 @@ export function compilePlan(input: {
           slotDependencies.some(slot => !["autotile", "farm-shore", "map-object", "map-cottage", "map-tree"].some(kind => kind === slot.spec.production)));
       if (noRequiredDependency || slotDependencies.some(slot => slot.blockedBy.length || slot.requirement === "excluded") ||
           (asset.production === "npc" && variant.expression && !portraitBase) || incompatibleMap) blockedBy.push("dependency_unavailable");
-      const engine = requirement === "excluded" ? null : route(spec);
+      const engine = requirement === "excluded" || blockedBy.includes("planning_incomplete") ||
+        blockedBy.includes("unsupported_dimensions") ? null : route(spec);
       if (!engine && !blockedBy.length && requirement !== "excluded") blockedBy.push("capability_unavailable");
       const requestedPixelEngine = !engine && requirement !== "excluded" && input.requestedPixelEngine?.(spec);
       const digest = canonicalDigest({
@@ -212,23 +291,30 @@ export function compilePlan(input: {
   }
 
   for (const asset of intent.assets) compileAsset(asset.key);
-  if (slots.filter(slot => slot.requirement !== "excluded").length > (input.projectScope ? PROJECT_VARIANT_LIMIT : 128)) {
-    throw new PlanProblem("too_many_slots");
-  }
+  // A short brief can expand to hundreds of actual variants. The batch size
+  // limits one run, never the whole plan. Count after map and stage expansion.
+  const included = slots.filter(slot => slot.requirement !== "excluded");
+  if (included.length > PROJECT_VARIANT_LIMIT) throw new PlanProblem("too_many_slots");
+  const requiredVariants = included.filter(slot => slot.requirement === "required").length;
+  const assetCount = input.projectScope?.assetCount ?? input.intent.assets.length;
+  const projectScope = input.projectScope || assetCount > ASSETS_PER_PLANNING_CALL || requiredVariants > budget.maxVariants
+    ? { assetCount, requiredVariants, planningGroups: input.projectScope?.planningGroups ?? (input.planningSkills ? 1 : 0) }
+    : undefined;
   const body = { version: 1 as const, compilerVersion: PROFILE_VERSION, styleRevisionId: style.id, styleDigest: style.digest, budget, intent, slots,
-    ...(input.projectScope && { projectScope: input.projectScope }),
+    ...(projectScope && { projectScope }),
     ...(input.planningSkills && { planningSkills: input.planningSkills }) };
   return { ...body, digest: canonicalDigest(body) };
 }
 
 export function changedSlots(previous: PlanIR, next: PlanIR) {
-  const previousById = new Map(previous.slots.map(slot => [slot.id, slot]));
-  const nextIds = new Set(next.slots.map(slot => slot.id));
+  const previousById = new Map(previous.slots.filter(slot => slot.requirement !== "excluded").map(slot => [slot.id, slot]));
+  const included = next.slots.filter(slot => slot.requirement !== "excluded");
+  const nextIds = new Set(included.map(slot => slot.id));
   return {
-    affected: next.slots.filter(slot => {
+    affected: included.filter(slot => {
       const before = previousById.get(slot.id);
       return !before || before.digest !== slot.digest || before.requirement !== slot.requirement;
     }).map(slot => slot.id),
-    removed: previous.slots.filter(slot => !nextIds.has(slot.id)).map(slot => slot.id),
+    removed: [...previousById.keys()].filter(id => !nextIds.has(id)),
   };
 }

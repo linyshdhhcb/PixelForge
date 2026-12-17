@@ -24,6 +24,6 @@ export const assetProfiles: Record<AssetProfileId, AssetProfile> = {
     guidance: "Keep function, state variants and visual requirements explicit." },
   map: { form: "layout", workerSizes: [16, 32, 64], defaultSize: 32, skill: "map-layout/1",
     guidance: "Capture topology, grid and constraints. Include actual dependencies on referenced tiles." },
-  other: { form: "still", workerSizes: [], defaultSize: 32, skill: "unclassified/1",
-    guidance: "Keep the request and ask about intended usage when it affects classification." },
+  other: { form: "still", workerSizes: [16, 32, 64], defaultSize: 32, skill: "standalone-sprite/1",
+    guidance: "Use for an original transparent sprite or animation outside the named categories. Describe its form, view, material, function and motion." },
 };

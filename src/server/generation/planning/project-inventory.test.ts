@@ -440,3 +440,26 @@ test("provider timeouts keep the named group visible without recursively resubmi
     expect(plan.slots.map(slot => slot.blockedBy)).toEqual(Array.from({ length: 3 }, () => ["planning_incomplete"]));
   } finally { planner.mockRestore(); studio.cleanup(); }
 });
+
+test("three high-dimensional characters compile to a single complete plan and budgeted chunks", async () => {
+  const studio = makeTestStudio();
+  try {
+    const project = createProject(studio.db, studio.clock, { name: "Full animation set" });
+    const assets = ["alpha", "beta", "gamma"].map(key => ({
+      key, name: key, description: "Eight-way scout", profile: "character", production: "npc",
+      actions: ["idle", "run", "walk", "jump", "fly", "dash", "rest", "swim"],
+      directions: ["N", "S", "E", "W", "NE", "SE", "NW", "SW"],
+    }));
+    const brief = PlanBrief.parse({ prompt: "Three scouts", locale: "en" });
+    const { planId, plan } = await createAssetPlan(studio, project.id, brief, { summary: "Scouts", assets });
+    expect(plan.projectScope).toEqual({ assetCount: 3, requiredVariants: 192, planningGroups: 0 });
+    const ids = plan.slots.map(slot => slot.id);
+    const batch = createBatch(studio, project.id, { entireProject: true, selections: [{ planId, digest: plan.digest, slotIds: ids }] }, false);
+    expect(batch.snapshot.chunks.flatMap(chunk => chunk.slotIds)).toEqual(ids);
+    expect(batch.snapshot.chunks.every(chunk => chunk.slotIds.length <= brief.budget.maxVariants &&
+      chunk.modelRuns <= brief.budget.maxModelRuns && chunk.outputBytes <= brief.budget.maxOutputBytes)).toBe(true);
+    const tooMany = Array.from({ length: 7 }, (_, i) => ({ ...assets[0], key: "scout-" + i }));
+    await expect(createAssetPlan(studio, project.id, brief, { summary: "Beyond budget", assets: tooMany }))
+      .rejects.toMatchObject({ code: "budget_exceeded" });
+  } finally { studio.cleanup(); }
+});

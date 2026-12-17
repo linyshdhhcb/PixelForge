@@ -15,7 +15,8 @@ export function expandMapIntent(intent: AssetIntent): AssetIntent {
   const authored = intent.assets.map((asset): AssetRequest => {
     if (asset.production === "farm-shore") return { ...asset, production: "autotile" };
     if (asset.production === "map-cottage" || asset.production === "map-tree") return { ...asset, production: "map-object" };
-    if (mapComponents.has(asset.key) && asset.profile === "environment" && asset.production !== "water-loop" &&
+    if (mapComponents.has(asset.key) && asset.profile === "environment" && !asset.animation && asset.production !== "water-loop" &&
+        asset.production !== "background" &&
         asset.production !== "map-object") {
       return { ...asset, production: "map-object", size: asset.size ?? (asset.production === "building" ? 64 : 32) };
     }

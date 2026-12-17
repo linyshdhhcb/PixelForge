@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ASSETS_PER_PLANNING_CALL, PROJECT_VARIANT_LIMIT, ProjectAssetIntent, type AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
+import { ProjectAssetIntent, type AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
 import { planProjectInventory, type AssetInventory } from "@/agent/project-inventory";
@@ -7,7 +7,7 @@ import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import { selectedReferencePack } from "@/agent/pixelbolt-references";
 import { previousReferencePack, validatedReferencePack, curatedReferencePack, isCatalogEdition, type CatalogEdition } from "@/agent/reference-edition";
 import { activePlannerModel } from "@/agent/pi-session";
-import { changedSlots, compilePlan, PlanProblem, requiredVariantCount } from "@/domain/production/compile-plan";
+import { changedSlots, compilePlan, PlanProblem } from "@/domain/production/compile-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { getProject, getStyleRevision } from "../../catalog/catalog";
@@ -119,12 +119,13 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const planned = intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
       frozen.execution, previous?.intent, options?.inventory, replanKeys), "agent")
-    : structuredPlan(ProjectAssetIntent.parse(intentInput), brief.locale);
+    : { value: ProjectAssetIntent.parse(intentInput), model: null, projectScope: undefined, unresolvedAssets: undefined };
   let plan: PlanIR;
   try {
     plan = await measure("plan.compile", () => compile(planned.value, planned.projectScope, planned.unresolvedAssets), "agent");
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
+    if (error.reason === "too_many_slots") throw new DomainFailure("budget_exceeded", "The project exceeds the project variant limit.");
     throw new DomainFailure("validation_failed", tx("O plano tem dependências ou variantes inválidas", "Plan contains invalid dependencies or variants"),
       { reason: error.reason, key: error.key });
   }
@@ -140,19 +141,6 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
     options?.attach(view);
   });
   return view;
-}
-
-function structuredPlan(value: AssetIntent, locale: PlanBrief["locale"]) {
-  const assetCount = value.assets.length;
-  let projectScope;
-  if (assetCount > ASSETS_PER_PLANNING_CALL) {
-    const requiredVariants = value.assets.reduce((total, asset) => total + requiredVariantCount(asset, locale), 0);
-    if (requiredVariants > PROJECT_VARIANT_LIMIT) {
-      throw new DomainFailure("budget_exceeded", "The project exceeds the project variant limit.");
-    }
-    projectScope = { assetCount, requiredVariants, planningGroups: 0 };
-  }
-  return { value, model: null, projectScope, unresolvedAssets: undefined };
 }
 
 export function readProjectWorkspace(db: Db, projectId: string) {
