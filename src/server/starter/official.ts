@@ -6,7 +6,7 @@ import type { SceneSnapshot } from "@/contracts/scene-preview";
 
 // Trusted release data only. User supplied archives never reach the SQL loader.
 export const STARTER_DIR = path.join(REPO_ROOT, "starter");
-export const PIN = "bfca9f1fa5c44118bb6e11c17ee7900f516382c7689b90a04b1f6d5e110881fb";
+export const PIN = "39d1a7df54df0c59634f828afb219f0c3c40d8ab04a21597afb7a353b6f69551";
 export const hash = (b: Uint8Array | string) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
 type Name = "initialize.sql" | "media.zip" | "godot.zip" | "scene.json";
 type Manifest = {
