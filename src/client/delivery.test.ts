@@ -69,12 +69,33 @@ test("CLI, MCP and SDK share real output, quality checks, repair and project iso
       { env, stdout: "pipe", stderr: "pipe" });
     expect(await cli.exited).toBe(0);
     expect(JSON.parse(await new Response(cli.stdout).text())).toEqual(await sdk.invoke("job.get", { jobId }));
+    const arg={assetId:artifact.assetId,revisionId:artifact.revisionId};
+    const history=await sdk.invoke("asset.revisions",arg);
+    expect(history.activeId).toBe(artifact.revisionId);
+    const command=Bun.spawn([process.execPath,"src/client/cli.ts",project.id,"asset.revisions",JSON.stringify(arg)],{env,stdout:"pipe",stderr:"pipe"});
+    expect(JSON.parse(await new Response(command.stdout).text())).toEqual(history);
+    expect(await command.exited).toBe(0);
+    expect(JSON.stringify((await mcp.callTool({name:"asset.revisions",arguments:arg})).content)).toContain(artifact.revisionId);
     const detail = await mcp.callTool({ name: "asset.get", arguments: { assetId: artifact.assetId } });
     expect(JSON.stringify(detail.content)).toContain(artifact.revisionId);
     expect(await sdk.invoke("asset.download", { fileId: artifact.fileId })).toMatchObject({ mime: "image/png" });
     await expect(new PixelForgeClient(foreign.id, origin).image({ fileId: artifact.fileId })).rejects.toMatchObject({ status: 404 });
     expect((await mcp.callTool({ name: "asset.get", arguments: { assetId: "../outside" } })).isError).toBe(true);
 
+    const expected=(await sdk.invoke("project.describe",{})).style!.id;
+    const source={type:"revision" as const,id:artifact.revisionId,origin:"test creator",license:"project only"};
+    const applied=await sdk.invoke("project.style",{expected,source});
+    expect(applied.style.payload.references[0]?.proof?.allowExternal).toBe(false);
+    const denied=await mcp.callTool({name:"project.style",arguments:{expected:applied.style.id,source:{...source,allowExternal:true}}});
+    expect(denied.isError).toBe(true);
+    const changed=await mcp.callTool({name:"project.style",arguments:{expected:applied.style.id,source:{type:"rules"},instruction:"Soft upper rim"}});
+    expect(changed.isError).not.toBe(true);
+    const current=(await sdk.invoke("project.describe",{})).style!;
+    expect(current.payload.guide?.rules).toContain("Soft upper rim");
+    const removal={expected:current.id,source:{type:"remove",id:artifact.revisionId}};
+    const remove=Bun.spawn([process.execPath,"src/client/cli.ts",project.id,"project.style",JSON.stringify(removal)],{env,stdout:"pipe",stderr:"pipe"});
+    expect(JSON.parse(await new Response(remove.stdout).text()).style.payload.references).toEqual([]);
+    expect(await remove.exited).toBe(0);
     await writeFile(studio.blobs.pathFor(artifact.sha256), "corrupted asset file");
     expect((await sdk.invoke("asset.validate", { jobId })).findings).toContainEqual(expect.objectContaining({
       code: "missing_or_invalid_files", slotId: south,

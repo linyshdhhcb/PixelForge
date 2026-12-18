@@ -1,3 +1,4 @@
+import { setRoutes } from "../../project-workspace/sets/routes";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { Id } from "@/contracts/common";
@@ -7,6 +8,7 @@ import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDeliver
 import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/execution/workspace-batches";
 import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../project-workspace/workspace-revisions";
 import { styleImpact, styleVersions } from "../../project-workspace/workspace-style";
+import {conversationHistory} from "../../project-workspace/revision-chain";
 import { workspaceSummary } from "../../project-workspace/workspace-summary";
 import { readAgentReplies } from "../../generation/agent-replies";
 import { HttpError, readJson } from "../../http";
@@ -28,6 +30,7 @@ function queryOf<T>(schema: z.ZodType<T>, value: unknown): T {
 const publicTrial = (req: FastifyRequest) => req.headers["x-pixelforge-public-proxy"] === "1";
 
 export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
+  setRoutes(app,studio);
   const project = "/api/v1/projects/:projectId";
   const generation = project + "/generation";
   const batches = generation + "/batches";
@@ -77,6 +80,8 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   app.post<ProjectRoute>(project + "/style-impact", req => styleImpact(studio.db, req.params.projectId,
     readJson(req, z.strictObject({ from: Id, to: Id.optional(), draft: StylePayload.optional(), planId: Id.optional() }))));
 
+  app.get<AssetRoute>(asset + "/edit-history", ({params,query}) => conversationHistory(studio.db,params.projectId,params.assetId,
+    queryOf(z.strictObject({revisionId:Id.optional()}),query).revisionId));
   app.get<AssetRoute>(asset + "/revision-plans", ({ params }) => ({
     plans: listRevisionPlans(studio.db, params.projectId, params.assetId),
   }));

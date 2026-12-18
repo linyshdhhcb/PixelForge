@@ -1,3 +1,6 @@
+import {SceneCommit,ScenePrepare,target} from "@/contracts/godot-scene";
+import {localSettingsOnly} from "../../runtime-settings";
+import {prepareScene,confirmScene} from "../../export/targets/scene/prepare";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import type { FastifyInstance } from "fastify";
@@ -17,6 +20,21 @@ async function hasPackage(path: string, expectedBytes: number | null) {
 export function registerExportRoutes(app: FastifyInstance, studio: Studio): void {
   const project = "/api/v1/projects/:projectId";
   const exportItem = `${project}/exports/:exportId`;
+  app.post<ProjectRoute>(`${project}/exports/scene-preview`,async req=>{
+    localSettingsOnly(req.headers["x-pixelforge-public-proxy"]==="1");
+    const result=await prepareScene(studio,req.params.projectId,readJson(req,ScenePrepare));
+    observe("scene.prepared",{projectId:req.params.projectId,slots:result.prepared.revisionIds.length});
+    return result.prepared;
+  });
+  app.post<ProjectRoute>(`${project}/exports/scene`,async (req,reply)=>{
+    localSettingsOnly(req.headers["x-pixelforge-public-proxy"]==="1");
+    const scene=readJson(req,SceneCommit),p=req.params.projectId;
+    const {prepared}=await confirmScene(studio,p,scene);
+    const key=req.headers["idempotency-key"];
+    const result=requestExport(studio,p,{profile:target,scene,revisionIds:prepared.revisionIds},typeof key==="string"?key:undefined);
+    observe("export.confirmed",{projectId:p,exportId:result.export.id,slots:prepared.revisionIds.length});
+    return reply.code(202).send(result);
+  });
   app.get<ProjectRoute>(`${project}/exports`, ({ params }) => ({
     exports: listExports(studio.db, params.projectId),
   }));

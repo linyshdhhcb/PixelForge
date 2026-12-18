@@ -1,4 +1,7 @@
+import {RecipeSelection,RecipeImport,type DraftView,type RecipeInfo,type ImportResult} from "@/contracts/recipe-pack";
+import { ScenePrepare,SceneCommit,type Prepared } from "@/contracts/godot-scene";
 import { z } from "zod";
+import {LocalStyleChange} from "../contracts/style-reference";
 import { ProjectAssetIntent, PlanBrief, PlanSubmission } from "../contracts/asset-plan";
 import { Id } from "../contracts/common";
 import { LibrarySearch, RepairInput } from "../contracts/library";
@@ -26,8 +29,23 @@ export const DownloadInput = z.strictObject({
   fileId: Id, format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite"]).default("png"),
 });
 
+import { SceneRequest,type SceneSnapshot } from "@/contracts/scene-preview";
+import { SetInput,ApplySet } from "@/contracts/revision-sets";
+type RevisionSetStatus=ReturnType<typeof import("../server/project-workspace/sets/store").status>;
 export const commands = {
+  "starter.info":tool(blank,"Discover offline examples with workspace scope prj_local",()=>({path:"/starter"})),
+  "starter.scene":tool(blank,"Read the installed demo scene for this project",()=>({path:"/recipes/scene"})),
+  "recipe.view":tool(RecipeSelection,"Inspect an authorized offline pixel recipe",({revisionId})=>({path:"/recipes/view/"+encodeURIComponent(revisionId)})),
+  "recipe.copy":tool(RecipeSelection,"Copy a recipe brief to a draft without generating",body=>({path:"/recipes/draft",body})),
+  "recipe.download":tool(RecipeSelection,"Get the ZIP download URL for this recipe",({revisionId})=>({path:"/recipes/download/"+encodeURIComponent(revisionId)})),
+  "recipe.import":tool(RecipeImport,"Import into a new project with workspace scope prj_local",body=>({path:"/recipe-import",body})),
+  "scene.get": tool(SceneRequest,"Inspect a frozen read-only scene and its integrity",input=>({path:"/scene?"+new URLSearchParams(input)})),
+  "set.submit": tool(z.strictObject({input:SetInput}),"Queue a revision set or edit a frozen set",({input})=>({path:"/revision-sets",body:input})),
+  "set.status": tool(z.strictObject({id:Id.optional()}),"Inspect differences, progress and approved version",({id})=>({path:"/revision-sets"+(id?"/"+id:"")})),
+  "set.apply": tool(ApplySet,"Switch a complete approved revision set atomically",body=>({path:"/revision-sets/apply",body})),
+  "set.resume": tool(z.strictObject({id:Id}),"Retry an interrupted set from durable checkpoints",({id})=>({path:"/revision-sets/"+id+"/resume",body:{}})),
   "project.describe": tool(blank, "Describe the configured project and its style", () => ({ path: "" })),
+  "project.style": tool(LocalStyleChange, "Append style rules or use an approved project revision as a local-only reference for future plans",body=>({path:"/style/references",body})),
   "capabilities.list": tool(blank, "List runtime-verified capabilities", () => ({ path: "/generation/capabilities" })),
   "asset.plan": tool(PlanBrief.extend({ intent: ProjectAssetIntent.optional() }),
     "Create a plan for confirmation without generating assets", body => ({ path: "/generation/asset-plans", body })),
@@ -50,6 +68,8 @@ export const commands = {
   }),
   "asset.get": tool(z.strictObject({ assetId: Id }), "Read asset revisions and dependencies",
     ({ assetId }) => ({ path: `/assets/${encodeURIComponent(assetId)}` })),
+  "asset.revisions": tool(z.strictObject({assetId:Id,revisionId:Id.optional()}),"Read verified candidate IDs, parent revisions and the current approved revision",
+    ({assetId,revisionId})=>({path:`/assets/${encodeURIComponent(assetId)}/edit-history`+(revisionId?"?revisionId="+encodeURIComponent(revisionId):"")})),
   "asset.coverage": tool(job, "Check plan coverage for an execution", qa),
   "asset.validate": tool(job, "Revalidate run outputs and checksums", qa),
   "asset.download": tool(DownloadInput, "Get an approved image, animated GIF, editable Aseprite source or JSON download by file ID and format",
@@ -59,6 +79,8 @@ export const commands = {
     ({ sourceId }) => ({ path: `/rig-sources/${encodeURIComponent(sourceId)}` })),
   "rig.bake": tool(RigBakeInput.extend({ idempotencyKey: idempotencyKey.optional() }), "Bake an imported model's animation into a pixel atlas",
     ({ idempotencyKey, ...body }) => ({ path: "/rig-bakes", body, idempotencyKey })),
+  "scene.prepare": tool(ScenePrepare, "Verify a complete Godot scene without starting an export",body=>({path:"/exports/scene-preview",body})),
+  "scene.export": tool(SceneCommit.extend({idempotencyKey}), "Export one verified scene as a Godot project",({idempotencyKey,...body})=>({path:"/exports/scene",body,idempotencyKey})),
   "export.create": tool(z.strictObject({ revisionIds: z.array(Id).min(1).max(24), idempotencyKey,
     profile: z.enum(["portable-v1", "godot-v1"]).default("portable-v1") }), "Queue an export of approved revisions",
     ({ idempotencyKey, ...body }) => ({ path: "/exports", body, idempotencyKey })),
@@ -72,7 +94,19 @@ type JobResult = { job: ReturnType<typeof jobView> };
 type RunStart = { jobId: string; statusUrl: string; created: boolean };
 
 export interface CommandResults {
+  "starter.info":{demo:{projectId:string;counts:Record<string,number>}|null;imports:boolean};
+  "starter.scene":{snapshot:SceneSnapshot};
+  "recipe.view":RecipeInfo;
+  "recipe.copy":DraftView;
+  "recipe.download":{downloadUrl:string;mime:string|null;requiresApiToken:boolean};
+  "recipe.import":ImportResult;
+  "scene.get": {enabled:boolean;snapshot:SceneSnapshot};
+  "set.submit": RevisionSetStatus;
+  "set.status": RevisionSetStatus;
+  "set.apply": RevisionSetStatus;
+  "set.resume": RevisionSetStatus;
   "project.describe": { project: ReturnType<typeof getProject>; style: ReturnType<typeof getStyleRevision> | null };
+  "project.style": {style:ReturnType<typeof getStyleRevision>};
   "capabilities.list": { engines: ReturnType<typeof engineCapabilities> };
   "asset.plan": Awaited<ReturnType<typeof createAssetPlan>>;
   "asset.generate": RunStart;
@@ -84,12 +118,15 @@ export interface CommandResults {
   "job.resume": JobResult;
   "asset.search": LibraryPageView;
   "asset.get": LibraryDetailView;
+  "asset.revisions": ReturnType<typeof import("../server/project-workspace/revision-chain").conversationHistory>;
   "asset.coverage": QualityReport;
   "asset.validate": QualityReport;
   "asset.download": { downloadUrl: string; mime: string | null; requiresApiToken: boolean };
   "rig.sources": { sources: RigSourceView[] };
   "rig.inspect": { source: RigSourceView };
   "rig.bake": RunStart;
+  "scene.prepare": Prepared;
+  "scene.export": {export:ExportView;created:boolean};
   "export.create": { export: ExportView; created: boolean };
   "export.get": { export: ExportView; downloadUrl: string | null };
 }
@@ -127,7 +164,7 @@ export class PixelForgeClient {
 
   async invokeCommand(name: PixelForgeCommand, input: unknown, signal?: AbortSignal): Promise<unknown> {
     const request = commands[name].parse(input);
-    if (name === "asset.download") {
+    if (name === "asset.download" || name === "recipe.download") {
       const response = await this.send(request, signal, "HEAD");
       return { downloadUrl: response.url, mime: response.headers.get("content-type"), requiresApiToken: Boolean(this.token) };
     }

@@ -1,4 +1,5 @@
 import { registerReleaseRoutes } from "./api/routes/release";
+import { starterRoutes } from "./starter/routes";
 import Fastify from "fastify";
 import { EXPORT_PROFILES } from "./export/profiles";
 import { configureHttp, MAX_JSON_BYTES } from "./http";
@@ -21,6 +22,7 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
   if (logger) studio.telemetry.enableProcessLogging(studio.config.logDirectory, "api");
   observeHttp(app, studio);
   configureHttp(app);
+  starterRoutes(app, studio);
 
   app.get("/api/v1/health", () => health(studio));
   app.get("/api/v1/export-profiles", () => ({ profiles: Object.values(EXPORT_PROFILES) }));

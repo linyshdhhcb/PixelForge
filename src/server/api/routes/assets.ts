@@ -84,7 +84,7 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     if (!query.success) throw new HttpError(400, "invalid_image_format", "Invalid image export options");
     const { format, name, background } = query.data;
     const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, "default");
-    assertDeliverableFile(studio.db, req.params.projectId, req.params.fileId);
+    assertDeliverableFile(studio.db, req.params.projectId, req.params.fileId, query.data.candidate);
     const expected = format === "aseprite" ? downloadMime.aseprite : format === "json" ? downloadMime.json : downloadMime.png;
     if (media.mime !== expected || (format === "aseprite" && media.sourceExtension !== "aseprite")) {
       throw new HttpError(415, format === "json" || format === "aseprite" ? "unsupported_media" : "unsupported_image",
@@ -100,7 +100,7 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     const extension = format === "json" ? media.sourceExtension ?? "json" : format === "jpeg" ? "jpg" : format;
     return reply.headers({
       "content-type": downloadMime[format],
-      "content-disposition": `attachment; filename="${name}.${extension}"`,
+      "content-disposition": `attachment; filename="${query.data.candidate ? "candidate-" : ""}${name}.${extension}"`,
       "content-security-policy": "default-src 'none'",
       "x-content-type-options": "nosniff",
       "cache-control": "private, no-store",

@@ -23,7 +23,7 @@ export function registerJobRoutes(app: FastifyInstance, studio: Studio): void {
     if (!publicProxy) return;
     const existing = studio.queue.getForProject(projectId, jobId);
     const raw = parseJson<{ type?: string; publicProxy?: boolean }>(existing.request_json);
-    if (raw?.type === "workspace-creation/1" && !raw.publicProxy) localSettingsOnly(true);
+    if (raw?.type === "revision-set/1" || raw?.type === "workspace-creation/1" && !raw.publicProxy) localSettingsOnly(true);
     if (raw?.type === "workspace-revision/1") {
       const row = studio.db.get<{ execution_id: string }>("SELECT execution_id FROM workspace_revision_plans WHERE job_id = :id AND project_id = :p",
         { id: jobId, p: projectId });

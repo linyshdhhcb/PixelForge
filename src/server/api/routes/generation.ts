@@ -1,3 +1,4 @@
+import { getRevision } from "../../catalog/catalog";
 import { measure, observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -33,6 +34,17 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     return { aseprite: local ? await checkAseprite(studio.config.paths.staging) : { available: false, reason: "local_workspace_required" } };
   });
   const base = "/api/v1/projects/:projectId/generation";
+  app.get<{ Params: ProjectRoute["Params"] & { revisionId: string } }>(`${base}/reviews/:revisionId/comparison.png`, (req,reply) => {
+    const revision = getRevision(studio.db, req.params.projectId, req.params.revisionId);
+    const audit = (revision.technicalReport as { recipe?: { visualAudit?: {
+      version?: string; status?: string; comparison?: string; adopted?: string;
+    } } })?.recipe?.visualAudit;
+    if (audit?.version !== "visual/1" || audit.status !== "applied" || !audit.comparison ||
+        !revision.files.some(file => file.fileKey === "prop" && file.sha256 === audit.adopted)) {
+      throw new HttpError(404, "not_found", "No approved comparison for this revision.");
+    }
+    return reply.header("Cache-Control", "private, no-store").type("image/png").send(Buffer.from(audit.comparison,"base64"));
+  });
   app.get<ProjectRoute>(`${base}/workspace`, req => readProjectWorkspace(studio.db, req.params.projectId));
   app.get(`${base}/capabilities`, async req => ({
     engines: engineCapabilities("agent", req.headers["x-pixelforge-public-proxy"] !== "1" && (await checkAseprite(studio.config.paths.staging)).available),

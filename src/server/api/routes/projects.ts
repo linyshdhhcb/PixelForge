@@ -15,6 +15,7 @@ import {
 import { HttpError, readJson } from "../../http";
 import { recognizeReleaseInventory } from "../../release/release-intake";
 import { saveReleaseInventory } from "../../release/release-service";
+import {ReferenceInput, changeReference} from "../../project-workspace/style-references";
 import { styleReferences } from "../../project-workspace/workspace-style";
 import { localSettingsOnly } from "../../runtime-settings";
 import type { Studio } from "../../studio";
@@ -95,6 +96,7 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
       : null;
     return { project: current, style };
   });
+  app.post<ProjectRoute>(`${project}/style/references`,req=>changeReference(studio,req.params.projectId,readJson(req,ReferenceInput),req.headers["x-pixelforge-public-proxy"]==="1"));
   app.put<ProjectRoute>(`${project}/style`, (req) => {
     const body = readJson(req, StyleBody);
     return { style: publishStyleRevision(studio.db, studio.clock, req.params.projectId, body) };
