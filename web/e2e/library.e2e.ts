@@ -146,7 +146,12 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   await page.getByRole("combobox", { name: "查看修订" }).selectOption("rev_old");
   await expect(page).toHaveURL(/revision=rev_old/);
   await expect(page.getByRole("combobox", { name: "对照修订" })).toHaveValue("");
-  await page.getByRole("radio", { name: "GIF", exact: true }).check();
+  await expect(scrubber).toHaveAttribute("aria-valuetext", "1 / 2");
+  const gifFormat = page.getByRole("radio", { name: "GIF", exact: true });
+  await gifFormat.scrollIntoViewIfNeeded();
+  if (isMobile) await gifFormat.tap();
+  else await gifFormat.check();
+  await expect(gifFormat).toBeChecked();
   const fileRequest = page.waitForResponse(response => response.url().includes("/media/fil_rev_old/download?"));
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "下载 GIF 动画", exact: true }).click();

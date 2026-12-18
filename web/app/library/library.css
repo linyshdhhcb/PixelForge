@@ -54,7 +54,7 @@
 .pf-library-filters { display: grid; gap: 12px; }
 .pf-library-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .pf-library-search label { position: relative; align-items: center; }
-.pf-library-search .pf-icon { position: absolute; inset-inline-start: 12px; width: 18px; pointer-events: none; }
+.pf-library-search .pf-icon { position: absolute; inset-inline-start: 12px; width: 18px; height: 18px; pointer-events: none; }
 .pf-library .pf-library-search input { padding-inline-start: 38px; }
 .pf-library .pf-library-search button { border-color: #4f797a; color: var(--accent); background: #1a333b; }
 .pf-library-facets { display: grid; grid-template-columns: minmax(0, 1.35fr) repeat(5, minmax(0, 1fr)); gap: 10px; }
@@ -180,6 +180,7 @@
 .pf-library-dependencies a .pf-icon { width: 16px; height: 16px; flex: none; }
 .pf-library-dependencies a:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .pf-library-disclosure .pf-library-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
+.pf-library-tags .pf-icon { width: 12px; height: 12px; }
 .pf-library-tag-form { align-items: end; }
 .pf-library-tag-form > label { flex: 1 1 105px; }
 .pf-library-downloads { display: grid; gap: 9px; }

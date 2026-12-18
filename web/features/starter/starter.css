@@ -1,0 +1,190 @@
+.pf-library-downloads :is(label, span, button),
+.pf-recipe,
+.pf-recipe :is(summary, a, button) {
+  scroll-margin-block-start: calc(var(--pf-top-offset, 70px) + 16px);
+}
+.pf-starter-row,
+.pf-starter-link,
+.pf-recipe-btn,
+.pf-demo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pf-starter-row {
+  min-width: 0;
+}
+.pf-starter-link,
+.pf-recipe-btn,
+.pf-demo-item {
+  min-height: 44px;
+  border-radius: 11px;
+  padding: 10px 14px;
+  text-decoration: none;
+  line-height: 1.4;
+}
+.pf-starter-link {
+  flex: 1;
+  background: linear-gradient(105deg, #164147, #182338 78%);
+  border: 1px solid #33757b;
+  color: var(--pf-cyan);
+}
+.pf-starter-link span {
+  color: #c4d9e4;
+  font-size: 14px;
+}
+.pf-starter-link .pf-icon:last-child {
+  margin-left: auto;
+}
+.pf-starter-row p[role="alert"] {
+  width: 100%;
+  color: #ffd2ba;
+}
+.pf-recipe-btn {
+  background: var(--pf-raised);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border);
+  font: inherit;
+  cursor: pointer;
+  justify-content: center;
+  font-weight: 600;
+}
+.pf-recipe-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.pf-recipe-btn.pf-remix {
+  color: #132409;
+  background: var(--pf-lime);
+  border-color: transparent;
+}
+.pf-recipe {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--pf-border);
+  border-radius: 12px;
+  color: var(--pf-muted);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.pf-recipe summary {
+  cursor: pointer;
+  color: var(--pf-cyan);
+  font-weight: 600;
+}
+.pf-recipe summary svg {
+  margin-inline: 5px 9px;
+}
+.pf-recipe small {
+  display: block;
+  margin-top: 10px;
+}
+.pf-recipe-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.pf-recipe-colors span {
+  width: 21px;
+  height: 21px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px #ffffff33;
+}
+.pf-demo {
+  --pw-cyan: var(--pf-cyan);
+  max-width: 1340px;
+  padding: clamp(14px, 3vw, 36px);
+  margin: auto;
+  color: var(--pf-ink);
+}
+.pf-demo h1 {
+  font-size: clamp(26px, 3vw, 42px);
+  margin: 8px 0 22px;
+  line-height: 1.3;
+}
+.pf-demo h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.pf-demo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(285px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pf-demo aside,
+.pf-demo .scene-play {
+  display: grid;
+  gap: 12px;
+  background: var(--pf-panel);
+  border: 1px solid var(--pf-border);
+  padding: 16px;
+  min-width: 0;
+  border-radius: 18px;
+}
+.pf-demo .scene-play canvas {
+  cursor: default;
+}
+.pf-demo p,
+.pf-demo small,
+.pf-demo header {
+  color: var(--pf-muted);
+  line-height: 1.55;
+}
+.pf-demo h1,
+.pf-demo .pf-demo-item {
+  color: var(--pf-ink);
+}
+.pf-demo-item {
+  background: var(--pf-raised);
+  justify-content: space-between;
+}
+.pf-demo header a,
+.pf-demo aside > a:not([class]) {
+  color: var(--pf-cyan);
+}
+.pf-starter-row :focus-visible,
+.pf-recipe summary:focus-visible,
+.pf-demo :focus-visible {
+  outline: 2px solid var(--pf-cyan);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .pf-starter-link:hover,
+  .pf-recipe-btn:enabled:hover,
+  .pf-demo-item:hover,
+  a.pf-recipe-btn:hover {
+    box-shadow: inset 0 0 0 1px var(--pf-cyan);
+    filter: brightness(1.1);
+  }
+}
+@media (max-width: 1000px) {
+  .pf-demo-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .pf-starter-link {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 2px;
+  }
+  .pf-starter-link span {
+    grid-area: 2/2;
+  }
+  .pf-starter-link .pf-icon:last-child {
+    grid-area: 1/3/3;
+  }
+  .pf-demo .scene-play {
+    padding: 10px;
+  }
+  .pf-demo .scene-controls .pf-starter-row {
+    justify-content: center;
+    gap: 6px;
+  }
+  .pf-demo .scene-controls .pf-recipe-btn {
+    padding: 8px;
+  }
+}

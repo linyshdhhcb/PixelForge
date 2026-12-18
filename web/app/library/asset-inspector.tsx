@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {Recipe} from "../../features/starter/recipe";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AssetPreview as PreviewData } from "../../../src/contracts/asset-plan";
@@ -37,7 +38,7 @@ function useRevisionMedia(prefix: string, revision: Revision | undefined) {
 export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   prefix: string; projectId: string; id: string; t: Labels; back: string; onChanged: () => void;
 }) {
-  const { locale } = useWorkspace();
+  const { locale,localTools } = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
   const panel = useRef<HTMLElement>(null);
@@ -50,6 +51,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const { data, failed } = useLibraryRequest<LibraryDetailView>(url, refresh);
   const selected = data?.revisions.find(revision => revision.id === params.get("revision"))
     ?? data?.revisions.find(revision => revision.id === data.asset.approvedRevisionId) ?? data?.revisions[0];
+  const recipeReport=selected?.technicalReport as {example?:boolean;recipeImport?:string}|null;
   const compared = data?.revisions.find(revision => revision.id === params.get("compare") && revision.id !== selected?.id);
   const sequence = selected && data?.effectSequences?.[selected.id];
   const stage = sequence?.stages.find(item => item.stage === params.get("stage"));
@@ -148,6 +150,8 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           {compared && <RevisionPreview key={compared.id} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
             labelled stagePicker={!sequence} />}
         </div>
+        {localTools && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
+          <Recipe key={"recipe-"+selected.id} id={selected.id} project={projectId}/>}
         {sequence && downloads}
         <div className="pf-library-revision-options" role="group" aria-label={t.revisionOptions}>
           <label>{t.selectedRevision}
@@ -175,7 +179,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         {selected.status === "approved" && selected.id !== data.asset.approvedRevisionId &&
           <button type="button" className="outline" disabled={saving} onClick={() => void review("promote")}>{t.promote}</button>}
         {reviewError && <p role="alert">{t.reviewFailed}</p>}
-        <details key={selected.id} className="pf-library-disclosure pf-library-dependencies"
+        <details key={"dependencies-"+selected.id} className="pf-library-disclosure pf-library-dependencies"
           open={dependencies.length > 0 && dependencies.length <= 2}>
           <summary><Icon name="link" />{t.dependencies}{dependencies.length > 0 && <span>{dependencies.length}</span>}</summary>
           {dependencies.length ? <ul>
@@ -201,7 +205,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
       <details className="pf-library-disclosure"><summary>{t.tags}</summary>
         {data.tags.length > 0 && <ul className="pf-library-tags">
           {data.tags.map(tag => <li key={tag}><button type="button" className="outline" disabled={saving}
-            aria-label={t.removeTag + " " + tag} onClick={() => void updateTag(tag, false)}>{tag} ×</button></li>)}
+            aria-label={t.removeTag + " " + tag} onClick={() => void updateTag(tag, false)}>{tag} <Icon name="close" /></button></li>)}
         </ul>}
         <form className="pf-library-tag-form" onSubmit={tagSubmit}>
           <label>{t.tag}<input name="tag" required maxLength={48} autoComplete="off" /></label>
@@ -232,7 +236,7 @@ function RevisionDownloads({ prefix, revision, media, t, preferGif = false }: {
 }) {
   const { locale } = useWorkspace();
   if (revision.status !== "approved") return <p className="pf-library-muted">{t.blockedExport}</p>;
-  if (preferGif && media.loading) return <p role="status">{t.loading}</p>;
+  if (media.loading) return <p role="status">{t.loading}</p>;
   const animation = media.preview?.kind === "animation";
   const gif = media.preview?.kind === "animation" && media.preview.frames.length > 1;
   return <div className="pf-library-downloads">

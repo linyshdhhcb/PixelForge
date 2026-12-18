@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import {StarterEntry} from "../starter/entry";
+import type {DraftView} from "../../../src/contracts/recipe-pack";
 import type { RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
 import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
 import { useRouter } from "next/navigation";
@@ -56,6 +58,8 @@ export function HomeDashboard() {
   const [briefTarget, setBriefTarget] = useState<BriefTarget | null>(null);
   const [requestedProject, setRequestedProject] = useState<string | null>(null);
   // The server cannot read the tab's draft. Enable input only after restoring it.
+  const [draft,setDraft]=useState<DraftView>();
+  const [modelReady,configured]=useState(false);
   const [briefLoading, setBriefLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
@@ -89,7 +93,16 @@ export function HomeDashboard() {
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("project");
     const controller = new AbortController();
-    if (id && projectIdPattern.test(id)) {
+    const params=new URLSearchParams(window.location.search),source=params.get("from"),copy=params.get("draft");
+    if(!id&&source&&projectIdPattern.test(source)&&copy&&/^draft_[a-f0-9]{32}$/.test(copy)){
+      void api<DraftView>("/api/v1/projects/"+source+"/recipes/draft/"+copy,{signal:controller.signal}).then(result=>{
+        if(controller.signal.aborted)return;
+        setDraft(result);
+        let text=result.request;
+        try{text=sessionStorage.getItem(copy)??text}catch{}
+        setCustomPrompt(text);
+      }).catch(()=>{if(!controller.signal.aborted)setBriefError("request")}).finally(()=>{if(!controller.signal.aborted)setBriefLoading(false)});
+    }else if (id && projectIdPattern.test(id)) {
       setRequestedProject(id);
       setBriefLoading(true);
       void api<{ project: Project; plan: { planId: string; prompt: string | null; plan: { intent: { summary: string } } } | null }>(
@@ -120,7 +133,10 @@ export function HomeDashboard() {
     if (!localTools) return;
     const controller = new AbortController();
     void api<RuntimeSettingsView>("/api/v1/settings", { signal: controller.signal }).then(settings => {
-      if (!controller.signal.aborted) setImageConfigured(Boolean(settings.image?.modelId));
+      if (!controller.signal.aborted) {
+        setImageConfigured(Boolean(settings.image?.modelId));
+        configured(settings.agent?.mode==="local"||Boolean(settings.chat?.modelId));
+      }
     }).catch(() => {});
     return () => controller.abort();
   }, [localTools]);
@@ -158,8 +174,21 @@ export function HomeDashboard() {
     input.current?.focus({ preventScroll: true });
   }
 
+  async function cancelCopy(){
+    if(!draft||blocked)return;
+    setBriefLoading(true);
+    try{
+      await api("/api/v1/projects/"+draft.projectId+"/recipes/draft/"+draft.draftId,{method:"DELETE"});
+      try{sessionStorage.removeItem(draft.draftId)}catch{}
+      setDraft(undefined);setCustomPrompt(readNewBrief());setGenre(null);
+      window.history.replaceState(window.history.state,"","/#create");
+    }catch{setBriefError("request")}finally{setBriefLoading(false)}
+  }
   async function create(draftPrompt: string, theme?: Theme) {
     if (blocked || createRequest.current) return;
+    if(draft&&!modelReady&&!(production==="image"&&imageConfigured)){
+      router.push("/settings?from="+draft.projectId+"&draft="+draft.draftId);return;
+    }
     if (!draftPrompt.trim()) {
       input.current?.focus();
       return;
@@ -190,7 +219,8 @@ export function HomeDashboard() {
       }
       if (controller.signal.aborted) return;
       if (!autoProduction && !creationId) startProjectPlanning(project.id, brief);
-      if (!briefTarget) saveNewBrief("");
+      if(draft){try{sessionStorage.removeItem(draft.draftId)}catch{}}
+      else if (!briefTarget) saveNewBrief("");
       router.push(creationLink(project.id, { creationId, autoProduction }));
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -238,6 +268,11 @@ export function HomeDashboard() {
               </div>
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
               <p className="pf-lead">{t.lead}</p>
+              {draft&&<div className="pf-starter-row">
+                <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
+                {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
+                <button type="button" disabled={blocked} className="pf-recipe-btn" onClick={cancelCopy}>{locale==="zh-CN"?"取消草稿":"Discard draft"}</button>
+              </div>}
               <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                 {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
                 <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
@@ -253,7 +288,8 @@ export function HomeDashboard() {
                     setCustomPrompt(value === preset ? null : value);
                     setDisplaced(null);
                     setBriefError("");
-                    if (!requestedProject && !briefTarget) saveNewBrief(value);
+                    if(draft){try{sessionStorage.setItem(draft.draftId,value)}catch{}}
+                    else if (!requestedProject && !briefTarget) saveNewBrief(value);
                   }} />
                 <div className="pf-brief-actions">
                   {showPixelEngine && <HomePixelEnginePicker value={pixelEngine} available={asepriteAvailable}
@@ -311,6 +347,7 @@ export function HomeDashboard() {
               </div>
             </section>
 
+            {localTools&&loaded&&!requestedProject&&!draft&&<StarterEntry demo={projects.some(p=>p.sample==="demo")}/>}
             <section className="pf-section" id="projects" aria-labelledby="pf-projects-title">
               <div className="pf-section-heading">
                 <h2 id="pf-projects-title"><Icon name="clock" />{loaded && !projects.length ? t.examples : t.recent}</h2>

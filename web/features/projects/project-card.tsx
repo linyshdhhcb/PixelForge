@@ -18,7 +18,7 @@ export function ProjectCard({ project, locale, section, changed }: { project: Pr
   const { count, openProject } = homeCopy[locale];
   const id = encodeURIComponent(project.id);
   const updated = new Date(project.lastActivityAt);
-  const href = legacyProjectLink(project.id, section ?? "");
+  const href = project.sample === "demo" ? "/starter" : project.sample ? "/library?project=" + id : legacyProjectLink(project.id, section ?? "");
 
   const [mode, setMode] = useState<"edit" | "delete" | null>(null);
   const edit = locale === "en" ? "Edit project" : "编辑项目";

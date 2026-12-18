@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AgentSelection, RuntimeSettingsInput, RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
 import { api } from "../../shared/api-client";
@@ -14,6 +15,12 @@ const fields = ["chat", "image"] as const;
 export default function SettingsPage() {
   const { locale } = useWorkspace();
   const t = settingsCopy[locale];
+  const [draftLink,setLink]=useState("");
+  useEffect(()=>{
+    const q=new URLSearchParams(window.location.search),from=q.get("from"),draft=q.get("draft");
+    if(from&&draft&&/^prj_[a-f0-9]{32}$/.test(from)&&/^draft_[a-f0-9]{32}$/.test(draft))
+      setLink("/?from="+from+"&draft="+draft+"#create");
+  },[]);
   const [configuration, setConfiguration] = useState<RuntimeSettingsView>();
   const [selectedMode, setSelectedMode] = useState<AgentSelection["mode"]>();
   const [failure, setFailure] = useState<string>();
@@ -47,6 +54,7 @@ export default function SettingsPage() {
     <header className="pf-settings-heading pf-page-banner">
       <div><h1>{t.title}</h1><p>{t.intro}</p></div>
     </header>
+    {draftLink&&<Link className="outline" href={draftLink}>{locale==="zh-CN"?"返回配方草稿":"Return to recipe draft"}</Link>}
     {failure ? <p role="alert">{failure === "capability_missing" ? t.localOnly : t.error}</p>
       : configuration ? <>
         <AgentSettings stored={configuration.agent} mode={mode} onModeChange={setSelectedMode} t={t}

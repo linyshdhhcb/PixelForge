@@ -51,6 +51,8 @@ export function AssetLibrary() {
     if (value) filters.set(key, value);
   }
   const prefix = "/api/v1/projects/" + encodeURIComponent(projectId);
+  const deliverySet = params.get("deliverySet");
+  if(catalogProject && deliverySet && /^set_[a-zA-Z0-9]+$/.test(deliverySet)) filters.set("deliverySet",deliverySet);
   const search = new URLSearchParams(filters);
   search.set("groupSkills", "1");
   if (catalogProject) search.set("projectId", catalogProject);
@@ -76,6 +78,7 @@ export function AssetLibrary() {
     for (const [key, value] of new FormData(event.currentTarget)) {
       if (typeof value === "string" && value.trim()) next.set(key, value.trim());
     }
+    if(filters.has("deliverySet") && next.get("project")===catalogProject) next.set("deliverySet",filters.get("deliverySet")!);
     router.push(libraryHref(next), { scroll: false });
   }
 
@@ -85,7 +88,7 @@ export function AssetLibrary() {
 
   return <main className="pf-studio pf-studio-main pf-library">
     <header className="pf-library-header">
-      <h1>{t.title}</h1>
+      <h1>{t.title}{filters.has("deliverySet") && (locale==="en"?" · Release":" · 交付版")}</h1>
       <Link className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
         <Icon name="upload" />{t.importRig}
       </Link>
