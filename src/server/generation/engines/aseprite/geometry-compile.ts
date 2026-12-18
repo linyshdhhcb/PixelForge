@@ -142,7 +142,7 @@ export function periodicPoses(motion: NonNullable<GeometryDrawing["motion"]>) {
   return { poses, closing, adjusted: wrapped || retimed };
 }
 
-export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpec, continuous = true): NativeDrawing {
+export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpec, continuous = true, recordKeyTimes = false, sampling?: readonly number[]): NativeDrawing {
   const palette = [...new Set(drawing.materials.flatMap(({ name: _, ...tones }) =>
     Object.values(tones).filter((color): color is string => !!color).map(color => color.toLowerCase())))];
   const pivot = [drawing.pivot.x, drawing.pivot.y] as [number, number];
@@ -176,11 +176,21 @@ export function compileAsepriteGeometry(drawing: GeometryDrawing, spec: AssetSpe
     if (!selected) break;
     selected.pieces++;
   }
+  // Local edits retain the same authored exposure sheet, including in-between frames.
+  if (sampling) {
+    if (sampling.length !== intervals.length || intervals.some(({ span }, i) =>
+      !Number.isInteger(sampling[i]) || sampling[i]! < 1 || sampling[i]! > span) ||
+      sampling.reduce((sum, pieces) => sum + pieces, 0) > Math.floor(ANIMATION_PIXEL_BUDGET / spec.size ** 2)) {
+      throw new DomainFailure("validation_failed", "Invalid frozen exposure sheet.");
+    }
+    intervals.forEach((interval, i) => { interval.pieces = sampling[i]!; });
+  }
   const beats = new Map(motion.beatTimes?.map((time, index) => [time, index]));
   const frames = intervals.flatMap(({ from, to, span, pieces }) =>
     Array.from({ length: pieces }, (_, i) => {
       const tick = Math.floor(span * i / pieces);
       return { durationMs: Math.floor(span * (i + 1) / pieces) - tick,
+        ...(recordKeyTimes && i === 0 && { keyAtMs: from.atMs }),
         ...(i === 0 && beats.has(from.atMs) && { beat: beats.get(from.atMs) }),
         ops: layerPoses(drawing, from, to, tick / span, spec.size) };
     }));

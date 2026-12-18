@@ -28,7 +28,7 @@ const Pose = z.strictObject({
 const Motion = z.strictObject({
   durationMs: DurationMs, driver: Name, poses: z.array(Pose).min(2), beatTimes: z.array(z.int().nonnegative()).optional(),
 });
-const Drawing = z.strictObject({
+export const Drawing = z.strictObject({
   pivot: Point, materials: z.array(Material).min(1).max(8), parts: z.array(Part).min(1).max(10), motion: Motion.optional(),
 });
 export const AsepriteGeometryRecipe = z.strictObject({

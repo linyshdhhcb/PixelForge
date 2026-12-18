@@ -31,7 +31,7 @@ export type NativeDrawing = {
   palette: string[];
   layers: string[];
   pivot: [number, number];
-  frames: { durationMs: number; beat?: number; ops: Record<string, unknown>[][] }[];
+  frames: { durationMs: number; beat?: number; keyAtMs?: number; ops: Record<string, unknown>[][] }[];
   motionDriver?: string;
   loopCheck?: { adjusted: boolean };
 };
@@ -56,7 +56,8 @@ export function renderAseprite(drawing: AsepriteDrawing, spec: AssetSpec, direct
     layers: drawing.layers.map(layer => layer.name), frames }, spec, directory, signal, expectedRuntime);
 }
 
-export function renderNativeDrawing(drawing: NativeDrawing, spec: AssetSpec, directory: string, signal: AbortSignal, expectedRuntime?: string) {
+export function renderNativeDrawing(drawing: NativeDrawing, spec: AssetSpec, directory: string, signal: AbortSignal, expectedRuntime?: string,
+  captureLayer?: (name: string, pixels: Uint8Array) => void, tracks?: ReadonlySet<string>) {
   return withAseprite(directory, signal, async (session, work) => {
     const runtimeVersion = session.hello?.asepriteVersion;
     if (!runtimeVersion || (expectedRuntime && expectedRuntime !== runtimeVersion)) {
@@ -134,6 +135,21 @@ export function renderNativeDrawing(drawing: NativeDrawing, spec: AssetSpec, dir
       const { graphic: atlas, rects } = ppaeStrip(frames, size, frames.map((_, index) => "frame-" + (index + 1)), undefined, 2, 8);
       graphic = { ...atlas, pivot: drawing.pivot, metadata, sourceFiles, preview: { kind: "animation", playback,
         frames: rects.map((frame, index) => ({ ...frame, durationMs: duration[index]! })) } };
+    }
+    if (captureLayer && (count === 1 || tracks)) {
+      // Inspect the saved document, not a second rasterizer's approximation of the geometry.
+      for (const [index, name] of drawing.layers.entries()) {
+        if (tracks && !tracks.has(name)) continue;
+        await session.call("layer.apply", { batch: drawing.layers.map(layer => ({ op: "set", name: layer, visible: layer === name })) });
+        const layerPath = path.join(work, "layer-" + index + ".png");
+        for (let i = 0; i < count; i++) {
+          signal.throwIfAborted();
+          await session.call("export.run", { op: "png", path: layerPath, frame: i + 1, scale: 1 });
+          const layer = decode(await readFile(layerPath));
+          if (layer.channels !== 4 || !(layer.data instanceof Uint8Array) || layer.width !== size || layer.height !== size) invalid("aseprite_invalid_layer");
+          captureLayer(name, layer.data);
+        }
+      }
     }
     return { graphic, previewPixels, frames, runtimeVersion };
   });

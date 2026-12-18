@@ -42,7 +42,7 @@ const drawingFeedback: Record<string, string> = {
   aseprite_artwork_is_empty: "The rendered artwork is empty. Put visible pixel clusters on the layers.",
 };
 
-async function requireRuntime(context: Pick<PrepareContext, "dataDir" | "signal">) {
+export async function requireRuntime(context: Pick<PrepareContext, "dataDir" | "signal">) {
   const workDir = path.join(context.dataDir, "staging");
   const status = await checkAseprite(workDir);
   context.signal.throwIfAborted();
@@ -59,7 +59,7 @@ async function prepare(spec: AssetSpec, context: PrepareContext): Promise<Asepri
     ...context, artReference: undefined, toolName: "submit_aseprite_artwork",
     description: "Write named editable layers, pixel grids and animation timing for Aseprite.",
     schema: draftSchema(spec, () => first), maxOutputTokens: 7000,
-    context: { name: spec.name, description: spec.description, production: spec.production, size: spec.size, palette: spec.palette,
+    context: { name: spec.name, description: spec.description, production: spec.production, size: spec.size, palette: spec.palette, styleGuide:spec.styleGuide,
       frames: spec.frameCount, playback: spec.animation?.playback ?? spec.variant.playback, beats: spec.animation?.beats },
     instruction: [
       "You are an experienced game pixel artist. Design original artwork from the brief, with transparent margins.",
@@ -133,7 +133,7 @@ async function prepareGeometry(spec: AssetSpec, context: PrepareContext, reviewe
     description: "Submit a layered drawing with material tones and, for animation, timed key poses.",
     schema: geometryDraftSchema(spec, () => first ?? composition, true), maxOutputTokens: 7000,
     ...(reviewer && { draftLimit: 1 as const }),
-    context: { name: spec.name, description: spec.description, size: spec.size, palette: spec.palette, form: spec.form,
+    context: { name: spec.name, description: spec.description, size: spec.size, palette: spec.palette, styleGuide:spec.styleGuide, form: spec.form,
       profile: spec.profile, production: spec.production, archetype: spec.archetype, variant: spec.variant, color: spec.color,
       ...(animation && { playback: clipPlayback(spec), beats: spec.animation?.beats, frameCount: spec.frameCount }) },
     instruction: [
