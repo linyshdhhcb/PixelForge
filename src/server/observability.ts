@@ -18,11 +18,13 @@ const names = [
   "model.submission_rejected", "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.fallback_recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
-  "slot.correcting", "slot.corrected", "slot.reviewing", "slot.refining", "slot.refined", "slot.review_kept", "slot.review_unavailable", "slot.loop_adjusted",
+  "visual.review", "visual.trial", "visual.decision", "slot.correcting", "slot.corrected", "slot.reviewing", "slot.refining", "slot.refined", "slot.review_kept", "slot.review_unavailable", "slot.loop_adjusted",
   "aseprite.probe", "aseprite.cleanup_failed", "aseprite.visual_review", "aseprite.visual_patch",
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
   "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
-  "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
+  "starter.open", "starter.download", "recipe.open", "recipe.copy", "recipe.export", "recipe.import",
+  "scene.read", "scene.prepared", "set.requested", "set.planned", "set.ready", "set.registered", "set.reused", "set.activated", "set.downloaded",
+  "style.published", "style.inspected", "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
 ] as const;
 export type EventName = typeof names[number];
 const allowedNames = new Set<string>(names);
@@ -30,7 +32,7 @@ type Source = Observation["source"];
 type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
-const numbers = new Set(["expected", "listed", "draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
+const numbers = new Set(["references","version","outOfPalette","operations", "protectedPixels", "changedPixels", "expected", "listed", "draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
   "turns", "attempt", "queueMs", "executionDurationMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "blocked", "failed", "peak"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled", "groupSkills", "artReferences"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);
@@ -54,7 +56,7 @@ const enumFields: Record<string, Set<string>> = {
   executor: new Set(["pi", "acp", "image", "structured", "builtin", "local"]),
   format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip", "aseprite"]),
   preference: new Set(["auto", "pixelbolt", "aseprite"]),
-  reason: new Set(["stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted",
+  reason: new Set(["edit_invalid","edit_conflict","edit_boundary_drift","edit_locked_part","edit_no_local_change","edit_layer_drift","edit_peak_unverified","stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted",
     "planning_incomplete", "capability_unavailable", "unsupported_size", "unsupported_dimensions", "style_conflict", "dependency_unavailable",
     "missing_animation", "unexpected_animation", "incorrect_animation_frame_count", "incorrect_playback", "invalid_frame_time", "loop_seam_jump",
     "frame_outside_canvas", "invalid_frame_size", "invalid_raster_size", "invalid_editable_source", "missing_editable_source", "invalid_stored_delivery",
@@ -76,7 +78,7 @@ function sanitize(input: Attributes): Observation["attributes"] {
       else if (key === "route" && /^\/api\/v1(?:\/[a-zA-Z0-9_:-]+)*$/.test(value) && value.length <= 128) output[key] = value;
       else if (["modelFingerprint", "sha256"].includes(key) && /^[0-9a-f]{64}$/.test(value)) output[key] = value;
       else if (key === "engine" && /^(?:pixelbolt|tilemap|openbone|image-provider)\/[0-9][0-9.]+(?:\+[a-z.-]+\d+)?$|^(?:agent-layout|image-provider)\/\d+$|^aseprite\/pebbly-[\d.]+\+agent-art\.\d+$/.test(value)) output[key] = value;
-      else if (["revisionId", "fileId", "assetId", "exportId", "batchId"].includes(key) && /^[a-z]{2,4}_[A-Za-z0-9]{1,64}$/.test(value)) output[key] = value;
+      else if (["revisionId", "parentRevisionId", "fileId", "assetId", "exportId", "batchId"].includes(key) && /^[a-z]{2,4}_[A-Za-z0-9]{1,64}$/.test(value)) output[key] = value;
     }
   }
   return output;

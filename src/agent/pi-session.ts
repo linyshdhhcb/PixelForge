@@ -50,6 +50,7 @@ type PlannerInput<T> = {
   execution?: Execution;
   instruction: string;
   artReference?: DrawingReference;
+  referencePng?:Uint8Array;
   context: unknown;
   toolName: string;
   description: string;
@@ -156,7 +157,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     taskContext = { brief: input.context, firstSubmission: input.initialSubmission, renderedFeedback: selection.feedback,
       task: "The first drawing is already saved. Inspect it and submit your review decision now." };
   }
-  const initialPreview = previewPng;
+  const initialPreview = previewPng ?? (input.execution?.agent.mode==="builtin"&&input.execution.chat?.imageInput?input.referencePng:undefined);
   if (input.execution?.agent.mode === "local") {
     const started = performance.now();
     try {

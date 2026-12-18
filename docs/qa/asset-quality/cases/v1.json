@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "locale": "zh-CN",
+  "cases": [
+    {
+      "id": "S1",
+      "prompt": "画一枚 32 × 32 的原创黄铜航标指针。俯视，透明背景，深铜底盘、青色指针、玻璃亮点。小尺寸仍能读出清晰指向。",
+      "size": 32,
+      "playback": "still",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "S2",
+      "prompt": "画一面 64 × 64 的苔藓树脂盾。斜上方视角，透明背景，木质内芯和琥珀色护边，单一受光方向。",
+      "size": 64,
+      "playback": "still",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "S3",
+      "prompt": "画一把 32 × 32 的陶柄点炉钳。侧视，透明背景，钳口打开，夹端有微弱暖色反光。",
+      "size": 32,
+      "playback": "still",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "A1",
+      "prompt": "做一个 64 × 64 的萤火风铃循环动画。透明底，挂架不动，琉璃铃摆过中线后复位，内部冷光延迟回落。交付连续完整序列。",
+      "size": 64,
+      "playback": "loop",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "A2",
+      "prompt": "做一个 32 × 32 的锡质信号灯单次动画。透明底，灯罩打开、闪光一次、随后熄灭并保持。",
+      "size": 32,
+      "playback": "once",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "A3",
+      "prompt": "做一个 64 × 64 的拟生罗盘循环动画。透明底，标针缓慢扫动，两片环形刻度相对移动，合成后缝合自然。",
+      "size": 64,
+      "playback": "loop",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "S4",
+      "prompt": "64 × 64 斜俯视青瓷螭吻水滴砚，兽口是出水口，砚池积墨，右下露出粗陶足。左上来光。",
+      "size": 64,
+      "playback": "still",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": true
+    },
+    {
+      "id": "A4",
+      "prompt": "64 × 64 双腔手风箱循环鼓动。木底座固定，皮褶压缩后弹回，铜阀片晚一步打开再合上。",
+      "size": 64,
+      "playback": "loop",
+      "routes": [
+        "pixelbolt",
+        "aseprite"
+      ],
+      "heldOut": true
+    },
+    {
+      "id": "K1",
+      "prompt": "64 × 64 金色雷枪单次落地，依次聚电、下劈、地面分叉、火星消散。交付四段和完整动作。",
+      "size": 64,
+      "playback": "once",
+      "routes": [
+        "auto"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "K2",
+      "prompt": "64 × 64 蓝焰护符持续环绕，亮点绕中心一周回到起点。只需无缝循环，不要出现命中。",
+      "size": 64,
+      "playback": "loop",
+      "routes": [
+        "auto"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "K3",
+      "prompt": "64 × 64 悬空玉髓菌从孢种落地、发芽、伞盖分层、成熟结晶、采收掉落到菌柄枯萎的连续单次生长动画。",
+      "size": 64,
+      "playback": "once",
+      "routes": [
+        "auto"
+      ],
+      "heldOut": false
+    },
+    {
+      "id": "K4",
+      "prompt": "64 × 64 背木箱的短靴信使，面向东原地循环行走。双脚轮流着地，箱子轻微滞后，肩带相连。",
+      "size": 64,
+      "playback": "loop",
+      "routes": [
+        "auto"
+      ],
+      "heldOut": true
+    }
+  ]
+}

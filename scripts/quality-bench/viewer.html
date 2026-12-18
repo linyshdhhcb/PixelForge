@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>PixelForge · 画质对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,4vw,56px);max-width:1312px;background:#101422;color:#f5f6fc;font:16px/1.55 system-ui,sans-serif;color-scheme:dark;font-variant-numeric:tabular-nums}
+header,nav,section,.tools,.stage,form{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,section{justify-content:space-between}
+h1{font-size:clamp(24px,3vw,36px);letter-spacing:-.04em;margin:4px 0}
+small,strong,output,b{color:#74f4e6}
+small{font-weight:700;letter-spacing:.1em}
+p{margin:6px 0;color:#c6ccde}
+button,input,select{border:1px solid #63718d;background:#232a3e;border-radius:8px;font:inherit;color:inherit;min-height:44px;padding:6px 12px;touch-action:manipulation}
+button,select,summary{cursor:pointer}
+summary{padding-block:10px;color:#b8dcff}
+p,small{overflow-wrap:anywhere}
+:focus-visible{outline:3px solid #ccf57a;outline-offset:3px}
+button:active{background:#314053}
+button[aria-pressed=true],#export{background:#74f4e6;color:#101422}
+@media(hover:hover){button:hover{border-color:#74f4e6}}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr));gap:20px;margin-top:26px}
+article{background:#191e30;border:1px solid #46516a;border-radius:14px;overflow:hidden;padding:18px;min-width:0}
+.stage{background:repeating-conic-gradient(#1c2232 0 25%,#232b40 0 50%) 0 0/24px 24px;min-height:288px;justify-content:center;margin:12px -18px;padding:10px;gap:24px}
+.light .stage{background:#f0f1f4}
+.dark .stage{background:#0a0d14}
+canvas{display:block;image-rendering:pixelated;max-width:100%;height:auto}
+figure{margin:0;text-align:center;display:grid;justify-items:center;gap:4px}
+figcaption{color:#b6bed1;font-size:13px}
+.light figcaption{color:#24314f}
+article .tools{margin-bottom:8px}
+label{display:grid;gap:4px;color:#c6ccde}
+label.wide{width:100%}
+input{min-width:0;max-width:100%}
+label:has(input[type=checkbox]){display:flex;align-items:center}
+input[type=checkbox]{accent-color:#74f4e6;width:22px}
+form{margin-top:12px}
+.hide .detail,[hidden]{display:none}
+@media(max-width:490px){article{padding:12px}.stage{margin:10px -12px;gap:8px;min-height:200px}nav{gap:6px}button{padding:6px 10px}main{gap:14px}}
+</style>
+<header><div><small>PIXELFORGE / 01</small><h1>画质对照</h1><p id="summary"></p></div>
+<nav aria-label="对照设置"><button id="hide" aria-pressed="false">隐藏标签</button><button id="bg">背景 · 棋盘</button>
+<button id="export" hidden>导出评分</button></nav></header>
+<main></main>
+<script>
+"use strict";
+const data=/*DATA*/;
+const $=s=>document.querySelector(s);
+const el=(tag,title,parent,cls="")=>{
+  const n=document.createElement(tag);n.textContent=title;n.className=cls;parent.append(n);return n;
+};
+const blind=!!data.reviewer,summary=data.summary,entries=[];
+$("#summary").textContent=blind?"先写下看到的主体或动作，再查看需求并评分。":
+  summary.label ?? (summary.technical+" / "+summary.total+" 技术通过　·　"+(summary.pending?summary.pending+" 待盲评":summary.usable+" 份达到可用标准")+"　·　生产与规划 "+summary.calls+" 次　·　盲评 "+summary.blindCalls+" 次");
+$("#hide").hidden=blind;
+$("#hide").onclick=function(){
+  const hidden=document.body.classList.toggle("hide");
+  this.textContent=hidden?"显示标签":"隐藏标签";this.setAttribute("aria-pressed",String(hidden));
+};
+let background=0;
+$("#bg").onclick=function(){
+  background=(background+1)%3;
+  document.body.classList.toggle("light",background===1);
+  document.body.classList.toggle("dark",background===2);
+  this.textContent="背景 · "+["棋盘","浅色","深色"][background];
+};
+function player(c,box){
+  const stage=el("div","",box,"stage");
+  if(!c.src||!c.frames.length){stage.textContent="没有可播放的产物";return}
+  const img=new Image(),frames=c.frames;
+  const ctxs=[1,4].map(k=>{
+    const wrap=el("figure","",stage),canvas=el("canvas","",wrap);
+    canvas.width=canvas.height=c.size*k;canvas.setAttribute("aria-label","样本 "+c.alias+" · "+k+" 倍");
+    el("figcaption",k+"×",wrap);
+    const ctx=canvas.getContext("2d");ctx.imageSmoothingEnabled=false;return ctx;
+  });
+  const total=frames.reduce((n,f)=>n+f.durationMs,0);
+  let start=0,elapsed=0,index=-1,running=false,ready=false,visible=false,raf=0,button,status;
+  function show(i){
+    if(!ready||index===i)return;
+    index=i;
+    for(const ctx of ctxs){
+      const w=ctx.canvas.width;ctx.clearRect(0,0,w,w);
+      ctx.drawImage(img,...frames[i].rect,0,0,w,w);
+    }
+    if(status)status.textContent=(i+1)+" / "+frames.length+" 帧 · "+total+" ms";
+  }
+  function tick(now){
+    const t=Math.max(0,now-start);
+    if(c.playback==="once"&&t>=total){
+      running=false;elapsed=total;button.textContent="重播";show(frames.length-1);return;
+    }
+    let ms=t%total,i=0;
+    while(i<frames.length-1&&ms>=frames[i].durationMs)ms-=frames[i++].durationMs;
+    show(i);raf=requestAnimationFrame(tick);
+  }
+  function play(on){
+    if(running)elapsed=Math.max(0,performance.now()-start)%total;
+    running=on;cancelAnimationFrame(raf);
+    if(on){if(elapsed===total)elapsed=0;start=performance.now()-elapsed;raf=requestAnimationFrame(tick)}
+    button.textContent=running?"暂停":"播放";
+  }
+  function step(by){
+    play(false);show((index+by+frames.length)%frames.length);
+    elapsed=frames.slice(0,index).reduce((n,f)=>n+f.durationMs,0);
+  }
+  if(frames.length>1){
+    const tools=el("div","",box,"tools");
+    button=el("button","播放",tools);button.onclick=()=>play(!running);
+    el("button","上一帧",tools).onclick=()=>step(-1);
+    el("button","下一帧",tools).onclick=()=>step(1);
+    for(const b of tools.querySelectorAll("button"))b.type="button";
+    status=el("span","",tools);
+    let manual=false;
+    tools.addEventListener("click",()=>{manual=true},true);
+    new IntersectionObserver(es=>{
+      visible=es[0].isIntersecting;
+      if(!visible&&running)play(false);
+      if(ready&&visible&&!manual&&elapsed!==total&&!matchMedia("(prefers-reduced-motion: reduce)").matches)play(true);
+    },{threshold:0.3}).observe(stage);
+  }
+  img.onload=()=>{ready=true;show(0);if(visible&&button&&!matchMedia("(prefers-reduced-motion: reduce)").matches)play(true)};
+  img.onerror=()=>{stage.textContent="无法解码原图"};
+  img.src="data:image/png;base64,"+c.src;
+}
+function segments(c,box){
+  if(!c.stages?.length)return;
+  const group=el("details","",box,"detail");
+  el("summary","已核对独立交付的 "+c.stages.length+" 个阶段",group);
+  el("p","以下各段与下载文件的像素和时长逐帧相同。",group);
+  let start=0;
+  for(const part of c.stages){
+    const pane=el("details","",group);
+    const label=({charge:"蓄力",release:"释放",impact:"命中",dissipate:"消散",sustain:"持续"})[part.stage]||part.stage;
+    el("summary",label+" · "+part.frames+" 帧 · "+part.durationMs+" ms",pane);
+    const frames=c.frames.slice(start,start+part.frames);
+    start+=part.frames;
+    pane.addEventListener("toggle",()=>{
+      if(pane.open&&!pane.querySelector("canvas"))player({...c,alias:label,frames},pane);
+    });
+  }
+}
+function ballot(c,box){
+  const form=el("form","",box);
+  form.onsubmit=e=>e.preventDefault();
+  function text(title,parent,max){
+    const t=el("input","",el("label",title,parent,"wide"));
+    t.required=true;t.maxLength=max;t.pattern=".*\\S.*";t.autocomplete="off";return t;
+  }
+  const first=text("辨认出什么主体或动作？",form,240),reveal=el("button","记录并查看需求",form);
+  reveal.type="button";
+  const rest=el("div","",form,"tools");rest.hidden=true;
+  el("p",c.prompt,rest);segments(c,rest);
+  const labels=c.playback==="still"?["轮廓","材质","光照","边缘","符合度"]:["稳定","动作","节奏",c.playback==="loop"?"接缝":"收尾","符合度"];
+  const scores=labels.map(name=>{
+    const select=el("select","",el("label",name,rest));select.required=true;
+    for(const n of ["","0","1","2"])el("option",n||"–",select).value=n;
+    return select;
+  });
+  const veto=el("input","",el("label","身份漂移、关键缺失或播放错误",rest));veto.type="checkbox";
+  const reason=text("评分依据（0 错误 / 1 勉强可用 / 2 清晰可用）",rest,420);
+  reveal.onclick=()=>{if(first.reportValidity()){first.readOnly=true;rest.hidden=false;reveal.hidden=true;scores[0].focus()}};
+  entries.push(()=>{
+    if(rest.hidden){first.focus();return null}
+    if(!form.reportValidity())return null;
+    return {alias:c.alias,recognition:first.value,scores:scores.map(s=>Number(s.value)),disqualified:veto.checked,reason:reason.value};
+  });
+}
+for(const c of data.cards){
+  const box=el("article","",$("main")),head=el("section","",box);
+  el("strong",c.alias,head,blind?"":"detail");
+  el("span",c.size+" × "+c.size+" px",head);
+  if(!blind)el("b",c.status+(c.score==null?"":" · "+c.score+"/10 · "+(c.usable?"可用":"待改进")),head,"detail");
+  player(c,box);
+  if(blind)ballot(c,box);
+  else{
+    el("p",c.prompt,box,"detail");el("small",c.engine||"",box,"detail");
+    segments(c,box);
+    if(c.reviews.length){
+      const detail=el("details","",box,"detail");
+      el("summary","查看匿名评分与依据",detail);
+      el("p",c.playback==="still"?"轮廓 / 材质 / 光照 / 边缘 / 符合度":"稳定 / 动作 / 节奏 / 接缝或收尾 / 符合度",detail);
+      c.reviews.forEach((v,i)=>{
+        el("b","评审 "+(i+1)+"　"+v.scores.join(" / ")+(v.disqualified?"　有关键缺失或语义错误":""),detail);
+        el("p","盲辨　"+v.recognition,detail);el("p",v.reason,detail);
+      });
+    }
+  }
+}
+$("#export").hidden=!blind;
+$("#export").onclick=()=>{
+  const ballots=[];for(const read of entries){const b=read();if(!b)return;ballots.push(b)}
+  const file={reviewer:data.reviewer,orderHash:data.orderHash,kind:"human",ballots};
+  const a=document.createElement("a");a.download="scores-"+data.reviewer+".json";
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:"application/json"}));a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+</script></html>
