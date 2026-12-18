@@ -309,21 +309,28 @@ export interface ReviewResult {
   affectedDependents: { revisionId: string; assetId: string; role: string }[];
 }
 
-export function reviewRevision(db: Db, clock: Clock, input: ReviewInput): ReviewResult {
+export function reviewRevision(db: Db, clock: Clock, input: ReviewInput, applyingSet = false): ReviewResult {
   return db.transaction(() => {
     const asset = getAsset(db, input.projectId, input.assetId);
     const revision = db.get<RevisionRow>("SELECT * FROM asset_revisions WHERE id = :id AND asset_id = :a", { id: input.revisionId, a: asset.id });
     if (!revision) throw new DomainFailure("not_found", tx("Revisão não pertence a este asset", "Revision does not belong to this asset"));
+    if (!applyingSet && parseJson<{revisionSet?:string}>(revision.technical_report_json)?.revisionSet && revision.status === "candidate")
+      throw new DomainFailure("revision_conflict","Apply this candidate as part of its complete set.");
+    const edit = parseJson<{ workspaceEdit?: {version?:number;machinePassed:boolean;sourceRevisionId:string;expectedActiveRevisionId?:string} }>(revision.technical_report_json)?.workspaceEdit;
+    if(edit?.version===2 && revision.status==="approved" && asset.approvedRevisionId===revision.id && input.decision!=="reject"){
+      return {asset,revision:getRevision(db,input.projectId,revision.id),affectedDependents:[]};
+    }
     if (asset.approvedRevisionId !== input.expectedActiveRevisionId) {
+      if(edit)observe("revision.reviewed",{assetId:asset.id,revisionId:revision.id,reason:"edit_conflict",outcome:"failed"});
       throw new DomainFailure("revision_conflict", tx("A revisão ativa mudou desde que esta tela foi aberta", "The active revision changed since this screen was opened"), {
         currentActiveRevisionId: asset.approvedRevisionId,
         expectedActiveRevisionId: input.expectedActiveRevisionId,
       });
     }
     const previous = asset.approvedRevisionId;
-    const edit = parseJson<{ workspaceEdit?: { machinePassed: boolean; sourceRevisionId: string } }>(revision.technical_report_json)?.workspaceEdit;
+    const base = edit?.version === 2 ? edit.expectedActiveRevisionId : edit?.sourceRevisionId;
     if (edit && input.decision === "approve" &&
-      (!edit.machinePassed || edit.sourceRevisionId !== previous || revision.status !== "candidate")) {
+      (!edit.machinePassed || base !== previous || revision.status !== "candidate")) {
       throw new DomainFailure("revision_conflict", "Only a verified candidate based on the current revision can be adopted.");
     }
     const now = iso(clock.now());
@@ -415,4 +422,3 @@ export function saveDraft(db: Db, clock: Clock, input: { projectId: string; asse
 // ---------------------------------------------------------------------------
 // Uploads
 // ---------------------------------------------------------------------------
-

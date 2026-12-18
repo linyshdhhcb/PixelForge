@@ -25,6 +25,10 @@ const PixelRange = z.strictObject({
 });
 export const RevisionPlanInput = z.strictObject({
   sourceRevisionId: Id,
+  edit: z.strictObject({
+    version: z.literal("parts/1"), expectedActiveRevisionId: Id,
+    lockedParts: z.array(z.string().min(1).max(24)).max(10).default([]),
+  }).optional(),
   instruction: z.string().trim().min(3).max(1000),
   protect: z.string().trim().max(400).default(""),
   targetColor: HexColor.optional(),

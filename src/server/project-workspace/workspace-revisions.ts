@@ -1,4 +1,7 @@
 import { registerProjectBytes } from "../catalog/project-removal";
+import {chainSource,checkSource,type Seal,unsupported} from "./revision-chain";
+import {readArt} from "./revision-art";
+import {executeEdit} from "./execute-edit";
 import sharp from "sharp";
 import { z } from "zod";
 import { activePlannerModel, runPlanner } from "@/agent/pi-session";
@@ -35,6 +38,7 @@ type Snapshot = RevisionPlanInput & {
   allowedColors: string[] | null;
   dependencyIds: string[];
   modelRuns: 1;
+  seal?: Seal;
 };
 
 type RevisionPlanRow = {
@@ -117,7 +121,13 @@ function validateRegions(input: RevisionPlanInput, frames: ReadonlyArray<{ rect:
 }
 
 export async function prepareRevision(studio: WorkerDeps, projectId: string, assetId: string, input: RevisionPlanInput, publicProxy: boolean) {
-  const source = sourceFor(studio.db, projectId, assetId, input.sourceRevisionId);
+  const current=()=>input.edit?chainSource(studio.db,projectId,assetId,input.sourceRevisionId,input.edit.expectedActiveRevisionId)
+    :sourceFor(studio.db,projectId,assetId,input.sourceRevisionId);
+  const source=current();
+  const reportSource=source.technicalReport as {recipe?:unknown;workspaceEdit?:{version:number}}|null;
+  if(!input.edit && (reportSource?.workspaceEdit?.version===2 || source.files.some(f=>f.role==="editable-source") ||
+    readArt(reportSource?.recipe)))return unsupported();
+  const prepared=input.edit?await checkSource(studio,source,input,publicProxy):undefined;
   const { frame, width, height } = availableImage(source);
   const report = source.technicalReport as { spec?: { form?: string; variant?: { direction?: string; action?: string }; palette?: { policy: string; colors: string[] } } } | null;
   if (report?.spec?.form === "tile" || report?.spec?.form === "layout") {
@@ -141,7 +151,7 @@ export async function prepareRevision(studio: WorkerDeps, projectId: string, ass
     throw new DomainFailure("validation_failed", "Source frames exceed the atlas.");
   }
   const regions = validateRegions(input, frames);
-  const frozen = freezeExecution(studio, "agent", publicProxy);
+  const frozen = freezeExecution(studio, "agent", publicProxy, prepared?.art.engine);
   activePlannerModel(frozen.execution);
   const style = source.styleRevisionId ? getStyleRevision(studio.db, projectId, source.styleRevisionId).payload : null;
   const palette = report?.spec?.palette;
@@ -150,13 +160,13 @@ export async function prepareRevision(studio: WorkerDeps, projectId: string, ass
   if (targetColor && allowedColors && !allowedColors.some(color => color.toLowerCase() === targetColor)) {
     throw new DomainFailure("capability_missing", "The requested target color is outside the locked palette.");
   }
-  const snapshot: Snapshot = { ...input, ...(targetColor && { targetColor }), imageFileId: frame.id, sourceHash: frame.sha256, width, height, regions,
+  const snapshot: Snapshot = { ...input, ...(prepared&&{seal:prepared.seal}), ...(targetColor && { targetColor }), imageFileId: frame.id, sourceHash: frame.sha256, width, height, regions,
     frameCount: regions.length, direction: report?.spec?.variant?.direction, action: report?.spec?.variant?.action,
     dependencyIds: sourceEdges(studio.db, projectId, source.id).map(edge => edge.toRevisionId), modelRuns: 1,
     allowedColors };
   const digest = canonicalDigest({ assetId, execution: frozen.id, snapshot });
   return studio.db.transaction(() => {
-    sourceFor(studio.db, projectId, assetId, source.id);
+    current();
     studio.db.run(`INSERT INTO workspace_revision_plans (id, project_id, asset_id, source_revision_id, execution_id, digest, snapshot_json, created_at)
       VALUES (:id, :p, :a, :source, :execution, :digest, :snapshot, :now) ON CONFLICT(project_id, digest) DO NOTHING`,
       { id: newId("erp"), p: projectId, a: assetId, source: source.id, execution: frozen.id, digest,
@@ -173,7 +183,9 @@ export function confirmRevision(studio: WorkerDeps, projectId: string, assetId: 
     if (row.digest !== digest) throw new DomainFailure("revision_conflict", "Preview the current edit plan before confirming.");
     executionById(studio, row.execution_id, publicProxy);
     if (row.job_id) return planView(studio.db, row);
-    sourceFor(studio.db, projectId, assetId, row.source_revision_id);
+    const snapshot=JSON.parse(row.snapshot_json) as Snapshot;
+    if(snapshot.seal)chainSource(studio.db,projectId,assetId,row.source_revision_id,snapshot.seal.activeId);
+    else sourceFor(studio.db, projectId, assetId, row.source_revision_id);
     const request: z.infer<typeof PlanRequest> = { type: "workspace-revision/1", revisionPlanId: row.id };
     const { job } = studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey: "revision:" + row.id, maxAttempts: 2,
       apply: jobId => { studio.db.run("UPDATE workspace_revision_plans SET job_id = :job WHERE id = :id", { job: jobId, id: planId }); } });
@@ -227,8 +239,19 @@ export async function executeWorkspaceRevision(ctx: HandlerContext, payload: unk
   const row = ctx.db.get<RevisionPlanRow>("SELECT * FROM workspace_revision_plans WHERE id = :id AND project_id = :p AND job_id = :job",
     { id: revisionPlanId, p: projectId, job: ctx.job.id });
   if (!row) throw new DomainFailure("not_found", "The queued candidate plan does not exist.");
-  const source = sourceFor(ctx.db, projectId, row.asset_id, row.source_revision_id);
   const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+  if(snapshot.seal){
+    const parent=chainSource(ctx.db,projectId,row.asset_id,row.source_revision_id,snapshot.seal.activeId,false);
+    try{
+      if(row.digest!==canonicalDigest({assetId:row.asset_id,execution:row.execution_id,snapshot}))throw new DomainFailure("validation_failed","Changed revision plan.");
+      return await executeEdit(ctx,row,parent,{...snapshot,seal:snapshot.seal},sourceEdges(ctx.db,projectId,parent.id));
+    }catch(err){
+      observe("revision.candidate",{assetId:row.asset_id,parentRevisionId:parent.id,outcome:"failed",
+         reason:err instanceof DomainFailure&&err.details?.reason||"edit_invalid"});
+      throw err;
+    }
+  }
+  const source = sourceFor(ctx.db, projectId, row.asset_id, row.source_revision_id);
   const { frame } = availableImage(source);
   if (frame.sha256 !== snapshot.sourceHash || !await ctx.blobs.verify(frame.sha256)) {
     throw new DomainFailure("validation_failed", "The original image failed its checksum.");
@@ -257,7 +280,7 @@ export async function executeWorkspaceRevision(ctx: HandlerContext, payload: unk
     const targets = snapshot.targetColor ? [snapshot.targetColor] : snapshot.allowedColors?.map(color => color.toLowerCase());
     const color = targets?.length ? z.enum(targets) : HexColor;
     const authored = source.technicalReport as { recipe?: { drawing?: { parts?: { name: string; ops: { color?: string }[] }[] } } } | null;
-    const partColors = authored?.recipe?.drawing?.parts?.map(part => ({
+    const partColors = authored?.recipe?.drawing?.parts?.filter(part=>Array.isArray(part.ops)).map(part => ({
       name: part.name, colors: [...new Set(part.ops.flatMap(op => op.color && histogram.has(op.color.toLowerCase()) ? [op.color.toLowerCase()] : []))],
     }));
     const validEdit = z.strictObject({
@@ -346,6 +369,7 @@ export async function executeWorkspaceRevision(ctx: HandlerContext, payload: unk
 export async function submitManualRevision(studio: WorkerDeps, projectId: string, assetId: string, sourceRevisionId: string, encoded: string) {
   const source = sourceFor(studio.db, projectId, assetId, sourceRevisionId);
   const { frame, width, height } = availableImage(source);
+  if(readArt((source.technicalReport as {recipe?:unknown}|null)?.recipe))return unsupported();
   const spec = (source.technicalReport as { spec?: { form?: string } } | null)?.spec;
   if (outputFor(studio.db, projectId, source)?.preview || (spec?.form && spec.form !== "still") ||
       source.files.some(file => file.fileKey !== frame.fileKey && file.mime !== "application/json") || !["item", "ui", "portrait", "texture"].includes(getAsset(studio.db, projectId, assetId).family)) {
