@@ -305,6 +305,60 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
   await expect(page.getByRole("heading", { name: recentProject.name })).toBeVisible();
 });
 
+test("进入项目自动收起侧边栏，手动展开仅对本次项目访问有效", async ({ page, isMobile }, info) => {
+  const project = page.getByRole("link", { name: new RegExp(recentProject.name) });
+  const menu = page.getByRole("button", { name: "菜单", exact: true });
+  const navigation = page.getByRole("navigation", { name: "本地工作区" });
+  const expand = page.getByRole("button", { name: "展开侧边栏" });
+  const collapse = page.getByRole("button", { name: "收起侧边栏" });
+  const root = "/studio/projects/" + recentProject.id;
+  await project.click();
+  await expect(page).toHaveURL(new RegExp(root + "/overview"));
+  await expect(page.getByRole("heading", { name: recentProject.name })).toBeVisible();
+  if (isMobile) {
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await expect(navigation).toBeHidden();
+  } else {
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator(".pf-sidebar")).toHaveCSS("width", "82px");
+  }
+  await expectNoHorizontalOverflow(page);
+  await page.screenshot({ path: info.outputPath("sidebar-detail.png") });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(page.locator(".pf-sidebar")).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("sidebar-detail-scroll.png") });
+  if (isMobile) {
+    await menu.tap();
+    await expect(navigation).toBeVisible();
+  } else {
+    await expand.press("Enter");
+    await page.getByRole("navigation", { name: "项目导航" }).getByRole("link", { name: "范围" }).click();
+    await expect(page).toHaveURL(new RegExp(root + "/scope"));
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("navigation", { name: "项目视图" }).getByRole("link", { name: "Agent 工作台" }).click();
+    await expect(page).toHaveURL(new RegExp(root + "/agent"));
+    await expect(collapse).toHaveAttribute("aria-expanded", "true");
+    await collapse.click();
+  }
+  await navigation.getByRole("link", { name: "首页", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  if (isMobile) {
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+  } else {
+    await collapse.click();
+    await project.click();
+    await expect(page).toHaveURL(new RegExp(root + "/overview"));
+    await expand.click();
+    await expect(collapse).toBeVisible();
+    await page.reload();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.click();
+    await navigation.getByRole("link", { name: "首页", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+  }
+});
+
 test("查看全部项目打开卡片列表，项目卡片可以进入详情", async ({ page, isMobile }, testInfo) => {
   const projects = Array.from({ length: 6 }, (_, index) => ({
     ...recentProject, id: `prj_card${index}`, name: `测试项目 ${index + 1}`,

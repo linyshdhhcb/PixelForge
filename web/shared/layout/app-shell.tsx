@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";
 
@@ -52,7 +52,10 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const updateSearch = onProjects ? setProjectQuery : setQuery;
   const [searchRequested, setSearchRequested] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { projectId } = useParams<{ projectId?: string }>();
+  const [preferredCollapsed, setPreferredCollapsed] = useState(false);
+  const [expandedProject, setExpandedProject] = useState<string | null>(null);
+  const sidebarCollapsed = projectId ? expandedProject !== projectId : preferredCollapsed;
   const search = useRef<HTMLInputElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -63,15 +66,21 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
     if (!onProjects) setProjectQuery("");
   }, [onProjects]);
   const sidebarAction = sidebarCollapsed ? t.expandSidebar : t.collapseSidebar;
-  const projectDetail = pathname.startsWith("/studio/projects/");
-  const current = (pathname === "/studio" || pathname.startsWith("/studio/projects/")) ? "projects" : pathname === "/" ? "home" : null;
+  const projectDetail = Boolean(projectId);
+  const current = onProjects || projectDetail ? "projects" : pathname === "/" ? "home" : null;
+
+  // Manual expansion lasts for this visit, across all tabs of the same project.
+  useEffect(() => {
+    setExpandedProject(null);
+    setMenuOpen(false);
+  }, [projectId]);
 
   useEffect(() => {
     let preferred: Locale = navigator.language.startsWith("zh") ? "zh-CN" : "en";
     try {
       const saved = localStorage.getItem(languageKey);
       if (saved === "zh-CN" || saved === "en") preferred = saved;
-      setSidebarCollapsed(localStorage.getItem(sidebarKey) === "collapsed");
+      setPreferredCollapsed(localStorage.getItem(sidebarKey) === "collapsed");
     } catch {}
     setLocale(preferred);
     const shortcut = (event: KeyboardEvent) => {
@@ -111,8 +120,12 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   }
 
   function toggleSidebar() {
-    const next = !sidebarCollapsed;
-    setSidebarCollapsed(next);
+    if (projectId) {
+      setExpandedProject(sidebarCollapsed ? projectId : null);
+      return;
+    }
+    const next = !preferredCollapsed;
+    setPreferredCollapsed(next);
     try { localStorage.setItem(sidebarKey, next ? "collapsed" : "expanded"); } catch {}
   }
 
