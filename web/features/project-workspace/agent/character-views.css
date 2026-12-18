@@ -1,0 +1,109 @@
+.aw-turn {
+  margin: 0 var(--gutter) 12px;
+  padding: 12px;
+  border: 1px solid #3b506c;
+  border-radius: 14px;
+  background: #121c30;
+  color: #e1edff;
+}
+.aw-turn-toolbar,
+.aw-turn-toolbar > div,
+.aw-turn-clock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aw-turn-toolbar,
+.aw-turn-toolbar > div {
+  flex-wrap: wrap;
+}
+.aw-turn-toolbar {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.aw-turn-toolbar > div {
+  gap: 4px;
+}
+.aw-turn button {
+  min-height: 44px;
+  background: #1c2b43;
+  color: inherit;
+  border: 1px solid #465c79;
+  border-radius: 9px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+}
+.aw-turn button[aria-pressed="true"] {
+  color: #87fff1;
+  border-color: #65eadc;
+  background: #16353f;
+}
+.aw-turn :is(input, button):focus-visible {
+  outline: 2px solid #e2ffa3;
+  outline-offset: 2px;
+}
+.aw-turn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(90px, 100%), 1fr));
+  gap: 6px;
+}
+.aw-turn-grid button {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 4px;
+  padding: 4px 3px 8px;
+  overflow-wrap: anywhere;
+}
+.aw-turn-cell {
+  position: relative;
+  display: block;
+  width: min(100%, 128px);
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.aw-turn-cell img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  image-rendering: pixelated;
+}
+.aw-turn-clock {
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+.aw-turn-clock input {
+  flex: 1;
+  min-width: 30px;
+  height: 44px;
+  margin: 0;
+  accent-color: #64ebdb;
+  cursor: pointer;
+}
+.aw-turn-clock span {
+  min-width: 4ch;
+  text-align: end;
+}
+@media (hover: hover) {
+  .aw-turn button:hover {
+    border-color: #abfff5;
+  }
+}
+@media (max-width: 560px) {
+  .aw-turn-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .aw-turn-grid:has(> :nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .aw-turn-toolbar > div {
+    width: 100%;
+  }
+  .aw-turn-toolbar button {
+    flex-grow: 1;
+    padding-inline: 6px;
+  }
+}
