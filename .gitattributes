@@ -1,3 +1,6 @@
 # Keep multiline demo briefs byte-for-byte across Git checkouts.
 /starter/initialize.sql text eol=lf
 /starter/media.zip binary
+/starter/*.json text eol=lf
+/starter/godot.zip binary
+/src/server/db/migrations/*.sql text eol=lf

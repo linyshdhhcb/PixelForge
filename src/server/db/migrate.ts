@@ -46,8 +46,8 @@ export function loadMigrations(dir = MIGRATIONS_DIR): Migration[] {
     .map((file) => {
       const version = Number(file.slice(0, 4));
       const source = readFileSync(path.join(dir, file), "utf8");
-      // Preserve historical checksums. New migrations hash identically across Git LF/CRLF checkouts.
-      const sql = version >= 17 ? source.replace(/\r\n/g, "\n") : source;
+      // Git on Windows can check out historical migrations as CRLF.
+      const sql = source.replace(/\r\n/g, "\n");
       return {
         version,
         name: file.slice(5, -4),
@@ -88,7 +88,10 @@ export function migrationStatus(db: Db, migrations = loadMigrations()): Migratio
   for (const a of applied) {
     const m = migrations[a.version - 1];
     if (!m) throw new Error(`Banco tem a migração ${a.version} (${a.name}), desconhecida por este código`);
+    // Before 0017 the checksum covered raw checkout bytes. Accept only the
+    // exact CRLF representation of this SQL. Never skip content verification.
     if (m.checksum !== a.checksum && !COMMENT_ONLY_REVISIONS[a.version]?.includes(a.checksum)) {
+      if (a.version < 17 && createHash("sha256").update(m.sql.replace(/\n/g, "\r\n")).digest("hex") === a.checksum) continue;
       throw new Error(`Migração ${a.version} (${a.name}) foi alterada depois de aplicada`);
     }
   }
