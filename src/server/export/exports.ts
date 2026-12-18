@@ -16,9 +16,12 @@ import { type Clock, iso, newId, parseJson, slugify } from "../util";
 import { buildPortablePackage, type ExportReport, resolveClosure } from "./package";
 import { EXPORT_PROFILES, ExportProfileId } from "./profiles";
 import type { ExportTarget } from "./target";
+import {SceneCommit,target as sceneProfile,type Commit} from "@/contracts/godot-scene";
+import {confirmScene} from "./targets/scene/prepare";
+import {projectFiles,verifyProject} from "./targets/scene/project";
 import { godotTarget } from "./targets/godot";
 
-const TARGETS: Record<Exclude<ExportProfileId, "portable-v1">, ExportTarget> = {
+const TARGETS: Record<Exclude<ExportProfileId, "portable-v1" | typeof sceneProfile>, ExportTarget> = {
   "godot-v1": godotTarget,
 };
 
@@ -32,13 +35,14 @@ export const ExportRequest = z.strictObject({ exportId: Id });
 
 export const CreateExportInput = z.strictObject({
   revisionIds: z.array(Id).min(1).max(500),
-  profile: ExportProfileId.default("portable-v1"),
+  profile: ExportProfileId.exclude([sceneProfile]).default("portable-v1"),
 });
 
 interface ExportRow {
   id: string;
   project_id: string;
   profile: string;
+  sceneSet?: string;
   profile_version: number;
   state: "pending" | "ready" | "failed";
   job_id: string | null;
@@ -70,6 +74,7 @@ export interface ExportView {
 
 function exportView(db: Db, row: ExportRow): ExportView {
   const job = row.job_id ? db.get<JobRow>("SELECT * FROM jobs WHERE id = :id", { id: row.job_id }) : undefined;
+  const selection = JSON.parse(row.selection_json) as { revisionIds: string[]; scene?: Commit };
   const failed = row.state === "pending" && (job?.state === "failed" || job?.state === "cancelled");
   return {
     id: row.id,
@@ -77,7 +82,8 @@ function exportView(db: Db, row: ExportRow): ExportView {
     profile: row.profile,
     state: failed ? "failed" : row.state,
     jobId: row.job_id,
-    revisionIds: (JSON.parse(row.selection_json) as { revisionIds: string[] }).revisionIds,
+    revisionIds: selection.revisionIds,
+    ...(selection.scene && {sceneSet:selection.scene.setId}),
     report: parseJson<ExportReport>(row.closure_json),
     zipSha256: row.zip_sha256,
     fileName: row.file_name,
@@ -102,7 +108,7 @@ export function listExports(db: Db, projectId: string): ExportView[] {
 export function requestExport(
   deps: { db: Db; clock: Clock; queue: JobQueue },
   projectId: string,
-  input: z.infer<typeof CreateExportInput>,
+  input: z.infer<typeof CreateExportInput> | {revisionIds:string[];profile:typeof sceneProfile;scene:Commit},
   idempotencyKey?: string,
 ): { export: ExportView; created: boolean } {
   getProject(deps.db, projectId);
@@ -111,7 +117,7 @@ export function requestExport(
   if (closure.problems.length > 0) {
     throw new DomainFailure("coverage_incomplete", tx("A seleção tem revisões que não podem ser exportadas", "The selection has revisions that cannot be exported"), { problems: closure.problems });
   }
-  if (input.profile !== "portable-v1") {
+  if (input.profile === "godot-v1") {
     const profile = EXPORT_PROFILES[input.profile];
     const target = TARGETS[input.profile];
     const problems: { revisionId: string; message: LocalizedText }[] = [];
@@ -128,13 +134,13 @@ export function requestExport(
       throw new DomainFailure("coverage_incomplete", tx("Parte da seleção não é compatível com o formato escolhido", "Part of the selection is not supported by the chosen format"), { problems });
     }
   }
-  const key = idempotencyKey ?? `export:${input.profile}:${canonicalDigest(revisionIds)}`;
+  const key = idempotencyKey ?? `export:${input.profile}:${"scene" in input?input.scene.digest:canonicalDigest(revisionIds)}`;
   return deps.db.transaction(() => {
     const exportId = newId("exp");
     const { job, created } = deps.queue.enqueue({
       projectId,
       kind: "export",
-      request: { selection: revisionIds, profile: input.profile },
+      request: { selection: revisionIds, profile: input.profile, ...("scene" in input && {scene:input.scene}) },
       idempotencyKey: key,
       apply: (jobId) =>
         deps.db.run(
@@ -146,7 +152,7 @@ export function requestExport(
             profile: input.profile,
             version: EXPORT_PROFILES[input.profile].version,
             job: jobId,
-            selection: JSON.stringify({ revisionIds }),
+            selection: JSON.stringify({ revisionIds, ...("scene" in input && {scene:input.scene}) }),
             now: iso(deps.clock.now()),
           },
         ),
@@ -163,7 +169,7 @@ export function exportFilePath(exportsDir: string, view: Pick<ExportView, "id" |
   return path.join(exportsDir, view.id, view.fileName);
 }
 
-const ExportJobRequest = z.strictObject({ selection: z.array(Id).min(1), profile: ExportProfileId });
+const ExportJobRequest = z.strictObject({ selection: z.array(Id).min(1), profile: ExportProfileId, scene:SceneCommit.optional() });
 
 /** Executor do job `export`. */
 export async function exportHandler(ctx: HandlerContext): Promise<void> {
@@ -173,12 +179,14 @@ export async function exportHandler(ctx: HandlerContext): Promise<void> {
   const project = getProject(ctx.db, ctx.job.project_id);
 
   ctx.queue.setStage(ctx.attempt, "prepare");
+  const scene=request.profile===sceneProfile?await confirmScene(ctx,project.id,SceneCommit.parse(request.scene),true):null;
+  if(scene&&scene.prepared.revisionIds.join()!==request.selection.join())throw new DomainFailure("revision_conflict","Incomplete scene export.");
   const pkg = await buildPortablePackage(ctx.db, ctx.blobs, ctx.job.project_id, request.selection);
   ctx.checkpoint();
 
   ctx.queue.setStage(ctx.attempt, "process");
   const profile = EXPORT_PROFILES[request.profile];
-  const artifacts = request.profile === "portable-v1" ? [] : await TARGETS[request.profile].build({
+  const artifacts = request.profile === "portable-v1" ? [] : request.profile===sceneProfile ? await projectFiles(ctx,scene!.scene,scene!.prepared) : await TARGETS[request.profile].build({
     manifest: pkg.manifest,
     sourceFiles: pkg.files,
     selected: new Set(request.selection),
@@ -197,6 +205,11 @@ export async function exportHandler(ctx: HandlerContext): Promise<void> {
   const fileIssues = await verifyManifestFiles(reread.manifest, async (p) => archive.read(p));
   if (fileIssues.length > 0) throw new DomainFailure("internal", tx("Arquivos do pacote relido divergem do manifesto", "Files in the reread package do not match the manifest"), { issues: fileIssues });
   for (const artifact of artifacts) archive.read(artifact.path);
+  if(scene){
+    verifyProject(archive,scene.prepared,artifacts);
+    if(request.selection.some(id=>getRevision(ctx.db,project.id,id).status!=="approved"))throw new DomainFailure("revision_conflict","Scene approval changed.");
+  }
+  ctx.checkpoint();
   const report: ExportReport = artifacts.length ? {
     ...pkg.report,
     profile: profile.id,
@@ -211,10 +224,12 @@ export async function exportHandler(ctx: HandlerContext): Promise<void> {
   ctx.queue.setStage(ctx.attempt, "publish");
   await ctx.blobs.ensureSpace(zip.length);
   const format = request.profile === "portable-v1" ? "" : `-${request.profile}`;
-  const fileName = `${slugify(project.name).replaceAll("_", "-")}${format}-${row.id.slice(4, 12)}.zip`;
+  const fileName = `${slugify(project.name).replaceAll("_", "-")}${format}-${row.id.slice(4, 12)}${scene ? "-"+ctx.attempt.number : ""}.zip`;
   const dir = path.join(ctx.config.paths.exports, row.id);
   await mkdir(dir, { recursive: true });
-  const tmp = path.join(dir, `.${fileName}.tmp`);
+  const tmp = path.join(dir, `.${fileName}.${ctx.attempt.id}.tmp`);
+  let promoted = false;
+  try {
   const fh = await open(tmp, "w");
   try {
     await fh.writeFile(zip);
@@ -222,10 +237,12 @@ export async function exportHandler(ctx: HandlerContext): Promise<void> {
   } finally {
     await fh.close();
   }
+  ctx.checkpoint();
   await rename(tmp, path.join(dir, fileName));
-
-  try {
+  promoted = true;
     ctx.queue.succeed(ctx.attempt, () => {
+      if (scene && request.selection.some(id => getRevision(ctx.db, project.id, id).status !== "approved"))
+        throw new DomainFailure("revision_conflict","Scene approval changed.");
       ctx.db.run(
         `UPDATE exports SET state = 'ready', zip_sha256 = :sha, file_name = :name, bytes = :bytes, closure_json = :report, finished_at = :now
          WHERE id = :id`,
@@ -238,7 +255,7 @@ export async function exportHandler(ctx: HandlerContext): Promise<void> {
     });
   } catch (err) {
     // Tentativa sem posse: o arquivo promovido não é publicado; a próxima tentativa o regrava.
-    await rm(path.join(dir, fileName), { force: true });
+    await rm(promoted ? path.join(dir, fileName) : tmp, { force: true });
     throw err;
   }
 }

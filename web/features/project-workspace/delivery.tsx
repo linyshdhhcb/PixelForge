@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { GodotDelivery } from "./godot-delivery";
 import { useState } from "react";
 import type { SlotOutput } from "../../../src/contracts/asset-plan";
 import { AssetCheckbox } from "./scope/asset-plan-panel";
@@ -14,7 +15,7 @@ import { media, useProjectWorkspace } from "./project-shell";
 import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "./workspace-ui";
 
 type ExportView = {
-  id: string; state: string; createdAt: string; fileName: string | null; bytes: number | null; zipSha256: string | null;
+  id: string; profile?: string; sceneSet?: string; state: string; createdAt: string; fileName: string | null; bytes: number | null; zipSha256: string | null;
   revisionIds: string[]; jobId: string | null; error: unknown; downloadAvailable?: boolean;
 };
 type DeliveryPreview = {
@@ -27,6 +28,7 @@ type DeliveryPreview = {
 export function Delivery() {
   const { t, locale, base, summary, projectId, offline, date } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
+  const native = query.get("format") === "godot-scene-v1";
   const linked = query.get("revisionId");
   const archive = query.get("exportId");
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -98,6 +100,12 @@ export function Delivery() {
       <a className="primary pw-mobile-output" href="#delivery-output"><Icon name="download" />{t("查看下载选项", "View download options")}</a>}>
       {t("核对采用的修订和依赖，下载素材单文件或完整资源包。", "Verify approved revisions and dependencies, then download individual files or a package.")}
     </PageHeading>
+    <div className="pw-segments" role="group" aria-label={t("交付目标","Delivery target")}>
+      <button type="button" aria-pressed={!native} onClick={() => replace({format:null,sceneSet:null,exportId:null})}><Icon name="package"/>{t("通用素材包","Portable assets")}</button>
+      <button type="button" aria-pressed={native} onClick={() => replace({format:"godot-scene-v1",exportId:null})}><Icon name="play"/>{t("Godot 可运行工程","Playable Godot project")}</button>
+    </div>
+    {native ? <GodotDelivery setId={query.get("sceneSet") ?? undefined} onSelect={sceneSet => replace({sceneSet,exportId:null})}
+      onSubmit={(exportId,sceneSet) => { replace({exportId,sceneSet}); setVersion(n=>n+1); }} /> : <>
     {excludedLinks && <p className="pw-notice" role="alert">{t("链接中的修订不在当前可交付范围内。", "The linked revision is outside the current deliverable selection.")}</p>}
     <div className="pw-split pw-delivery-grid">
       <div className="pw-delivery-gallery">
@@ -221,9 +229,10 @@ export function Delivery() {
         </details>}
       </section>)}
     </Panel>}
+    </>}
     {archive && <Panel title={t("资源包状态", "Package status")} icon="download" id="package-status" accent>
       {packageError ? <Notice code={packageError} /> : !result ? <p role="status">{t("正在读取资源包…", "Loading package…")}</p> : <>
-        <div className="pw-row"><strong className="pw-fill">{result.fileName ?? result.id}</strong><State value={unavailable ? "unavailable" : result.state} /></div>
+        <div className="pw-row"><strong className="pw-fill">{result.fileName ?? [result.profile,result.id].filter(Boolean).join(" · ")}</strong><State value={unavailable ? "unavailable" : result.state} /></div>
         {unavailable && <p role="status">{t("资源包文件在存储中不可用，可以继续下载单素材。", "The package file is unavailable. Individual downloads are still available.")}</p>}
         {result.state === "ready" && !unavailable && <div className="pw-form">
           <p>{result.bytes !== null ? fmt(result.bytes) : ""} · SHA-256 <code>{result.zipSha256}</code></p>
@@ -239,7 +248,11 @@ export function Delivery() {
       <ul className="pw-rows">{history.exports.map(item => {
         const next = new URLSearchParams(query);
         next.set("exportId", item.id);
-        return <li className="pw-row" key={item.id}><Link className="pw-fill" href={"?" + next}>{date(item.createdAt)} · {item.revisionIds.length} {t("个修订", "revisions")}</Link>
+        if (item.profile === "godot-scene-v1") next.set("format", item.profile);
+        else next.delete("format");
+        if (item.sceneSet) next.set("sceneSet", item.sceneSet);
+        else next.delete("sceneSet");
+        return <li className="pw-row" key={item.id}><Link className="pw-fill" href={"?" + next}>{date(item.createdAt)} · {item.profile && item.profile+" · "}{item.sceneSet && item.sceneSet.slice(4,12)+" · "}{item.revisionIds.length} {t("个修订", "revisions")}</Link>
           <State value={item.state} /></li>;
       })}</ul>
     </Panel> : null}

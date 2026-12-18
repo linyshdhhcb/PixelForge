@@ -2,7 +2,7 @@ import { type LocalizedText, tx } from "@/i18n/locales";
 import { ASSET_KINDS, type AssetFamily } from "@/contracts";
 import { z } from "zod";
 
-export const ExportProfileId = z.enum(["portable-v1", "godot-v1"]);
+export const ExportProfileId = z.enum(["portable-v1", "godot-v1", "godot-scene-v1"]);
 export type ExportProfileId = z.infer<typeof ExportProfileId>;
 
 export interface ExportProfile {
@@ -63,6 +63,10 @@ export const EXPORT_PROFILES: Record<ExportProfile["id"], ExportProfile> = {
       ),
     ],
   },
+  "godot-scene-v1": nativeProfile("godot-scene-v1", "Godot 4.3 · Playable scene", {
+    character:["clip"], item:["misc"], map:["tilemap","object"], tileset:["corner"],vfx:["impact"],
+  }, [tx("整套场景和动画", "Complete scene and editable animations")],
+     [tx("仅限已采用的互动场景", "Approved playable snapshots only")]),
   "godot-v1": nativeProfile("godot-v1", "Godot 4.3+", engineKinds, [
     tx("Projeto Godot com sprites e animações editáveis.", "Godot project with editable sprites and animations."),
   ], [
