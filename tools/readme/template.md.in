@@ -1,0 +1,166 @@
+<!-- Generated from tools/readme/template.md.in with bun run docs:write -->
+[English](README.md) · [简体中文](README.zh-CN.md) · [{{Documentation|文档}}](docs/README.md) · [{{Tested scope|验收与限制}}](docs/architecture/capabilities.md) · [{{Changelog|更新记录}}](CHANGELOG.md)
+
+<p align="center">
+  <img src="web/public/home/mark.svg" width="104" height="104" alt="PixelForge" />
+</p>
+
+<h1 align="center">PixelForge</h1>
+
+
+
+<p align="center">
+  <a href="web/package.json"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?style=flat-square&amp;logo=nextdotjs" /></a>
+  <a href="package.json"><img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white" /></a>
+  <a href="package.json"><img alt="Bun 1.4" src="https://img.shields.io/badge/Bun-1.4-25222A?style=flat-square&amp;logo=bun" /></a>
+  <a href="package.json"><img alt="Fastify 5" src="https://img.shields.io/badge/Fastify-5-263242?style=flat-square&amp;logo=fastify" /></a>
+  <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
+</p>
+
+{{Turn a game brief into pixel art you can play, revise and ship. PixelForge is an open-source local workspace for game developers and coding agents.|PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台。从一句游戏需求出发，制作能试玩、能修订、能交付的像素素材。}}
+
+**{{@projects@ projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups skill stages into @cards@ cards. The asset total includes @stages@ stage assets. The pack contains @files@ distinct media objects.|技能分阶段素材合并展示，资产库共 @cards@ 张卡片。素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
+
+![{{Playable shop|藏潮坊实机场景}}](docs/media/desktop-scene.png)
+
+## {{Quick start|本地启动}}
+
+{{Install Git, Node.js 20.9+ and Bun 1.4.5+. Open a new terminal.|安装 Git、Node.js 20.9+ 和 Bun 1.4.5+，重新打开终端。}}
+
+```sh
+git clone https://github.com/linyshdhhcb/PixelForge.git
+cd PixelForge
+node scripts/pixelforge.mjs setup
+```
+
+[{{Home|首页}}](http://127.0.0.1:3001/) · [{{Library|资产库}}](http://127.0.0.1:3001/library) · [{{Play the demo|试玩藏潮坊}}](http://127.0.0.1:3001/starter)
+
+{{No key is required to browse, play or download samples. Setup seeds a new workspace only. Set `PIXELFORGE_STARTER_DATA=0` before first launch to start empty.|浏览、试玩和下载示例无需密钥。仅首次启动新工作区时导入示例。需要空库时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。}}
+
+{{Switch languages in the header. Walk up to the shop to ring the chime or press Space to cast. Use touch controls on mobile. To run in Godot 4.3, extract the example, open `project.godot` and press F5.|可在顶部切换语言。走到药铺门口摇铃，或按空格施法。手机使用屏幕控件。要在 Godot 4.3 运行，解压示例工程，打开 `project.godot` 并按 F5。}}
+
+![{{Firefly chime at actual speed|萤火风铃原速动图}}](docs/media/desktop-chime.gif) **64 × 64 · {{48 frames|48 帧}} · 2.4 s**
+
+[{{Mobile|手机预览}}](docs/media/mobile-scene.png) · [{{Godot project|Godot 工程}}](starter/godot.zip) · [{{Godot screenshot|Godot 实录}}](docs/media/godot.png) · [{{Offline gallery (open locally)|离线演示（请在本地打开）}}](docs/media/index.html)
+
+## {{Create your first asset|生成第一项素材}}
+
+1. {{In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.|在「模型与 Agent」配置兼容 OpenAI 接口的 Chat/Coding 模型，或选择已登录的本地 ACP Agent。Image 模型可选。}}
+2. {{Submit this brief on Home. For lists, use one name and specification per line.|在首页提交以下需求。批量提交时每行填写一个名称和规格。}}
+
+   > {{Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.|为俯视奇幻游戏绘制一盏 32×32 铜灯。透明背景，左上受光，提手轮廓清晰，灯芯为暖琥珀色。}}
+
+3. {{Watch the agent plan, render and check results in the workbench. Try “Add verdigris to the base, preserve the handle.” Compare revisions before adopting a candidate.|在工作台查看 Agent 自动规划、生成和质检。试着追问「底座加铜绿，保留提手」。比较新旧修订后再采用候选。}}
+4. {{Inspect results in Review. Download the accepted revision from Delivery as a single file or package. For eligible scenes check placement before exporting to Godot.|在验收页查看结果，在交付页下载采用修订的单文件或资源包。符合条件的场景可先核对摆放再导出到 Godot。}}
+
+## {{Technical highlights|技术亮点}}
+
+- **{{Planning|规划}}** · {{The variant compiler checks directions, actions, stages and dependencies. Long lists split into batches automatically. Independent jobs run concurrently and dependent jobs wait for upstream checks.|变体编译器检查方向、动作、阶段和依赖。长清单自动拆批，无依赖任务并行执行，下游等上游质检通过再运行。}}
+- **{{Recovery|恢复}}** · {{Workers use leases and checkpoints. Plans pin engine versions for retries. Rerun affected parts and trace API and worker logs by trace ID.|Worker 使用租约与检查点，计划锁定重试所用的引擎版本。可局部重跑，并通过 Trace ID 关联 API 与 Worker 日志。}}
+- **{{Revisions|修订}}** · {{Keep prior results, compare candidates and deliver a consistent set of approved revisions. The library plays full skill animations and exposes individual stages in details.|保留历史结果，对比候选，按采用的修订组合交付。资产库播放完整技能动画，详情中可单独查看阶段。}}
+- **{{Portable recipes|配方复用}}** · {{Inspect an asset’s recipe and import the ZIP from Home into a separate project. The package contains indexed pixels, palette, frame rectangles, timing, dependencies and a PNG preview. It excludes private engine commands. Reimport reuses the copy.|在素材详情查看配方，从首页导入 ZIP 到独立项目。包内含索引像素、调色板、帧矩形、时序、依赖和 PNG 预览，不含引擎私有指令。重复导入复用副本。}}
+
+[{{Download the chime recipe|下载风铃配方}}](docs/media/desktop-recipe.zip)
+
+![{{Recipe inspector|配方详情}}](docs/media/desktop-recipe.png)
+
+## {{Generation engines|素材生成引擎}}
+
+| {{Route|引擎}} | {{Role|职责}} |
+| --- | --- |
+| [Pixelbolt](src/server/generation/engines/registry.ts) | {{Rasterize agent geometry and keyframes for sprites, animation and autotiles.|栅格化 Agent 几何和关键帧，制作精灵、动画和自动瓦片。}} |
+| Aseprite | {{Optional native layers and editable source files.|可选原生图层与可编辑源文件。}} |
+| [OpenBone](src/server/generation/engines/animation/agent-rig.ts) | {{Validate rigs, layers and timelines and sample preview frames.|校验骨骼、图层和时间轴，采样预览帧。}} |
+| [PixelFX](src/server/generation/engines/pixelfx/pixelfx.ts) | {{Package stages rendered with Pixelbolt into a full effect.|将 Pixelbolt 渲染的各阶段组装成完整特效。}} |
+| [PixelForge Tilemap](src/server/generation/engines/map/agent-map.ts) | {{Compose maps from grids, roads, tiles and placed objects.|根据格网、道路、瓦片和构件摆放合成地图。}} |
+| [Image Provider](src/server/generation/engines/image-engine.ts) | {{Normalize stills from an independent image model.|归一化独立生图模型输出的静态素材。}} |
+| [PPAE](src/server/generation/engines/ppae/ppae-raster.ts) | {{Pack animation sheets. Earlier PPAE characters and WFC layouts are legacy fixtures.|打包动画图集。早期 PPAE 角色与 WFC 布局保留为历史夹具。}} |
+
+### Aseprite
+
+{{Install Aseprite on the worker host via PATH or set `PIXELFORGE_ASEPRITE_PATH` and restart. Select Aseprite on Home or set the next plan’s preference in Scope. A headless save probe gates 32×32 and 64×64 still props, icons and ordinary prop animations. Download the matching `.aseprite` revision from Library or Delivery.|在 Worker 主机安装 Aseprite，加入 PATH 或设置 `PIXELFORGE_ASEPRITE_PATH` 后重启。在首页选择 Aseprite 或在范围页设置下一份计划的偏好。无界面保存探测通过后，支持 32×32 和 64×64 静态道具、图标和普通道具逐帧动画。在资产库或交付页下载同一修订的 `.aseprite` 文件。}}
+
+{{Optional visual review uses signed-in Codex on PATH or `PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH`. Plans budget one creation and one review per item. The worker saves a validated draft before reviewing keyframes. Local edits must pass native checks. Interrupted reviews can fall back to the draft.|可选看图评审使用 PATH 中已登录的 Codex 或 `PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH`。每项预算含一次创作和一次评审。Worker 先保存合格初稿再评审关键帧，局部修订须通过原生检查，评审中断可回退初稿。}}
+
+### DeepSeek + Pixelbolt
+
+{{DeepSeek writes drawing commands. Set `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` in `.env` and restart to search local recipes, try prop examples on the target canvas and check moving parts in character actions. The example enables it, omission disables it.|DeepSeek 编写绘图指令。在 `.env` 设置 `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` 并重启，可检索本地配方，在目标画布试绘道具示例，并检查角色动作部件。示例配置开启，省略变量时关闭。}}
+
+[{{References|参考来源}}](resources/pixelbolt-art/README.md) · [{{Library|参考素材库}}](resources/pixelbolt-art/library/README.md)
+
+## {{Stack|技术栈}}
+
+| {{Layer|层级}} | {{Components|组件}} |
+| --- | --- |
+| Web | Next.js 16, React 19, TypeScript 6, Radix UI |
+| API | Bun, Fastify 5, Zod 4 |
+| Agent | Pi Coding Agent SDK, ACP, PixelForge Asset Harness |
+| {{Storage and jobs|存储与任务}} | SQLite, SHA-256 CAS, Worker |
+| {{Media|媒体}} | Sharp, fast-png, PNG, GIF, WebP, JPEG, SVG |
+| {{Testing|测试}} | Bun Test, Playwright (Chromium, WebKit) |
+
+### MCP, CLI & SDK
+
+{{Use the MCP page to copy local stdio settings for Codex or Claude Code. The CLI and SDK share the Web production API. Replace `prj_PROJECT` with your project ID.|从 MCP 接入页复制 Codex 或 Claude Code 的本地 stdio 配置。CLI 和 SDK 与 Web 共用生产 API。将 `prj_PROJECT` 替换为项目 ID。}} [TypeScript SDK](src/client/index.ts)
+
+```sh
+bun run cli prj_local starter.info
+bun run cli prj_PROJECT project.describe
+```
+
+## {{Repository layout|项目目录}}
+
+```text
+PixelForge/
+├─ web/         app/  features/  shared/  public/  e2e/
+├─ src/
+│  ├─ agent/    {{Planning and sessions|规划与会话}}
+│  ├─ client/   CLI, MCP, SDK
+│  ├─ contracts/
+│  ├─ domain/   {{Variant compiler|变体编译}}
+│  ├─ server/   api/  catalog/  db/  generation/  jobs/  release/  storage/
+│  └─ worker/
+├─ schemas/     JSON Schema
+├─ starter/     {{Seed SQL, media and example scene|初始化 SQL、媒体和示例场景}}
+├─ resources/   {{Drawing references|绘图参考}}
+├─ vendor/      {{Third-party components|第三方组件}}
+├─ scripts/     {{Services and migrations|服务与迁移}}
+├─ tests/       benchmarks/  fixtures/  integration/
+├─ tools/       design/  readme/
+└─ docs/        architecture/  development/  guides/  media/
+```
+
+## {{Operations|配置与排查}}
+
+```sh
+node scripts/pixelforge.mjs doctor
+node scripts/pixelforge.mjs start
+node scripts/pixelforge.mjs status
+node scripts/pixelforge.mjs restart
+node scripts/pixelforge.mjs stop
+```
+
+- {{Match `PIXELFORGE_API_ORIGIN` to `PORT` (API 3000). Web uses `PIXELFORGE_WEB_PORT` (3001).|保持 `PIXELFORGE_API_ORIGIN` 与 `PORT` 一致（API 默认 3000）。Web 使用 `PIXELFORGE_WEB_PORT`（默认 3001）。}} [{{Health|健康检查}}](http://127.0.0.1:3000/api/v1/health)
+- {{API and worker share `PIXELFORGE_DATA_DIR` (`data/`). Set parallelism with `PIXELFORGE_GENERATION_CONCURRENCY` and the Bun path with `PIXELFORGE_BUN`.|API 和 Worker 共用 `PIXELFORGE_DATA_DIR`（默认 `data/`）。通过 `PIXELFORGE_GENERATION_CONCURRENCY` 调整并发，通过 `PIXELFORGE_BUN` 指定 Bun 路径。}}
+- {{Check `.pixelforge/launcher.log` and `logs/yyyy-mm-dd/local-*.log`. Override the log directory with `PIXELFORGE_LOG_DIR`.|检查 `.pixelforge/launcher.log` 和 `logs/yyyy-mm-dd/local-*.log`。用 `PIXELFORGE_LOG_DIR` 更改日志目录。}}
+
+[{{Environment|环境变量}}](.env.example) · [{{Upgrade and rollback|升级与回滚}}](docs/guides/operations.md)
+
+## {{Contributing|参与贡献}}
+
+{{Report reproducible prompts, job status and redacted errors. Edit the shared template, then regenerate both languages. When replacing the starter, update its pinned digest and verify first launch and restart with an empty database.|反馈问题请附可复现提示词、任务状态和脱敏错误。修改共用模板后重新生成两种语言。替换初始化包时同步更新锁定摘要，用空库验证首次启动和重启。}}
+
+```sh
+bun run docs:write
+bun run check
+bun run --cwd web playwright install chromium webkit
+bun run --cwd web test:e2e
+bun run --cwd web test:hmr
+```
+
+[Issues](https://github.com/linyshdhhcb/PixelForge/issues) · [{{Guide|贡献指南}}](CONTRIBUTING.md) · [{{Testing|测试}}](docs/development/testing.md) · [{{Starter manifest|初始化清单}}](starter/manifest.json) · [{{Security|安全反馈}}](SECURITY.md)
+
+## {{License|许可证}}
+
+[MIT](LICENSE) · [{{Third-party and sample terms|第三方与示例授权}}](THIRD_PARTY_NOTICES.md)

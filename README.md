@@ -1,59 +1,166 @@
-<p align="center"><img src="web/public/home/mark.svg" width="80" height="80" alt="PixelForge pixel cat"></p>
+<!-- Generated from tools/readme/template.md.in with bun run docs:write -->
+[English](README.md) · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Tested scope](docs/architecture/capabilities.md) · [Changelog](CHANGELOG.md)
 
-# PixelForge
+<p align="center">
+  <img src="web/public/home/mark.svg" width="104" height="104" alt="PixelForge" />
+</p>
 
-**English** · [简体中文](README.zh-CN.md#本地启动) · [Evidence & limits](docs/release/capabilities.md) · [Changelog](CHANGELOG.md)
+<h1 align="center">PixelForge</h1>
 
-Turn a brief into pixel art you can inspect, revise and use in a game. PixelForge plans related assets, runs independent jobs in parallel, checks each result and tracks the exact revisions that ship together. Use the local Web app, CLI, TypeScript SDK or MCP.
+
+
+<p align="center">
+  <a href="web/package.json"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?style=flat-square&amp;logo=nextdotjs" /></a>
+  <a href="package.json"><img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white" /></a>
+  <a href="package.json"><img alt="Bun 1.4" src="https://img.shields.io/badge/Bun-1.4-25222A?style=flat-square&amp;logo=bun" /></a>
+  <a href="package.json"><img alt="Fastify 5" src="https://img.shields.io/badge/Fastify-5-263242?style=flat-square&amp;logo=fastify" /></a>
+  <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
+</p>
+
+Turn a game brief into pixel art you can play, revise and ship. PixelForge is an open-source local workspace for game developers and coding agents.
+
+**32 projects and 178 downloadable assets, including 150 animations and 28 stills.** The library groups skill stages into 98 cards. The asset total includes 80 stage assets. The pack contains 375 distinct media objects.
+
+![Playable shop](docs/media/desktop-scene.png)
 
 ## Quick start
 
-From a checkout with Node.js 20.9+ and Bun 1.4.5+, run
+Install Git, Node.js 20.9+ and Bun 1.4.5+. Open a new terminal.
 
 ```sh
+git clone https://github.com/linyshdhhcb/PixelForge.git
+cd PixelForge
 node scripts/pixelforge.mjs setup
 ```
 
-[![Firefly chime at actual speed](docs/release/media/desktop-chime.gif)](docs/release/media/desktop-chime.gif)
-**No model key needed to play.** Open [the local scene](http://127.0.0.1:3001/starter), switch to EN, walk up to the shop, ring the bell or press Space to cast. On touch screens use the on-screen controls. Open the chime and save its animation. Extract the [Godot 4.3 demo](starter/godot.zip), open `project.godot` and press F5.
+[Home](http://127.0.0.1:3001/) · [Library](http://127.0.0.1:3001/library) · [Play the demo](http://127.0.0.1:3001/starter)
 
-![Cangchaofang running in PixelForge](docs/release/media/desktop-scene.png)
+No key is required to browse, play or download samples. Setup seeds a new workspace only. Set `PIXELFORGE_STARTER_DATA=0` before first launch to start empty.
 
-[Download the recipe](docs/release/media/desktop-recipe.zip) · [Mobile view](docs/release/media/mobile-scene.png) · [Godot in action](docs/release/media/godot.png) · [Offline comparison](docs/release/index.html) (open locally)
+Switch languages in the header. Walk up to the shop to ring the chime or press Space to cast. Use touch controls on mobile. To run in Godot 4.3, extract the example, open `project.godot` and press F5.
 
-The fresh workspace contains **32 projects and 178 downloadable assets**, including 150 animated and 28 static items. The library folds 80 stages into 98 cards. The pack has 375 unique media objects including 15 editable source files. Two internal bindings are excluded from the asset count. Set `PIXELFORGE_STARTER_DATA=0` before the first setup to start empty. Upgrades leave existing workspaces intact.
+![Firefly chime at actual speed](docs/media/desktop-chime.gif) **64 × 64 · 48 frames · 2.4 s**
 
-## Create and revise
+[Mobile](docs/media/mobile-scene.png) · [Godot project](starter/godot.zip) · [Godot screenshot](docs/media/godot.png) · [Offline gallery (open locally)](docs/media/index.html)
 
-1. Open [Home](http://127.0.0.1:3001/). In model settings configure a compatible chat model for the built-in Pi Agent or select a signed-in local ACP Agent. Generation and edits can consume provider quota.
-2. For a tested route, select Pixelbolt and ask for “One static 32 × 32 transparent celadon travel flask with a cork stopper, gold collar and a highlight from the upper left.” Watch planning, drawing and checks in the workbench.
-3. With [structured stills and conversation edits](docs/release/capabilities.md) enabled, ask “Change only the cork to red. Preserve the flask and collar.” Compare the candidate with the original before adopting it. The original remains downloadable.
-4. Download the approved PNG or use an animated asset to export a GIF, sheet and timing data. For a complete scene, check the approved set in the scene preview before building a Godot project. The supplied playable scene is a separate example.
+## Create your first asset
 
-![Inspect the approved chime recipe](docs/release/media/desktop-recipe.png)
+1. In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.
+2. Submit this brief on Home. For lists, use one name and specification per line.
 
-A recipe ZIP carries indexed pixels, frame rectangles, timings, dependencies and a PNG preview. Import it from Home to replay it in a separate project. Editable native layers require the Aseprite route and a compatible local installation.
+   > Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.
 
-## Architecture
+3. Watch the agent plan, render and check results in the workbench. Try “Add verdigris to the base, preserve the handle.” Compare revisions before adopting a candidate.
+4. Inspect results in Review. Download the accepted revision from Delivery as a single file or package. For eligible scenes check placement before exporting to Godot.
 
-| Area | Implementation |
+## Technical highlights
+
+- **Planning** · The variant compiler checks directions, actions, stages and dependencies. Long lists split into batches automatically. Independent jobs run concurrently and dependent jobs wait for upstream checks.
+- **Recovery** · Workers use leases and checkpoints. Plans pin engine versions for retries. Rerun affected parts and trace API and worker logs by trace ID.
+- **Revisions** · Keep prior results, compare candidates and deliver a consistent set of approved revisions. The library plays full skill animations and exposes individual stages in details.
+- **Portable recipes** · Inspect an asset’s recipe and import the ZIP from Home into a separate project. The package contains indexed pixels, palette, frame rectangles, timing, dependencies and a PNG preview. It excludes private engine commands. Reimport reuses the copy.
+
+[Download the chime recipe](docs/media/desktop-recipe.zip)
+
+![Recipe inspector](docs/media/desktop-recipe.png)
+
+## Generation engines
+
+| Route | Role |
 | --- | --- |
-| Web | Next.js, React, TypeScript, Radix UI, Chinese and English |
-| API and jobs | Bun, Fastify, SQLite, content-addressed blobs and resumable workers |
-| Agents | Pi Coding Agent SDK, local ACP, validated intent and dependency-aware variant plans |
-| Rendering | Pixelbolt, optional Aseprite, OpenBone rigs, PixelFX, tilemaps and PPAE packing utilities |
-| Delivery | PNG, GIF, sheets, versioned recipes, portable ZIP and eligible Godot scenes |
+| [Pixelbolt](src/server/generation/engines/registry.ts) | Rasterize agent geometry and keyframes for sprites, animation and autotiles. |
+| Aseprite | Optional native layers and editable source files. |
+| [OpenBone](src/server/generation/engines/animation/agent-rig.ts) | Validate rigs, layers and timelines and sample preview frames. |
+| [PixelFX](src/server/generation/engines/pixelfx/pixelfx.ts) | Package stages rendered with Pixelbolt into a full effect. |
+| [PixelForge Tilemap](src/server/generation/engines/map/agent-map.ts) | Compose maps from grids, roads, tiles and placed objects. |
+| [Image Provider](src/server/generation/engines/image-engine.ts) | Normalize stills from an independent image model. |
+| [PPAE](src/server/generation/engines/ppae/ppae-raster.ts) | Pack animation sheets. Earlier PPAE characters and WFC layouts are legacy fixtures. |
 
-```text
-src/agent          planning and model sessions
-src/contracts      validated data and tool protocols
-src/domain         compilation, constraints and scene playback
-src/server         catalog, generation, workers and exports
-src/client         TypeScript client
-web/               application and Playwright tests
-starter/           pinned sample media, database and scene
-scripts/           local services and verification
-docs/              plans, test records and offline demo
+### Aseprite
+
+Install Aseprite on the worker host via PATH or set `PIXELFORGE_ASEPRITE_PATH` and restart. Select Aseprite on Home or set the next plan’s preference in Scope. A headless save probe gates 32×32 and 64×64 still props, icons and ordinary prop animations. Download the matching `.aseprite` revision from Library or Delivery.
+
+Optional visual review uses signed-in Codex on PATH or `PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH`. Plans budget one creation and one review per item. The worker saves a validated draft before reviewing keyframes. Local edits must pass native checks. Interrupted reviews can fall back to the draft.
+
+### DeepSeek + Pixelbolt
+
+DeepSeek writes drawing commands. Set `PIXELFORGE_DEEPSEEK_ART_REFERENCES=true` in `.env` and restart to search local recipes, try prop examples on the target canvas and check moving parts in character actions. The example enables it, omission disables it.
+
+[References](resources/pixelbolt-art/README.md) · [Library](resources/pixelbolt-art/library/README.md)
+
+## Stack
+
+| Layer | Components |
+| --- | --- |
+| Web | Next.js 16, React 19, TypeScript 6, Radix UI |
+| API | Bun, Fastify 5, Zod 4 |
+| Agent | Pi Coding Agent SDK, ACP, PixelForge Asset Harness |
+| Storage and jobs | SQLite, SHA-256 CAS, Worker |
+| Media | Sharp, fast-png, PNG, GIF, WebP, JPEG, SVG |
+| Testing | Bun Test, Playwright (Chromium, WebKit) |
+
+### MCP, CLI & SDK
+
+Use the MCP page to copy local stdio settings for Codex or Claude Code. The CLI and SDK share the Web production API. Replace `prj_PROJECT` with your project ID. [TypeScript SDK](src/client/index.ts)
+
+```sh
+bun run cli prj_local starter.info
+bun run cli prj_PROJECT project.describe
 ```
 
-Use the MCP page for local stdio configuration. After setup try `bun run cli prj_local starter.info` or the [shared SDK](src/client/index.ts). See [service commands, upgrade and rollback](docs/release/operations.md), [contribution guide](CONTRIBUTING.md), [security](SECURITY.md) and [third-party and sample terms](THIRD_PARTY_NOTICES.md). PixelForge code is released under [MIT](LICENSE).
+## Repository layout
+
+```text
+PixelForge/
+├─ web/         app/  features/  shared/  public/  e2e/
+├─ src/
+│  ├─ agent/    Planning and sessions
+│  ├─ client/   CLI, MCP, SDK
+│  ├─ contracts/
+│  ├─ domain/   Variant compiler
+│  ├─ server/   api/  catalog/  db/  generation/  jobs/  release/  storage/
+│  └─ worker/
+├─ schemas/     JSON Schema
+├─ starter/     Seed SQL, media and example scene
+├─ resources/   Drawing references
+├─ vendor/      Third-party components
+├─ scripts/     Services and migrations
+├─ tests/       benchmarks/  fixtures/  integration/
+├─ tools/       design/  readme/
+└─ docs/        architecture/  development/  guides/  media/
+```
+
+## Operations
+
+```sh
+node scripts/pixelforge.mjs doctor
+node scripts/pixelforge.mjs start
+node scripts/pixelforge.mjs status
+node scripts/pixelforge.mjs restart
+node scripts/pixelforge.mjs stop
+```
+
+- Match `PIXELFORGE_API_ORIGIN` to `PORT` (API 3000). Web uses `PIXELFORGE_WEB_PORT` (3001). [Health](http://127.0.0.1:3000/api/v1/health)
+- API and worker share `PIXELFORGE_DATA_DIR` (`data/`). Set parallelism with `PIXELFORGE_GENERATION_CONCURRENCY` and the Bun path with `PIXELFORGE_BUN`.
+- Check `.pixelforge/launcher.log` and `logs/yyyy-mm-dd/local-*.log`. Override the log directory with `PIXELFORGE_LOG_DIR`.
+
+[Environment](.env.example) · [Upgrade and rollback](docs/guides/operations.md)
+
+## Contributing
+
+Report reproducible prompts, job status and redacted errors. Edit the shared template, then regenerate both languages. When replacing the starter, update its pinned digest and verify first launch and restart with an empty database.
+
+```sh
+bun run docs:write
+bun run check
+bun run --cwd web playwright install chromium webkit
+bun run --cwd web test:e2e
+bun run --cwd web test:hmr
+```
+
+[Issues](https://github.com/linyshdhhcb/PixelForge/issues) · [Guide](CONTRIBUTING.md) · [Testing](docs/development/testing.md) · [Starter manifest](starter/manifest.json) · [Security](SECURITY.md)
+
+## License
+
+[MIT](LICENSE) · [Third-party and sample terms](THIRD_PARTY_NOTICES.md)
