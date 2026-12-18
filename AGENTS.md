@@ -6,6 +6,8 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 
 引流版优先让新用户独立完成 AI 驱动的 Text-to-Pixel。用户输入文本需求，经真实模型规划并确认资产规格与变体，调用已验证的分类引擎生成并质检，预览结果后下载 PNG、WebP、JPEG 或 SVG。首发支持简体中文与英文。按 [引流版 v0.3 逐批执行计划](docs/specs/traffic-mvp/v0.3/01-ui-and-delivery.md) 开发与验收，v0.2 文件用于追溯早期范围。
 
+执行[下一阶段画质与开源体验计划](docs/specs/asset-quality/README.md)时，一次只实施当前批。先核对总表、前序验收记录和交付物。当前批的实现、真实验收、回归和记录全部完成并通过后，才可开始下一批。受阻时留在当前批排查，不跳批。此顺序仅约束该研发计划，不改变用户提交后的自动生产流程。
+
 ## 生产主流程
 
 1. 用真实 AI 模型把自然语言转换为可确认的资产规格。结构化入口复用同一份规格合同，关联资产类别、Profile、Style Contract 与交付要求。
@@ -55,7 +57,7 @@ Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Agent 提交经�
 
 ## 前端开发必用技能
 
-- 任何涉及 `web/` 前端的开发任务都必须先读取并使用 `gemini-frontend-design`，包括页面、组件、样式、交互和布局的新增、修改及修复。本机技能文件为 `C:/Users/a1830/.agents/skills/gemini-frontend-design/SKILL.md`。其他环境按技能名定位其 `SKILL.md`。
+- 任何涉及 `web/` 前端的开发任务都必须先读取并使用 `gemini-frontend-design`，包括页面、组件、样式、交互和布局的新增、修改及修复。优先按技能名定位 `SKILL.md`，常见安装目录为 `~/.codex/skills` 或 `~/.agents/skills`。
 - React / Next.js 页面、组件或取数逻辑改动必须应用 [`vercel-react-best-practices`](https://skills.sh/vercel-labs/agent-skills/vercel-react-best-practices)。
 - 界面改动必须用 [`web-design-guidelines`](https://skills.sh/vercel-labs/agent-skills/web-design-guidelines) 检查布局、可访问性、键盘操作和组件状态。
 - 改动动效、悬停、按压、拖拽、弹窗等交互时，必须应用 [`emil-design-eng`](https://github.com/emilkowalski/skills/tree/main/skills/emil-design-eng)。
