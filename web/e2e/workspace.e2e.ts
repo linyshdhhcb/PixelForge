@@ -665,6 +665,25 @@ test("项目执行日志可筛选、查看追踪详情和切换运行诊断", as
 });
 
 
+test("删除长列表中段的项目后保留滚动位置", async ({ page }, info) => {
+  const projects = Array.from({ length: 40 }, (_, i) => ({
+    ...recentProject, id: "prj_scroll" + i, name: "山谷项目 " + i,
+  }));
+  await page.route("**/api/v1/projects", r => r.fulfill({ json: { projects, canManage: true } }));
+  await page.route("**/api/v1/projects/prj_scroll20", r => r.fulfill({ json: { deleted: true } }));
+  await page.goto("/studio");
+  const remove = page.getByRole("button", { name: "删除项目 · 山谷项目 20", exact: true });
+  await remove.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const top = await page.evaluate(() => window.scrollY);
+  expect(top).toBeGreaterThan(300);
+  await remove.click();
+  await page.getByRole("dialog").getByRole("button", { name: "永久删除", exact: true }).click();
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "删除项目 · 山谷项目 21" })).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("after-delete.png"), scale: "css" });
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - top)).toBeLessThanOrEqual(1);
+});
+
 test("在项目卡片编辑名称，取消或确认永久删除", async ({ page }, testInfo) => {
   let projects = [{ ...recentProject, name: "渡口原画" }];
   let deletes = 0;

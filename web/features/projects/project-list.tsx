@@ -63,7 +63,7 @@ function StudioProjects() {
           {matches?.map(project => <li key={project.id}>
             <ProjectCard project={project} locale={locale} section={section} changed={canManage ? (id, name) => {
               setProjects(current => updateProjectList(current ?? [], id, name));
-              if (name === null) document.getElementById("studio-projects-title")?.focus();
+              if (name === null) document.getElementById("studio-projects-title")?.focus({ preventScroll: true });
             } : undefined} />
           </li>)}
         </ul>}
