@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'self' file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>PixelForge • The firefly chime</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #0d1322;
+        color: #ebf0ff;
+        margin: 0;
+        font:
+          16px/1.65 system-ui,
+          sans-serif;
+        color-scheme: dark;
+      }
+      main {
+        max-width: 1060px;
+        margin: auto;
+        padding: 34px clamp(18px, 4vw, 54px) 68px;
+      }
+      header,
+      nav,
+      section {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+      header {
+        justify-content: space-between;
+        border-bottom: 1px solid #304060;
+        padding-bottom: 20px;
+      }
+      small,
+      p {
+        color: #b7c6e0;
+      }
+      header strong {
+        font-size: 20px;
+      }
+      h1 {
+        font-size: clamp(36px, 6.5vw, 68px);
+        line-height: 1.03;
+        letter-spacing: -0.04em;
+        margin: 34px 0 16px;
+      }
+      h2 {
+        font-size: 26px;
+        line-height: 1.25;
+        margin: 44px 0 16px;
+      }
+      a {
+        color: #7ce9de;
+        text-underline-offset: 4px;
+      }
+      section {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: clamp(10px, 2vw, 22px);
+        margin-top: 26px;
+      }
+      figure {
+        margin: 0;
+        padding: 24px 6px;
+        border-radius: 16px;
+        text-align: center;
+        background: radial-gradient(ellipse at center, #253658, #141e33);
+        border: 1px solid #344261;
+      }
+      figcaption {
+        font-size: 14px;
+        font-weight: 600;
+        color: #9ce3ff;
+      }
+      img,
+      canvas {
+        display: block;
+        max-width: 100%;
+        margin: auto;
+      }
+      figure img,
+      canvas {
+        width: min(100%, 256px);
+        aspect-ratio: 1;
+        image-rendering: pixelated;
+      }
+      nav a,
+      button {
+        border: 1px solid #4f6886;
+        padding: 10px 16px;
+        border-radius: 10px;
+        text-decoration: none;
+        font: inherit;
+        cursor: pointer;
+        background: #18263e;
+        color: inherit;
+      }
+      nav a:first-child {
+        background: #80f6d6;
+        color: #0a192a;
+        border-color: transparent;
+        font-weight: 700;
+      }
+      nav a:hover,
+      button:hover {
+        border-color: white;
+      }
+      a:focus-visible,
+      button:focus-visible {
+        outline: 3px solid #c3fc81;
+        outline-offset: 4px;
+      }
+      article {
+        border-top: 1px solid #3b4966;
+        margin-top: 20px;
+      }
+      article img {
+        border: 1px solid #344261;
+        border-radius: 12px;
+        margin-top: 16px;
+      }
+      article p {
+        font-size: 15px;
+      }
+      b {
+        color: #eff6ff;
+      }
+      nav {
+        gap: 10px;
+      }
+      small {
+        font-variant-numeric: tabular-nums;
+      }
+      p {
+        max-width: 76ch;
+      }
+      strong {
+        color: #8deedb;
+      }
+      footer {
+        margin-top: 42px;
+      }
+      figure [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><strong>PixelForge</strong><small>Offline demo &nbsp; / &nbsp; 18 Dec 2026</small></header>
+      <h1>The firefly chime</h1>
+      <p>
+        See how a game sprite travels from its editable timing sheet to a downloadable loop. This Cangchaofang sample
+        runs locally with no model calls.
+      </p>
+      <nav>
+        <a download href="media/desktop-chime.gif">Download GIF</a
+        ><a download href="media/desktop-recipe.zip">Recipe ZIP</a
+        ><a download href="../../starter/godot.zip">Godot 4.3 project</a>
+      </nav>
+      <section>
+        <figure>
+          <figcaption>Source · 64 × 64</figcaption>
+          <canvas width="64" height="64" aria-label="Chime replayed from the original frame sheet"></canvas>
+        </figure>
+        <figure>
+          <figcaption>Export · 64 × 64</figcaption>
+          <img id="loop" alt="Exported transparent chime animation" data-gif="media/desktop-chime.gif" /><canvas
+            id="still"
+            width="64"
+            height="64"
+            aria-label="First frame"
+            hidden
+          ></canvas>
+        </figure>
+      </section>
+      <p>
+        <button id="motion" type="button">Stop animation</button> &nbsp; <small>48 frames · 2.4 s · 1× speed</small>
+      </p>
+      <p>
+        <strong>0 visible pixel mismatches</strong> across 196,608 pixel positions in one approved export. GIF timing
+        uses 10 ms units. The largest frame difference is 5 ms. Both loops retain their original duration. Browser
+        playback clocks can drift apart.
+      </p>
+      <article>
+        <h2>From a brief to a playable room</h2>
+        <p>
+          Describe an object and its motion. For example, ask for a glass chime with a swinging pendant. Inspect the
+          result at game scale. Ask to change the pendant while preserving the frame. Compare the candidate and adopt it
+          before placing the approved version. Generation and edits require an Agent.
+        </p>
+        <img
+          loading="lazy"
+          alt="PixelForge starter scene with an interactive apothecary"
+          src="media/desktop-scene.png"
+        />
+        <p>
+          <b>Try the included scene.</b> Walk up to the shop and ring its bell. Press Space to cast. Open the chime,
+          inspect its frames and save the recipe. Extract the separate Godot ZIP, open project.godot and press F5.
+        </p>
+        <img loading="lazy" alt="Casting in the Godot desktop build" src="media/godot.png" />
+        <p>
+          Captured steps from the Web demo and Godot desktop run. The illustration above uses an existing approved
+          revision. The prompt is an example for your own run.
+        </p>
+      </article>
+      <article>
+        <h2>Where the models struggled</h2>
+        <p>
+          On 17 December 2026 independent vision model sessions identified unnamed pairs, then compared them against the
+          brief. A third session resolved conflicting preferences. The fixed runs used Codex ACP, Pixelbolt 0.23.0 and
+          Aseprite 1.3.18.6-dev. Figures include production calls and summed production time. Review calls are separate.
+          Subscription prices per asset are unknown.
+        </p>
+        <p>
+          <b>Still objects</b> · 5 wins, 2 draws, 1 loss. 8/8 usable. 12 calls, 959.298 s. The Pixelbolt S3 silhouette
+          regressed despite passing the usability threshold.
+        </p>
+        <p>
+          <b>Motion</b> · 7 wins, 4 draws, 1 loss. 10/12 usable. 19 calls, 1,027.920 s. Two A3 variants failed motion
+          usability even though both files played.
+        </p>
+        <p>
+          These are historical pairs. No preference score has been assigned to the chime or to the current release
+          build. <a href="capabilities.md">Read the scope and evidence</a>.
+        </p>
+      </article>
+      <footer>
+        <small
+          >Starter sample under <a href="../../LICENSE">MIT</a> · <a href="../../README.zh-CN.md">简体中文</a> ·
+          <a href="../../README.md">English</a></small
+        >
+      </footer>
+    </main>
+    <script src="media/clock.js"></script>
+    <script src="player.js"></script>
+  </body>
+</html>
