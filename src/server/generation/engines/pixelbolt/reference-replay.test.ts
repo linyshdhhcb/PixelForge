@@ -9,7 +9,7 @@ import { renderAgentAnimation } from "../animation/agent-animation";
 import { createArtDraftReview, renderArt } from "./pixelbolt-art";
 import { describeVisibleStrokes } from "./stroke-visibility";
 
-const archive = new URL("../../../../../resources/pixelbolt-art/comparison/2026-12-08/", import.meta.url);
+const archive = new URL("../../../../../tests/fixtures/pixelbolt/", import.meta.url);
 function read(caseId: string, name: string) { return readFileSync(new URL(caseId + "/" + name, archive)); }
 function specimen(caseId: string) {
   return { spec: JSON.parse(read(caseId, "result.json").toString()).spec as AssetSpec,

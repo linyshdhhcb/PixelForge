@@ -20,7 +20,7 @@ const { spec } = await Bun.file(path.join(source, "result.json")).json();
 const original = await Bun.file(path.join(source, "recipe.json")).json();
 const seed = ArtRecipe.parse(original.drawing);
 const choice = routeEngine(spec);
-assert(choice?.version.endsWith("+agent-art.3") && seed.ops.length <= 24, "Expected a standalone still with at most 24 operations");
+assert(choice && choice.version.endsWith("+agent-art.3") && seed.ops.length <= 24, "Expected a standalone still with at most 24 operations");
 const originalPng = Buffer.from(renderArt(original, spec).png);
 assert(originalPng.equals(Buffer.from(await Bun.file(path.join(source, "asset.png")).arrayBuffer())), "Baseline mismatch");
 const baseline = createHash("sha256").update(originalPng).digest("hex");

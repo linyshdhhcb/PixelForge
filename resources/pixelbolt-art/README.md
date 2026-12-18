@@ -14,17 +14,6 @@ PixelForge 在提交生成任务时确定是否启用这套参考。项目根目
 
 绘图错误使用从零开始的工具字段路径，例如 `ops.1.h` 是第 2 条指令的高度。新版本可在首个草稿因几何错误被退回后，基于已解析的指令用 `replacements` 局部修正。开关关闭时保留原有生成与验收路径，逐笔错误定位共用。在途任务继续使用提交时固定的参考版本与缓存。
 
-## r1 与 r2 的成品对照
-
-用浏览器打开仓库里的[匿名对照页](comparison/2026-12-08-blind-r2/review/index.html)，可以并排看三只按原速拍翅的山雀和两张石龛。看完再打开[编号和盲评记录](comparison/2026-12-08-blind-r2/feedback.md)。查看成品和重放配方都无需模型余额。
-
-| 轮次 | 做法 | 结果 |
-| --- | --- | --- |
-| [首轮与补跑](comparison/2026-12-08/README.md) | 四项需求各跑一次开关对照，再对三个缺项各补一次 | 首轮关闭组成功 2/4，旧版参考组成功 3/4。关闭组石龛补跑后仍缺成品。 |
-| [新版盲评](comparison/2026-12-08-blind-r2/feedback.md) | 沿用 `deepseek-flash` 和相同的 32×32 规格，开新版参考生成山雀和石龛各一次，复用上轮成品作对照 | 两次均交出成品。评审对山雀的排序为新版、旧版、关闭参考。新版与旧版石龛都未获认可。 |
-
-山雀的翼展检查能发现翅膀贴身的问题，评审仍把旧版山雀排在翼展更大的关闭组之前。判断动作是否清楚、造型是否好看，需要结合实际播放效果。石龛这次成功生成一张，稳定性仍需更多独立样本验证。
-
 ## 离线复验
 
 对照实验失败时，先打开该组的 `result.json`。`stage` 标明失败发生在准备配方、最终渲染还是保存文件。正式任务通过同一 trace 下的 `model.session` 和 `model.submission_rejected` 事件查看。
@@ -45,12 +34,12 @@ bun test src/agent/pixelbolt-references.test.ts src/server/generation/engines/pi
 
 ## 重新调用模型做对照
 
-[对照输入和生成脚本](comparison/run.ts) 使用与 Worker 相同的 prepare 和 generate 方法。每次运行使用一个固定规格、一个开关值，直接调用已配置的 DeepSeek API，会消耗账户余额。在项目根目录先建立一个新的实验输出目录，然后运行以下命令。两个命令使用同一模型、同一规格，分别保存产物、绘图指令、耗时或失败结果。已存在的实验目录会触发错误，便于保留原始样本。
+[对照输入和生成脚本](../../tests/benchmarks/pixelbolt/run.ts) 使用与 Worker 相同的 prepare 和 generate 方法。每次运行使用一个固定规格、一个开关值，直接调用已配置的 DeepSeek API，会消耗账户余额。在项目根目录先建立一个新的实验输出目录，然后运行以下命令。两个命令使用同一模型、同一规格，分别保存产物、绘图指令、耗时或失败结果。已存在的实验目录会触发错误，便于保留原始样本。
 
 ```powershell
-New-Item -ItemType Directory resources/pixelbolt-art/comparison/my-run
-bun resources/pixelbolt-art/comparison/run.ts lantern false resources/pixelbolt-art/comparison/my-run
-bun resources/pixelbolt-art/comparison/run.ts lantern true  resources/pixelbolt-art/comparison/my-run
+New-Item -ItemType Directory artifacts/qa/asset-quality/my-run
+bun tests/benchmarks/pixelbolt/run.ts lantern false artifacts/qa/asset-quality/my-run
+bun tests/benchmarks/pixelbolt/run.ts lantern true  artifacts/qa/asset-quality/my-run
 ```
 
 可选规格为 `lantern`、`shrine`、`bird`、`ripple`。实验读取项目环境变量中的 Chat 连接配置。Web 中保存的模型配置仍由正式任务正常读取。
