@@ -6,6 +6,7 @@ import type { ExecutionTiming } from "../../../../src/contracts/execution-timing
 import { copy } from "../../../shared/copy/prop-copy";
 import { pixelEngineName } from "../../projects/pixel-engine-select";
 import { studioCopy } from "../../../shared/copy/studio-copy";
+import { ReviewNote } from "../review-note";
 import { RunPicker } from "./run-picker";
 import { ProjectRecovery } from "./project-recovery";
 import type { Job, RunSummary } from "./run-types";
@@ -195,7 +196,8 @@ export function Production() {
                       item.slot.engine ? pixelEngineName(item.slot.engine.id)
                         : item.slot.requestedPixelEngine && pixelEngineName(item.slot.requestedPixelEngine),
                       item.artifact?.preview?.kind === "animation" && t(`${item.artifact.preview.frames.length} 帧`, `${item.artifact.preview.frames.length} frames`),
-                    ].filter(Boolean).join(" · ")}</p></div>
+                    ].filter(Boolean).join(" · ")}</p>
+                    <ReviewNote artifact={item.artifact} /></div>
                   {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
                   {!item.artifact && item.slot.blockedBy.length > 0 && <small>{item.slot.blockedBy.map(code => copy[locale].blockers[code]).join(" · ")}</small>}
                   <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}

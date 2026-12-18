@@ -34,10 +34,45 @@ const reasons: Record<CorrectionReason, [string, string]> = {
   structure: ["配方结构", "recipe structure"],
 };
 
+const reviewReasons: Record<string,[string,string]> = {
+  no_reviewer: ["未配置可用的看图模型", "No visual reviewer configured"],
+  no_change: ["无需修改", "No change needed"],
+  quota: ["评审额度已用完", "Review budget exhausted"],
+  timeout: ["评审超时，未重复发送", "Review timed out, no duplicate request"],
+  unconfirmed: ["评审结果待核实", "Review outcome unknown"],
+  invalid_patch: ["评审内容未通过校验", "Review failed validation"],
+  no_gain: ["没有足够的改善证据", "Insufficient evidence of improvement"],
+  protected: ["未通过保护区或效果校验", "Protection or quality check failed"],
+  replaced: ["已采用局部修订", "Local edit adopted"],
+  interrupted: ["评审中断，已恢复原稿", "Review interrupted, original recovered"],
+  trial_failed: ["试绘未通过质检", "Trial failed validation"],
+};
+const defects: Record<string,[string,string]> = {
+  lost_reflection: ["材质反光", "Highlights"], obstruction: ["轮廓遮挡", "Occlusion"],
+  small_motion: ["动作幅度", "Motion range"], loop_jump: ["循环接缝", "Loop seam"],
+  uneven_timing: ["节奏", "Pacing"], other: ["局部细节", "Detail"],
+};
+export function reviewLabel(info: { status: string; reason: string; elapsedMs: number; defect?: string; frame?: number; endFrame?: number },
+    t: (zh: string, en: string) => string) {
+  const text = info.status === "applied" ? t("看图评审通过", "Visual review passed") :
+    info.status === "kept" ? t("看图后保留原稿", "Visual review kept original") : t("仅完成技术质检", "Technical checks only");
+  const reason = Object.hasOwn(reviewReasons, info.reason) ? t(...reviewReasons[info.reason]) : "";
+  const defect = info.defect && Object.hasOwn(defects, info.defect) ? t(...defects[info.defect]) : "";
+  const scope = info.frame && info.endFrame && info.endFrame > 1 ?
+    t(`第 ${info.frame} 至 ${info.endFrame} 帧`, `Frames ${info.frame} to ${info.endFrame}`) : "";
+  const time = info.elapsedMs > 0 ? Math.ceil(info.elapsedMs / 100) / 10 : 0;
+  return [text, reason, defect, scope, time ? t(`${time} 秒`, `${time}s`) : ""].filter(Boolean).join(" · ");
+}
+
 export function activityLabel(event: Activity, t: (zh: string, en: string) => string) {
   const entry = eventCopy[event.kind];
   if (!entry?.label) return t("生产进度已更新", "Production progress updated");
   const label = t(...entry.label);
+  const detail = event.details as { reviewReason?: string; elapsedMs?: number } | null;
+  if (detail?.reviewReason && ["slot.review_kept", "slot.review_unavailable", "slot.refined"].includes(event.kind)) {
+    return reviewLabel({ ...detail, status: event.kind === "slot.refined" ? "applied" : event.kind === "slot.review_kept" ? "kept" : "unavailable",
+      reason: detail.reviewReason, elapsedMs: detail.elapsedMs ?? 0 }, t);
+  }
   if (event.kind !== "slot.correcting" && event.kind !== "slot.corrected") return label;
   const details = event.details as { round?: number; reason?: CorrectionReason } | null;
   if (!details?.round || !Number.isSafeInteger(details.round) || details.round < 1) return label;

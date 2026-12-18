@@ -23,7 +23,11 @@ test("工作台先显示模型片段，收到后续片段后原位补全并可�
       planId, jobId: runId, slotId: null, text: complete ? "我正在绘制灯笼，并检查轮廓。" : "我正在绘制灯笼",
     }] }) + "\n\n",
   }));
-  await page.goto(path + "/agent?runId=" + runId);
+  // Distinguish cold navigation/hydration from the time to render an actual reply.
+  const firstReply = page.waitForResponse(response =>
+    new URL(response.url()).pathname.endsWith("/generation/workspace-reply-stream") && response.ok(),
+  );
+  await Promise.all([page.goto(path + "/agent?runId=" + runId), firstReply]);
   await expect(page.getByText("我正在绘制灯笼", { exact: true })).toBeVisible();
   await expect(page.getByText("正在回复…")).toBeVisible();
   complete = true;

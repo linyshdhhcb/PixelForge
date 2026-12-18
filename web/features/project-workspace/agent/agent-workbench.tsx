@@ -1,8 +1,10 @@
 "use client";
 
+import {useEditThread,VersionPreview,layered,type Thread} from "./edit-thread";
+import {RevisionSetView,useRevisionSet} from "./revision-set";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { AssetPreview } from "../../../shared/assets/asset-preview";
 import { useAutomaticCreation } from "../../projects/automatic-creation";
 import { useProjectPlanning } from "../../projects/project-planning";
@@ -16,9 +18,11 @@ import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "../project-shell";
 import { CreationStage } from "../creation/creation-stage";
 import { WorkbenchReplies } from "./workbench-replies";
+import { ReviewNote } from "../review-note";
 import { activityLabel, eventCopy, matches, type Activity } from "./activity";
 import type { EditPlan, Variant } from "../types";
 import { Empty, errorCode, FrameStrip, Notice, profileIcon, profileLabel, projectProgress, scopeQuery, State, Thumb } from "../workspace-ui";
+import { CharacterViews } from "./character-views";
 import { preferredPreview } from "../review/preview-selection";
 
 function title(item: Variant) {
@@ -33,8 +37,18 @@ function ActivityStep({ icon, children, tone }: { icon: string; children: ReactN
 }
 
 export function AgentWorkbench() {
-  const { projectId, summary, offline, t, locale } = useProjectWorkspace();
+  const { projectId, summary, offline, t, locale,base } = useProjectWorkspace();
+  const sets=useRevisionSet(base);
   const search = useSearchParams();
+  const router = useRouter();
+  const [leaving, startNavigation] = useTransition();
+  // A selection uses replaceState. Do not let it supersede an in-flight route change.
+  function destination(href: string) {
+    return { href, onNavigate(event: { preventDefault(): void }) {
+      event.preventDefault();
+      startNavigation(() => router.push(href));
+    } };
+  }
   const selected = search.get("slotId");
   const selectedAsset = search.get("assetId");
   function setSelected(id: string | undefined) {
@@ -73,6 +87,8 @@ export function AgentWorkbench() {
   const focused = targetKey ? preferredPreview(visible.filter(item => item.slot.spec.key === targetKey)) : undefined;
   const preview = visible.find(item => item.id === selected) ??
     (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined) ?? focused ?? latest ?? preferredPreview(visible);
+  const thread=useEditThread(preview);
+  const ambiguous=visible.filter(item=>item.artifact).length>1&&!selected&&!selectedAsset&&!focused;
   const pageCount = Math.max(1, Math.ceil(visible.length / 12));
   const listPage = Math.floor(Math.max(0, visible.findIndex(item => item.id === preview?.id)) / 12);
   const chosen = target && variants.find(item => item.id === target.id && item.artifact?.revisionId === target.artifact?.revisionId);
@@ -104,6 +120,7 @@ export function AgentWorkbench() {
 
   function choose(item: Variant) {
     if (item.id === preview?.id && previewRef.current) {
+      if(ambiguous)setSelected(item.id);
       previewRef.current.focus({ preventScroll: true });
       previewRef.current.scrollIntoView({ block: "start" });
       return;
@@ -121,7 +138,8 @@ export function AgentWorkbench() {
     review.set("assetId", preview.artifact.assetId);
   }
 
-  return <div className="cr-grid cr-work">
+  if(sets.open&&sets.available)return <RevisionSetView panel={sets}/>;
+  return <div className="cr-grid cr-work" aria-busy={leaving} inert={leaving}>
     <section className="cr-canvas">
       <header className="aw-header">
         <div className="aw-heading"><Icon name="sparkles" /><h1 id="aw-title">{t("Agent 工作台", "Agent Workbench")}</h1></div>
@@ -133,8 +151,9 @@ export function AgentWorkbench() {
           <h2 id="aw-preview-title">{preview ? title(preview) : summary?.project.name ?? t("素材预览", "Asset preview")}</h2>
           {preview && <State value={preview.status} />}
         </header>
+        {preview?.slot.spec.character && <CharacterViews variants={visible} current={preview} choose={item=>{setTarget(null);setSelected(item.id)}}/>}
         {preview?.artifact
-          ? <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={() => setTarget(preview)} />
+          ? layered(preview) ? <VersionPreview item={preview} thread={thread}/> : <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={() => setTarget(preview)} />
           : <CreationStage live={summary?.running} label={!summary ? t("正在读取项目…", "Loading project…")
             : interrupted ? t("任务中断，等待处理", "Interrupted · action needed")
             : summary.running ? progressLabel ?? (producing ? t(`正在生成 ${title(producing)}`, `Generating ${title(producing)}`) : t("正在生产…", "In production…"))
@@ -142,19 +161,20 @@ export function AgentWorkbench() {
               ? t(`已生成 ${inventory.generated} / ${inventory.expected} 项，等待下一组`, `${inventory.generated} / ${inventory.expected} generated · waiting for the next group`)
             : !plan ? t("写下你想制作的素材", "Describe what you want to create")
             : t("尚未生成此素材", "No output for this variant yet")} />}
+        <ReviewNote artifact={preview?.artifact} />
         <div className="cr-links">
           {interrupted && <Link className="cr-recover" href={projectLink(projectId, "production", scopeQuery(summary))}>
             <Icon name="alert" />{t("排查并恢复生产", "Inspect and resume")}</Link>}
           {!interrupted && !summary?.running && !preview?.artifact && plan && <Link href={projectLink(projectId, "scope", scoped)}>
             <Icon name="layers" />{t("检查生成方案", "Check generation plan")}</Link>}
-          {!!summary?.totals.generated && <Link href={projectLink(projectId, "review", review)}>
-            <Icon name="shield" />{t("验收已生成素材", "Review generated assets")}</Link>}
-          {!!summary?.totals.passed && <Link href={projectLink(projectId, "delivery", scopeQuery(summary))}>
+          {!!summary?.totals.generated && <Link {...destination(projectLink(projectId, "review", review))}>
+            <Icon name="shield" />{preview?.slot.spec.character && preview.artifact ? t("修订当前变体", "Revise this variant") : t("验收已生成素材", "Review generated assets")}</Link>}
+          {!!summary?.totals.passed && <Link {...destination(projectLink(projectId, "delivery", scopeQuery(summary)))}>
             <Icon name="package" />{t("批量交付", "Deliver as a package")}</Link>}
         </div>
       </section>
       <div className="aw-conversation">
-        <WorkbenchComposer target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
+        <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
           clearTarget={() => setTarget(null)} />
         <div className="aw-feed">
           <ol className="aw-steps">
@@ -278,20 +298,24 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
   </>;
 }
 
-function WorkbenchComposer({ target, preview, clearTarget }: { preview?: Variant; target: Variant | null; clearTarget: () => void }) {
-  const { base, projectId, summary, t, locale } = useProjectWorkspace();
+function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguous }: { sets:ReturnType<typeof useRevisionSet>;thread:Thread;ambiguous:boolean; preview?: Variant; target: Variant | null; clearTarget: () => void }) {
+  const { base, projectId, summary, t, locale,refresh } = useProjectWorkspace();
+  const [styleMode,setStyleMode]=useState(false);
+  const [published,setPublished]=useState<number>();
+  const rule=styleMode&&!target;
   const field = useRef<HTMLTextAreaElement>(null);
   const create = useAutomaticCreation(projectId);
   const [adding, setAdding] = useState(false);
-  const current = !target && !adding ? preview : undefined;
+  const current = !target && !adding && !rule ? preview : undefined;
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [edit, setEdit] = useState<{ draft: EditPlan; assetId: string; slotId: string }>();
   const planning = useProjectPlanning(projectId);
-  const waiting = planning?.state === "pending" || busy;
-  const draftKey = `pixelforge:agent-workbench:${projectId}`;
-  const canSend = !!summary && !waiting && (!!target || !summary.running);
+  const local=layered(current);
+  const waiting = planning?.state === "pending" || busy || (local&&(thread.loading||thread.working||thread.stale||!thread.data?.enabled||!thread.selected?.editable));
+  const draftKey = "pixelforge:agent-workbench:"+projectId+(rule?":guide":target?":palette:"+target.artifact?.assetId:current?":"+current.artifact?.assetId:"");
+  const canSend = !!summary && !waiting && (rule || !!target || !summary.running);
   const scope = scopeQuery(summary);
   if (planning?.state === "completed") {
     scope.delete("runId");
@@ -319,7 +343,22 @@ function WorkbenchComposer({ target, preview, clearTarget }: { preview?: Variant
     setProblem("");
     setEdit(undefined);
     setBusy(true);
+    setPublished(undefined);
     try {
+      if(rule){
+        const {style}=await post<{style:{number:number}}>(base+"/style/references",{
+          expected:summary.project.activeStyleRevisionId,source:{type:"rules"},instruction,
+        });
+        setPublished(style.number);
+        write("");refresh();setBusy(false);
+        return;
+      }
+      if(local){
+        if(ambiguous)return;
+        await thread.submit(instruction);
+        write("");setBusy(false);
+        return;
+      }
       if (!target?.artifact) {
         await create({ prompt: instruction, locale, ...(current && {
           previousPlanId: current.planId, targetKey: current.slot.spec.key,
@@ -335,6 +374,7 @@ function WorkbenchComposer({ target, preview, clearTarget }: { preview?: Variant
       setBusy(false);
     } catch (error) {
       setProblem(errorCode(error));
+      if(local)thread.retry();
       setBusy(false);
     }
   }
@@ -348,13 +388,18 @@ function WorkbenchComposer({ target, preview, clearTarget }: { preview?: Variant
   return <form className="aw-composer" onSubmit={submit} aria-busy={waiting}>
     {target && <div className="aw-compose-target"><span>{t("仅修改配色", "Recolor only")} · {title(target)}</span>
       <button type="button" className="outline" onClick={clearTarget}>{t("退出调色", "Exit recoloring")}</button></div>}
-    {!target && preview && <div className="aw-compose-target">
-      <span>{current ? t("修改", "Edit") + " · " + current.slot.spec.name : t("新增素材", "Add assets")}</span>
-      <button type="button" className="outline" disabled={waiting} onClick={() => {
+    {!target && summary && <div className="aw-compose-target">
+      {sets.available&&<button type="button" className="outline" disabled={busy} onClick={()=>sets.setOpen(true)}><Icon name="layers"/>{t("整套修改","Edit set")}</button>}
+      <span>{rule?t("仅追加项目风格，下次规划生效","Project style for future plans only"):local&&ambiguous?t("请先在产物中选择要修改的素材","Choose an output to edit first"):current ? t("修改", "Edit") + " · " + current.slot.spec.name+(local&&thread.selected?" · V"+thread.selected.number:"") : t("新增素材", "Add assets")}</span>
+      {preview&&!rule&&<button type="button" className="outline" disabled={busy} onClick={() => {
         setAdding(value => !value);
         field.current?.focus();
-      }}>{current ? t("新增素材", "Add assets") : t("修改当前素材", "Edit current asset")}</button>
+      }}>{current ? t("新增素材", "Add assets") : t("修改当前素材", "Edit current asset")}</button>}
+      <button type="button" className="outline" aria-pressed={rule} disabled={busy} onClick={()=>{
+        setStyleMode(!rule);setPublished(undefined);setProblem("");field.current?.focus();
+      }}><Icon name="palette"/>{rule?t("退出风格","Exit style"):t("追加风格","Add style rule")}</button>
     </div>}
+    {rule&&published&&<p role="status">{t("风格已保存","Style saved")} · v{published}</p>}
     {problem && <Notice code={problem} />}
     {planning?.state === "failed" && <p role="alert">{t("规划未完成。可恢复提示词后重试。", "Planning failed. Restore the prompt to retry.")}
       <button className="outline" type="button" onClick={() => write(planning.brief.prompt)}>{t("恢复提示词", "Restore prompt")}</button></p>}
@@ -366,10 +411,10 @@ function WorkbenchComposer({ target, preview, clearTarget }: { preview?: Variant
     </Link>}
     <div className="aw-compose-field">
       <Icon name="sparkles" />
-      <textarea ref={field} name="instruction" rows={2} autoComplete="off" value={draft} disabled={!summary || busy} maxLength={target ? 1000 : undefined}
+      <textarea ref={field} name="instruction" rows={2} autoComplete="off" value={draft} disabled={!summary || busy} maxLength={rule?400:target || local ? 1000 : undefined}
         aria-label={t("工作台提示词", "Workbench prompt")}
-        placeholder={target ? t("描述想替换的颜色…", "Describe the colors to replace…")
-          : current ? t("描述这个素材需要如何修改…", "Describe how this asset should change…")
+        placeholder={rule?t("例如，所有金属边缘保留一道窄高光…","For example, use a thin highlight on metal edges…"):target ? t("描述想替换的颜色…", "Describe the colors to replace…")
+          : local ? t("描述要修改的部件、动作或发光时机…","Describe a layer, motion or timing change…") : current ? t("描述这个素材需要如何修改…", "Describe how this asset should change…")
           : t("补充素材需求…", "Describe additional assets…")}
         onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
@@ -379,11 +424,11 @@ function WorkbenchComposer({ target, preview, clearTarget }: { preview?: Variant
           }
         }}
         onChange={event => write(event.target.value)} />
-      <button type="submit" className="aw-send" disabled={!canSend || draft.trim().length < (target ? 3 : 1)}>
-        {waiting ? t("发送中…", "Sending…") : t("发送", "Send")}<Icon name="arrow" />
+      <button type="submit" className="aw-send" disabled={!canSend || (local&&ambiguous) || draft.trim().length < (target || local ? 3 : 1)}>
+        {waiting ? t("发送中…", "Sending…") : rule?t("保存规则","Save rule"):t("发送", "Send")}<Icon name="arrow" />
       </button>
     </div>
-    {summary?.running && !target && <p className="aw-compose-hint">
+    {summary?.running && !target && !rule && <p className="aw-compose-hint">
       {t("可先编辑草稿，当前批次结束后即可发送。", "Write a draft now and send it when the current batch finishes.")}
     </p>}
   </form>;

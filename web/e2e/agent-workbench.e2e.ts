@@ -123,3 +123,114 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await expect(page.getByRole("link", { name: "查看修订结果" })).toHaveAttribute("href", /\/review\?.*editId=edit_closed/);
   expect(writes).toBe(1);
 });
+
+test("视觉评审超时后，生产与 Agent 工作台均显示该修订的回退原因", async ({ page }, testInfo) => {
+  await mockStudioApi(page);
+  const project = { ...recentProject, id: createdProjectId };
+  const base = "/api/v1/projects/" + project.id;
+  const path = "/studio/projects/" + project.id;
+  const runId = "job_browserchest";
+  const planId = "plan_browserchest";
+  const publishedFile = "file_closed";
+  const stat = { planned: 2, generated: 1, passed: 1, pending: 0, failed: 0 };
+  const artifact = { assetId: "ast_closed", revisionId: "rev_closed", fileId: publishedFile, sha256: "a".repeat(64),
+    bytes: 341, width: 16, height: 16, title: "铜边宝箱 · 关闭状态",
+    visualReview: { status: "unavailable" as const, reason: "timeout", elapsedMs: 141000 } };
+  const published = true;
+  const correction = 2;
+  const corrections = ["slot.correcting", "slot.corrected"].map((kind, index) => ({
+    jobId: runId, seq: index + 2, kind, slotId: "chest:closed", createdAt: "2026-01-01T12:00:01Z",
+    details: { round: 1, reason: "loop", raw: "DO_NOT_DISPLAY_MODEL_PAYLOAD" },
+  }));
+  const update = () => fixtureSummary(project, {
+    latest: { planId, plan, model: null, prompt: plan.intent.summary },
+    plan: { planId, plan, locale: "zh-CN" },
+    jobs: [{ id: runId, ordinal: 0, state: "running", stage: "submit", error: null }],
+    variants: plan.slots.map((slot, index) => ({ id: "prop/" + slot.id, planId, slot, runId, automatic: false,
+      status: published && index === 0 ? "passed" : "running",
+      artifact: published && index === 0 ? artifact : null,
+      originalRevisionId: published && index === 0 ? artifact.revisionId : null, hasCandidate: false, error: null,
+    })),
+    groups: [{ id: plan.slots[0]!.spec.profile, ...stat, generated: Number(published), passed: Number(published),
+      fileIds: published ? [publishedFile] : [] }],
+    events: [...(published ? [{ jobId: runId, seq: 4, kind: "slot.published",
+      slotId: "chest:closed", createdAt: "2026-01-01T12:00:03Z" }] : []),
+      ...corrections.slice(0, correction).reverse(),
+      { seq: 1, kind: "slot.started",
+      slotId: "chest:closed", createdAt: "2026-01-01T12:00:00Z" }],
+    totals: published ? stat : { ...stat, generated: 0, passed: 0 },
+    running: true, next: "production",
+  });
+
+  await page.route("**" + base + "/generation/workspace-summary**", route => route.fulfill({ json: update() }));
+  await page.route("**" + base + "/media/" + publishedFile + "/download?**", route => route.fulfill({
+    contentType: "image/png", body: Buffer.from(encode({ width: 16, height: 16, channels: 3, data: new Uint8Array(768) })),
+  }));
+  await page.route("**" + base + "/generation/workspace-activity**", async route => {
+    await route.fulfill({ contentType: "text/event-stream", body: "retry: 250\ndata: " + JSON.stringify(update()) + "\n\n" });
+  });
+  const outcome = "仅完成技术质检 · 评审超时，未重复发送 · 141 秒";
+  await page.goto(path + "/agent?runId=" + runId);
+  await expect(page.locator(".pw-review-note")).toHaveText(outcome);
+  await page.locator(".pw-review-note").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("agent-review.png"), scale: "css" });
+  await page.goto(path + "/production?runId=" + runId);
+  const result = page.locator(".pw-review-note").filter({ hasText: outcome }).first();
+  await expect(result).toBeAttached();
+  const group = result.locator("xpath=ancestor::details[1]");
+  if (await group.count() && !(await result.isVisible())) await group.locator("summary").first().click();
+  await expect(result).toBeVisible();
+  await result.scrollIntoViewIfNeeded();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("production-review.png"), scale: "css" });
+});
+
+test("连续修订按资产隔离草稿，锁定部件只提交给选中候选，撤销重做不重发", async ({page})=>{
+  await mockStudioApi(page);
+  const project={...recentProject,id:createdProjectId};
+  const base="/api/v1/projects/"+project.id,planId="plan_browserchest",runId="job_browserchest";
+  const slots=plan.slots.map(slot=>({...slot,engine:{...slot.engine!,stillArt:{version:"still-art/5" as const,lightFrom:"NW" as const,baseVersion:"test",styleDigest:plan.styleDigest,references:[]}}}));
+  const stats={planned:slots.length,generated:slots.length,passed:slots.length,pending:0,failed:0};
+  const variants=slots.map((slot,i)=>({id:"prop/"+slot.id,planId,slot,runId,automatic:false,status:"passed",
+    artifact:{assetId:"ast_"+i,revisionId:"rev_"+i,fileId:"file_"+i,sha256:"a".repeat(64),bytes:300,width:16,height:16,title:slot.spec.name},
+    originalRevisionId:"rev_"+i,hasCandidate:false,error:null}));
+  const summary=fixtureSummary(project,{plan:{planId,plan:{...plan,slots},locale:"zh-CN"},variants,
+    groups:[{id:"prop",...stats,fileIds:variants.map(v=>v.artifact.fileId)}],totals:stats,running:false});
+  let writes=0;
+  await page.route("**"+base+"/generation/workspace-activity**",route=>route.fulfill({contentType:"text/event-stream",body:"retry: 5000\ndata: "+JSON.stringify(summary)+"\n\n"}));
+  await page.route("**"+base+"/generation/workspace-summary**",route=>route.fulfill({json:summary}));
+  await page.route("**"+base+"/media/**",route=>route.fulfill({contentType:"image/png",body:Buffer.from(encode({width:16,height:16,channels:3,data:new Uint8Array(768)}))}));
+  await page.route("**"+base+"/assets/*/edit-history",route=>{
+    const id=route.request().url().includes("ast_0")?"0":"1";
+    const original={id:"rev_"+id,number:1,parentId:null,active:true,parts:["frame","pane"],locked:[],editable:true,status:"approved",files:[{fileKey:"prop",id:"file_"+id}]};
+    const done=writes>0&&id==="0";
+    return route.fulfill({json:{enabled:true,activeId:original.id,revisions:[original,...(done?[{...original,id:"rev_next",number:2,parentId:original.id,baseId:original.id,active:false,locked:["frame"],status:"candidate",files:[{fileKey:"prop",id:"file_new"}]}]:[])],
+      jobs:done?[{id:"edit_next",state:"succeeded",candidateId:"rev_next"}]:[]}});
+  });
+  await page.route("**"+base+"/assets/ast_0/revision-plans",async route=>{
+    expect(route.request().postDataJSON()).toMatchObject({sourceRevisionId:"rev_0",autoGenerate:true,edit:{lockedParts:["frame"],expectedActiveRevisionId:"rev_0"}});
+    writes++;
+    await route.fulfill({json:{id:"edit_next"}});
+  });
+  const url="/studio/projects/"+project.id+"/agent?runId="+runId+"&assetId=ast_";
+  await page.goto(url+"0");
+  const field=page.getByRole("textbox",{name:"工作台提示词"});
+  await page.locator(".aw-version-picture").waitFor();
+  await field.fill("只修改玻璃颜色");
+  await page.goto(url+"1");
+  await page.locator(".aw-version-picture").waitFor();
+  await expect(field).toHaveValue("");
+  await page.goto(url+"0");
+  await expect(field).toHaveValue("只修改玻璃颜色");
+  await page.locator(".aw-version-lock summary").click();
+  await page.getByRole("checkbox",{name:"frame"}).check();
+  await field.press("Enter");
+  const candidate=page.locator('.aw-version[data-revision="rev_next"]');
+  await expect(candidate).toBeVisible();
+  await expect(candidate.locator('[data-format="png"]')).toHaveAttribute("href",/candidate=rev_next/);
+  await page.getByRole("button",{name:"撤销本轮"}).click();
+  await expect(candidate).toHaveCount(0);
+  await page.getByRole("button",{name:"重做"}).click();
+  await expect(candidate).toBeVisible();
+  expect(writes).toBe(1);
+});

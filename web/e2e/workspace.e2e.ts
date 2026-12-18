@@ -530,7 +530,8 @@ test("质检可筛选真实响应中的问题，并确认只修复该变体", as
   await page.getByRole("button", { name: "预检范围" }).click();
   await page.getByRole("button", { name: "确认范围并生成" }).click();
   await page.getByRole("link", { name: "验收已生成素材" }).click();
-  await page.getByRole("button", { name: /铜边宝箱.*打开状态/ }).click();
+  await expect(page).toHaveURL(/\/review\?batchId=/);
+  await page.locator(".pw-review-list").getByRole("button", { name: /铜边宝箱.*打开状态/ }).click();
   const details = page.locator("#quality");
   await expect(details.getByText("瓦片接缝不连续")).toBeVisible();
   await details.getByRole("button", { name: "修复此变体" }).click();
