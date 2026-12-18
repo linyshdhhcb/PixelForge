@@ -21,7 +21,7 @@ node scripts/pixelforge.mjs setup
 
 [Download the recipe](docs/release/media/desktop-recipe.zip) · [Mobile view](docs/release/media/mobile-scene.png) · [Godot in action](docs/release/media/godot.png) · [Offline comparison](docs/release/index.html) (open locally)
 
-The fresh workspace contains **9 projects and 275 downloadable assets**, including 203 animated and 72 static items. The library folds 92 stages into 183 cards. The pack has 552 unique media objects. Two internal bindings are excluded from the asset count. Set `PIXELFORGE_STARTER_DATA=0` before the first setup to start empty. Upgrades leave existing workspaces intact.
+The fresh workspace contains **32 projects and 178 downloadable assets**, including 150 animated and 28 static items. The library folds 80 stages into 98 cards. The pack has 375 unique media objects including 15 editable source files. Two internal bindings are excluded from the asset count. Set `PIXELFORGE_STARTER_DATA=0` before the first setup to start empty. Upgrades leave existing workspaces intact.
 
 ## Create and revise
 

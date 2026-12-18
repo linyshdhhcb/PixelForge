@@ -14,7 +14,7 @@
 
 ## Starter and other art
 
-The [starter/2 manifest](starter/manifest.json) records the included demo under MIT. On 2026-12-18 the maintainer authorized distribution of the self-made Cangchaofang outputs, sanitized recipes and demo project under that license. The [demo captures](docs/release/media/) show the same sample. They exclude private sessions and input references. The older Qinglan Valley collection was already part of the repository starter. Retain its provenance for review. This grant does not cover user inputs, customer assets or third-party models. Earlier private evaluation images and the two recent flask comparison sets stay outside the candidate. No Aseprite or Godot executable is bundled. No right to redistribute other designers’ reference art is implied.
+The [starter/2 manifest](starter/manifest.json) records the included demo under MIT. On 2026-12-18 the maintainer authorized distribution of the self-made Cangchaofang outputs, sanitized recipes and demo project under that license. The [demo captures](docs/release/media/) show the same sample. They exclude private sessions and input references. The older Qinglan Valley collection was already part of the repository starter. Retain its provenance for review. This grant does not cover user inputs, customer assets or third-party models. The current selection includes the approved flask outputs. Private evaluation sessions, earlier drafts and comparison reports are excluded. No Aseprite or Godot executable is bundled. No right to redistribute other designers’ reference art is implied.
 
 ## Installed dependencies
 

@@ -29,7 +29,7 @@
 
 PixelForge 是面向游戏开发者和外部 Agent 的开源像素素材工作台。提交一句需求或整套素材清单，系统会规划变体、调度引擎、执行质检并登记可下载的修订。通过 Web、MCP、CLI 或 TypeScript SDK 都能使用这条生产链路，界面支持简体中文和英文。
 
-**开箱即有 9 个示例项目、275 项可下载素材，其中 203 项动态、72 项静态。** 示例覆盖角色、种田、炼丹、法术特效和灵植生长。资产库将同一技能的完整动画和各阶段归到一张卡片，默认显示 **183 张卡片**，详情仍可单独查看和下载各阶段。[查看资产库实录](#资产库实录)
+**开箱即有 32 个示例项目、178 项可下载素材，其中 150 项动态、28 项静态。** 示例覆盖角色、魔物、道具、法术特效、灵植生长和场景。资产库将同一技能的完整动画和各阶段归到一张卡片，默认显示 **98 张卡片**，详情仍可单独查看和下载各阶段。[查看资产库实录](#资产库实录)
 
 [![藏潮坊风铃，原速循环](docs/release/media/desktop-chime.gif)](docs/release/media/desktop-chime.gif) **无需模型密钥** · 仓库根目录运行 `node scripts/pixelforge.mjs setup`，然后进入[藏潮坊试玩](http://127.0.0.1:3001/starter)。[风铃配方](docs/release/media/desktop-recipe.zip) · [Godot 工程](starter/godot.zip)
 
@@ -120,7 +120,7 @@ node scripts/pixelforge.mjs setup
 
 ## 资产库实录
 
-![风铃原速动图](docs/release/media/desktop-chime.gif) 藏潮坊萤火风铃，64 × 64，48 帧，循环 2.4 秒。[打开离线对照页](docs/release/index.html)请在本地打开 HTML。183 张卡片包含归并展示的技能，另外有 92 项阶段素材，552 个不同的媒体对象。203 是动态素材数，包含阶段。
+![风铃原速动图](docs/release/media/desktop-chime.gif) 藏潮坊萤火风铃，64 × 64，48 帧，循环 2.4 秒。[打开离线对照页](docs/release/index.html)请在本地打开 HTML。98 张卡片包含归并展示的技能，另外有 80 项阶段素材，375 个不同的媒体对象（含 15 份可编辑源文件）。150 是动态素材数，包含阶段。
 
 首次生成需要配置模型或本地 Agent。对话局改、角色一致性、场景和新建 Godot 工程等为可选功能，参见[开关及实测范围](docs/release/capabilities.md)。示例试玩和下载不依赖这些开关。
 
@@ -216,7 +216,7 @@ bun run --cwd web playwright install chromium webkit
 bun run --cwd web test:e2e
 ```
 
-维护示例数据时，按[离线验收记录](docs/qa/asset-quality/11.md)准备已授权的输入，再运行 `bun scripts/export-starter.ts` 生成隔离候选。核验后成套更新[初始化清单与素材包](starter/manifest.json)及代码中的清单摘要。更多细节见 [模型与 Agent 配置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md) 和 [项目工作区执行计划](docs/specs/project-workspace/)。
+当前初始化包采用维护者选定的 32 个项目。批次 11 的导出脚本仅用于复现历史样例。替换数据时请同步更新[初始化清单与素材包](starter/manifest.json)和服务端清单摘要，并用空库核对首次导入和重复启动。更多细节见 [模型与 Agent 配置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md) 和 [项目工作区执行计划](docs/specs/project-workspace/)。
 
 ## 许可证
 
