@@ -1,0 +1,77 @@
+import { engineVersion, currentStillVersion } from "@/server/generation/engines/still-art/composition";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { directory, ensure, load, selectCases, units, type Run } from "../bench/base";
+import { approval, produce } from "../bench/produce";
+import { lockRun } from "../bench/resume";
+import { openBench, freeze } from "../bench/live";
+import { replay, report } from "../bench/report";
+import { collect } from "../bench/collect";
+import { candidateDirectory } from "./diagnostics";
+
+const [label, phase, set, confirm] = process.argv.slice(2);
+ensure(label && phase && set && ["core", "all"].includes(set), "choose_candidate_phase_and_set");
+const chosen = selectCases(set === "core" ? "S1" : "S1,S2,S3,S4");
+const list = units.filter((u) => chosen.includes(u.item));
+const base = directory("base-v1");
+const old = load<Run>(path.join(base, "run.json"));
+const baseline = replay(base, list);
+ensure(
+  baseline.every((r) => r.result?.technical),
+  "missing_baseline",
+);
+const dir = candidateDirectory(label);
+const release = lockRun(dir);
+try {
+  const fresh = !existsSync(path.join(dir, "run.json"));
+  ensure(!fresh || (phase === "freeze" && set === "core"), "start_with_core");
+  if (set === "all")
+    ensure(
+      replay(dir, list.slice(0, 2)).every((r) => r.result?.technical),
+      "finish_pilot",
+    );
+  const ctx = await openBench(dir, 12, fresh);
+  try {
+    for (const k of ["model", "adapterHash", "reviewer", "reviewModel", "native", "concurrency"])
+      ensure(ctx.run.environment[k] === old.environment[k], "configuration_changed");
+    if (phase === "freeze") {
+      ensure(process.env.PIXELFORGE_STRUCTURED_STILLS === "1", "enable_candidate");
+      for (const item of chosen) {
+        if (!ctx.run.frozen[item.id]) {
+          const prev = old.frozen[item.id]!;
+          ctx.run.frozen[item.id] = {
+            id: item.id,
+            promptHash: prev.promptHash,
+            intent: prev.intent,
+            status: "planned",
+            notes: [],
+            baseProject: await ctx.create("Comparison " + item.id, "auto"),
+          };
+          ctx.persist();
+        }
+        await freeze(ctx, item);
+      }
+    }
+    for (const { u, result } of baseline) {
+      const created = ctx.run.units[u.key]!;
+      ensure(
+        created.specHash === result!.specHash &&
+          created.styleHash === result!.styleHash &&
+          created.engines[0] === engineVersion(result!.engines[0]!, currentStillVersion) &&
+          created.fingerprint === result!.fingerprint,
+        "incomparable",
+      );
+    }
+    if (phase === "freeze") console.log("Verified identical input and frozen specs", approval(ctx.run, chosen));
+    else if (phase === "run") {
+      await produce(ctx, chosen, confirm);
+      for (const unit of list) await collect(ctx, unit);
+      report(dir, replay(dir, list), []);
+      console.log("sessions", ctx.used());
+    } else throw Error("unknown_phase");
+  } finally {
+    await ctx.close();
+  }
+} finally {
+  release();
+}

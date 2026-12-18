@@ -1,0 +1,148 @@
+import { test, expect } from "bun:test";
+import { mkdtemp, readFile, copyFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { loadConfig } from "@/server/config";
+import { openStudio } from "@/server/studio";
+import { migrate } from "@/server/db/migrate";
+import { readZip, encodeZip } from "@/lib/zip";
+import { stageStarterData, loadStarterData, STARTER_DIR } from "../../../scripts/starter-data";
+import { copyDraft, exportRecipe, importRecipe } from "@/server/starter/recipes";
+import { official } from "@/server/starter/official";
+import { canonicalDigest } from "@/domain/canonical-json";
+import { decode } from "fast-png";
+import { createProject } from "@/server/catalog/projects";
+
+async function workspace() {
+  const root = await mkdtemp(path.join(tmpdir(), "pf-starter-"));
+  const config = loadConfig({ PIXELFORGE_DATA_DIR: root, PIXELFORGE_LOG_DIR: path.join(root, "logs") });
+  return openStudio({ config, skipMigrationCheck: true });
+}
+test("official pair rejects corruption or insufficient space, interrupted boot rolls back, empty and existing workspaces are preserved", async () => {
+  const ctx = await workspace(),
+    { db, config, clock } = ctx;
+  try {
+    for (const name of ["initialize.sql", "media.zip", "scene.json", "godot.zip", "manifest.json"])
+      await copyFile(path.join(STARTER_DIR, name), path.join(config.paths.dataDir, name));
+    await writeFile(path.join(config.paths.dataDir, "media.zip"), "broken");
+    await expect(stageStarterData(config, config.paths.dataDir)).rejects.toThrow();
+    await expect(stageStarterData({ ...config, minFreeBytes: Number.MAX_SAFE_INTEGER })).rejects.toThrow();
+    const data = await stageStarterData(config);
+    expect(() =>
+      db.transaction(() => {
+        migrate(db);
+        loadStarterData(db, data);
+        throw Error("power_loss");
+      }),
+    ).toThrow("power_loss");
+    expect(db.get("SELECT 1 FROM sqlite_master WHERE name='projects'")).toBeUndefined();
+    db.transaction(() => {
+      migrate(db);
+      loadStarterData(db, data);
+    });
+    expect(db.all("pragma foreign_key_check")).toEqual([]);
+    expect(db.all("SELECT * FROM jobs")).toHaveLength(0);
+    expect(db.all("SELECT * FROM runtime_preferences")).toHaveLength(0);
+    const id = createProject(db, clock, { name: "keep-me" }).id;
+    migrate(db);
+    expect(db.get("SELECT 1 FROM projects WHERE id=:id", { id })).toBeDefined();
+  } finally {
+    db.close();
+  }
+}, 30000);
+test("approved static, timed animation and graph round-trip to independent IDs without model state", async () => {
+  const src = await workspace(),
+    dest = await workspace();
+  try {
+    const input = await stageStarterData(src.config);
+    src.db.transaction(() => {
+      migrate(src.db);
+      loadStarterData(src.db, input);
+    });
+    migrate(dest.db);
+    const p = (await official()).m.projectId;
+    const id = (name: string) =>
+      src.db.get<{ r: string }>("select approved_revision_id r from assets where project_id=:p and name=:name", {
+        p,
+        name,
+      })!.r;
+    const r = id("青瓷药壶");
+    await expect(exportRecipe(src, "prj_unknown", r)).rejects.toThrow();
+    const draft = await copyDraft(src, p, r);
+    expect(draft.request).toContain("青瓷药壶");
+    expect(src.db.all("select id from jobs")).toHaveLength(0);
+    for (const name of ["青瓷药壶", "萤火风铃", "藏潮坊·药铺街巷"]) {
+      const a = await exportRecipe(src, p, id(name));
+      const [first, again] = await Promise.all([importRecipe(dest, a.bytes), importRecipe(dest, a.bytes)]);
+      expect(first.projectId).toEqual(again.projectId);
+      expect(first.created).not.toBe(again.created);
+      expect(first.projectId).not.toBe(p);
+      const rows = dest.db.all<{ name: string; id: string }>(
+        "select name,approved_revision_id id from assets where project_id=:p",
+        { p: first.projectId },
+      );
+      expect(rows.length).toBe(a.info.manifest.items.length);
+      const newId = rows.find((i) => i.name === name)!.id;
+      expect(newId).not.toEqual(id(name));
+      const b = await exportRecipe(dest, first.projectId, newId);
+      const compare = (m: typeof a.info.manifest) =>
+        m.items
+          .map((i) => [
+            i.name,
+            i.pixels,
+            JSON.stringify(i.frames),
+            i.playback,
+            i.dependencies
+              .map((d) => d.pixels)
+              .sort()
+              .join(),
+          ])
+          .sort();
+      expect(compare(b.info.manifest)).toEqual(compare(a.info.manifest));
+      for (const item of a.info.manifest.items) {
+        const preview = decode(readZip(a.bytes).read(item.key + ".png"));
+        const original = decode(await src.blobs.read(item.source));
+        expect(Buffer.from(preview.data.buffer)).toEqual(Buffer.from(original.data.buffer));
+      }
+    }
+    expect(dest.db.all("select id from projects")).toHaveLength(3);
+    expect(dest.db.all("select id from runtime_configurations")).toHaveLength(0);
+    const { bytes } = await exportRecipe(src, p, r);
+    const zip = readZip(bytes),
+      files = zip.paths.map((path) => ({ path, bytes: zip.read(path), compress: false }));
+    const mutate = (change: (m: Record<string, unknown>) => void) => {
+      const m = JSON.parse(Buffer.from(zip.read("recipe.json")).toString());
+      change(m);
+      return encodeZip(
+        files.map((f) =>
+          f.path === "recipe.json"
+            ? { ...f, bytes: Buffer.from(JSON.stringify(m)) }
+            : f.path === "sha256.txt"
+              ? { ...f, bytes: Buffer.from(canonicalDigest(m)) }
+              : f,
+        ),
+      );
+    };
+    const bad = [
+      mutate((m) => (m.version = "future")),
+      mutate((m) => (m.projectId = p)),
+      mutate((m) => (m.sql = "SELECT 1")),
+      ...["../../x", "C:/temp/x", "/root/x", "evil.sql", "game.gd", files[0]!.path].map((path) =>
+        encodeZip([...files, { path, bytes: Buffer.from("invalid"), compress: false }]),
+      ),
+      encodeZip(files.map((f) => (f.path.endsWith(".png") ? { ...f, bytes: Buffer.from("corrupt") } : f))),
+      encodeZip([{ path: "bomb", bytes: new Uint8Array(5 * 1024 * 1024), compress: true }]),
+      new Uint8Array(720001),
+    ];
+    const link = Buffer.from(bytes);
+    link.writeUInt32LE((0o120777 << 16) >>> 0, link.indexOf(Buffer.from([80, 75, 1, 2])) + 38);
+    bad.push(link);
+    const changes = dest.db.get("select total_changes() n");
+    for (const bytes of bad) await expect(importRecipe(dest, bytes)).rejects.toThrow();
+    expect(dest.db.get("select total_changes() n")).toEqual(changes);
+    expect(dest.db.all("pragma foreign_key_check")).toEqual([]);
+  } finally {
+    src.db.close();
+    dest.db.close();
+  }
+}, 30000);

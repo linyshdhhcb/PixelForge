@@ -266,7 +266,7 @@ test("one complete checklist plans every asset, normalizes map inputs and previe
   const studio = makeTestStudio();
   const app = buildApi(studio);
   const identity = { id: "project-inventory-fixture", fingerprint: "8".repeat(64) };
-  const prompt = readFileSync(new URL("../../../../docs/qa/game-art-xuanling-valley-prompt.md", import.meta.url), "utf8");
+  const prompt = readFileSync(new URL("../../../../tests/fixtures/game-art-xuanling-valley-prompt.md", import.meta.url), "utf8");
   const scopedAssets = {
     "forge-flame": { profile: "effect", production: "particle-effect", size: 64 },
     "ward-loop": { profile: "effect", production: "particle-effect", size: 64 },

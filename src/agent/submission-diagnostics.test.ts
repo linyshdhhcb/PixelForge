@@ -35,7 +35,7 @@ function stream(candidate?: unknown, toolName = "submit_animation_geometry") {
 
 for (const transport of ["chat", "acp"] as const) for (const [imageInput, seeded] of [[false,false],[true,false],[true,true]] as const) {
   test(`a saved lantern receives indexed feedback and one revision through ${transport}, image=${imageInput}, seeded=${seeded}`, async () => {
-    const dir = path.resolve("resources/pixelbolt-art/comparison/2026-12-08/lantern-true");
+    const dir = path.resolve("tests/fixtures/pixelbolt/lantern-true");
     const spec: AssetSpec = (await Bun.file(path.join(dir, "result.json")).json()).spec;
     const first = ArtRecipe.parse((await Bun.file(path.join(dir, "recipe.json")).json()).drawing);
     const ops = first.ops.map(op => op.op === "polygon" ? { ...op, points: op.points.map(([x,y]) => ({ x,y })) } : op);
@@ -193,7 +193,7 @@ test("the comparison CLI persists a provider failure at prepare using a loopback
   const service = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () =>
     Response.json({ error: { message: "PRIVATE_PROVIDER_BODY" } }, { status: 401 }) });
   try {
-    const run = Bun.spawn([process.execPath, "--no-env-file", "resources/pixelbolt-art/comparison/run.ts",
+    const run = Bun.spawn([process.execPath, "--no-env-file", "tests/benchmarks/pixelbolt/run.ts",
       "bird", "curated", studio.config.paths.dataDir], { env: { ...process.env,
         OPENAI_BASE_URL: service.url.href + "v1", OPENAI_MODEL: "deepseek-test", OPENAI_API_KEY: "PRIVATE_KEY",
       }, stdout: "ignore", stderr: "pipe" });
