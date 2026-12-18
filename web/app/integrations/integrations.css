@@ -156,7 +156,7 @@
 .pf-mcp-code pre {
   margin: 0;
   color: #c9e9e6;
-  font: var(--pf-type-small)/1.6 "Cascadia Code", Consolas, monospace;
+  font: var(--pf-type-small)/1.6 var(--pf-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;

@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PixelForge · 像素图标册</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101422;color:#f5f6fc;font:14px system-ui,"Microsoft YaHei",sans-serif;--muted:#adb7ce;--line:#323b54;--mint:#74f4e6}main{width:min(1450px,94%);margin:auto;padding:36px 0}header,nav,section,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:27px;margin:0}h2{margin:0;font-size:19px}small,code,p{color:var(--muted)}code{font:13px Consolas,monospace}p{line-height:1.8}button,input,select,a{font:inherit;color:inherit;background:#1a2134;border:1px solid var(--line);border-radius:9px;padding:9px 12px;cursor:pointer;text-decoration:none}input{cursor:text;width:210px}button:hover,a:hover,select:hover{border-color:var(--mint)}button.active,a{background:var(--mint);color:#10292e;font-weight:700}nav{padding:20px 0;border-block:1px solid var(--line);margin:24px 0;gap:8px}nav button{padding:7px 11px}section{margin-bottom:18px}#count{margin-left:auto;color:var(--mint)}#grid{display:grid;gap:13px;grid-template-columns:repeat(auto-fill,minmax(max(154px,var(--width)),1fr))}.card{padding:0;overflow:hidden;text-align:left;background:#191e30;min-width:0}.face{display:flex;align-items:center;justify-content:center;height:max(116px,calc(var(--size) + 32px));gap:14px}.face svg{width:var(--size);height:var(--size);flex:none}.light .face{background:#f3f5fc;color:#28304c}.checker .face{background:repeating-conic-gradient(#323a51 0 25%,#262d42 0 50%) 0 0/20px 20px}.meta{display:grid;gap:5px;border-top:1px solid var(--line);padding:12px 14px}.meta b{display:flex;align-items:center;gap:8px}.meta svg{width:18px;height:18px}dialog{width:min(500px,94vw);color:inherit;border:1px solid var(--line);border-radius:16px;background:#171d2f;padding:22px}dialog::backdrop{background:#060812cc}dialog .face{height:188px;--size:144px;border-radius:10px;margin:18px 0}.row{justify-content:space-between}.sizes{display:flex;align-items:end;justify-content:space-around;gap:6px;flex-wrap:wrap}.sizes span{display:grid;justify-items:center;gap:7px}details{margin:18px 0;line-height:1.8;overflow-wrap:anywhere}summary{cursor:pointer;color:var(--mint)}footer{margin:28px 0;color:var(--muted)}@media(max-width:550px){main{padding-top:20px}#grid{gap:8px}input{width:100%}h1{font-size:22px}}
+</style>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">SPRITE</svg>
+<main><header><div class="row"><div id="logo" style="width:48px"></div><h1>PixelForge · 像素图标册</h1></div><code>52 SVG　/　24 × 24　/　透明背景</code></header>
+<nav id="nav"></nav>
+<section><input id="q" placeholder="搜索中文名或 SVG 名称" aria-label="搜索"><select id="size" aria-label="预览尺寸"></select><select id="bg" aria-label="背景"><option value="">深色背景</option><option value="light">浅色背景</option><option value="checker">透明棋盘</option></select><button id="compare" aria-pressed="false">对照原版</button><b id="count"></b></section>
+<div class="row"><code id="route"></code><small id="hint"></small></div><br><div id="grid"></div>
+<footer>按源码依赖归类，含共享布局、弹窗和条件状态。项目根路径跳转至概览。下拉箭头复用 chevron-down。品牌标志与背景纹理保持原样。</footer></main>
+<dialog id="detail"></dialog>
+<script>
+const icons=DATA_ICONS,routes=DATA_ROUTES,$=id=>document.getElementById(id);
+let page='全部',compare=false;
+$('logo').innerHTML=icons.find(i=>i.id==='layers').svg
+const sizes=[12,15,18,19,22,23,24,32,48,72,96];
+$('size').innerHTML=sizes.map(n=>'<option '+(n===48?'selected':'')+' value="'+n+'">'+n+' px</option>').join('')
+for(let name of ['全部',...Object.keys(routes),'备用']){
+ let b=document.createElement('button');b.textContent=name;b.onclick=()=>{page=name;render()};$('nav').append(b)
+}
+function render(){
+ let n=+$('size').value,query=$('q').value.toLowerCase().trim()
+ document.body.className=$('bg').value
+ document.body.style.setProperty('--size',n+'px');document.body.style.setProperty('--width',(compare?n*2+38:n+28)+'px')
+ for(let b of $('nav').children)b.classList.toggle('active',b.textContent===page)
+ $('route').textContent=routes[page]?.[0]??(page==='备用'?'原图标库中未检出页面引用':'14 个页面 · 51 个引用图标 · 1 个备用')
+ $('hint').textContent=compare?'左侧原版，右侧新版':'点击图标查看尺寸、来源与下载'
+ let list=icons.filter(i=>(page==='全部'||i.pages.includes(page)||page==='备用'&&!i.pages.length)&&(i.title+i.id).includes(query))
+ $('count').textContent=list.length+' / 52'
+ $('grid').innerHTML=list.map(i=>'<button class="card" data-id="'+i.id+'"><span class="face">'+(compare?'<svg viewBox="0 0 24 24"><use href="#original-'+i.id+'"/></svg>':'')+i.svg+'</span><span class="meta"><b>'+i.svg+i.title+'</b><code>'+i.id+'</code></span></button>').join('')||'<p>没有匹配项，请调整关键词或页面。</p>'
+}
+$('grid').onclick=e=>{
+ let id=e.target.closest('.card')?.dataset.id,i=icons.find(i=>i.id===id);if(!i)return
+ let d=$('detail')
+ d.innerHTML='<div class="row"><h2>'+i.title+'　<code>'+id+'</code></h2><button id="dismiss">关闭</button></div><div class="face">'+i.svg+'</div><div class="sizes">'+[12,15,18,22,24,32,48].map(n=>'<span style="width:'+n+'px">'+i.svg+'<small>'+n+'</small></span>').join('')+'</div><p>'+(i.pages.join(' · ')||'备用图标')+'</p><details><summary>查看引用文件</summary><code>'+[...new Set(i.pages.flatMap(p=>routes[p][1][id]))].join('<br>')+'</code></details><a style="display:inline-block" download="'+id+'.svg" href="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(i.svg)+'">下载 '+id+'.svg</a>'
+ $('dismiss').onclick=()=>d.close();d.showModal()
+}
+$('compare').onclick=()=>{compare=!compare;$('compare').classList.toggle('active',compare);$('compare').setAttribute('aria-pressed',compare);render()}
+for(let id of ['q','size','bg'])$(id).oninput=render
+render()
+</script></html>

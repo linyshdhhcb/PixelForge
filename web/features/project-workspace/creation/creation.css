@@ -202,3 +202,41 @@
   .cr-work .aw-preview .pf-detail-preview-viewport { min-height: 216px; }
   .cr-work .aw-preview .pf-detail-preview-viewport .transparency { margin-inline: auto; }
 }
+
+.pw-review-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--pw-cyan);
+  font-size: .875rem;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pw-review-note:is([data-status="unavailable"], [data-status="interrupted"]) { color: #ffcc8b; }
+.pw-review-note a { display: inline-flex; align-items: center; min-height: 44px; }
+.cr-work .pw-review-note { padding: 4px var(--gutter); }
+
+.cr-work .aw-version { padding-inline:var(--gutter); min-width:0; display:grid; gap:12px; }
+.cr-work .aw-version-line,.cr-work .aw-version-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.cr-work .aw-version-tabs { margin-inline-end:auto; }
+.cr-work .aw-version-tabs button { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; min-height:40px; font:inherit; font-weight:650; color:#c2d3eb; border:1px solid #445171; border-radius:9px; background:#151e32; cursor:pointer; }
+.cr-work .aw-version-tabs span { font-size:.8rem; color:#c6f389; }
+.cr-work .aw-version button[aria-pressed=true] { color:#8efff0; background:#183943; border-color:#56e9dc; }
+.cr-work .aw-version-pics { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); }
+.cr-work .aw-version-picture { min-width:0; display:grid; gap:6px; align-content:start; }
+.cr-work .aw-version-picture strong { color:#c3d3ed; text-align:center; font-size:.88rem; }
+.cr-work .aw-version-line :is(button,a,label) { min-height:42px; font-size:.9rem; }
+.cr-work .aw-version-line .primary { margin-inline-start:auto; }
+.cr-work .aw-version-lock summary,.cr-work .aw-version-lock label { color:#bed1ec; cursor:pointer; padding-block:8px; }
+.cr-work .aw-version-lock label { display:inline-flex; gap:6px; align-items:center; }
+.cr-work .aw-version-lock input { accent-color:#6befe1; inline-size:18px; block-size:18px; }
+.cr-work .aw-version :is(button,a,summary,input):focus-visible { outline:2px solid #73fff1; outline-offset:3px; }
+@media(max-width:620px){
+ .cr-work .aw-version-line :is(a,button) { min-height:44px; flex:auto; justify-content:center; }
+ .cr-work .aw-version-tabs { width:100%; }
+ .cr-work .aw-version-line .primary { flex-basis:100%; }
+}

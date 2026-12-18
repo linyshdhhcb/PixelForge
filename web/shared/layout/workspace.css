@@ -22,7 +22,7 @@
   min-height: 100svh;
   color: var(--pf-ink);
   color-scheme: dark;
-  font-family: Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  font-family: var(--pf-sans);
   font-size: var(--pf-type-body);
   background: var(--pf-bg);
   display: grid;
@@ -73,7 +73,7 @@
 .pf-sidebar-top { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 64px; padding: 8px 9px; }
 .pf-brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .pf-brand img { width: 40px; height: 40px; object-fit: contain; flex: 0 0 auto; }
-.pf-brand strong { display: flex; align-items: center; gap: 3px; font-size: clamp(19px, 1.48vw, 24px); line-height: 1.12; letter-spacing: -.03em; }
+.pf-brand strong { font-family: var(--pf-display); font-weight: 700; display: flex; align-items: center; gap: 3px; font-size: clamp(19px, 1.48vw, 24px); line-height: 1.12; letter-spacing: -.03em; }
 .pf-brand .pf-icon { width: 12px; height: 12px; color: var(--pf-cyan); align-self: start; }
 .pf-brand small { display: block; color: #d5d9eb; font-size: 13px; margin-top: 4px; }
 .pf-sidebar-toggle {
@@ -187,6 +187,8 @@
 @media (max-width: 550px) {
   .pf-shell { --pf-toolbar-height: 51px; }
   .pf-toolbar { gap: 6px; }
+  .pf-search input:placeholder-shown { text-overflow: ellipsis; }
+  .pf-search input:lang(en)::placeholder { font-size: var(--pf-type-small); }
   .pf-workspace, .pf-search kbd { display: none; }
   .pf-toolbar-end, .pf-languages { gap: 1px; }
   .pf-languages button { padding: 4px 5px; }

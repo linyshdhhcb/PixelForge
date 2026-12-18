@@ -103,6 +103,7 @@
   font-size: .9rem;
 }
 .pf-log-event-details div { min-width: 0; overflow-wrap: anywhere; }
+.pf-log-entries time, .pf-log-event-details dd, .pf-logs-input:is([name="traceId"], [name="jobId"]) { font-family: var(--pf-mono); }
 .pf-log-event-details dd { margin: 3px 0 0; color: #eff2fa; }
 .pf-logs-notice { margin: 0; padding: 18px; border: 1px solid var(--log-line); border-radius: 12px; color: var(--log-muted); }
 .pf-logs-runtime dl {
