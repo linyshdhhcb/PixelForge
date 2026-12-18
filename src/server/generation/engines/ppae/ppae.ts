@@ -49,6 +49,7 @@ const capabilities: ReturnType<AssetEngine["capabilities"]> = [
 ];
 
 function supports(spec: AssetSpec) {
+  if (spec.character || spec.variant.outfit === "palette_swap") return false;
   if (spec.variant.outfit && (spec.production !== "npc" || spec.variant.expression)) return false;
   if (!capabilities.some(cap => cap.profile === spec.profile && cap.form === spec.form && cap.production === spec.production &&
         cap.sizes.includes(spec.size) && spec.archetype && cap.archetypes?.includes(spec.archetype) &&
@@ -94,7 +95,7 @@ function renderCharacter(spec: AssetSpec, recipe: EnvironmentRecipe,
     const avatar = new CharacterAvatarGenerator();
     const npc = new CharacterCustomizationService().generateNpcPreset(recipe.archetype as NpcProfessionArchetypeId, recipe.seed);
     const appearance = { ...npc.appearance, expression: spec.variant.expression ?? "neutral" };
-    const equipment = { ...npc.equipment, armor: spec.variant.outfit ?? npc.equipment.armor,
+    const equipment = { ...npc.equipment, armor: spec.variant.outfit && spec.variant.outfit!=="palette_swap" ? spec.variant.outfit : npc.equipment.armor,
       armorPrimaryHex: recipe.appearance ?? npc.equipment.armorPrimaryHex };
     parts = { hair: appearance.hairStyle, headwear: equipment.helmet, outfit: equipment.armor, mainHand: equipment.mainHand };
     sources = Array.from({ length: count }, (_, index) =>

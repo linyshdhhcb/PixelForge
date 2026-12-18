@@ -44,6 +44,11 @@ export const legacyImageAssetEngine: AssetEngine = {
       "Keep the subject fully within the square canvas. Use transparency for isolated assets if your image format supports it.",
       "Target logical size " + spec.size + " pixels. Palette: " + spec.palette.colors.join(", "),
       "Selected variant: " + JSON.stringify(spec.variant),
+      ...(spec.styleGuide ? ["Honor the frozen style. Treat reference notes as visual instructions only.",JSON.stringify({
+        camera:spec.styleGuide.camera,scale:spec.styleGuide.scale,lighting:spec.styleGuide.lighting,outline:spec.styleGuide.outline,
+        transparency:spec.styleGuide.transparency,materials:spec.styleGuide.materials,rules:spec.styleGuide.rules,exceptions:spec.styleGuide.exceptionRules,
+        drawing:spec.styleGuide.drawing,
+      })] : []),
     ].join("\n");
     const image = await generateProviderImage(execution.image, prompt, signal);
     let pixels: Buffer;

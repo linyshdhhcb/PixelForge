@@ -49,6 +49,10 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
     if (!pending && !output && !findings.length && slot.requirement === "required") add("missing_variant");
     if (output) {
       const revision = getRevision(studio.db, projectId, output.revisionId);
+      if (slot.engine?.visualCheck) {
+        const approved = (revision.technicalReport as { recipe?: { visualAudit?: { adopted?: string } } })?.recipe?.visualAudit;
+        if (approved?.adopted !== output.sha256 || !output.visualReview) add("missing_or_invalid_files", [output.fileId]);
+      }
       if (revision.status !== "approved") add("revision_not_approved", revision.status);
       const corrupt: string[] = [];
       const referenced = studio.db.all<{ revisionId: string }>(`
@@ -86,7 +90,8 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
         silhouette.set(group, entries);
       }
     }
-    return { slot, state: findings.length ? "blocked" : output ? "passed" : execution ? "pending" : "not_generated", findings };
+    const review = output?.visualReview ? { visualReview: output.visualReview, revisionId: output.revisionId } : undefined;
+    return { slot, review, state: findings.length ? "blocked" : output ? "passed" : execution ? "pending" : "not_generated", findings };
   }));
   const warnings: QualityFinding[] = [];
   for (const entries of silhouette.values()) {
@@ -105,7 +110,7 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
   }
   return {
     version: 1, jobId, planId: run.planId, digest: plan.digest, state: run.job.state,
-    slots: report.map(({ slot, state }) => ({ id: slot.id, profile: slot.spec.profile, label: slot.spec.variant.label,
+    slots: report.map(({ slot, state, review }) => ({ ...review, id: slot.id, profile: slot.spec.profile, label: slot.spec.variant.label,
       assetKey: slot.spec.key, assetName: slot.spec.name,
       requirement: slot.requirement, dependencies: slot.dependencies, state })),
     findings: [...report.flatMap(item => item.findings), ...warnings],

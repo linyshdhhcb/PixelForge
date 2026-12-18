@@ -1,4 +1,9 @@
+import { reviewingEngine } from "./review/service";
+import { directedEngine } from "./motion/engine";
+import { StillArtVersion } from "@/contracts/asset-plan";
+import { stillEngine } from "./still-art/engine";
 import { planCollection, renderAgentCollection, requestedGlyphs } from "./pixelbolt/agent-collections";
+import { identityEngine } from "./identity/engine";
 import { dedicatedDelivery, spriteCapabilities, validSpriteVariant } from "@/domain/production/sprite-contract";
 import type { DrawingReference } from "@/agent/pixelbolt-references";
 import type { AssetSpec, EffectStage, EngineChoice, PixelEnginePreference, SlotOutput } from "@/contracts/asset-plan";
@@ -136,7 +141,7 @@ const visualStillEngine: AssetEngine = {
   supports: spec => spec.form === "still" && spec.production !== "button" && spec.production !== "chest" && agentArtEngine.supports(spec),
   prepare: (spec, context) => planArt(spec, context, "visual"),
 };
-const engines = [adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
+const engines = [identityEngine, adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
   engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine];
 
 export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true, preference?: PixelEnginePreference) {
@@ -156,6 +161,10 @@ export function requestedPixelEngine(spec: AssetSpec, preference: PixelEnginePre
 
 export function routeEngine(spec: AssetSpec, preference?: PixelEnginePreference, asepriteReady = false, reviewer?: AsepriteReviewSettings): EngineChoice | null {
   const requested = requestedPixelEngine(spec, preference);
+  if(spec.character){
+    if(requested==="aseprite"||!identityEngine.supports(spec))return null;
+    return {id:identityEngine.id,version:identityEngine.version,reason:"agent_authored_geometry",...identityEngine.estimate(spec)};
+  }
   const engine = requested === "aseprite"
     ? asepriteReady && asepriteEngine.supports(spec) ? (reviewer ? asepriteReviewedEngine : asepriteEngine) : undefined
     : engines.find(engine => (!requested || engine.id === requested) && engine.supports(spec));
@@ -168,8 +177,30 @@ export function engineCandidates(spec: AssetSpec, preference?: PixelEnginePrefer
   return choice ? [choice] : [];
 }
 
-export function lockedEngine(choice: EngineChoice, spec: AssetSpec) {
+export function lockedEngine(choice: EngineChoice, spec: AssetSpec): AssetEngine | undefined {
+  if(spec.character)return choice.id===identityEngine.id&&choice.version===identityEngine.version&&identityEngine.supports(spec)&&choice.modelRuns===identityEngine.estimate(spec).modelRuns?identityEngine:undefined;
+  if (choice.visualCheck) {
+    const { visualCheck, ...snapshot } = choice;
+    if (visualCheck.version !== "visual/1" || choice.version !== visualCheck.baseVersion + "+look.1" ||
+        !choice.configurationHash || spec.profile !== "prop" || (!choice.stillArt && !choice.motionArt)) return;
+    const base = lockedEngine({ ...snapshot, version: visualCheck.baseVersion }, spec);
+    if (!base || base.estimate(spec).modelRuns !== 1 || choice.modelRuns !== 1 + Number(visualCheck.mode === "codex")) return;
+    return reviewingEngine(base, choice);
+  }
   const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine, legacyImageAssetEngine] :
     [...engines, originalRigEngine, asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine, ...previousGeometryEngines];
+  if (choice.motionArt) {
+    const base = candidates.find(e => e.id === choice.id && e.version === choice.motionArt!.baseVersion);
+    if (!base || choice.stillArt || !["pixelbolt","aseprite"].includes(base.id)) return;
+    const next = directedEngine(base, choice.motionArt);
+    return next.version === choice.version && next.supports(spec) ? next : undefined;
+  }
+  if (choice.stillArt) {
+    const original = candidates.find(e => e.id === choice.id && e.version === choice.stillArt!.baseVersion);
+    if (!original || !["aseprite", "pixelbolt"].includes(original.id) ||
+        !StillArtVersion.safeParse(choice.stillArt.version).success) return;
+    const next = stillEngine(original, choice.stillArt);
+    return next.version === choice.version && next.supports(spec) ? next : undefined;
+  }
   return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
 }
