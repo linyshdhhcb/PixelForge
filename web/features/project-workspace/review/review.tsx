@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { SlotOutput } from "../../../../src/contracts/asset-plan";
 import type { QualityReport } from "../../../../src/contracts/library-view";
@@ -13,9 +14,11 @@ import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { ReleaseArtReview } from "./release-art-review";
 import { preferredPreview } from "./preview-selection";
 import { media, useProjectWorkspace } from "../project-shell";
+import { projectLink } from "../../projects/project-workspace-links";
 import type { EditPlan, Revision, Variant } from "../types";
 import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "../workspace-ui";
 
+const ScenePlayer = dynamic(() => import("./scene/scene-player"), { ssr: false });
 const primaryRaster = (revision?: Revision | null) =>
   revision?.files.find(file => file.fileKey === "prop") ?? revision?.files.find(file => file.mime === "image/png");
 const assetsPerPage = 12;
@@ -198,14 +201,19 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
       } else drafts.current.delete(draftKey);
     };
   }, [draftKey, drafts]);
-  const [view, setView] = useState<"asset" | "scene">("asset");
+  const view=query.get("view")==="scene"?"scene":"asset";
+  function setView(value:"scene"|"asset"){
+    replace(value==="scene"?{view:"scene"}:{view:null,sceneSet:null,sceneProp:null,sceneCandidate:null});
+  }
   const [message, setMessage] = useState("");
   const runUrl = item.runId ? base + "/generation/asset-runs/" + item.runId : undefined;
   const { data: qa, error: qaError } = useRemote<QualityReport>(runUrl ? runUrl + "/qa" : null, version);
   const plans = useRemote<{ plans: EditPlan[] }>(asset ? asset + "/revision-plans" : null, version, editPlanInterval);
   const revisions = useRemote<{ revisions: Revision[] }>(asset ? asset + "/revisions" : null, version + revisionRefresh);
   const explicit = query.get("editId");
+  const structured = item.slot.spec.profile==="prop" && (item.slot.engine?.stillArt || item.slot.engine?.motionArt);
   const plan = plans.data?.plans.find(item => explicit && item.id === explicit) ?? request ??
+    (structured && item.hasCandidate ? plans.data?.plans.find(entry=>entry.candidate?.status==="candidate") : undefined) ??
     plans.data?.plans.find(item => item.sourceRevisionId === output?.revisionId && item.state !== "draft");
   const state = plans.data?.plans.find(item => item.id === plan?.id) ?? plan;
   const candidate = state?.candidate ?? revisions.data?.revisions.find(revision => revision.status === "candidate" && revision.predecessorId === output?.revisionId);
@@ -218,10 +226,21 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
   const frameCount = preview?.kind === "animation" ? preview.frames.length : 1;
   const width = preview?.kind === "animation" ? preview.frames[0]?.rect[2] : output?.width;
   const height = preview?.kind === "animation" ? preview.frames[0]?.rect[3] : output?.height;
-  const localEdit = output && item.slot.spec.form !== "tile" && item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
+  const layers=output && structured;
+  const localEdit = !layers && output && item.slot.spec.form !== "tile" && item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
   const deliver = scopeQuery(summary);
   const scene = summary?.variants.find(variant => variant.artifact && variant.slot.spec.form === "layout")?.artifact?.fileId ?? summary?.coverFileId;
   if (output) { deliver.set("assetId", output.assetId); deliver.set("revisionId", output.revisionId); }
+  const sceneTime = Number(query.get("sceneMs"));
+  const fromScene = view === "asset" && query.has("sceneAction") && Number.isSafeInteger(sceneTime) &&
+    sceneTime >= 0 && output && output.assetId === query.get("assetId") &&
+    (selected?.id ?? output.revisionId) === query.get("revisionId");
+  const editTarget = new URLSearchParams(deliver);
+  if (fromScene) {
+    editTarget.set("revisionId", selected?.id ?? output.revisionId);
+    editTarget.set("sceneMs", String(sceneTime));
+    editTarget.set("sceneAction", query.get("sceneAction")!);
+  }
 
   useEffect(() => {
     const id = state?.candidate?.id;
@@ -313,8 +332,14 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
           <span className="pw-preview-label" data-profile={item.slot.spec.profile}><Icon name={profileIcon(item.slot.spec.profile)} />
             {profileLabel(item.slot.spec.profile, t)}</span>
         </div>
-        {view === "scene" && scene ? <figure className="pw-review-scene"><img src={media(projectId, scene)} alt={t("项目场景产物", "Project scene output")}
-          width={768} height={432} /></figure> : source && fileId ? <div className="pw-review-media"><AssetPreview key={fileId}
+        {fromScene && visibleFile && <div className="pw-callout">
+          <span>{t("场景定位", "Scene selection")} · {sceneTime} ms</span>
+          <a className="pw-inline-link" download href={media(projectId, visibleFile) + "/download?format=png"}>
+            {t("下载此修订的原图", "Download this revision as PNG")}
+          </a>
+        </div>}
+        {view === "scene" && scene ? <ScenePlayer fallback={<figure className="pw-review-scene"><img src={media(projectId, scene)} alt={t("项目场景产物", "Project scene output")}
+          width={768} height={432} /></figure>}/> : source && fileId ? <div className="pw-review-media"><AssetPreview key={fileId}
           image={{ ...source, title: output!.title }} src={media(projectId, fileId)}
           preview={preview} t={copy[locale]} studio={studioCopy[locale]} reviewControls /></div>
           : <Empty message={t("这项变体还没有登记的产物。", "This variant has no registered output.")} />}
@@ -338,7 +363,8 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
         {item.hasCandidate && candidate?.status === "candidate" && <a className="primary" href="#revision-comparison">
           {t("对比候选并确认", "Compare and confirm candidate")}<Icon name="arrow" />
         </a>}
-        {!localEdit && output && <p>{t("这类资产需要专用修改引擎。可在范围页调整需求并重新生成。", "This asset needs a specialized edit engine. Adjust the scope to regenerate it.")}</p>}
+        {(layers || fromScene) && <Link className="outline" href={projectLink(projectId,"agent",editTarget)}><Icon name="edit"/>{t("在工作台继续修改与对比","Continue editing in Workbench")}</Link>}
+        {!localEdit && !layers && output && <p>{t("这类资产需要专用修改引擎。可在范围页调整需求并重新生成。", "This asset needs a specialized edit engine. Adjust the scope to regenerate it.")}</p>}
         {localEdit && <section className="pw-review-editor">
           <h3><Icon name="edit" />{t("修订素材", "Revise asset")}</h3>
           <form key={draftKey} ref={bindDraft} className="pw-form" onSubmit={previewRevision} aria-busy={busy}>
@@ -412,7 +438,8 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
             <button type="button" className="primary" disabled={busy || !candidate.technicalReport?.workspaceEdit?.machinePassed}
               onClick={() => decide("approve")}><Icon name="check" />{t("采用候选", "Adopt candidate")}</button>
             <button type="button" className="outline" disabled={busy} onClick={() => decide("reject")}>{t("保留原版", "Keep original")}</button>
-            <button type="button" className="outline" disabled={busy} onClick={() => { setRequest(null); replace({ editId: null }); instructionField.current?.focus(); }}>{t("继续修改", "Continue editing")}</button>
+            {layers ? <Link className="outline" href={projectLink(projectId,"agent",new URLSearchParams([...deliver,["editRevision",candidate.id]]))}>{t("继续修改", "Continue editing")}</Link> :
+              <button type="button" className="outline" disabled={busy} onClick={() => { setRequest(null); replace({ editId: null }); instructionField.current?.focus(); }}>{t("继续修改", "Continue editing")}</button>}
           </div>}
           {candidate.status === "approved" && <NextAction section="delivery" query={new URLSearchParams([...scopeQuery(summary),
             ["assetId", output.assetId], ["revisionId", candidate.id]])}>{t("交付采用的修订", "Deliver adopted revision")}</NextAction>}
