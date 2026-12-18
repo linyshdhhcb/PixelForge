@@ -7,7 +7,9 @@
 
 <h1 align="center">PixelForge</h1>
 
-
+<p align="center">
+  <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+</p>
 
 <p align="center">
   <a href="web/package.json"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?style=flat-square&amp;logo=nextdotjs" /></a>

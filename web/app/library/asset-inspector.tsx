@@ -1,4 +1,5 @@
 "use client";
+import { online, sampleFile } from "../../shared/demo";
 
 import Link from "next/link";
 import {Recipe} from "../../features/starter/recipe";
@@ -150,7 +151,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           {compared && <RevisionPreview key={compared.id} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
             labelled stagePicker={!sequence} />}
         </div>
-        {localTools && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
+        {(online || localTools) && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
           <Recipe key={"recipe-"+selected.id} id={selected.id} project={projectId}/>}
         {sequence && downloads}
         <div className="pf-library-revision-options" role="group" aria-label={t.revisionOptions}>
@@ -172,11 +173,11 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         </div>
         {typeof drawWidth === "number" && typeof drawHeight === "number" &&
           <p className="pf-library-spec"><Icon name="image" />{drawWidth} × {drawHeight} px</p>}
-        {selected.status === "candidate" && <div className="pf-library-actions">
+        {!online && selected.status === "candidate" && <div className="pf-library-actions">
           <button type="button" className="outline" disabled={saving} onClick={() => void review("approve")}>{t.approve}</button>
           <button type="button" className="outline" disabled={saving} onClick={() => void review("reject")}>{t.reject}</button>
         </div>}
-        {selected.status === "approved" && selected.id !== data.asset.approvedRevisionId &&
+        {!online && selected.status === "approved" && selected.id !== data.asset.approvedRevisionId &&
           <button type="button" className="outline" disabled={saving} onClick={() => void review("promote")}>{t.promote}</button>}
         {reviewError && <p role="alert">{t.reviewFailed}</p>}
         <details key={"dependencies-"+selected.id} className="pf-library-disclosure pf-library-dependencies"
@@ -202,7 +203,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
             digest: selected.payloadDigest, report: selected.technicalReport }, null, 2)}</pre>
         </details>
       </> : <p className="pf-library-muted">{t.emptyStatus}</p>}
-      <details className="pf-library-disclosure"><summary>{t.tags}</summary>
+      {!online && <details className="pf-library-disclosure"><summary>{t.tags}</summary>
         {data.tags.length > 0 && <ul className="pf-library-tags">
           {data.tags.map(tag => <li key={tag}><button type="button" className="outline" disabled={saving}
             aria-label={t.removeTag + " " + tag} onClick={() => void updateTag(tag, false)}>{tag} <Icon name="close" /></button></li>)}
@@ -212,7 +213,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           <button className="outline" type="submit" disabled={saving}>{t.tagAdd}</button>
         </form>
         {saveError && <p role="alert">{t.saveFailed}</p>}
-      </details>
+      </details>}
     </>}
   </section>;
 }
@@ -244,7 +245,7 @@ function RevisionDownloads({ prefix, revision, media, t, preferGif = false }: {
       name={"pixelforge-" + revision.id} t={studioCopy[locale]} segmented
       atlas={animation} animatedGif={gif} gifAsFormat preferGif={preferGif} />}
     <div className="pf-library-file-links">
-      {media.metadata && <a href={prefix + "/media/" + media.metadata.id + "/download?format=json&name=" + revision.id}>{t.metadata}</a>}
+      {media.metadata && <a download={online || undefined} href={online ? sampleFile(media.metadata.id,"json") : prefix + "/media/" + media.metadata.id + "/download?format=json&name=" + revision.id}>{t.metadata}</a>}
       {revision.files.filter(file => file.role === "editable-source" && file.fileKey === "aseprite-source").map(file =>
         <SourceDownload key={file.id} media={prefix + "/media/" + file.id} revisionId={revision.id} t={studioCopy[locale]}
           label={locale === "zh-CN" ? "下载 Aseprite 源文件" : "Download Aseprite source"} />)}
@@ -268,7 +269,7 @@ function RevisionPreview({ prefix, revision, media, title, t, labelled = false, 
     {media.loading ? <p className="pf-library-preview-empty" role="status">{t.loading}</p>
       : media.previewFile && !unavailable ? <AssetPreview
         key={media.previewFile.id} image={{ title: labelled ? title + " · " + caption : title, width: media.width, height: media.height }}
-        src={prefix + "/media/" + media.previewFile.id} preview={media.preview} t={previewCopy[locale]}
+        src={sampleFile(prefix + "/media/" + media.previewFile.id)} preview={media.preview} t={previewCopy[locale]}
         studio={studioCopy[locale]} scrub autoPlay={autoPlay} stagePicker={stagePicker} maxPreviewSize={240}
         onImageError={() => setUnavailable(true)} />
       : <p className="pf-library-preview-empty">{unavailable ? t.fileUnavailable : t.noPreview}</p>}

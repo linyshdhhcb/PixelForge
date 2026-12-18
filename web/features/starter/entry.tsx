@@ -1,4 +1,5 @@
 "use client";
+import { online, repository } from "../../shared/demo";
 import Link from "next/link";
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -45,10 +46,11 @@ export function StarterEntry({ demo }: { demo: boolean }) {
         <Link href="/starter" className="pf-starter-link">
           <Icon name="gamepad" />
           <strong>{zh ? "试玩藏潮坊" : "Play Tide Market"}</strong>
-          <span>{zh ? "离线示例 · 无需模型密钥" : "Offline demo · No key needed"}</span>
+          <span>{online ? (zh ? "在线试玩 · 无需密钥" : "Play online · No key needed") : zh ? "离线示例 · 无需模型密钥" : "Offline demo · No key needed"}</span>
           <Icon name="arrow" />
         </Link>
       )}
+      {online ? <a className="pf-recipe-btn" href={repository}>{zh ? "获取本地完整版" : "Get PixelForge"}</a> : <>
       <input
         hidden
         ref={picker}
@@ -63,7 +65,7 @@ export function StarterEntry({ demo }: { demo: boolean }) {
       <button type="button" className="pf-recipe-btn" disabled={busy} onClick={() => picker.current?.click()}>
         <Icon name="upload" />
         {busy ? (zh ? "正在导入…" : "Importing…") : zh ? "导入配方包" : "Import recipe ZIP"}
-      </button>
+      </button></>}
       {error && <p role="alert">{error}</p>}
     </div>
   );

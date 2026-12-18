@@ -1,4 +1,5 @@
 "use client";
+import { online, samples } from "../../shared/demo";
 import { useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { api } from "../../shared/api-client";
@@ -77,7 +78,7 @@ export default function Starter() {
   return (
     <main className="pf-demo">
       <header>
-        <Link href="/">{zh ? "首页" : "Home"}</Link> / {zh ? "离线示例" : "Offline demo"}
+        <Link href="/">{zh ? "首页" : "Home"}</Link> / {online ? (zh ? "在线试玩" : "Play demo") : zh ? "离线示例" : "Offline demo"}
         <h1>{zh ? "藏潮坊 · 秋日药铺" : "Tide Market · Autumn Apothecary"}</h1>
       </header>
       {error ? (
@@ -159,11 +160,11 @@ export default function Starter() {
             ))}
             <Recipe project={s.projectId} id={s.interaction.revisionId} />
             <Link href={"/library?project=" + s.projectId}>{zh ? "查看全部场景素材" : "Explore all assets"}</Link>
-            <a className="pf-recipe-btn pf-remix" href={"/api/v1/projects/" + s.projectId + "/recipes/godot"} download>
+            <a className="pf-recipe-btn pf-remix" href={online ? samples + "/godot.zip" : "/api/v1/projects/" + s.projectId + "/recipes/godot"} download>
               <Icon name="download" />
               {zh ? "下载 Godot 4.3 工程" : "Download Godot 4.3 project"}
             </a>
-            <small>{zh ? "本地示例 · MIT 许可 · 无需模型" : "Local demo · MIT · No model needed"}</small>
+            <small>{online ? "PixelForge · MIT" : zh ? "本地示例 · MIT 许可 · 无需模型" : "Local demo · MIT · No model needed"}</small>
           </aside>
         )}
       </div>

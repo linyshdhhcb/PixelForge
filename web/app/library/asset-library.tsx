@@ -1,4 +1,5 @@
 "use client";
+import { online, sampleFile } from "../../shared/demo";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -89,9 +90,9 @@ export function AssetLibrary() {
   return <main className="pf-studio pf-studio-main pf-library">
     <header className="pf-library-header">
       <h1>{t.title}{filters.has("deliverySet") && (locale==="en"?" · Release":" · 交付版")}</h1>
-      <Link className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
+      {!online && <Link className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
         <Icon name="upload" />{t.importRig}
-      </Link>
+      </Link>}
     </header>
     {projects.failed && <div className="pf-library-message"><p role="alert">{t.failed}</p>
       <button className="outline" type="button" onClick={() => setProjectRefresh(value => value + 1)}>{t.retry}</button>
@@ -157,8 +158,8 @@ export function AssetLibrary() {
               query.set("asset", asset.id);
               const form = formLabel(t, asset.form);
               const media = "/api/v1/projects/" + encodeURIComponent(asset.projectId) + "/media/";
-              const cover = asset.coverFileId ? media + encodeURIComponent(asset.coverFileId) : null;
-              const animation = asset.coverAnimationFileId ? media + encodeURIComponent(asset.coverAnimationFileId) : undefined;
+              const cover = asset.coverFileId ? sampleFile(media + encodeURIComponent(asset.coverFileId)) : null;
+              const animation = asset.coverAnimationFileId ? sampleFile(media + encodeURIComponent(asset.coverAnimationFileId), "json") : undefined;
               const created = new Date(asset.createdAt);
               const motion = asset.motion === "animated" ? t.animatedMedia : asset.motion === "static" ? t.stillMedia : null;
               return <li key={asset.id}>
@@ -188,7 +189,7 @@ export function AssetLibrary() {
             })}
           </ul> : <div className="pf-library-placeholder">
             <Icon name={hasFilters ? "search" : "package"} /><p>{hasFilters ? t.empty : t.noAssets}</p>
-            {!hasFilters && <Link className="outline" href="/studio">{t.browseProjects}</Link>}
+            {!online && !hasFilters && <Link className="outline" href="/studio">{t.browseProjects}</Link>}
           </div>}
           {(results.data.page > 1 || results.data.page * results.data.limit < results.data.total) &&
             <nav className="pf-library-pages" aria-label={t.pagination}>

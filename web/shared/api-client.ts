@@ -1,3 +1,4 @@
+import { online, readSample } from "../shared/demo";
 export class ApiError extends Error {
   constructor(code: string, readonly details?: { expected?: number; listed?: number }) {
     super(code);
@@ -10,6 +11,7 @@ export async function requestApi(url: string, init: RequestInit = {}): Promise<R
     await Promise.resolve();
     init.signal.throwIfAborted();
   }
+  if (online) return readSample(url, init);
   return fetch(url, { ...init, cache: init.cache ?? "no-store" });
 }
 

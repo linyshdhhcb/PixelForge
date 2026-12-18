@@ -1,0 +1,75 @@
+import { createRequire } from "node:module";
+import { stat } from "node:fs/promises";
+
+import assert from "node:assert/strict";
+const { chromium } = createRequire(new URL("../../web/package.json", import.meta.url))("@playwright/test");
+import { server, url } from "./preview.mjs";
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(8000);
+  const failures = [];
+  page.on("response", (r) => {
+    if (r.status() >= 400) failures.push(r.url());
+  });
+  page.on("pageerror", (e) => failures.push(e.message));
+  page.on("request", (r) => {
+    if (r.url().includes("/api/") || !["GET", "HEAD"].includes(r.method())) failures.push(r.url());
+  });
+  async function download(selector) {
+    const [file] = await Promise.all([page.waitForEvent("download"), page.locator(selector).first().click()]);
+    assert((await stat(await file.path())).size > 0);
+    console.log(file.suggestedFilename());
+  }
+  try {
+    await page.goto(url);
+    await page.locator(".pf-starter-link").waitFor();
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme });
+      const nav = page.locator(".pf-navigation");
+      await nav.screenshot({ path: ".pages-test/" + colorScheme + ".png" });
+      assert(
+        await nav
+          .locator("svg")
+          .evaluateAll((icons) => icons.length > 0 && icons.every((icon) => icon.getBBox().width > 0)),
+      );
+    }
+    await page.locator("button[lang=en]").click();
+    await page.getByText("Play Tide Market", { exact: true }).waitFor();
+    await page.locator(".pf-brief textarea").fill("test brief");
+    await download(".pf-brief-submit");
+    await page.locator(".pf-starter-link").click();
+    await page.locator("canvas[data-ready=true]").waitFor();
+    await page.keyboard.press("ArrowRight");
+    await download('a[href$="godot.zip"]');
+    await page.locator(".pf-recipe summary").click();
+    await download(".pf-recipe a[download]");
+    await page.locator('.pf-navigation a[href*="/library"]').click();
+    await page.locator(".pf-library-art").first().waitFor();
+    await page.locator("select[name=motion]").selectOption("animated");
+    await page.locator(".pf-library-filters button[type=submit]").click();
+    await page.waitForURL(/motion=animated/);
+    await page.locator(".pf-library-art").first().click();
+    await page.locator(".pf-detail-formats input[value=gif]").waitFor({ state: "attached" });
+    for (const format of ["gif", "png", "webp", "jpeg", "svg"]) {
+      await page
+        .locator(".pf-detail-formats label")
+        .filter({ has: page.locator("input[value=" + format + "]") })
+        .click();
+      await download(".pf-detail-formats button[type=submit]");
+    }
+    await page.reload();
+    await page.locator(".pf-detail-formats").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(url);
+    await page.locator(".pf-starter-link").waitFor();
+    assert.deepEqual(failures, []);
+    console.log("Pages smoke test passed");
+  } catch (error) {
+    console.error(failures.slice(0, 12), (await page.locator("body").innerText()).slice(0, 350));
+    throw error;
+  }
+} finally {
+  await browser.close();
+  server.close();
+}

@@ -1,4 +1,5 @@
 "use client";
+import { online } from "../../shared/demo";
 
 import Link from "next/link";
 import {StarterEntry} from "../starter/entry";
@@ -79,7 +80,7 @@ export function HomeDashboard() {
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
   const showPixelEngine = localTools && !briefTarget && production !== "image";
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
-  const submitLabel = briefTarget ? t.updatePlan : t.start;
+  const submitLabel = online ? (locale === "en" ? "Save brief" : "保存创作需求") : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
@@ -91,6 +92,11 @@ export function HomeDashboard() {
   }, []);
 
   useEffect(() => {
+    if (online) {
+      setCustomPrompt(readNewBrief());
+      setBriefLoading(false);
+      return;
+    }
     const id = new URLSearchParams(window.location.search).get("project");
     const controller = new AbortController();
     const params=new URLSearchParams(window.location.search),source=params.get("from"),copy=params.get("draft");
@@ -186,6 +192,14 @@ export function HomeDashboard() {
   }
   async function create(draftPrompt: string, theme?: Theme) {
     if (blocked || createRequest.current) return;
+    if (online) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([draftPrompt], {type:"text/plain;charset=utf-8"}));
+      link.download = "pixelforge-brief.txt";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      return;
+    }
     if(draft&&!modelReady&&!(production==="image"&&imageConfigured)){
       router.push("/settings?from="+draft.projectId+"&draft="+draft.draftId);return;
     }
@@ -267,7 +281,7 @@ export function HomeDashboard() {
                 <Cover theme="farm" />
               </div>
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
-              <p className="pf-lead">{t.lead}</p>
+              <p className="pf-lead">{online ? (locale === "en" ? "Try a template and save your brief. Generate art in the local app." : "选择模板，保存创作需求。AI 生成请使用本地完整版。") : t.lead}</p>
               {draft&&<div className="pf-starter-row">
                 <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
                 {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
@@ -347,11 +361,11 @@ export function HomeDashboard() {
               </div>
             </section>
 
-            {localTools&&loaded&&!requestedProject&&!draft&&<StarterEntry demo={projects.some(p=>p.sample==="demo")}/>}
+            {(online || localTools)&&loaded&&!requestedProject&&!draft&&<StarterEntry demo={projects.some(p=>p.sample==="demo")}/>}
             <section className="pf-section" id="projects" aria-labelledby="pf-projects-title">
               <div className="pf-section-heading">
                 <h2 id="pf-projects-title"><Icon name="clock" />{loaded && !projects.length ? t.examples : t.recent}</h2>
-                {projects.length > 0 && <Link href="/studio">{t.allProjects}<Icon name="arrow" /></Link>}
+                {projects.length > 0 && <Link href={online ? "/library" : "/studio"}>{t.allProjects}<Icon name="arrow" /></Link>}
               </div>
               {notice && <p className="pf-empty" role="status">{t.backendUnavailable}</p>}
               {!loaded && !notice && <p className="pf-empty" role="status">{t.projectsLoading}</p>}

@@ -1,4 +1,5 @@
 "use client";
+import { online, samples } from "../../shared/demo";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -97,18 +98,18 @@ export function Recipe({ project, id }: { project: string; id: string }) {
               : "Offline pixel replay. No native drawing source is included for re-rendering."}
           </p>
           <div className="pf-starter-row">
-            <a download className="pf-recipe-btn" href={base + "/download/" + id}>
+            <a download className="pf-recipe-btn" href={online ? samples + "/recipes/" + id + ".zip" : base + "/download/" + id}>
               <Icon name="download" />
               {zh ? "下载配方包" : "Download recipe"}
             </a>
-            <button type="button" disabled={busy} className="pf-recipe-btn pf-remix" onClick={copy}>
+            {!online && <button type="button" disabled={busy} className="pf-recipe-btn pf-remix" onClick={copy}>
               <Icon name="edit" />
               {zh ? "基于此素材创作" : "Remix this asset"}
-            </button>
+            </button>}
           </div>
-          <small>
+          {!online && <small>
             {zh ? "仅复制为草稿，提交后才会调用你的 Agent。" : "Copies a draft. Your Agent runs only after you submit."}
-          </small>
+          </small>}
         </>
       )}
     </details>

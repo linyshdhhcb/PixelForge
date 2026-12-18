@@ -87,3 +87,6 @@ Desktop.ini
 # 旧版图标预览输出仅在本地保留
 /design/icon-preview/
 /resources/pixelbolt-art/comparison/
+
+/.pages-*/
+/pages-dist/

@@ -1,0 +1,61 @@
+import {
+  cpSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { execFileSync } from "node:child_process";
+import { join, relative } from "node:path";
+
+// Export from a disposable sibling so dev caches, API routes and .env files stay local.
+const base = "/" + (process.env.GITHUB_REPOSITORY || "linyshdhhcb/PixelForge").split("/")[1];
+if (!/^\/[\w.-]+$/.test(base)) throw Error("Invalid Pages path");
+const stage = mkdtempSync(".pages-build-");
+try {
+  for (const dir of ["app", "features", "shared", "public", "package.json", "tsconfig.json"]) {
+    cpSync(join("web", dir), join(stage, dir), {
+      recursive: true,
+      filter: (src) =>
+        !/^app\/(api|settings|studio|integrations|library\/import)$/.test(
+          relative("web", src).replaceAll("\\", "/"),
+        ),
+    });
+  }
+  symlinkSync(realpathSync("web/node_modules"), join(stage, "node_modules"), "junction");
+  // Next prefixes Link and router navigation. Plain public URLs need the same prefix.
+  for (const name of readdirSync(stage, { recursive: true })) {
+    if (!/\.(tsx?|css)$/.test(name) || name.startsWith("node_modules")) continue;
+    const file = join(stage, name);
+    const text = readFileSync(file, "utf8");
+    writeFileSync(
+      file,
+      text
+        .replace(/(["'`(])\/(home|icons|fonts)\//g, "$1" + base + "/$2/")
+        .replace(/url\((["']?)\/studio\//g, "url($1" + base + "/studio/"),
+    );
+  }
+  writeFileSync(
+    join(stage, "next.config.mjs"),
+    `export default { output:"export", trailingSlash:true, basePath:${JSON.stringify(base)}, images:{unoptimized:true} };`,
+  );
+  execFileSync(process.execPath, ["node_modules/next/dist/bin/next", "build", "--webpack"], {
+    cwd: stage,
+    stdio: "inherit",
+    env: { ...process.env, NEXT_PUBLIC_PAGES_BASE: base, NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  const output = join(stage, "out");
+  // Static hosts cannot rewrite flattened segment requests to nested Next payloads.
+  for (const route of ["library", "starter"]) {
+    const prefix = join(output, route, "__next." + route);
+    cpSync(join(prefix, "__PAGE__.txt"), prefix + ".__PAGE__.txt");
+  }
+  execFileSync("bun", ["tools/pages/catalog.ts", join(output, "samples")], { stdio: "inherit" });
+  rmSync("pages-dist", { recursive: true, force: true });
+  cpSync(output, "pages-dist", { recursive: true });
+} finally {
+  rmSync(stage, { recursive: true, force: true });
+}

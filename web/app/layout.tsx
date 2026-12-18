@@ -1,3 +1,4 @@
+import { online } from "../shared/demo";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { DocumentScrollbars } from "../shared/layout/document-scrollbars";
@@ -17,7 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
       <body>
-        <WorkspaceShell localTools={!process.env.PIXELFORGE_WEB_ORIGIN}>{children}</WorkspaceShell>
+        <WorkspaceShell localTools={!online && !process.env.PIXELFORGE_WEB_ORIGIN}>{children}</WorkspaceShell>
         <DocumentScrollbars />
       </body>
     </html>

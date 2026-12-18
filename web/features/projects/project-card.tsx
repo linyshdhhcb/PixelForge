@@ -1,4 +1,5 @@
 "use client";
+import { sampleFile } from "../../shared/demo";
 
 import { useState } from "react";
 import { ProjectManagementDialog, type ProjectChange } from "./project-management";
@@ -27,7 +28,7 @@ export function ProjectCard({ project, locale, section, changed }: { project: Pr
     <span className="pf-card-art">
       {project.coverFileId
         ? <img className="pf-project-cover" alt="" width={320} height={126} loading="lazy" decoding="async"
-          src={`/api/v1/projects/${id}/media/${encodeURIComponent(project.coverFileId)}`} />
+          src={sampleFile(`/api/v1/projects/${id}/media/${encodeURIComponent(project.coverFileId)}`)} />
         : <span className="pf-cover-placeholder"><Icon name="folder" /></span>}
     </span>
     <span className="pf-card-body">

@@ -12,6 +12,7 @@ import {
 } from "../../../../../src/domain/scenes/playback";
 import type { SceneMotion, SceneSnapshot, SceneSource } from "../../../../../src/contracts/scene-preview";
 import { media } from "../../project-shell";
+import { online, sampleFile } from "../../../../shared/demo";
 import { requestApi } from "../../../../shared/api-client";
 
 export type Loaded = { s: SceneSnapshot; images: Map<string, ImageBitmap>; release: () => void };
@@ -30,7 +31,7 @@ export async function loadImages(s: SceneSnapshot, signal: AbortSignal) {
   const unique = [...new Map(inputs.map((f) => [f.sha256, f])).values()];
   const runs = await Promise.allSettled(
     unique.map(async (f) => {
-      const response = await requestApi(media(s.projectId, f.fileId), { signal });
+      const response = online ? await fetch(sampleFile(f.fileId), { signal }) : await requestApi(media(s.projectId, f.fileId), { signal });
       if (!response.ok) throw Error("missing_file");
       const bytes = await response.arrayBuffer();
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) =>

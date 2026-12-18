@@ -24,7 +24,10 @@
     "web:start": "bun run --cwd web start",
     "mcp": "bun src/client/mcp.ts",
     "cli": "bun src/client/cli.ts",
-    "pilot:report": "bun scripts/pilot-report.ts"
+    "pilot:report": "bun scripts/pilot-report.ts",
+    "pages:build": "node tools/pages/build.mjs",
+    "pages:preview": "node tools/pages/preview.mjs --preview",
+    "pages:test": "node tools/pages/smoke.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0",

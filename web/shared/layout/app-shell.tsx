@@ -1,4 +1,5 @@
 "use client";
+import { online, repository } from "../../shared/demo";
 
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
@@ -42,7 +43,8 @@ function watchHash(update: () => void) {
 }
 
 export function WorkspaceShell({ localTools, children }: { localTools: boolean; children: ReactNode }) {
-  const pathname = usePathname();
+  const currentPath = usePathname();
+  const pathname = online ? currentPath.replace(/\/$/, "") || "/" : currentPath;
   const router = useRouter();
   const [locale, setLocale] = useState<Locale>("zh-CN");
   const [query, setQuery] = useState("");
@@ -161,14 +163,17 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
           <nav id="workspace-navigation" className="pf-navigation" data-open={menuOpen} aria-label={t.workspace}>
             <Link href="/" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.home : undefined}
               aria-current={current === "home" ? "page" : undefined}><Icon name="home" /><span>{t.home}</span></Link>
-            <Link href="/studio" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.projects : undefined}
+            {online ? <Link href="/starter" aria-current={pathname === "/starter" ? "page" : undefined} onNavigate={() => setMenuOpen(false)}>
+              <Icon name="gamepad" /><span>{locale === "en" ? "Play demo" : "在线试玩"}</span>
+            </Link> : <Link href="/studio" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.projects : undefined}
               aria-current={current === "projects" ? "page" : undefined}>
               <Icon name="folder" /><span>{t.projects}</span>
-            </Link>
+            </Link>}
             <Link href="/library" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.library : undefined}
               aria-current={pathname === "/library" ? "page" : pathname.startsWith("/library/") ? "location" : undefined}>
               <Icon name="grid" /><span>{t.library}</span>
             </Link>
+            {online ? <a href={repository}><Icon name="link" /><span>GitHub</span></a> : <>
             <Link href="/integrations" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.mcp : undefined}
               aria-current={pathname === "/integrations" ? "page" : undefined}>
               <Icon name="link" /><span>{t.mcp}</span>
@@ -176,7 +181,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
             <Link href="/settings" onNavigate={() => setMenuOpen(false)} title={sidebarCollapsed ? t.settings : undefined}
               aria-current={pathname === "/settings" ? "page" : undefined}>
               <Icon name="settings" /><span>{t.settings}</span>
-            </Link>
+            </Link></>}
           </nav>
           <div className="pf-sidebar-art" aria-hidden="true" />
         </aside>
@@ -189,7 +194,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
               <kbd aria-hidden="true">Ctrl K</kbd>
             </form>
             <div className="pf-toolbar-end">
-              <span className="pf-workspace"><Icon name="folder" />{t.workspace}</span>
+              <span className="pf-workspace"><Icon name="folder" />{online ? (locale === "en" ? "Online demo" : "在线体验版") : t.workspace}</span>
               <div className="pf-languages" role="group" aria-label={t.language}>
                 <button type="button" lang="zh-CN" aria-pressed={locale === "zh-CN"} onClick={() => changeLocale("zh-CN")}>中文</button>
                 <button type="button" lang="en" aria-label="English" aria-pressed={locale === "en"} onClick={() => changeLocale("en")}>EN</button>
