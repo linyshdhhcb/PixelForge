@@ -19,4 +19,4 @@ If Bun is missing, install it with `npm install -g bun@1.4.5` or set `PIXELFORGE
 2. On a copy, run setup for the new revision. Migrations 0027 and 0028 extend schema 26 to 28. Existing workspaces do not auto-import starter data. Compare approved IDs, file hashes, previews and an export before upgrading the live copy. 先在副本核对已批准修订、媒体摘要和下载。
 3. If verification fails, stop services. Keep the failed copy for diagnosis. Restore matching old code, lock, environment and the whole backup to a separate directory, point the old setup at that directory and verify status and exports. Avoid mixing schema versions or overwriting the new data. 回退只使用与旧代码匹配的备份，新版写入需要另行保留。
 
-[Evidence](../qa/asset-quality/12.md) · [Feature flags](capabilities.md) · [Security](../../SECURITY.md)
+[Verification](../development/testing.md) · [Feature flags](../architecture/capabilities.md) · [Security](../../SECURITY.md)

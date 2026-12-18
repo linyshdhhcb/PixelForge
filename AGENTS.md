@@ -4,9 +4,9 @@
 
 PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。以资产为中心，采用 Agent 原生、无界面优先、MCP 优先和开源复用优先的架构。项目决策和验收背景见 [PixelForge 项目定稿](https://pixelforge-blueprint.linyi4281.chatgpt.site/)。
 
-引流版优先让新用户独立完成 AI 驱动的 Text-to-Pixel。用户输入文本需求，经真实模型规划并确认资产规格与变体，调用已验证的分类引擎生成并质检，预览结果后下载 PNG、WebP、JPEG 或 SVG。首发支持简体中文与英文。按 [引流版 v0.3 逐批执行计划](docs/specs/traffic-mvp/v0.3/01-ui-and-delivery.md) 开发与验收，v0.2 文件用于追溯早期范围。
+引流版优先让新用户独立完成 AI 驱动的 Text-to-Pixel。用户输入文本需求，经真实模型规划并确认资产规格与变体，调用已验证的分类引擎生成并质检，预览结果后下载 PNG、WebP、JPEG 或 SVG。首发支持简体中文与英文。按[验证指南](docs/development/testing.md)开展验收。
 
-执行[下一阶段画质与开源体验计划](docs/specs/asset-quality/README.md)时，一次只实施当前批。先核对总表、前序验收记录和交付物。当前批的实现、真实验收、回归和记录全部完成并通过后，才可开始下一批。受阻时留在当前批排查，不跳批。此顺序仅约束该研发计划，不改变用户提交后的自动生产流程。
+执行分批研发计划时，一次只实施当前批。先核对总表、前序验收记录和交付物。当前批的实现、真实验收、回归和记录全部完成并通过后，才可开始下一批。受阻时留在当前批排查，不跳批。此顺序仅约束该研发计划，不改变用户提交后的自动生产流程。
 
 ## 生产主流程
 
@@ -34,22 +34,22 @@ PixelForge 面向独立游戏开发者、非专业素材作者和外部 Agent。
 | `src/server/main.ts`、`src/server/api.ts` | Fastify 启动入口与路由装配，具体路由位于 `src/server/api/routes/`。 |
 | `scripts/migrate.ts` | 初始化及升级 SQLite。 |
 
-Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Agent 提交经过校验的绘图结构，Worker 按已锁定的引擎和版本渲染。普通像素素材支持选择 Pixelbolt，或在通过原生运行探测的本地环境选择 Aseprite。已发布的历史修订仍可检索和下载。切换引擎通过下一份计划生效，历史任务按冻结路由续跑。详见 [多引擎执行计划](docs/specs/multi-engine-aseprite/README.md)。
+Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Agent 提交经过校验的绘图结构，Worker 按已锁定的引擎和版本渲染。普通像素素材支持选择 Pixelbolt，或在通过原生运行探测的本地环境选择 Aseprite。已发布的历史修订仍可检索和下载。切换引擎通过下一份计划生效，历史任务按冻结路由续跑。详见 [工程说明](docs/architecture/overview.md)。
 
 ## 工程约定
 
 - 优先复用适合的开源模块与 SDK。新增依赖前核对许可证、维护状态和实际集成需求。
 - 后端使用 Bun 1.4.5+、Fastify 5 和 Bun 内置 SQLite 3.51.3+。依赖通过 `bun.lock` 锁定，TypeScript 由 Bun 直接运行。
 - Web、MCP、CLI 和 SDK 共用服务层。机器可读 ID、错误码、状态与显示语言独立。语言包按键维护。
-- Web 路由入口放在 `web/app/`。跨路由的业务组件和样式按功能放在 `web/features/`，单一路由专用代码可与路由同放。跨功能复用的布局、基础组件和请求客户端放在 `web/shared/`。目录全图见[仓库目录整理执行计划](docs/specs/repository-structure-migration.md)。
-- Web 沿用 `ui/` 的完整版视觉，所有导航、操作、类别及状态图标通过独立 SVG 文件引用。
+- Web 路由入口放在 `web/app/`。跨路由的业务组件和样式按功能放在 `web/features/`，单一路由专用代码可与路由同放。跨功能复用的布局、基础组件和请求客户端放在 `web/shared/`。目录全图见[工程说明](docs/architecture/overview.md)。
+- Web 沿用 [DESIGN.md](DESIGN.md) 的视觉规范，所有导航、操作、类别及状态图标通过独立 SVG 文件引用。
 - API 与 Worker 共用 `PIXELFORGE_DATA_DIR`。保留租约、检查点和幂等语义，记录输入和产物散列。
 - 保持 SQLite 事务短小。网络调用、文件处理和引擎运行放在事务外。新增顺序迁移，保留已应用迁移历史。
 - 开发和测试默认使用本机地址及隔离数据目录。测试样例用于回归验证，正式产物由真实引擎生成。
 
 ## 工作流与运行日志
 
-- 开发或修改 API、Agent、Worker、生成引擎、外部调用、队列、质检、发布和下载时，同时补齐有诊断价值的结构化日志，并按 [日志执行计划](docs/specs/traffic-mvp/v0.3/12-logging-and-observability.md) 验证成功与失败路径。
+- 开发或修改 API、Agent、Worker、生成引擎、外部调用、队列、质检、发布和下载时，同时补齐有诊断价值的结构化日志，并按 [工程说明](docs/architecture/overview.md) 验证成功与失败路径。
 - 复用可观测模块和现有 trace。跨进程沿用持久化的关联 ID。记录稳定事件名、阶段、结果、异常编号和可以准确测量的耗时或用量。
 - API 和 Worker 通过 `PIXELFORGE_LOG_DIR` 配置日志根目录，默认按本地日期写入 `./logs/yyyy-mm-dd/` 下的 `api.jsonl` 和 `worker.jsonl`。
 - 记录允许列表中的字段。日志中不写入提示词、响应正文、密钥、令牌、原始附件、命令参数和绝对路径。日志写入故障不得中断业务流程。
@@ -79,7 +79,7 @@ Web、CLI、SDK 和 MCP 统一通过资产计划入口生成。Agent 提交经�
 
 ## 启动与验收
 
-新环境使用 `node scripts/pixelforge.mjs setup` 完成探测、依赖安装、迁移及 Web、API、Worker 启动。日常使用同一入口的 `start`、`status`、`stop` 和 `restart`。具体用法见 [README](README.md#本地启动)。
+新环境使用 `node scripts/pixelforge.mjs setup` 完成探测、依赖安装、迁移及 Web、API、Worker 启动。日常使用同一入口的 `start`、`status`、`stop` 和 `restart`。具体用法见 [README](README.zh-CN.md#本地启动)。
 
 手动调试和检查时在仓库根目录运行以下命令。
 
@@ -91,4 +91,4 @@ bun run check
 
 三个终端分别运行 `bun start`、`bun run worker` 和 `bun run web:dev`。前端默认在 `http://127.0.0.1:3001/`，后端健康检查默认在 `http://127.0.0.1:3000/api/v1/health`。首批以真实 AI 规划、生成、预览和打开实际下载的图片为验收，记录模型与引擎版本、种子、任务及产物摘要。
 
-在本地 Web 的「模型与 Agent」设置中配置 Chat / Coding、Image 或 ACP Agent。`.env` 中的 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY` 提供内置 Agent 的默认配置。页面提交待确认方案后，Worker 用创建方案时冻结的配置开展生成和质检。详见 [模型与 Agent 设置](docs/specs/traffic-mvp/v0.3/11-model-and-agent-settings.md)。
+在本地 Web 的「模型与 Agent」设置中配置 Chat / Coding、Image 或 ACP Agent。`.env` 中的 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY` 提供内置 Agent 的默认配置。页面提交待确认方案后，Worker 用创建方案时冻结的配置开展生成和质检。详见 [工程说明](docs/architecture/overview.md)。

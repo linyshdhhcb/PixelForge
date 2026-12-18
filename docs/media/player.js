@@ -44,4 +44,4 @@ source.onload = () => {
   });
   render();
 };
-source.src = "media/source.png";
+source.src = "./source.png";
