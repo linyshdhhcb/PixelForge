@@ -45,10 +45,10 @@ __pycache__/
 /artifacts/qa/asset-quality/
 
 # 图标目录仅保留可复现的设计源文件，截图、预览页与归档留在本地
-/design/icon-preview/screens/
-/design/icon-preview/*.html
-/design/icon-preview/*.zip
-/design/icon-preview/*.png
+/tools/design/icon-preview/screens/
+/tools/design/icon-preview/*.html
+/tools/design/icon-preview/*.zip
+/tools/design/icon-preview/*.png
 
 /artifacts/qa/**/*.png
 /artifacts/qa/**/*.jpg
@@ -79,3 +79,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# 本机助手技能与历史设计稿
+/.codex/
+/ui/project-pages-concepts/
+
+# 旧版图标预览输出仅在本地保留
+/design/icon-preview/
+/resources/pixelbolt-art/comparison/
