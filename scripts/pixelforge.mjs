@@ -60,6 +60,7 @@ function printStatus(status) {
   if (status.phase === "ready" || status.phase === "degraded") {
     console.log(`Web    ${status.urls.web}`);
     console.log(`API    ${status.urls.health}`);
+    for (const line of status.optional ?? []) console.log("可选    "+line);
   }
 }
 
@@ -147,6 +148,7 @@ async function main() {
   if (action === "doctor") {
     const config = probe(context);
     console.log(`Bun      ${config.bunVersion}`);
+    for (const line of config.optional) console.log("可选    "+line);
     console.log(`SQLite   ${config.sqlite}`);
     console.log(`端口     API ${config.apiPort}，Web ${config.webPort}（启动时检查占用）`);
     console.log(`可用磁盘 ${Math.floor(config.freeBytes / (1024 * 1024))} MiB`);
@@ -174,5 +176,6 @@ async function main() {
 
 main().catch((error) => {
   console.error(error.message);
+  console.error("修复配置后运行 node scripts/pixelforge.mjs doctor，再运行 node scripts/pixelforge.mjs start。");
   process.exitCode = 1;
 });

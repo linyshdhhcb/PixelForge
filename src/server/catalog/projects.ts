@@ -48,6 +48,7 @@ export function createProject(db: Db, clock: Clock, input: { name: string; style
       style: styleId,
       now,
     });
+    validateStyleReferences(db,id,style);
     if (input.pixelEnginePreference && input.pixelEnginePreference !== "auto") {
       db.run("UPDATE projects SET pixel_engine_preference=:engine WHERE id=:id", { id, engine: input.pixelEnginePreference });
     }
@@ -84,11 +85,16 @@ export function setProjectPixelEngine(db: Db, clock: Clock, projectId: string, e
 }
 
 export function listProjects(db: Db) {
-  const rows = db.all<ProjectRow & { activity: string; asset_count: number; cover_file_id: string | null }>(
+  const rows = db.all<ProjectRow & { activity: string; sample_kind:"demo"|"example"|"recipe"|null; asset_count: number; cover_file_id: string | null }>(
     `WITH ${libraryMembership}, project_asset_counts AS (
        SELECT project_id, COUNT(*) AS asset_count FROM library_members GROUP BY project_id
      )
      SELECT p.*,
+       CASE WHEN NOT EXISTS(SELECT 1 FROM asset_plans WHERE project_id=p.id) THEN
+        CASE WHEN EXISTS(SELECT 1 FROM recipe_imports WHERE project_id=p.id) THEN 'recipe'
+        WHEN EXISTS(SELECT 1 FROM asset_revisions r WHERE r.project_id=p.id AND json_extract(r.technical_report_json,'$.example')=1)
+        THEN CASE WHEN EXISTS(SELECT 1 FROM asset_revisions s WHERE s.project_id=p.id AND json_extract(s.technical_report_json,'$.starterScene')=1) THEN 'demo' ELSE 'example' END END
+       END AS sample_kind,
        MAX(p.updated_at,
          COALESCE((SELECT MAX(created_at) FROM asset_plans WHERE project_id = p.id), ''),
          COALESCE((SELECT MAX(updated_at) FROM jobs WHERE project_id = p.id AND kind = 'generation'), ''),
@@ -103,7 +109,7 @@ export function listProjects(db: Db) {
      FROM projects p LEFT JOIN project_asset_counts counts ON counts.project_id = p.id
      ORDER BY activity DESC, p.created_at DESC, p.id`, { project: null, ...visibleLibrary },
   );
-  return rows.map(row => ({ ...projectView(row), lastActivityAt: row.activity, assetCount: row.asset_count, coverFileId: row.cover_file_id }));
+  return rows.map(row => ({ ...projectView(row), ...(row.sample_kind && {sample:row.sample_kind}), lastActivityAt: row.activity, assetCount: row.asset_count, coverFileId: row.cover_file_id }));
 }
 
 export function getProject(db: Db, projectId: string): ProjectView {
@@ -143,7 +149,7 @@ export function getStyleRevision(db: Db, projectId: string, styleRevisionId: str
  * Nova revisão do guia de estilo, aprovada e ativa. Revisões antigas ficam
  * (assets já publicados apontam para elas); a edição concorrente é recusada.
  */
-export function publishStyleRevision(db: Db, clock: Clock, projectId: string, input: { payload: unknown; expectedActiveStyleRevisionId: string | null }): StyleRevisionView {
+export function publishStyleRevision(db: Db, clock: Clock, projectId: string, input: { payload: unknown; expectedActiveStyleRevisionId: string | null }, analyzed=false): StyleRevisionView {
   const style = StylePayload.parse(input.payload);
   return db.transaction(() => {
     const project = getProject(db, projectId);
@@ -151,6 +157,11 @@ export function publishStyleRevision(db: Db, clock: Clock, projectId: string, in
       throw new DomainFailure("revision_conflict", tx("O guia de estilo mudou em outra aba; recarregue antes de salvar", "The style guide changed in another tab; reload before saving"));
     }
     validateStyleReferences(db, projectId, style);
+    if(!analyzed&&style.references.some(r=>r.proof)){
+      const trusted=project.activeStyleRevisionId?getStyleRevision(db,projectId,project.activeStyleRevisionId).payload.references:[];
+      for(const ref of style.references)if(ref.proof&&!trusted.some(r=>r.revisionId===ref.revisionId&&r.proof&&canonicalDigest(r.proof)===canonicalDigest(ref.proof)))
+        throw new DomainFailure("validation_failed","Use the reference route to register or update a reference.");
+    }
     const digest = canonicalDigest(style);
     if (project.activeStyleRevisionId && getStyleRevision(db, projectId, project.activeStyleRevisionId).payloadDigest === digest) {
       return getStyleRevision(db, projectId, project.activeStyleRevisionId); // nada mudou
@@ -171,4 +182,3 @@ export function publishStyleRevision(db: Db, clock: Clock, projectId: string, in
 // ---------------------------------------------------------------------------
 // Assets e revisões
 // ---------------------------------------------------------------------------
-

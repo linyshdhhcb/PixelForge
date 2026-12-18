@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
-  closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, statfsSync, writeFileSync,
+  closeSync, constants, copyFileSync, existsSync, unlinkSync, mkdirSync, openSync, readFileSync, statfsSync, writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -21,6 +21,11 @@ const readConfiguration = `
   const db = new Db(":memory:");
   try {
     console.log(JSON.stringify({
+      optional: [
+        !process.env.OPENAI_API_KEY && "内置模型未设环境密钥（已保存设置与本地 Agent 可单独使用）",
+        !(Bun.which(process.env.PIXELFORGE_ASEPRITE_PATH || "aseprite")) && "未发现 Aseprite，原生绘制不可用",
+        !(Bun.which(process.env.PIXELFORGE_GODOT_PATH || "godot")) && "未发现 Godot，下载示例后请使用 Godot 4.3 打开",
+      ].filter(Boolean),
       sqlite: db.sqliteVersion(), data: config.paths.dataDir, logs: config.logDirectory,
       minFreeBytes: config.minFreeBytes, apiPort: process.env.PORT ?? "3000",
       webPort: process.env.PIXELFORGE_WEB_PORT ?? "3001", apiOrigin: process.env.PIXELFORGE_API_ORIGIN,
@@ -310,7 +315,13 @@ export async function runLocalServices(context, { controlUrl, key, setup }) {
     state.urls = { web: config.web, health: config.apiOrigin + healthPath };
     await Promise.all([checkPort(config.apiPort, "API"), checkPort(config.webPort, "Web")]);
     logDirectory = path.join(config.logs, day());
-    mkdirSync(logDirectory, { recursive: true });
+    for (const dir of [config.data,logDirectory]) {
+      mkdirSync(dir,{recursive:true});
+      const temp=path.join(dir,".write-probe-"+process.pid+"-"+Date.now());
+      try { writeFileSync(temp,"",{flag:"wx",mode:0o600}); unlinkSync(temp); }
+      catch { throw new Error("数据或日志目录不可写，请检查目录权限或调整环境配置。"); }
+    }
+    state.optional = config.optional;
     const lockInputs = ["bun.lock", "package.json", "web/package.json"];
     const dependencyHash = createHash("sha256");
     for (const file of lockInputs) dependencyHash.update(readFileSync(path.join(directory, file)));

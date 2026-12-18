@@ -45,7 +45,7 @@ export interface QualityReport {
   planId: string;
   digest: string;
   state: string;
-  slots: { id: string; profile: string; label: string; assetKey?: string; assetName?: string; requirement: string; dependencies: string[]; state: string }[];
+  slots: { visualReview?: import("./asset-plan").ReviewSummary; revisionId?: string; id: string; profile: string; label: string; assetKey?: string; assetName?: string; requirement: string; dependencies: string[]; state: string }[];
   findings: QualityFinding[];
 }
 

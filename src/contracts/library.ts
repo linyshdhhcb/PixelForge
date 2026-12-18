@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AssetFamily, Id } from "./common";
 
 export const LibrarySearch = z.strictObject({
+  deliverySet: Id.optional(),
   q: z.string().trim().max(120).default(""),
   family: AssetFamily.optional(),
   tag: z.string().trim().min(1).max(48).optional(),

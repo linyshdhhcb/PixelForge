@@ -29,6 +29,11 @@ function frameCrop(crop: string | null, width: number | null, height: number | n
 export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<typeof LibrarySearch>,
     existingOnly = false, groupSkills = false): LibraryPageView {
   if (projectId) getProject(db, projectId);
+  if (filter.deliverySet && (!projectId || !db.get(
+    "SELECT 1 FROM revision_set_heads WHERE project_id=:project AND active_id=:active",
+    {project:projectId,active:filter.deliverySet}))) {
+    throw new DomainFailure("revision_conflict","Refresh the active set before browsing its assets.");
+  }
   const view = `WITH ${libraryMembership}, items AS (
     SELECT a.id, CASE WHEN EXISTS (SELECT 1 FROM skill_stages s WHERE s.skillId = a.id)
       THEN COALESCE(NULLIF(json_extract(r.technical_report_json, '$.spec.name'), ''), a.name)
@@ -45,6 +50,9 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
     FROM library_members a JOIN projects p ON p.id = a.project_id
     LEFT JOIN asset_revisions r ON r.id = a.library_revision_id
     WHERE (:family IS NULL OR a.family = :family)
+      ${filter.deliverySet ? `AND r.id IN (
+        SELECT json_extract(e.value,'$.id') FROM revision_sets s,json_each(s.manifest_json,'$.entries') e
+        WHERE s.project_id=:project AND s.id=:deliverySet AND e.key<json_extract(s.manifest_json,'$.visible'))` : ""}
       AND (:q = '' OR instr(lower(a.name), lower(:q)) > 0 OR a.id = :q OR EXISTS (
         SELECT 1 FROM skill_stages s JOIN assets member ON member.id = s.stageId
         WHERE s.skillId = a.id AND (member.id = :q OR instr(lower(member.name), lower(:q)) > 0)))
@@ -56,7 +64,7 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
   )`;
   const where = `WHERE (:status IS NULL OR status = :status) AND (:form IS NULL OR form = :form)
     AND (:motion IS NULL OR motion = :motion)`;
-  const params = { project: projectId, family: filter.family ?? null, q: filter.q, tag: filter.tag ?? null,
+  const params = { project: projectId, ...(filter.deliverySet && {deliverySet:filter.deliverySet}), family: filter.family ?? null, q: filter.q, tag: filter.tag ?? null,
     status: filter.status ?? null, form: filter.form ?? null, motion: filter.motion ?? null,
     existingOnly: Number(existingOnly), groupSkills: Number(groupSkills) };
   return db.transaction(() => {
@@ -145,13 +153,17 @@ export function setAssetTag(studio: Studio, projectId: string, assetId: string, 
   });
 }
 
-export function assertDeliverableFile(db: Db, projectId: string, fileId: string) {
+export function assertDeliverableFile(db: Db, projectId: string, fileId: string, candidateId?: string) {
   const row = db.get<{ revision_id: string; status: string }>(`SELECT r.id AS revision_id, r.status
     FROM revision_files f JOIN asset_revisions r ON r.id = f.revision_id AND r.project_id = f.project_id
     WHERE f.id = :file AND f.project_id = :project`, { file: fileId, project: projectId });
+  if(candidateId && (!row||candidateId!==row.revision_id))throw new DomainFailure("not_found","Candidate file not found.");
   if (!row) return;
-  if (row.status !== "approved") throw new DomainFailure("validation_failed", "Only approved revisions may be delivered");
+  const verifiedCandidate=candidateId&&row.status==="candidate"&&
+    (getRevision(db,projectId,row.revision_id).technicalReport as {workspaceEdit?:{machinePassed?:boolean}}|null)?.workspaceEdit?.machinePassed;
+  if (!verifiedCandidate && row.status !== "approved") throw new DomainFailure("validation_failed", "Only approved revisions may be delivered");
   const revision = getRevision(db, projectId, Id.parse(row.revision_id));
+  if ((revision.technicalReport as {referenceOnly?:boolean}|null)?.referenceOnly)throw new DomainFailure("validation_failed","Style references cannot be delivered.");
   if (hasBlockedMaterialLicense(revision.technicalReport)) {
     throw new DomainFailure("validation_failed", "The revision requires a cleared material license", { revisionId: revision.id });
   }
