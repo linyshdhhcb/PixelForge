@@ -1,8 +1,10 @@
+import { reviewSummary } from "../engines/review/service";
 import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys } from "../production-cache";
 import { assertRenderedDelivery, deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
 import { runProductionSlots } from "./production-scheduler";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
+import {inspectStyle} from "../engines/style-inspection";
 import { drawingReference } from "@/agent/pixelbolt-references";
 import { activePlannerModel } from "@/agent/pi-session";
 import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
@@ -201,7 +203,8 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       try {
         const recipe = await withObservationFields({ slotId: slot.id }, () => measure("slot.prepare", () => engine.prepare(slot.spec, {
           dataDir: ctx.config.paths.dataDir, execution, locale: input.locale, signal,
-          artReference: drawingReference(slot.spec, input.artReferences), dependencies,
+          artReference: drawingReference(slot.spec, slot.engine?.stillArt
+            ? slot.engine.stillArt.referencePack as typeof input.artReferences : input.artReferences), dependencies,
           saveFallbackRecipe(recipe) {
             ctx.checkpoint();
             const fallback = { recipe, ...(choice && { engine: choice }) };
@@ -296,6 +299,8 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     ctx.checkpoint();
     const inspection = await withObservationFields({ slotId: slot.id }, () =>
       measure("slot.inspect", () => engine.inspect(image), "worker", { engine: loggedEngine }));
+    const assessment=inspectStyle(slot.spec,image.png);
+    if(assessment)image.metadata={...image.metadata,style:assessment};
     const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
       size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,
@@ -354,16 +359,19 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         provenance: { planId: input.planId, slotId: slot.id, slotDigest: slot.digest, model: input.planner.id,
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
           dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata } },
-        result: {},
+        result: choice?.visualCheck ? { visualReview: reviewSummary(recipe) } : {},
       }, blob, metadata, auxiliary, sources);
       canFit(result);
       ctx.db.run(`INSERT INTO asset_plan_outputs (project_id, digest, revision_id, output_json)
         VALUES (:project, :digest, :revision, :output) ON CONFLICT(project_id, digest) DO UPDATE
         SET revision_id = excluded.revision_id, output_json = excluded.output_json`,
         { project: projectId, digest: cacheKey, revision: result.revisionId, output: JSON.stringify(result) });
-      change(part, { remote_state: "completed", processed_json: JSON.stringify({ output: result }), accounted_bytes: artifactBytes(result) + (existing ? 0 : baseBytes), execution_state: "published", execution_stage: "publish", error_json: null },
+      const reason = choice?.visualCheck?.mode === "codex" && !existing ? reviewSummary(recipe)?.reason : undefined;
+      const uncertain = reason && ["timeout", "unconfirmed", "interrupted"].includes(reason);
+      change(part, { remote_state: uncertain ? "uncertain" : "completed", processed_json: JSON.stringify({ output: result }), accounted_bytes: artifactBytes(result) + (existing ? 0 : baseBytes), execution_state: "published", execution_stage: "publish", error_json: null },
         existing ? "slot.reused" : "slot.published", { revisionId: result.revisionId, sha256: result.sha256,
           ...(result.preview?.kind === "animation" && { frameCount: result.preview.frames.length }) });
+      if (uncertain) event("slot.needs_attention", slot.id, { code: "submission_uncertain", reason: "visual_review" });
       return result;
     }), "worker", { engine: loggedEngine }));
     return artifact;
@@ -371,6 +379,15 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
 
   const output = await runProductionSlots(ctx, input, plan, execution, scope, slots, previousPlanId, produce);
   if (!output) return;
+  // The approved source stays downloadable. Acknowledgement clears only the billing flag.
+  // The scheduler reuses the published output and never calls the reviewer again.
+  const pendingReview = ctx.queue.parts(ctx.job.id).find(part => part.remote_state === "uncertain" &&
+    output.get(part.part_key)?.visualReview);
+  if (pendingReview) {
+    ctx.queue.needsAttention(ctx.attempt, new DomainFailure("submission_uncertain", "Visual review charge unknown. The approved original is available.",
+      { slotId: pendingReview.part_key, reason: "visual_review" }));
+    return;
+  }
   const spent = submitted();
   const outputBytes = publishedBytes();
   ctx.queue.succeed(ctx.attempt, () => {

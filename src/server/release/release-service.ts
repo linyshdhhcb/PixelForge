@@ -404,6 +404,14 @@ export function releaseOverview(studio: Studio, projectId: string, number?: numb
   }, "deferred");
 }
 
+export function revisionSetRelease(db: Studio["db"], projectId: string) {
+  const active=db.get<{id:string;epoch:number;total:number;digest:string}>(`SELECT h.active_id AS id,h.epoch,
+    json_extract(s.manifest_json,'$.visible') AS total,json_extract(s.manifest_json,'$.packageDigest') AS digest
+    FROM revision_set_heads h JOIN revision_sets s ON h.active_id=s.id AND s.project_id=h.project_id
+    WHERE h.project_id=:project`,{project:projectId});
+  return active ? {...active, downloadUrl:"/api/v1/projects/"+projectId+"/revision-sets/"+active.id+"/download"}:undefined;
+}
+
 export function releaseManifest(studio: Studio, projectId: string) {
   return studio.db.transaction(() => manifestSnapshot(studio, projectId), "deferred");
 }
@@ -419,7 +427,7 @@ function manifestSnapshot(studio: Studio, projectId: string) {
     group.push({ slotId, revisionId });
     byKey.set(key, group);
   }
-  return { projectId, autoRun: overview.autoRun, counts: overview.counts, groups: overview.groups,
+  return { projectId, revisionSet:revisionSetRelease(studio.db,projectId), autoRun: overview.autoRun, counts: overview.counts, groups: overview.groups,
     items: rows.map(row => ({ ...row, approvedRevisions: byKey.get(row.key) ?? [] })) };
 }
 

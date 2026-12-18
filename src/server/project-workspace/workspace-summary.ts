@@ -16,7 +16,7 @@ import { readReleaseWorkspace } from "./release-workspace";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };
-type Registered = { id: string; active_id: string | null; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; file_id: string | null;
+type Registered = { id: string; active_id: string | null; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; activeBase: string | null; selectedPreview:string|null; native_id:string|null; native_hash:string|null; native_size:number|null; file_id: string | null;
   sha256: string | null; bytes: number | null; metadata_file_id: string | null; metadata_sha256: string | null; metadata_bytes: number | null };
 
 function outputs(db: Db, projectId: string, ids: string[]) {
@@ -27,6 +27,9 @@ function outputs(db: Db, projectId: string, ids: string[]) {
       WHERE r.project_id = :p AND json_type(r.technical_report_json, '$.workspaceEdit') = 'object'
   ) SELECT r.id, a.approved_revision_id AS active_id, r.asset_id, r.status, r.number, r.predecessor_id,
     json_type(r.technical_report_json, '$.workspaceEdit') AS edit,
+    json_extract(r.technical_report_json,'$.workspaceEdit.expectedActiveRevisionId') AS activeBase,
+    json_extract(r.technical_report_json,'$.workspaceEdit.output.preview') AS selectedPreview,
+    native.id AS native_id,native.blob_sha256 AS native_hash,nb.bytes AS native_size,
     f.id AS file_id, f.blob_sha256 AS sha256, b.bytes, m.id AS metadata_file_id,
     m.blob_sha256 AS metadata_sha256, mb.bytes AS metadata_bytes
   FROM descendants d JOIN asset_revisions r ON r.id = d.id AND r.project_id = :p
@@ -36,6 +39,8 @@ function outputs(db: Db, projectId: string, ids: string[]) {
   LEFT JOIN blobs b ON b.sha256 = f.blob_sha256
   LEFT JOIN revision_files m ON m.revision_id = r.id AND m.file_key = 'metadata'
   LEFT JOIN blobs mb ON mb.sha256 = m.blob_sha256
+  LEFT JOIN revision_files native ON native.revision_id=r.id AND native.file_key='aseprite-source'
+  LEFT JOIN blobs nb ON nb.sha256=native.blob_sha256
   ORDER BY r.number`, { p: projectId, ids: JSON.stringify(ids) });
   const byId = new Map(reports.map(row => [row.id, row]));
   const children = new Map<string, Registered[]>();
@@ -52,7 +57,9 @@ function applyRevision(output: SlotOutput, revision: Registered): SlotOutput {
   if (output.revisionId === revision.id) return output;
   return { ...output, revisionId: revision.id, fileId: revision.file_id!, sha256: revision.sha256!, bytes: revision.bytes!,
     metadataFileId: revision.metadata_file_id ?? undefined, metadataSha256: revision.metadata_sha256 ?? undefined,
-    metadataBytes: revision.metadata_bytes ?? undefined, sourceFiles: undefined };
+    metadataBytes: revision.metadata_bytes ?? undefined,visualReview:undefined,
+    preview:revision.selectedPreview?JSON.parse(revision.selectedPreview):output.preview,
+    sourceFiles:revision.native_id&&revision.activeBase?[{format:"aseprite",fileId:revision.native_id,sha256:revision.native_hash!,bytes:revision.native_size!}]:undefined };
 }
 
 const counters = (): Counts => ({ planned: 0, generated: 0, passed: 0, pending: 0, failed: 0 });
@@ -146,7 +153,7 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
       // Keep historical batches scoped to their own original and edit descendants.
       if (revision.status === "approved" && (revision.id === revision.active_id ||
           !approved || (approved.id !== approved.active_id && revision.number >= approved.number))) approved = revision;
-      if (revision.status === "candidate" && revision.predecessor_id === revision.active_id) hasCandidate = true;
+      if (revision.status === "candidate" && (revision.activeBase??revision.predecessor_id) === revision.active_id) hasCandidate = true;
       queue.push(...(children.get(revision.id) ?? []));
     }
     const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
@@ -209,7 +216,11 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     totals, projectInventory, wholeProject: Boolean(projectScope), projectBrief: projectScope?.brief ?? null, projectExecution: projectScope?.execution ?? null,
     recoveryBatches: projectScope?.recoveryBatches ?? [],
     libraryAssetCount, retryBudget: stoppedRun ? remainingRetryBudget(db, stoppedRun) : null,
-    events, coverFileId: cover?.id ?? null, running, next };
+    events, coverFileId: cover?.id ?? db.get<{id:string}>(`SELECT f.id
+      FROM revision_set_heads h JOIN revision_sets s ON s.project_id=h.project_id AND s.id=h.active_id
+      JOIN json_each(s.manifest_json,'$.entries') e JOIN revision_files f
+      ON f.project_id=h.project_id AND f.revision_id=json_extract(e.value,'$.id') AND f.file_key='prop'
+      WHERE h.project_id=:p AND json_extract(e.value,'$.slot')='set:layout' LIMIT 1`,{p:projectId})?.id ?? null, running, next };
 }
 
 export type WorkspaceSummary = ReturnType<typeof workspaceSummary>;

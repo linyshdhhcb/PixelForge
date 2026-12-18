@@ -1,0 +1,52 @@
+.aw-set {
+  min-width: 0;
+  max-height: 52dvh;
+  overflow-y: auto;
+}
+.aw-set .aw-compose-target strong {
+  color: var(--pw-cyan);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.aw-set > .aw-compose-target button {
+  margin-inline-start: auto;
+}
+.aw-set-body {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.aw-set-body img {
+  display: block;
+  image-rendering: pixelated;
+  border-radius: 6px;
+}
+.aw-set-body p {
+  margin: 0 0 5px;
+}
+.aw-set-body p + p {
+  color: #b8c8df;
+}
+.aw-set .outline {
+  min-height: 36px;
+}
+.aw-set a:focus-visible {
+  outline: 2px solid var(--pw-cyan);
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .aw-set-body {
+    gap: 8px;
+  }
+  .aw-set-body img {
+    width: 70px;
+    height: 60px;
+  }
+  .aw-set .outline {
+    min-height: 44px;
+  }
+}

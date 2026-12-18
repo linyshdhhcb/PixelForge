@@ -16,10 +16,12 @@ export function getCachedOutput(db: Db, projectId: string, digest: string): Slot
 }
 
 export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, linkedRevisions?: readonly string[]) {
-  return canonicalDigest({ slot: slot.digest, planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
+  return canonicalDigest({ slot: slot.digest, ...(slot.spec?.character && { character: slot.spec.character, reviewer: slot.engine?.configurationHash }), ...(slot.engine?.visualCheck && { reviewer: slot.engine.configurationHash }), ...(slot.engine?.stillArt && { stillArt: slot.engine.stillArt }), planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
 }
 
 export function sharedRecipeKey(slot: PlanSlot, plan: Pick<PlanIR, "styleDigest" | "compilerVersion">, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, revisions?: readonly string[]) {
+  // Identity recipes reference a verified parent revision. Never reuse a shared state recipe.
+  if(slot.spec.character)return null;
   if (slot.spec.production === "openbone" && slot.engine?.version.includes("+agent-rig.")) {
     const { variant, ...asset } = slot.spec;
     const { direction, action, color, playback } = variant;
@@ -75,4 +77,43 @@ export function productionKeys(slot: PlanSlot, plan: Pick<PlanIR, "styleDigest" 
     recipeKey: sharedRecipeKey(slot, plan, execution, revisions),
     base,
   };
+}
+
+// Admission and resume must predict the same cache hits for the same frozen DAG.
+// Only an approved dependency revision can seed the next lookup. The worker
+// rechecks ownership, checksums and the actual model allowance under its lease.
+export function estimateProduction(db: Db, projectId: string, plan: PlanIR, previousPlanId: string | null,
+    request: AssetRunRequest, slots: readonly PlanSlot[],
+    checkpoints?: ReadonlyMap<string,{ recipe?: unknown; output?: SlotOutput } | null>) {
+  const known = new Map<string, SlotOutput>();
+  for (const [id, upstream] of Object.entries(request.upstreamJobs ?? {})) {
+    const source = db.get<{ processed_json: string | null }>(`SELECT p.processed_json FROM job_parts p
+      JOIN jobs j ON j.id=p.job_id AND j.project_id=:project WHERE j.id=:job AND p.part_key=:slot`,
+      { project: projectId, job: upstream, slot: id });
+    const output = parseJson<{output?:SlotOutput}>(source?.processed_json)?.output;
+    if (output) known.set(id, output);
+  }
+  let modelEstimate = 0;
+  let byteEstimate = 0;
+  const shared = new Set<string>();
+  for (const slot of slots) {
+    const saved = checkpoints?.get(slot.id);
+    if (saved?.output) {
+      known.set(slot.id, saved.output);
+      continue;
+    }
+    const revisions = slot.dependencies.map(id => known.get(id)?.revisionId);
+    const previous = slot.spec.layout?.repair ? precedingSlotOutput(db, projectId, previousPlanId, slot.id) : null;
+    const keys = revisions.every(id => typeof id === "string") ? productionKeys(slot, plan, request, revisions, previous) : null;
+    const cached = keys ? getCachedOutput(db, projectId, keys.cacheKey) : null;
+    if (cached) known.set(slot.id, cached);
+    byteEstimate += cached ? artifactBytes(cached) : slot.engine?.outputBytes ?? 0;
+    if (cached || saved?.recipe) continue;
+    if (keys?.recipeKey) {
+      if (shared.has(keys.recipeKey) || getSharedRecipe(db, projectId, keys.recipeKey)) continue;
+      shared.add(keys.recipeKey);
+    }
+    modelEstimate += slot.engine?.modelRuns ?? 0;
+  }
+  return { modelEstimate, byteEstimate };
 }

@@ -51,6 +51,18 @@ interface BatchRow {
   concurrency_peak: number;
 }
 
+function variantLimit(max: number) { return Math.min(24, max); }
+export function planSetBatches<T extends {batch?:number}>(work:T[]) {
+  const groups:T[][]=[];
+  const size=variantLimit(8);
+  for(let i=0;i<work.length;i+=size){
+    const group=work.slice(i,i+size);
+    groups.push(group);
+    for(const change of group)change.batch=groups.length;
+  }
+  return groups;
+}
+
 function rowFor(db: Db, projectId: string, batchId: string) {
   const row = db.get<BatchRow>("SELECT * FROM workspace_batches WHERE id = :id AND project_id = :project",
     { id: batchId, project: projectId });
@@ -66,6 +78,10 @@ function jobsFor(db: Db, batchId: string) {
       WHERE b.batch_id = :id ORDER BY b.ordinal`, { id: batchId });
 }
 
+export function upstreamReady(ids: readonly string[], available:(id:string)=>boolean) {
+  return ids.every(available);
+}
+
 function nextChunk(db: Db, snapshot: Snapshot, jobs: ReturnType<typeof jobsFor>) {
   const owners = new Map(jobs.map(job => [job.ordinal, job]));
   const published = new Set(db.all<{ job_id: string; part_key: string }>(`SELECT p.job_id, p.part_key FROM job_parts p
@@ -74,7 +90,7 @@ function nextChunk(db: Db, snapshot: Snapshot, jobs: ReturnType<typeof jobsFor>)
     WHERE p.job_id IN (SELECT value FROM json_each(:ids)) AND p.remote_state='completed' AND p.error_json IS NULL`,
     { ids: JSON.stringify(jobs.map(job => job.id)) }).map(p => p.job_id + "/" + p.part_key));
   return snapshot.logical.find(item => item.ordinal >= 0 && !owners.has(item.ordinal) &&
-    item.slot.dependencies.every(dep => {
+    upstreamReady(item.slot.dependencies, dep => {
       const chunk = snapshot.chunks[item.ordinal]!;
       if (chunk.upstreamJobs?.[dep]) return true;
       const ordinal = chunk.external[dep];
@@ -164,7 +180,7 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
     const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
     const requested = new Set(selection.slotIds);
     const owners = new Map<string, number>();
-    const maxVariants = Math.min(24, plan.budget.maxVariants);
+    const maxVariants = variantLimit(plan.budget.maxVariants);
     const newChunk = (): Chunk => ({ planId: selection.planId, digest: plan.digest, slotIds: [], external: {}, modelRuns: 0, outputBytes: 0 });
     let chunk = newChunk();
     function reserve() {

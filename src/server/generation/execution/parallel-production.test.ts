@@ -214,6 +214,40 @@ test("targeted recovery reserves only missing model calls and retains a publishe
   } finally { prepare.mockRestore(); studio.cleanup(); }
 });
 
+test("zero-call retries recover a cached dependency chain after a transient verification failure", async () => {
+  const studio = makeTestStudio();
+  const project = createProject(studio.db, studio.clock, { name: "Frozen dependencies" });
+  const { planId, plan } = await createAssetPlan(studio, project.id, PlanBrief.parse({ prompt: "Two props", locale: "en" }),
+    { summary: "Test", assets: ["first", "second"].map(key => ({ key, name: key, profile: "prop", description: key,
+      dependsOn: key === "first" ? [] : ["first"] })) });
+  const selection = { planId, digest: plan.digest, slotIds: plan.slots.map(s => s.id) };
+  const slot = plan.slots[0]!;
+  const prepare = spyOn(lockedEngine(slot.engine!, slot.spec)!, "prepare").mockResolvedValue(recipe);
+  const verify = studio.blobs.verify.bind(studio.blobs);
+  try {
+    const seed = requestPlanRun(studio, project.id, selection, "seed").job.id;
+    await studio.runner().runOnce();
+    expect(studio.queue.get(seed)?.state).toBe("succeeded");
+    expect(prepare).toHaveBeenCalledTimes(2);
+    const second = requestPlanRun(studio, project.id, { ...selection, modelRuns: 0 }, "replay").job.id;
+    studio.blobs.verify = async () => { throw new DomainFailure("validation_failed", "Temporary read error"); };
+    await studio.runner().runOnce();
+    expect(studio.queue.get(second)?.state).toBe("failed");
+    studio.blobs.verify = verify;
+    studio.queue.retry(project.id, second);
+    await studio.runner().runOnce();
+    expect(studio.queue.get(second)?.state).toBe("succeeded");
+    expect(studio.queue.get(second)?.additional_model_runs).toBe(0);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    const ids = (id: string) => readRun(studio, project.id, id).slots.map(s => s.artifact?.revisionId);
+    expect(ids(second)).toEqual(ids(seed));
+  } finally {
+    studio.blobs.verify = verify;
+    prepare.mockRestore();
+    studio.cleanup();
+  }
+});
+
 test("two connections sharing an output only pay once, and simultaneous CAS writes keep the registered bytes", async () => {
   const studio = makeTestStudio();
   const other = openStudio({ config: studio.config, clock: studio.clock });
