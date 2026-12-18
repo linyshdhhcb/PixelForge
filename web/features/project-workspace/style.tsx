@@ -1,5 +1,6 @@
 "use client";
 
+import {StyleReferences} from "./style-references";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type { StylePayload } from "../../../src/contracts/style";
@@ -43,7 +44,7 @@ export function StyleWorkspace() {
   const keys: Record<keyof StylePayload, string> = {
     camera: t("视角", "Camera"), scale: t("像素尺寸", "Scale"), palette: t("色板", "Palette"), lighting: t("光照", "Lighting"),
     outline: t("轮廓", "Outline"), detailDensity: t("细节密度", "Detail density"), transparency: t("透明度", "Transparency"),
-    exceptions: t("例外规则", "Exceptions"), references: t("参考图", "References"),
+    guide:t("风格指导","Style guide"), exceptions: t("例外规则", "Exceptions"), references: t("参考图", "References"),
     approvedExampleRevisionIds: t("资产示例", "Approved examples"), briefLanguage: t("需求语言", "Brief language"),
   };
   const style = data?.style;
@@ -115,10 +116,10 @@ export function StyleWorkspace() {
         {style && chosen === current && !draft && <button type="button" className="outline" onClick={() => setDraft(style.payload)}>{t("编辑风格", "Edit style")}</button>}</div>}>
       {error ? <Notice code={error} /> : !style ? <p role="status">{t("正在读取风格…", "Loading style…")}</p> : <>
         <div className="pw-split pw-style-media">
-          <figure className="pw-reference">
+          <figure className="pw-reference" data-real={!!references[0]?.fileId}>
             <img src={references[0]?.fileId ? media(projectId, references[0].fileId) : artwork + "style-reference.webp"}
               width={960} height={640} alt="" loading="lazy" />
-            <figcaption>{references[0]?.instruction ?? t("示例美术参考 · 溪谷光照与材质", "Example artwork · Creek lighting and materials")}</figcaption>
+            <figcaption>{references[0]?.fileId ? references[0].instruction : t("示例美术参考 · 溪谷光照与材质", "Example artwork · Creek lighting and materials")}</figcaption>
           </figure>
           <div className="pw-style-examples">
             <div className="pw-style-examples-title"><Icon name="palette" />
@@ -129,7 +130,7 @@ export function StyleWorkspace() {
                 <figcaption>{directions[item.slot.spec.variant.direction ?? ""] ?? item.slot.spec.variant.label}</figcaption></figure>)}
             </div>}
             <dl className="pw-facts">
-              <div><dt>{keys.camera}</dt><dd>{({ top_down: t("俯视", "Top-down"), side: t("侧视", "Side"), isometric: t("等距", "Isometric"), front: t("正面", "Front") } as Record<string, string>)[style.payload.camera.projection.kind] ?? style.payload.camera.projection.kind}</dd></div>
+              <div><dt>{keys.camera}</dt><dd>{({ three_quarter:t("斜俯视","Three-quarter"), top_down: t("俯视", "Top-down"), side: t("侧视", "Side"), isometric: t("等距", "Isometric"), front: t("正面", "Front") } as Record<string, string>)[style.payload.camera.projection.kind] ?? style.payload.camera.projection.kind}{"tiltDeg" in style.payload.camera.projection && " · "+style.payload.camera.projection.tiltDeg+"°"}</dd></div>
               <div><dt>{keys.lighting}</dt><dd>{directions[style.payload.lighting.lightFrom]}{t("侧来光", " light")}</dd></div>
               <div><dt>{keys.outline}</dt><dd>{style.payload.outline.widthPx} px</dd></div>
               <div><dt>{keys.detailDensity}</dt><dd>{{ low: t("低", "Low"), medium: t("中", "Medium"), high: t("高", "High") }[style.payload.detailDensity]}</dd></div>
@@ -155,8 +156,9 @@ export function StyleWorkspace() {
         </div>
         {style.payload.exceptions.length > 0 && <details className="pw-style-exceptions"><summary>{keys.exceptions}</summary><ul>{style.payload.exceptions.map((item, index) =>
           <li key={item.family + item.rule + index}>{item.family} · {item.rule} · {item.notes}</li>)}</ul></details>}
-        {references.length > 1 ? <ul className="pw-rows">{references.slice(1).map(reference => <li className="pw-row" key={reference.ordinal}>
-          <Thumb fileId={reference.fileId} /><span>{reference.instruction}</span></li>)}</ul> : null}
+        <StyleReferences key={style.id} style={style} files={references} editable={style.id===current&&!draft} onSaved={(id)=>{
+          setPreviewed(false);replace({styleId:id});refresh();setVersion(value=>value+1);
+        }}/>
       </>}
       {draft && <form className="pw-form pw-divider" onSubmit={edit} aria-busy={busy}>
         <div className="pw-filter">

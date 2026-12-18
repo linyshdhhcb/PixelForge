@@ -42,10 +42,25 @@ export const Palette = z
   });
 export type Palette = z.infer<typeof Palette>;
 
+export const ReferenceFacts=z.strictObject({
+  width:PosInt,height:PosInt,visible:PosInt,distinct:PosInt,
+  colors:z.array(z.strictObject({hex:HexColor,count:PosInt})).min(1).max(256),
+  ramp:z.array(HexColor).min(1).max(12),
+  alpha:z.enum(["partial","binary"]),border:z.number().min(0).max(4),box:Size,
+  suggestion:z.strictObject({material:z.string().max(120),lightFrom:Direction,view:z.string().max(120)}).optional()
+});
+export type ReferenceFacts=z.infer<typeof ReferenceFacts>;
+export const ReferenceProof=z.strictObject({
+  version:z.literal("style-ref/1"),sha256:z.string().regex(/^[0-9a-f]{64}$/),
+  scope:z.literal("project"),origin:z.string().trim().min(1).max(160),license:z.string().trim().min(1).max(240),
+  allowExternal:z.boolean(),facts:ReferenceFacts,
+});
+export type ReferenceProof=z.infer<typeof ReferenceProof>;
 export const StyleReference = z.strictObject({
   ordinal: NonNegInt,
   revisionId: Id,
   role: ReferenceRole,
+  proof:ReferenceProof.optional(),
   /** Ex.: "copiar apenas a silhueta", "usar as cores do manto". */
   instruction: z.string().min(1).max(500),
 });
@@ -55,6 +70,7 @@ export const StyleException = z.strictObject({
   family: AssetFamily,
   rule: z.enum(["partial_alpha", "reserved_focus_color", "outline_override", "palette_extension"]),
   notes: z.string().max(500),
+  colors:z.array(HexColor).min(1).max(12).optional(),
 });
 
 export const StylePayload = z
@@ -86,6 +102,11 @@ export const StylePayload = z
     references: z.array(StyleReference),
     approvedExampleRevisionIds: z.array(Id),
     briefLanguage: LanguageTag,
+    guide:z.strictObject({
+      version:z.literal("style-guide/1"),paletteRef:Id.optional(),lightRef:Id.optional(),rules:z.array(z.string().trim().min(1).max(400)).max(16),
+      sources:z.partialRecord(z.enum(["camera","lighting","scale","palette","outline","transparency"]),
+        z.enum(["default","explicit","locked","inferred","constraint"])),
+    }).optional(),
   })
   .superRefine((style, ctx) => {
     checkOrdinals(ctx, style.references, ["references"]);

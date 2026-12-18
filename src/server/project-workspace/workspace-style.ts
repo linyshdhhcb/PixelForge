@@ -16,7 +16,19 @@ export function styleVersions(db: Db, projectId: string, before?: number) {
 
 export function validateStyleReferences(db: Db, projectId: string, payload: StylePayload) {
   for (const id of new Set([...payload.references.map(item => item.revisionId), ...payload.approvedExampleRevisionIds])) {
-    if (getRevision(db, projectId, id).status !== "approved") throw new DomainFailure("validation_failed", "Style references must identify approved project revisions.");
+    const revision=getRevision(db,projectId,id);
+    const cycle=db.get(`WITH RECURSIVE edges(a,b) AS (
+      SELECT :id,:id UNION SELECT edges.b,e.to_revision_id FROM edges JOIN revision_edges e
+      ON edges.b=e.from_revision_id WHERE e.project_id=:p
+    ), paths(a,b) AS (
+      SELECT e.from_revision_id,e.to_revision_id FROM revision_edges e JOIN edges ON e.from_revision_id=edges.b WHERE e.project_id=:p
+      UNION SELECT paths.a,e.to_revision_id FROM paths JOIN revision_edges e ON paths.b=e.from_revision_id WHERE e.project_id=:p
+    ) SELECT 1 FROM paths WHERE a=b LIMIT 1`,{p:projectId,id});
+    if(cycle)throw new DomainFailure("validation_failed","Circular reference dependency.");
+    const proof=payload.references.find(r=>r.revisionId===id)?.proof;
+    if(proof&&!revision.files.some(f=>f.sha256===proof.sha256&&f.mime==="image/png"&&f.role==="normalized"))
+      throw new DomainFailure("validation_failed","Reference proof does not match the approved PNG.");
+    if(revision.status !== "approved") throw new DomainFailure("validation_failed", "Style references must identify approved project revisions.");
   }
 }
 
@@ -24,7 +36,8 @@ export function styleImpact(db: Db, projectId: string, input: { from: string; to
   const before = getStyleRevision(db, projectId, input.from);
   const after = input.draft ?? (input.to ? getStyleRevision(db, projectId, input.to).payload : before.payload);
   if (input.draft) validateStyleReferences(db, projectId, after);
-  const changes = (Object.keys(after) as (keyof StylePayload)[]).filter(key => canonicalDigest(before.payload[key]) !== canonicalDigest(after[key]))
+  const keys = new Set([...Object.keys(before.payload),...Object.keys(after)] as (keyof StylePayload)[]);
+  const changes = [...keys].filter(key => canonicalDigest(before.payload[key]??null) !== canonicalDigest(after[key]??null))
     .map(key => ({ key, before: before.payload[key], after: after[key] }));
   const plan = input.planId ? lookupAssetPlan(db, projectId, input.planId).plan : null;
   const linked = db.all<{ revisionId: string; assetId: string; name: string; styleRevisionId: string | null; direct: number; throughRevision: string | null }>(`
