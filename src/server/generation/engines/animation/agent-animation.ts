@@ -1,3 +1,5 @@
+import {checkEffectFinish,effectInstruction} from "./effect-finish";
+import { Performance, performanceReport, direction } from "../motion/performance";
 import { checkLoop, loopInstruction } from "./loop-continuity";
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
@@ -28,6 +30,9 @@ const AnimationDrawing = z.strictObject({
   })).max(9) })).min(2),
 });
 
+const DirectedDrawing = AnimationDrawing.extend({ performance: Performance });
+type MotionDrawing = z.infer<typeof AnimationDrawing> & { performance?: Performance };
+
 function move(op: DrawOp, dx: number, dy: number): DrawOp {
   if (op.op === "polygon") return { ...op, points: op.points.map(([x, y]) => [x + dx, y + dy]) };
   if (op.op === "line") return { ...op, x: op.x + dx, y: op.y + dy, x2: op.x2 + dx, y2: op.y2 + dy };
@@ -45,7 +50,7 @@ function enlarge(pixels: Uint8Array, size: number, base: number) {
   return scaled;
 }
 
-function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, motion?: MotionStudy, validateLoop = false): Graphic {
+function render(drawing: MotionDrawing, spec: AssetSpec, motion?: MotionStudy, validateLoop = false): Graphic {
   const base = Math.min(64, spec.size);
   const effect = spec.profile === "effect";
   const { effectStage } = spec.variant;
@@ -119,6 +124,7 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, moti
     });
   }
   const pixels = native.map(pixel => enlarge(pixel, spec.size, base));
+  checkEffectFinish(spec,pixels);
   if (validateLoop && playback === "loop") checkLoop(pixels, spec.size);
   const first = pixels[0]!;
   if (pixels.every(frame => Buffer.from(frame).equals(first))) throw drawingIssue("animation_frames_must_move");
@@ -139,11 +145,18 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, moti
   }
   if (nextBeat !== beats.length) throw drawingIssue("animation_missing_required_beats");
   const frames = pixels.map((frame, index) => ({ pixels: frame, pivot, anchors: {}, durationMs: durations[index]! }));
-  const metadata = { source: "agent-authored-geometry", authoringCanvas: base, authoredParts: [...names],
+  const performance = drawing.performance && performanceReport(spec, drawing.performance, drawing.parts.map(p=>({name:p.name})),
+    pixels, durations, pixels.map((_,i)=>i), drawing.frames.map(frame=>frame.changes.filter(c=>c.ops).map(c=>c.part)), name=>{
+      const i=drawing.parts.findIndex(p=>p.name===name);
+      return renderPixelFrames(base,poses.map((pose,j)=>({name:"layer-"+j,ops:pose[i]!})),spec.palette).map(p=>enlarge(p,spec.size,base));
+    });
+  const metadata = { ...(performance && { performance }), source: "agent-authored-geometry", authoringCanvas: base, authoredParts: [...names],
     ...(beats.length && { animationBeats: beats }) };
   if (effect && effectStage && effectStage !== "sequence") {
-    return packEffect(spec, [{ stage: effectStage, pivot, playback,
+    const packed = packEffect(spec, [{ stage: effectStage, pivot, playback,
       frames: frames.map(frame => ({ ...frame, ...inspectStageFrame(frame.pixels, spec.size) })), evidence: metadata }]);
+    if(performance) packed.metadata = {...packed.metadata,performance};
+    return packed;
   }
   if (spec.profile === "character" && spec.production !== "portrait") return animationGraphic(spec, frames, playback, metadata, { atlasColumns: 8 });
   const { graphic, rects } = ppaeStrip(frames, spec.size, definitions.map(definition => definition.name), undefined, 2, 8);
@@ -151,9 +164,9 @@ function render(drawing: z.infer<typeof AnimationDrawing>, spec: AssetSpec, moti
     frames: rects.map((frame, index) => ({ ...frame, durationMs: frames[index]!.durationMs })) } };
 }
 
-export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
+export async function planAgentAnimation(spec: AssetSpec, context: ArtContext, directed = false) {
   const stage = spec.profile === "effect" ? spec.variant.effectStage : undefined;
-  const schema = AnimationDrawing.superRefine((drawing, ctx) => {
+  const schema = (directed ? DirectedDrawing : AnimationDrawing).superRefine((drawing, ctx) => {
     if (spec.frameCount && drawing.frames.length !== spec.frameCount) {
       ctx.addIssue({ code: "custom", message: "Use exactly " + spec.frameCount + " frames.", path: ["frames"], params: { drawingReason: "invalid_frame_count" } });
       return;
@@ -162,15 +175,17 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
     catch (error) {
       if (addDrawingFieldIssue(ctx, error)) return;
       if (!(error instanceof DomainFailure)) throw error;
-      ctx.addIssue({ code: "custom", message: String(error.details?.reason ?? error.messages?.en ?? error.message) });
+      ctx.addIssue({ code: "custom", message: directed||spec.effectTimeline ? String(error.details?.reason ?? "drawing") + ": " + error.message : String(error.details?.reason ?? error.messages?.en ?? error.message) });
     }
   });
   const { value } = await runPlanner({
     ...context, schema, toolName: "submit_animation_geometry", maxOutputTokens: 10000,
     description: "Draw original moving pixel-art geometry using ordered parts and keyframes.",
     instruction: [
+      ...(spec.styleGuide?.drawing?["Follow spec.styleGuide.drawing for light geometry, projection and material ramps. Retain all expressly requested local features over general color dominance."]:[]),
+      ...(directed ? [direction,"Use performance.events key as the zero-based index in frames. For effects use a moving energy mass as driver and keep the center pivot stable across stages. State a physical handoff to adjacent phases in matching geometry and color."] : []),
       ...(clipPlayback(spec) === "loop" ? [loopInstruction] : []),
-      ...(stage ? [`Submit only the ${stage} stage, ${spec.variant.stageDurationMs ? `lasting ${spec.variant.stageDurationMs} ms` : "with the requested timing"}. Other stages in the brief are context for continuity. Do not design or submit them.`,
+      ...(spec.effectTimeline ? [effectInstruction(spec)] : stage ? [`Submit only the ${stage} stage, ${spec.variant.stageDurationMs ? `lasting ${spec.variant.stageDurationMs} ms` : "with the requested timing"}. Other stages in the brief are context for continuity. Do not design or submit them.`,
         "Use reusable parts and small frame overrides so the current clip stays compact. Preserve the shared palette, center and silhouette as the effect evolves."] : []),
       "Invent a motion and visual design specific to the brief. Draw every part yourself using whole-pixel geometry. Choose frame count for the action and intended playback. Honor an explicit frameCount. Add distinct intermediate frames where the silhouette, spacing, or effect evolves too abruptly. Hold an unchanged pose with its duration instead of repeating identical frames.",
       "Plan the motion beats before submitting. Check that the focal shape is readable at game scale, that contact and peak timing are clear, and that particles and secondary movement follow the same motion. For dissipating effects, carry the visible energy through the fade and use a transparent endpoint when requested.",
@@ -184,7 +199,13 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext) {
     ].join("\n"),
     context: { spec, authoringCanvas: Math.min(64, spec.size), locale: context.locale },
   });
-  return { type: "agent-animation/1", drawing: value };
+  return { type: directed ? "agent-animation/2" : "agent-animation/1", drawing: value };
+}
+
+export function renderDirectedAnimation(input: unknown, spec: AssetSpec, motion?: MotionStudy) {
+  const recipe = z.strictObject({type:z.literal("agent-animation/2"),drawing:DirectedDrawing}).safeParse(input);
+  if(!recipe.success || (spec.frameCount && recipe.data.drawing.frames.length!==spec.frameCount))throw drawingIssue("invalid_directed_animation");
+  return render(recipe.data.drawing,spec,motion,true);
 }
 
 export function renderAgentAnimation(input: unknown, spec: AssetSpec, motion?: MotionStudy) {

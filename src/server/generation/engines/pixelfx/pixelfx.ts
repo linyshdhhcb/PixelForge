@@ -117,7 +117,7 @@ function verifyDigest(bytes: Uint8Array, expected: string) {
   if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== expected) throw effectIssue("stage_hash_mismatch");
 }
 
-async function loadStage(ctx: RenderContext, dependency: SlotOutput & { slotId: string }, size: number): Promise<Segment> {
+export async function loadStage(ctx: RenderContext, dependency: SlotOutput & { slotId: string }, size: number): Promise<Segment> {
   if (!dependency.metadataSha256) throw effectIssue("missing_stage_metadata");
   const [raw, png] = await Promise.all([ctx.readDependency(dependency.slotId, "json"), ctx.readDependency(dependency.slotId, "png")]);
   verifyDigest(raw, dependency.metadataSha256);

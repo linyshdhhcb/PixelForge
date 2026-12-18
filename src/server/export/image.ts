@@ -1,12 +1,14 @@
+import { animationClock } from "@/lib/media/animation-clock";
 import sharp from "sharp";
 import { z } from "zod";
 import { tx } from "@/i18n/locales";
 import { animationFitsPixelBudget, ANIMATION_PIXEL_BUDGET } from "@/lib/media/animation-budget";
-import { Rect } from "@/contracts/common";
+import { Id, Rect } from "@/contracts/common";
 import { HttpError } from "../http";
 import type { Studio } from "../studio";
 
 export const MediaDownload = z.object({
+  candidate: Id.optional(),
   format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite"]),
   name: z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/).default("pixelforge-asset"),
   background: z.string().regex(/^[0-9a-fA-F]{6}$/).default("ffffff"),
@@ -48,6 +50,10 @@ export async function exportAnimationGif(studio: Studio, projectId: string, file
   const [, , width, height] = frames[0]!.rect;
   if (!animationFitsPixelBudget(width, height, frames.length)) throw tooLarge();
 
+  const { delays: delay, shortFrame } = animationClock(frames.map(frame => frame.durationMs));
+  if (!delay) throw new HttpError(422, "invalid_animation_export", tx(
+    "GIF não representa o quadro " + (shortFrame + 1) + " com menos de 10 ms. Baixe o atlas PNG e os tempos JSON ou aumente a duração.",
+    "GIF cannot represent frame " + (shortFrame + 1) + " under 10 ms. Download the PNG atlas and JSON timing or extend this frame."));
   const image = sharp(studio.blobs.pathFor(sha256), { limitInputPixels: false });
   const { width: atlasWidth, height: atlasHeight } = await image.metadata();
   if (!atlasWidth || !atlasHeight || atlasWidth * atlasHeight > pixelLimit) throw tooLarge();
@@ -57,18 +63,11 @@ export async function exportAnimationGif(studio: Studio, projectId: string, file
   const atlas = await image.toColourspace("srgb").ensureAlpha().raw().toBuffer();
   const rowBytes = width * 4;
   const pixels = Buffer.allocUnsafe(rowBytes * height * frames.length);
-  let elapsed = 0;
-  let encoded = 0;
-  const delay = frames.map(({ rect: [x, y], durationMs }, index) => {
+  frames.forEach(({ rect: [x, y] }, index) => {
     for (let row = 0; row < height; row++) {
       const start = ((y + row) * atlasWidth + x) * 4;
       atlas.copy(pixels, (index * height + row) * rowBytes, start, start + rowBytes);
     }
-    // GIF stores centiseconds. Round cumulative time to limit drift.
-    elapsed += durationMs;
-    const hold = Math.max(10, Math.round(elapsed / 10) * 10 - encoded);
-    encoded += hold;
-    return hold;
   });
   return sharp(pixels, { raw: { width, height: height * frames.length, channels: 4, pageHeight: height } })
     .gif({ delay, loop: playback === "once" ? 1 : 0, keepDuplicateFrames: true, dither: 0, interPaletteMaxError: 0 })
