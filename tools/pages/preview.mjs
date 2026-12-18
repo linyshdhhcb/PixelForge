@@ -28,6 +28,6 @@ export const server = createServer(async (req, res) => {
     res.writeHead(404).end();
   }
 });
-await new Promise((resolve) => server.listen(process.argv.includes("--preview") ? 4173 : 0, "127.0.0.1", resolve));
+await new Promise((resolve) => server.listen(process.argv.includes("--preview") ? 3218 : 0, "127.0.0.1", resolve));
 export const url = "http://127.0.0.1:" + server.address().port + base;
 if (process.argv.includes("--preview")) console.log(url);

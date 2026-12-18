@@ -13,6 +13,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

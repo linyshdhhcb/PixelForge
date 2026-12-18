@@ -14,7 +14,7 @@ bun run pages:build
 bun run pages:preview
 ```
 
-Open [localhost](http://127.0.0.1:4173/PixelForge/). The preview binds only to loopback. Stop it with Ctrl+C.
+Open [localhost](http://127.0.0.1:3218/PixelForge/). The preview binds only to loopback. Stop it with Ctrl+C.
 
 在浏览器中打开上面的本机地址。预览只监听本机，按 Ctrl+C 停止。构建会在临时目录初始化示例数据，输出到 `pages-dist/`，不会连接开发数据库或启动 Worker。
 
@@ -27,8 +27,8 @@ bun run pages:test
 
 ## GitHub Pages
 
-Private repositories only build and test. After making the repository public, choose **Settings → Pages → Build and deployment → GitHub Actions**, then **Actions → Pages → Run workflow** on main. Successful pushes to main deploy automatically. Use the deployment URL in About and both READMEs after verifying the live site.
+Private repositories can run the build and tests manually. After making the repository public, choose **Settings → Pages → Build and deployment → GitHub Actions**, then **Actions → Pages → Run workflow** on main. Successful pushes to main deploy automatically. Use the deployment URL in About and both READMEs after verifying the live site.
 
-私有仓库只构建和测试，不上传站点或发布。仓库公开后，首次在 **Settings → Pages** 选择 **GitHub Actions** 作为来源，再从 **Actions → Pages** 对 main 手动运行一次。此后推送到 main 并通过测试即可自动部署。首次上线验证后，将部署网址填入 About 和双语 README 的入口。请通过 `tools/readme/template.md.in` 修改入口，再运行 `bun run docs:write`。
+私有仓库可手动触发构建和测试，不上传站点或发布。仓库公开后，首次在 **Settings → Pages** 选择 **GitHub Actions** 作为来源，再从 **Actions → Pages** 对 main 手动运行一次。此后推送到 main 并通过测试即可自动部署。首次上线验证后，将部署网址填入 About 和双语 README 的入口。请通过 `tools/readme/template.md.in` 修改入口，再运行 `bun run docs:write`。
 
 Expected project URL · 预计地址 `https://linyshdhhcb.github.io/PixelForge/`
