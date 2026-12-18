@@ -9,8 +9,17 @@ import type { Studio } from "./studio";
 
 type Settings = { chat?: Provider; image?: Provider; agent: AgentSelection };
 export type AsepriteReviewSettings = { codexPath: string; model?: string };
+export type ReviewOptions = { engines: string[]; reviewer?: AsepriteReviewSettings };
+export function reviewOptions(): ReviewOptions {
+  const requested = process.env.PIXELFORGE_VISUAL_REVIEW_ENGINES?.split(",").map(name => name.trim()) ?? [];
+  const engines = ["aseprite", "pixelbolt"].filter(name => requested.includes(name));
+  const codexPath = process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH?.trim();
+  const model = process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_MODEL?.trim();
+  const executable = codexPath && engines.length ? Bun.which(codexPath) : null;
+  return { engines, ...(executable && { reviewer: { codexPath: executable, ...(model && { model }) } }) };
+}
 export type Execution = Settings & { production: "agent" | "image"; pixelEnginePreference?: PixelEnginePreference;
-  asepriteReview?: AsepriteReviewSettings };
+  asepriteReview?: AsepriteReviewSettings; visualCheck?: ReviewOptions };
 type RuntimeStore = Pick<Studio, "db" | "config">;
 const builtin = { mode: "builtin" } as const;
 
@@ -106,7 +115,8 @@ export function readSettings(studio: RuntimeStore): RuntimeSettingsView {
     const provider = value[kind] ?? environmentProvider(kind);
     return provider ? providerView(provider, value[kind] ? "saved" : "environment") : null;
   }
-  return { revision, chat: view("chat"), image: view("image"), agent: value.agent };
+  const check = reviewOptions();
+  return { revision, ...(check.engines.length && { visualCheck: { engines: check.engines, reviewer: check.reviewer ? 'codex' as const : 'none' as const, requiresImageProof: true } }), chat: view("chat"), image: view("image"), agent: value.agent };
 }
 
 function resolveProvider(input: Provider, stored?: Provider, environment?: Provider) {
@@ -151,7 +161,10 @@ export function freezeExecution(studio: RuntimeStore, production: Execution["pro
   const codexPath = production === "agent" && pixelEnginePreference === "aseprite"
     ? process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH?.trim() : undefined;
   const model = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_MODEL?.trim();
-  const execution: Execution = { agent, production, ...(chat && { chat }), ...(image && { image }),
+  const check = reviewOptions();
+  const allow = production === "agent" && !publicProxy && check.engines.includes(pixelEnginePreference === "auto" ? "pixelbolt" : pixelEnginePreference);
+  if (allow && check.reviewer) localSettingsOnly(publicProxy);
+  const execution: Execution = { agent, production, ...(allow && { visualCheck: check }), ...(chat && { chat }), ...(image && { image }),
     ...(codexPath && { asepriteReview: { codexPath, ...(model && { model }) } }),
     ...(production === "agent" && pixelEnginePreference !== "auto" && { pixelEnginePreference }) };
   return { execution, id: persist(studio, execution) };
@@ -159,7 +172,7 @@ export function freezeExecution(studio: RuntimeStore, production: Execution["pro
 
 export function executionById(studio: RuntimeStore, id: string, publicProxy = false) {
   const execution = restore<Execution>(studio, id);
-  if (execution.agent.mode === "local" || execution.production === "image" || execution.pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
+  if (execution.agent.mode === "local" || execution.visualCheck?.reviewer || execution.production === "image" || execution.pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
   return execution;
 }
 

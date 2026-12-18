@@ -9,7 +9,7 @@ import type { Execution } from "@/server/runtime-settings";
 import { engineCapabilities } from "@/server/generation/engines/registry";
 import { deliveryIssue, plansRequiredAnimation } from "@/domain/production/compile-plan";
 import { observe } from "@/server/observability";
-import { animationRequirement, namedAnimationRequirement, scopedAnimationRequirement } from "./animation-requirements";
+import { requiresStill, animationRequirement, namedAnimationRequirement, scopedAnimationRequirement } from "./animation-requirements";
 
 const instruction = [
   "You are the PixelForge asset director. Turn a brief into an inventory of distinct game assets.",
@@ -17,7 +17,7 @@ const instruction = [
   "Choose the real profile and output form first. production is optional and describes a supported delivery convention only. For a new subject omit production and put the actual subject in name, description and optionally archetype. Never invent production tags. Use other only for an original standalone sprite or clip outside the named profiles. Never flatten a map, rig, layered scene, font, effect or tile set into a sprite.",
   "Use the supplied capabilities. If a tool check rejects the profile or form, correct the routing fields and resubmit the whole inventory without removing requested functionality or changing explicit dimensions. For multiple axes such as direction and color or action, supply only the explicitly requested variant tuples.",
   "Asset and variant keys must be stable short lowercase ASCII. Use explicit variants for requested prop colors. If unambiguous, map requested colors to hex.",
-  "Use a strict palette only when required by the style or brief. When listing an asset palette, include all selected asset and variant colors. Shared anchor colors alone do not forbid supplemental colors.",
+  "The optional intent.palette and assets[].palette fields are HARD restrictions. Omit both fields when the project is guided and the brief has not explicitly restricted the available colors. Never copy the shared swatches into these fields as suggestions. Describe requested material colors in the asset description. When an exact palette is mandatory, include all selected asset and variant colors.",
   "The renderer will draw original geometry. Archetype is a semantic object or species name, never a catalog lookup. Capture viewpoint, silhouette, anatomy, construction, materials, focal details, and motion explicitly. Preserve unusual requirements even when unsupported.",
   "Use the optional unit name to group related assets when the brief identifies a shared character, environment or delivery unit. Set frameCount only when the user explicitly specifies an exact count for an individual clip or the same count per variant. Leave it unset when the artist can decide. An assembled effect sequence is the sum of the authored stages, so do not copy its total into each stage.",
   "Use direction-action keys such as n-walk to mark optional or explicitly omitted combinations. Keep a requested combination in the inventory even if the engine lacks it; the compiler marks availability.",
@@ -57,7 +57,16 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
       }
       const required = options?.scope ? byKey.get(asset.key) : intent.assets.length === 1
         ? animationRequirement(brief.prompt) : namedAnimationRequirement(brief.prompt, asset.name);
-      if (!required) continue;
+      if (!required) {
+        const entry = options?.scope?.assigned.find(item=>item.key===asset.key);
+        const still = entry ? requiresStill(entry.brief) : requiresStill(brief.prompt, intent.assets.length===1 ? undefined : asset.name);
+        if(still && plansRequiredAnimation(asset,brief.locale)){
+          incompatible++;
+          ctx.addIssue({code:"custom",path:["assets",index,"animation"],
+            message:"This asset must be a single still per variant. Omit animation, playback, action and timing fields. Use a profile and production that compile to still images."});
+        }
+        continue;
+      }
       const hasClip = plansRequiredAnimation(asset, brief.locale, required.playback);
       const missingTimeline = required.beats && ["prop", "environment", "ui", "other"].includes(asset.profile) &&
         (asset.animation?.beats?.length !== required.beats.length ||
@@ -72,10 +81,11 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
     if (incompatible) observe("plan.delivery_mismatch", { affected: incompatible, reason: "incompatible_delivery", outcome: "blocked" });
     if (affected) observe("plan.animation_required", { affected, reason: "animation_requirement_mismatch", outcome: "blocked" });
   });
+  const styleInstructions=style.guide?planningInstructions+"\nHonor the brief for EACH material and dimension before global art direction. The shared palette is a set, not a requirement that the same hue dominate every object. Never add patina, stains or filters just to match its dominant hue. Translate named material into concrete visible cues, distinguish metal from glaze, translucent surfaces from opaque, retain openings, scale anchors, key light and viewing angle. Where no exact material hue is available, choose a distinct relative hue and reflection profile inside the locked palette.":planningInstructions;
   const instructions = execution?.pixelEnginePreference === "aseprite"
-    ? planningInstructions + "\nFor all standalone still and animated sprites, including characters, portraits, scenery, props and UI, the user selected Aseprite. When the user did not specify a size, choose " +
+    ? styleInstructions + "\nFor all standalone still and animated sprites, including characters, portraits, scenery, props and UI, the user selected Aseprite. When the user did not specify a size, choose " +
       asepriteSizes.join(" or ") + " px. Use prop/equipment for tools and weapons and environment/building for standalone architecture. Keep explicit dimensions and dedicated asset types unchanged."
-    : planningInstructions;
+    : styleInstructions;
   return runPlanner({
     dataDir, execution, instruction: options?.scope ? instructions + "\n" +
       "This call handles one subset of a complete project inventory. Return only assigned assets with their exact IDs, supplied names, and required variant counts where provided. " +
@@ -86,7 +96,7 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
     schema, toolName: "submit_asset_intent",
     maxOutputTokens: 6000,
     description: "Submit the requested asset inventory, explicit variants, dependencies and questions.",
-    context: { prompt: brief.prompt, locale: brief.locale, style, capabilities,
+    context: { prompt: brief.prompt, ...(requiresStill(brief.prompt) && !options?.scope ? {stillDelivery:"Respect explicit still assets. Omit animation and playback fields on those assets."}:{}), locale: brief.locale, style, capabilities,
       pixelEnginePreference: execution?.pixelEnginePreference, previousIntent, projectScope: options?.scope,
       requiredAnimations: options?.scope ? Object.fromEntries([...byKey].filter(([, value]) => value)) : animationRequirement(brief.prompt, true),
       profiles: Object.entries(assetProfiles).map(([id, profile]) => ({ id, ...profile })) },

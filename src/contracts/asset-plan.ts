@@ -42,7 +42,7 @@ const Variant = z.strictObject({
   season: Season.optional(),
   growth: GrowthStage.optional(),
   expression: PortraitExpression.optional(),
-  outfit: Outfit.optional(),
+  outfit: z.union([Outfit, z.literal("palette_swap")]).optional(),
   direction: PlanDirection.optional(),
   action: Key.optional(),
   frameDurationMs: z.number().int().min(40).max(600).optional(),
@@ -109,7 +109,27 @@ export type ProductionBudget = PlanBrief["budget"];
 
 export type PlanBlocker =
   | "planning_incomplete" | "capability_unavailable" | "unsupported_size" | "unsupported_dimensions" | "style_conflict" | "dependency_unavailable";
+export type StyleSnapshot={
+  version:"style-guide/1";digest:string;references:string[];
+  lighting:import("./style").StylePayload["lighting"];camera:import("./style").StylePayload["camera"];
+  scale:import("./style").StylePayload["scale"];outline:import("./style").StylePayload["outline"];
+  transparency:"binary"|"partial"; rules:string[];materials:string[];
+  sources:NonNullable<import("./style").StylePayload["guide"]>["sources"];
+  drawing?:{version:"surface/1"|"surface/2";direction:string;ramps:{role:string;tones:string[]}[]};
+  paletteOrigin:"project"|"pack"|"asset";colorIndices:number[];exceptionRules:string[];
+};
+export interface CharacterLink {
+  version: "identity/1";
+  namespace: string;
+  role: "identity" | "view" | "action" | "wardrobe";
+  parent?: string;
+  costume?: string;
+  dye?: "garment/2";
+}
 export interface AssetSpec {
+  character?: CharacterLink;
+  styleGuide?:StyleSnapshot;
+  effectTimeline?:{version:"one-shot/1";end:"dissolve"|"hold"|"free"};
   key: string;
   name: string;
   profile: AssetProfileId;
@@ -129,11 +149,23 @@ export interface AssetSpec {
   palette: { policy: "guided" | "strict"; colors: string[] };
   variant: { key: string; label: string; color?: string; direction?: string; action?: string; state?: z.infer<typeof ProductionState>;
     season?: z.infer<typeof Season>; growth?: z.infer<typeof GrowthStage>; expression?: z.infer<typeof PortraitExpression>;
-    outfit?: z.infer<typeof Outfit>; frameDurationMs?: number; frameEdit?: z.infer<typeof FrameEdit>;
+    outfit?: z.infer<typeof Outfit> | 'palette_swap'; frameDurationMs?: number; frameEdit?: z.infer<typeof FrameEdit>;
     playback?: "once" | "loop";
     effectStage?: EffectStage | "sequence"; stageDurationMs?: number };
 }
+export const StillArtVersion = z.enum(["still-art/1", "still-art/2", "still-art/3", "still-art/4", "still-art/5"]);
+export interface StillArtSnapshot {
+  version: z.infer<typeof StillArtVersion>;
+  baseVersion: string;
+  styleDigest: string;
+  lightFrom: import("./projection").Direction;
+  references: string[];
+  referencePack?: string;
+}
 export interface EngineChoice {
+  visualCheck?: { version: "visual/1"; baseVersion: string; mode: "codex" | "technical" };
+  stillArt?: StillArtSnapshot;
+  motionArt?: { version: "motion/1"; baseVersion: string; playback: "once" | "loop" };
   id: string;
   version: string;
   reason: string;
@@ -164,7 +196,13 @@ export interface PlanIR {
   slots: PlanSlot[];
   digest: string;
 }
+export type ReviewSummary = {
+  status: "applied" | "kept" | "unavailable" | "interrupted";
+  reason: string; elapsedMs: number;
+  defect?: string; frame?: number; endFrame?: number; part?: string;
+};
 export interface SlotOutput {
+  visualReview?: ReviewSummary;
   assetId: string;
   revisionId: string;
   fileId: string;

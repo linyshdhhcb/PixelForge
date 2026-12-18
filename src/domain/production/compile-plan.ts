@@ -1,6 +1,8 @@
+import { organizeCharacter,wardrobeIssue } from "./character-identity";
 import { dedicatedDelivery, isSpriteProfile } from "./sprite-contract";
 import { ASSETS_PER_PLANNING_CALL, EffectStage, GrowthStage, ProductionState, PROJECT_VARIANT_LIMIT, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
   type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
+import {selectStyle,styleFamily} from "./style-guide";
 import type { Palette } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
@@ -101,6 +103,14 @@ function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["va
     : [{ variant: { key: "default", label: asset.name }, requirement: "required" }];
 }
 
+export function singleEffectTimeline(asset:AssetRequest):AssetSpec["effectTimeline"] {
+ const kind=effectProduction(asset.production);
+ if(asset.profile!=="effect"||!kind||effectProfiles[kind].loops||effectProfiles[kind].stages.length!==1)return;
+ const text=asset.description;
+ const hold=/定格|保持末帧|保留(?:残|尾|印|痕)|不(?:要|需|必)?(?:消失|消散|淡出|散去)|(?:do not|never|no) (?:fade|dissolve)|hold (?:the )?(?:last|final)|persistent (?:mark|residue)/i;
+ const dissolve=/消[失隐散退]|散去|渐隐|淡出|归零|湮灭|熄灭|透明(?:结尾|收尾|末帧)|dissipat|vanish|disappear|fade[sd]? (?:out|away|to)|dissolve|end transparent/i;
+ return {version:"one-shot/1",end:hold.test(text)?"hold":dissolve.test(text)?"dissolve":"free"};
+}
 function variantForm(asset: AssetRequest, variant: AssetSpec["variant"]): AssetSpec["form"] {
   if (asset.profile === "character" && asset.production === "npc" && variant.expression) return "still";
   if (genericAnimation(asset, variant) || (asset.production === "water-loop" && asset.profile === "environment")) return "clip";
@@ -145,6 +155,8 @@ function deliveryChecks(asset: AssetRequest, rows: ReturnType<typeof variants>) 
       if (missing) return "List the requested views as explicit direction/action tuples.";
     } else if (asset.directions.length > (effect === "hit-effect" ? 1 : 0) || asset.actions.length)
       return "This delivery cannot represent these directions or actions.";
+    const wardrobe=wardrobeIssue(variant,rows,asset.size);
+    if(wardrobe)return wardrobe;
     if ((variant.frameEdit && asset.production !== "openbone") || (variant.outfit && asset.production !== "npc"))
       return "Use frameEdit only for editable rigs and outfit only for a swappable NPC.";
     if (form === "still" && (variant.playback || variant.frameDurationMs || ((asset.frameCount ?? 1) > 1 && !hasClip)))
@@ -198,7 +210,8 @@ function resolvedPalette(project: Palette, pack?: string[], asset?: string[]) {
 
 export function compilePlan(input: {
   intent: AssetIntent;
-  style: { id: string; digest: string; palette: Palette };
+  style: { id: string; digest: string; palette: Palette; payload?:import("@/contracts/style").StylePayload };
+  characterIdentity?: boolean;
   planningSkills?: PlanIR["planningSkills"];
   palette?: string[];
   locale?: Locale;
@@ -237,17 +250,25 @@ export function compilePlan(input: {
     const profile = assetProfiles[asset.profile];
     const size = asset.size ?? (asset.production === "farm-map" || asset.production === "farm-shore" ? 16
       : effect || asset.production === "spritekiln" || asset.production === "openbone" || asset.production === "map-cottage" ? 64 : profile.defaultSize);
-    const { conflict, ...palette } = resolvedPalette(style.palette, input.palette, asset.palette);
+    const extensions = style.payload?.exceptions.filter(e=>e.family===styleFamily(asset)&&e.rule==="palette_extension").flatMap(e=>e.colors??[])??[];
+    const inherited=extensions.length?{...style.palette,colors:[...style.palette.colors,...extensions.map((hex,index)=>({hex,index:index+style.palette.colors.length}))]}:style.palette;
+    const { conflict, ...availableColors } = resolvedPalette(inherited, input.palette, asset.palette);
     const rows: PlanSlot[] = [];
     const compiledVariants = variants(asset, input.locale ?? "en");
     if (new Set(compiledVariants.map(row => row.variant.key)).size !== compiledVariants.length) {
       throw new PlanProblem("duplicate_variant", key);
     }
+    const links=input.characterIdentity?organizeCharacter(asset,compiledVariants,size,style.id):undefined;
     const check = deliveryChecks(asset, compiledVariants);
     for (const { variant, requirement } of compiledVariants) {
+      const character=links?.get(variant.key);
       const form = variantForm(asset, variant);
       const animation = form === "clip" ? genericAnimation(asset, variant) : undefined;
-      const spec = { key, name: asset.name, profile: asset.profile, production: asset.production, form,
+      const picked=style.payload&&(extensions.length||style.payload.guide||style.payload.references.length||availableColors.colors.length>12)
+        ?selectStyle(style.payload,style.digest,asset,character?{...variant,color:undefined}:variant,availableColors,asset.palette?"asset":input.palette?"pack":"project"):undefined;
+      const palette=picked?.palette??availableColors;
+      const effectTimeline=singleEffectTimeline(asset);
+      const spec = { ...(character&&{character}), ...(effectTimeline&&{effectTimeline}), ...(picked&&{styleGuide:picked.guide}), key, name: asset.name, profile: asset.profile, production: asset.production, form,
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
         ...(animation && { animation }),
         ...(asset.frameCount && form === "clip" && variant.effectStage !== "sequence" && { frameCount: asset.frameCount }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
@@ -257,12 +278,15 @@ export function compilePlan(input: {
       if (input.unresolvedAssets?.has(key) || (asset.profile === "other" && /^unplanned-\d+$/.test(variant.key))) blockedBy.push("planning_incomplete");
       else if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
       if (requirement !== "excluded" && check(variant, form)) blockedBy.push("unsupported_dimensions");
+      if (character&&(!palette.colors.length||palette.colors.length>12))blockedBy.push("style_conflict");
       if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {
         blockedBy.push("style_conflict");
       }
       const portraitBase = variant.expression
         ? rows.find(row => row.spec.variant.direction === "S" && row.spec.variant.action === "idle") : undefined;
-      const slotDependencies = variant.effectStage === "sequence" ? rows.filter(row => row.requirement === "required" && row.spec.variant.effectStage)
+      const inheritedView=character?.parent?rows.find(s=>s.id===character.parent):undefined;
+      if(character?.parent&&!inheritedView)blockedBy.push("dependency_unavailable");
+      const slotDependencies = inheritedView?[...dependencies,inheritedView]:variant.effectStage === "sequence" ? rows.filter(row => row.requirement === "required" && row.spec.variant.effectStage)
         : portraitBase ? [...dependencies, portraitBase] : dependencies;
       const terrain = spec.production === "farm-map" ? slotDependencies.filter(slot =>
         slot.spec.production === "autotile" || slot.spec.production === "farm-shore") : [];

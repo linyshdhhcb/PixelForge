@@ -1,10 +1,13 @@
-import { artifactBytes, getCachedOutput, getSharedRecipe, precedingSlotOutput, productionKeys } from "../production-cache";
+import { pinMotion } from "../engines/motion/engine";
+import { pinStill } from "../engines/still-art/composition";
+import { estimateProduction } from "../production-cache";
 import { z } from "zod";
 import { ProjectAssetIntent, type AssetIntent, type EngineChoice, type PlanBrief, type PlanIR, type PlanSlot, type PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
 import { planProjectInventory, type AssetInventory } from "@/agent/project-inventory";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
+import {modelStyle} from "@/domain/production/style-guide";
 import { selectedReferencePack } from "@/agent/pixelbolt-references";
 import { previousReferencePack, validatedReferencePack, curatedReferencePack, isCatalogEdition, type CatalogEdition } from "@/agent/reference-edition";
 import { activePlannerModel } from "@/agent/pi-session";
@@ -90,11 +93,37 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const asepriteReady = frozen.execution.pixelEnginePreference === "aseprite" && (await checkAseprite(studio.config.paths.staging)).available;
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
+  const directed = process.env.PIXELFORGE_DIRECTED_MOTION === "1";
+  const structured = process.env.PIXELFORGE_STRUCTURED_STILLS === "1";
+  const pinDrawing = (choice: import("@/contracts/asset-plan").EngineChoice | null, spec: import("@/contracts/asset-plan").AssetSpec) =>
+    spec.character ? choice : directed && spec.form === "clip" ? pinMotion(choice, spec) : structured ? pinStill(choice, spec, {
+      lightFrom: style.payload.lighting.lightFrom, styleDigest: style.payloadDigest,
+      references: style.payload.references.map(r => r.revisionId),
+      referencePack: selectedReferencePack(frozen.execution),
+    }) : choice;
+  const pin = (choice: EngineChoice | null, spec: import("@/contracts/asset-plan").AssetSpec): EngineChoice | null => {
+    if(spec.character?.role==="identity"){
+      const visual=frozen.execution.visualCheck;
+      if(!choice||!visual?.engines.includes("pixelbolt")||!visual.reviewer)return null;
+      return {...choice,configurationHash:canonicalDigest(visual.reviewer)};
+    }
+    const pinned = pinDrawing(choice, spec);
+    const check = frozen.execution.visualCheck;
+    if (!pinned || !check?.engines.includes(pinned.id) || spec.profile !== "prop" ||
+        (!pinned.stillArt && !pinned.motionArt)) return pinned;
+    // Resolve the non-reviewing base so a candidate never triggers two visual calls.
+    const plain = pinDrawing(routeEngine(spec, frozen.execution.pixelEnginePreference, asepriteReady), spec);
+    if (!plain || plain.id !== pinned.id) return pinned;
+    return { ...plain, version: plain.version + "+look.1", configurationHash: canonicalDigest(check),
+      visualCheck: { version: "visual/1", baseVersion: plain.version, mode: check.reviewer ? "codex" : "technical" },
+      modelRuns: plain.modelRuns + Number(!!check.reviewer) };
+  };
   const compile = (intent: AssetIntent, projectScope?: PlanIR["projectScope"], unresolvedAssets?: ReadonlySet<string>) => compilePlan({
-    intent, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette },
+    characterIdentity: production==="agent" && process.env.PIXELFORGE_CHARACTER_IDENTITY==="1"&& frozen.execution.pixelEnginePreference!=="aseprite"&& !!frozen.execution.visualCheck?.reviewer && frozen.execution.visualCheck.engines.includes("pixelbolt"),
+    intent, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette,payload:style.payload },
     palette: brief.palette, locale: brief.locale, budget: brief.budget,
-    route: production === "image" ? imageRoute : spec => routeEngine(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview),
-    candidates: production === "image" ? undefined : spec => engineCandidates(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview),
+    route: production === "image" ? imageRoute : spec => pin(routeEngine(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview), spec),
+    candidates: production === "image" ? undefined : spec => engineCandidates(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview).map(e => pin(e, spec)!),
     requestedPixelEngine: production === "image" ? undefined : spec => requestedPixelEngine(spec, frozen.execution.pixelEnginePreference),
     projectScope, unresolvedAssets,
     planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined,
@@ -150,7 +179,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const planned = reusable
     ? { value: recovered.intent, projectScope: recovered.projectScope, unresolvedAssets: undefined, model: preceding?.planner }
     : intentInput === undefined
-    ? await measure("plan.inventory", () => planProjectInventory(brief, style.payload, studio.config.paths.dataDir,
+    ? await measure("plan.inventory", () => planProjectInventory(brief, modelStyle(style.payload), studio.config.paths.dataDir,
       frozen.execution, previous?.intent, inventory, replanKeys), "agent")
     : { value: ProjectAssetIntent.parse(intentInput), model: null, projectScope: undefined, unresolvedAssets: undefined };
   if (previous && options?.targetKey) {
@@ -195,7 +224,7 @@ export function readProjectWorkspace(db: Db, projectId: string) {
   const runs = db.all<{ id: string; state: string; created_at: string; plan_id: string | null; kind: string | null }>(
     `SELECT id, state, created_at, json_extract(request_json, '$.planId') AS plan_id, json_extract(request_json, '$.type') AS kind
      FROM jobs WHERE project_id = :project AND kind = 'generation'
-     AND COALESCE(json_extract(request_json, '$.type'), '') NOT IN ('workspace-revision/1', 'workspace-creation/1')
+     AND COALESCE(json_extract(request_json, '$.type'), '') NOT IN ('workspace-revision/1', 'workspace-creation/1','revision-set/1')
      ORDER BY created_at DESC, rowid DESC LIMIT 20`, { project: projectId },
   ).map(row => ({ id: row.id, state: row.state, createdAt: row.created_at, planId: row.plan_id,
     statusUrl: `/api/v1/projects/${projectId}/${row.kind === "asset-plan/1" ? "generation/asset-runs" : "jobs"}/${row.id}` }));
@@ -251,33 +280,7 @@ export function requestPlanRun(studio: Studio, projectId: string, input: PlanSub
 
   const result = studio.queue.enqueue({ projectId, kind: "generation", request, idempotencyKey, traceId: traceId ?? undefined,
     apply: jobId => {
-      const knownOutputs = new Map<string, SlotOutput>();
-      for (const [id, upstream] of Object.entries(request.upstreamJobs ?? {})) {
-        const source = studio.db.get<{ processed_json: string | null }>(`SELECT p.processed_json FROM job_parts p
-          JOIN jobs j ON j.id=p.job_id AND j.project_id=:project WHERE j.id=:job AND p.part_key=:slot`,
-        { project: projectId, job: upstream, slot: id });
-        const output = parseJson<SlotCheckpoint>(source?.processed_json)?.output;
-        if (output) knownOutputs.set(id, output);
-      }
-      const estimates = slots.map(slot => {
-        const revisions = slot.dependencies.map(id => knownOutputs.get(id)?.revisionId);
-        const previous = slot.spec.layout?.repair ? precedingSlotOutput(studio.db, projectId, view.previousPlanId, slot.id) : null;
-        const keys = revisions.every(id => typeof id === "string") ? productionKeys(slot, plan, request, revisions, previous) : null;
-        const cached = keys ? getCachedOutput(studio.db, projectId, keys.cacheKey) : null;
-        if (cached) knownOutputs.set(slot.id, cached);
-        return { slot, cached, recipeKey: keys?.recipeKey };
-      });
-      const recipeKeys = new Set<string>();
-      let modelEstimate = 0;
-      let byteEstimate = 0;
-      for (const { slot, cached, recipeKey } of estimates) {
-        byteEstimate += cached ? artifactBytes(cached) : slot.engine!.outputBytes;
-        if (cached) continue;
-        const key = recipeKey ?? slot.id;
-        if (recipeKeys.has(key)) continue;
-        recipeKeys.add(key);
-        if (!getSharedRecipe(studio.db, projectId, key)) modelEstimate += slot.engine!.modelRuns;
-      }
+      const { modelEstimate, byteEstimate } = estimateProduction(studio.db, projectId, plan, view.previousPlanId, request, slots);
       if (modelRuns > plan.budget.maxModelRuns || modelEstimate > modelRuns || slots.length > plan.budget.maxVariants ||
           byteEstimate > request.outputBytes || request.outputBytes > plan.budget.maxOutputBytes) {
         throw new DomainFailure("budget_exceeded", tx("A seleção excede o orçamento do plano", "Selected work exceeds the plan budget"),

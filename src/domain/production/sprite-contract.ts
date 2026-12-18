@@ -40,7 +40,7 @@ export function dedicatedDelivery(spec: SpriteKind) {
 
 export function validSpriteVariant(spec: AssetSpec) {
   const { variant } = spec;
-  if (variant.outfit || variant.frameEdit || variant.effectStage || spec.effect || spec.layout || spec.glyphs) return false;
+  if (spec.character || variant.outfit || variant.frameEdit || variant.effectStage || spec.effect || spec.layout || spec.glyphs) return false;
   if (spec.profile === "character" && spec.production !== "portrait") {
     return Boolean((spec.form === "still" && variant.expression) || (variant.action && variant.direction));
   }

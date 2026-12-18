@@ -35,7 +35,8 @@ export function correctionReason(issues: readonly SubmissionIssue[]) {
 export type CorrectionReason = ReturnType<typeof correctionReason>;
 export type DrawingProgress =
   | { kind: "slot.correcting" | "slot.corrected"; round: number; reason: CorrectionReason }
-  | { kind: "slot.reviewing" | "slot.refining" | "slot.refined" | "slot.review_kept" | "slot.review_unavailable" | "slot.loop_adjusted" };
+  | { kind: "slot.reviewing" | "slot.refining" | "slot.refined" | "slot.review_kept" | "slot.review_unavailable" | "slot.loop_adjusted"; reviewReason?: string; elapsedMs?: number;
+      part?: string; frame?: number; endFrame?: number; defect?: string };
 
 export function submissionIssue(segments: readonly PropertyKey[], code: string, params?: Record<string, unknown>): SubmissionIssue {
   const path = diagnosticPath(segments);
