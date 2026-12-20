@@ -8,7 +8,7 @@ import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { useProjectWorkspace } from "../project-shell";
 
 export function WorkbenchReplies({ planningId }: { planningId?: string } = {}) {
-  const { base, projectId, summary, t, date } = useProjectWorkspace();
+  const { base, projectId, summary, t, date, locale } = useProjectWorkspace();
   const search = useSearchParams();
   const planning = useProjectPlanning(projectId);
   const [savedActivity, setSavedActivity] = useState<string>();
@@ -44,6 +44,7 @@ export function WorkbenchReplies({ planningId }: { planningId?: string } = {}) {
   }, [scope, url]);
 
   if (!replies.length) return null;
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const slotName = (id: string | null) => summary?.variants.find(item => item.slot.id === id)?.slot.spec.name;
   return <li className="aw-step aw-replies">
     <span className="aw-step-icon"><Icon name="sparkles" /></span>
@@ -57,7 +58,7 @@ export function WorkbenchReplies({ planningId }: { planningId?: string } = {}) {
       {recent.map(reply => <article className="aw-reply" key={reply.id} data-state={reply.status}>
         <header>
           <strong>{slotName(reply.slotId) ?? (reply.jobId ? t("素材生产", "Production") : t("资产规划", "Planning"))}</strong>
-          <time dateTime={reply.createdAt}>{date(reply.createdAt)}</time>
+          <time title={date(reply.createdAt)} aria-label={date(reply.createdAt)} dateTime={reply.createdAt}>{time.format(new Date(reply.createdAt))}</time>
           {reply.status === "interrupted" && <span>{t("回复已中断", "Reply interrupted")}</span>}
         </header>
         <p className="aw-reply-text">{reply.text}{reply.status === "streaming" && <span className="aw-reply-caret" aria-hidden="true" />}</p>

@@ -403,20 +403,28 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
     editQuery.set("slotId", edit.slotId);
     editQuery.set("editId", edit.draft.id);
   }
-  return <form className="aw-composer" onSubmit={submit} aria-busy={waiting}>
+  return <form className="aw-composer aw-instruction" onSubmit={submit} aria-busy={waiting}>
     {target && <div className="aw-compose-target"><span>{t("仅修改配色", "Recolor only")} · {title(target)}</span>
       <button type="button" className="outline" onClick={clearTarget}>{t("退出调色", "Exit recoloring")}</button></div>}
-    {!target && summary && <div className="aw-compose-target">
+    {!target && summary && <div className="aw-compose-target aw-context">
+      <div className="aw-subject">
+        {current?.artifact ? <Thumb fileId={current.artifact.fileId} /> : <Icon name={rule ? "palette" : "package"} />}
+        <span>{rule ? t("项目风格", "Project style") : local && ambiguous ? t("请先在产物中选择要修改的素材", "Choose an output to edit first")
+          : current ? t("修改", "Edit") + " · " + current.slot.spec.name + (local && thread.selected ? " · V" + thread.selected.number : "")
+          : t("新增素材", "Add assets")}</span>
+      </div>
+      <div className="aw-context-actions">
       {sets.available&&<button type="button" className="outline" disabled={busy} onClick={()=>sets.setOpen(true)}><Icon name="layers"/>{t("整套修改","Edit set")}</button>}
-      <span>{rule?t("仅追加项目风格，下次规划生效","Project style for future plans only"):local&&ambiguous?t("请先在产物中选择要修改的素材","Choose an output to edit first"):current ? t("修改", "Edit") + " · " + current.slot.spec.name+(local&&thread.selected?" · V"+thread.selected.number:"") : t("新增素材", "Add assets")}</span>
       {preview&&!rule&&<button type="button" className="outline" disabled={busy} onClick={() => {
         setAdding(value => !value);
         field.current?.focus();
-      }}>{current ? t("新增素材", "Add assets") : t("修改当前素材", "Edit current asset")}</button>}
+      }}><Icon name={current ? "package" : "edit"} />{current ? t("新增素材", "Add assets") : t("修改当前素材", "Edit current asset")}</button>}
       <button type="button" className="outline" aria-pressed={rule} disabled={busy} onClick={()=>{
         setStyleMode(!rule);setPublished(undefined);setProblem("");field.current?.focus();
       }}><Icon name="palette"/>{rule?t("退出风格","Exit style"):t("追加风格","Add style rule")}</button>
+      </div>
     </div>}
+    {rule && <p className="aw-compose-hint">{t("风格规则将在下次规划时生效。", "Style rules apply to future plans.")}</p>}
     {rule&&published&&<p role="status">{t("风格已保存","Style saved")} · v{published}</p>}
     {problem && <Notice code={problem} />}
     {planning?.state === "failed" && <p role="alert">{t("规划未完成。可恢复提示词后重试。", "Planning failed. Restore the prompt to retry.")}
@@ -428,7 +436,6 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
       <Icon name="edit" />{t("查看修订结果", "View revision result")}
     </Link>}
     <div className="aw-compose-field">
-      <Icon name="sparkles" />
       <textarea ref={field} name="instruction" rows={2} autoComplete="off" value={draft} disabled={!summary || busy} maxLength={rule?400:target || local ? 1000 : undefined}
         aria-label={t("工作台提示词", "Workbench prompt")}
         placeholder={rule?t("例如，所有金属边缘保留一道窄高光…","For example, use a thin highlight on metal edges…"):target ? t("描述想替换的颜色…", "Describe the colors to replace…")
@@ -442,9 +449,12 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
           }
         }}
         onChange={event => write(event.target.value)} />
-      <button type="submit" className="aw-send" disabled={!canSend || (local&&ambiguous) || draft.trim().length < (target || local ? 3 : 1)}>
+      <div className="aw-compose-footer">
+        <span className="aw-key-hint"><kbd>Enter</kbd> {t("发送", "Send")}<span aria-hidden="true">·</span><kbd>Shift + Enter</kbd> {t("换行", "New line")}</span>
+        <button type="submit" className="aw-send" disabled={!canSend || (local&&ambiguous) || draft.trim().length < (target || local ? 3 : 1)}>
         {waiting ? t("发送中…", "Sending…") : rule?t("保存规则","Save rule"):t("发送", "Send")}<Icon name="arrow" />
-      </button>
+        </button>
+      </div>
     </div>
     {summary?.running && !target && !rule && <p className="aw-compose-hint">
       {t("可先编辑草稿，当前批次结束后即可发送。", "Write a draft now and send it when the current batch finishes.")}
