@@ -30,7 +30,7 @@ export function StyleWorkspace() {
   const current = summary?.project.activeStyleRevisionId;
   const chosen = query.get("styleId") ?? current;
   const compare = query.get("compare") ?? versions?.versions.find(item => item.id !== chosen)?.id;
-  const plan = summary?.plan ?? summary?.latest;
+  const plan = summary?.history ? undefined : summary?.plan ?? summary?.latest;
   const { data, error } = useRemote<{ style: Style; references?: Impact["references"] }>(chosen ? base + "/style/" + chosen : null, version);
   const [impactState, setImpact] = useState<{ key: string; value: Impact }>();
   const [impactError, setImpactError] = useState<{ key: string; error: string }>();
@@ -57,9 +57,11 @@ export function StyleWorkspace() {
   const impact = impactState?.key === viewKey ? impactState.value : undefined;
   const versionsList = [...(versions?.versions ?? []), ...older];
   const characterExamples = summary?.variants.filter(item => item.slot.spec.profile === "character" && item.artifact).slice(0, 4) ?? [];
-  const slots = summary?.wholeProject ? summary.variants.map(item => item.slot) : plan?.plan.slots ?? [];
+  const slots = summary?.wholeProject ? summary.variants.map(item => summary.history
+    ? { ...item.slot, id: item.planId + "/" + item.slot.id, dependencies: item.slot.dependencies.map(id => item.planId + "/" + id) }
+    : item.slot) : plan?.plan.slots ?? [];
   const byId = new Map(slots.map(slot => [slot.id, slot]));
-  const results = new Map(summary?.variants.filter(item => summary.wholeProject || item.planId === plan?.planId).map(item => [item.slot.id, item.artifact?.fileId]));
+  const results = new Map(summary?.variants.filter(item => summary.wholeProject || item.planId === plan?.planId).map(item => [summary.history ? item.planId + "/" + item.slot.id : item.slot.id, item.artifact?.fileId]));
   const visibleDependencies = slots.filter(slot => slot.dependencies.length && (filter === "all" || slot.spec.profile === filter));
   const name = (slot: (typeof slots)[number]) => slot.spec.name === slot.spec.variant.label ? slot.spec.name : slot.spec.name + " · " + slot.spec.variant.label;
   const upstream = (slot: (typeof slots)[number]) => slot.dependencies.map(id => {

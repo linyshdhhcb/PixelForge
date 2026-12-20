@@ -32,6 +32,7 @@ export type WorkspaceSummary = {
   totals: Counts;
   projectInventory?: (ReleaseCounts & { autoRun: boolean }) | null;
   wholeProject?: boolean;
+  history?: boolean;
   projectBrief?: string | null;
   projectExecution?: ExecutionTiming | null;
   recoveryBatches?: string[];

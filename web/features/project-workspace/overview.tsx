@@ -49,7 +49,8 @@ export function Overview() {
       </div>
     </header>
     <Panel title={t("Agent 理解的目标", "Agent’s understanding")} icon="sparkles" className="pw-intent-panel">
-      <p>{summary.wholeProject && inventory ? t(`发布清单包含 ${inventory.expected} 项素材，已规划 ${inventory.planned} 项。`,
+      <p>{summary.history ? t(`项目包含 ${summary.totals.planned} 个变体，已生成 ${summary.totals.generated} 个。`,
+        `Generated ${summary.totals.generated} of ${summary.totals.planned} project variants.`) : summary.wholeProject && inventory ? t(`发布清单包含 ${inventory.expected} 项素材，已规划 ${inventory.planned} 项。`,
         `The release lists ${inventory.expected} assets, with ${inventory.planned} planned.`) : localized ? description : plan
         ? t("当前计划已将需求转换为可执行的资产规格和变体。", "The current plan translates the brief into asset specifications and variants.")
         : t("提交需求后，Agent 会在这里归纳目标并规划资产。", "Once you submit a brief, the Agent will summarize the goals and plan the assets here.")}</p>

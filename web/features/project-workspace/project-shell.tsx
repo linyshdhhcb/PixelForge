@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSelectedLayoutSegment, useSearchParams } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useRouter, useSelectedLayoutSegment, useSearchParams } from "next/navigation";
+import { Fragment, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { projectLink, projectSections, type ProjectSection } from "../projects/project-workspace-links";
 import { useProjectPlanning } from "../projects/project-planning";
@@ -35,13 +35,14 @@ export function useProjectWorkspace() {
 }
 
 export function ProjectWorkspace({ projectId, children }: { projectId: string; children: ReactNode }) {
+  const router = useRouter();
   const section = useSelectedLayoutSegment();
   const search = useSearchParams();
   const batch = search.get("batchId");
   const run = search.get("runId");
   const plan = search.get("planId");
   const agentView = section === "agent";
-  const scopeKey = [batch, run, plan].join("/");
+  const scopeKey = [batch, run, plan, agentView || (section === "production" && search.get("view") === "canvas") ? "agent" : "workflow"].join("/");
   const [record, setRecord] = useState<{ key: string; data: WorkspaceSummary } | null>(null);
   const summary = record?.key === scopeKey ? record.data : null;
   const planning = useProjectPlanning(projectId);
@@ -49,7 +50,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const productionCanvas = section === "production" && search.get("view") === "canvas";
   const planningCanvas = section === "scope" && !search.has("details") && (
     search.has("creationId") || search.get("view") === "canvas" ||
-    (!plan && !batch && !run && !summary?.projectInventory?.expected && (Boolean(planning) || Boolean(summary?.latest && !summary.batch))));
+    (!plan && !batch && !run && !summary?.wholeProject && !summary?.projectInventory?.expected && (Boolean(planning) || Boolean(summary?.latest && !summary.batch))));
   const creation = planningCanvas || inventoryCanvas || agentView || productionCanvas;
   const [problem, setProblem] = useState("");
   const [locationSlot, setLocationSlot] = useState<HTMLElement | null>(null);
@@ -64,6 +65,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
 
   useEffect(() => {
     const query = new URLSearchParams();
+    if (!agentView && !productionCanvas && !inventoryCanvas && !batch && !run && !plan) query.set("history", "1");
     if (batch) query.set("batchId", batch);
     if (run) query.set("runId", run);
     if (plan) query.set("planId", plan);
@@ -129,15 +131,25 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     if (page === "scope" && !batch && !plan && (creation || planning || (summary?.latest && !summary.batch && !summary.projectInventory?.expected))) {
       query.set("details", "1");
     }
-    if (batch) query.set("batchId", batch);
+    const fromWorkbench = creation && !summary?.wholeProject && page !== "agent" && !run && !plan && (summary?.batches.length ?? 0) > 1;
+    if (batch && !fromWorkbench) query.set("batchId", batch);
     if (run && page !== "scope" && page !== "style") query.set("runId", run);
     if (plan && (page === "scope" || page === "style" || page === "agent")) query.set("planId", plan);
     // Carry the selection between tools without narrowing the project summary.
     for (const key of ["slotId", "assetId"]) {
       const value = search.get(key);
-      if (value) query.set(key, value);
+      if (value && (!fromWorkbench || key === "assetId")) query.set(key, value);
+      if (fromWorkbench && key === "slotId" && value && summary?.batch) {
+        query.set(key, summary.batch.id + "/" + value);
+      }
     }
     if (page === "agent" && !agentView) {
+      const selected = summary?.history && summary.variants.find(item => item.id === search.get("slotId") ||
+        item.artifact?.assetId === search.get("assetId"));
+      if (selected && selected.batchId) {
+        query.set("batchId", selected.batchId);
+        query.set("slotId", selected.id.slice(selected.batchId.length + 1));
+      }
       if (section) query.set("workflow", section);
       if (!batch && !run && !plan && !summary?.wholeProject) {
         if (summary?.batch) query.set("batchId", summary.batch.id);
@@ -175,6 +187,21 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
           aria-current={page === section ? "page" : undefined}><Icon name={icon} />{zh ? chinese : english}</Link>)}
       </nav>}
       <div id="project-content" tabIndex={-1} className="pw-content">
+        {!creation && section !== "production" && summary && summary.batches.length > 1 && <div className="pw-actions pw-pipeline-controls">
+          <label className="pw-field">{zh ? "查看范围" : "View scope"}
+            <select name="workspace-batch" value={batch ?? summary.batch?.id ?? ""} onChange={event => {
+              const id = event.target.value;
+              const params = new URLSearchParams();
+              if (id) params.set("batchId", id);
+              router.push(projectLink(projectId, section as ProjectSection, params));
+            }}>
+              <option value="">{zh ? "整个项目" : "Entire project"}</option>
+              {summary.batches.map((item, index) => <option key={item.id} value={item.id}>
+                {zh ? "批次" : "Batch"} {summary.batches.length - index} · {new Date(item.createdAt).toLocaleString(locale)} · {item.count} {zh ? "项" : "items"}
+              </option>)}
+            </select>
+          </label>
+        </div>}
         {summary?.creation && !search.has("creationId") &&
           <Link className="pw-notice" href={projectLink(projectId, "scope", new URLSearchParams({ creationId: summary.creation.id }))}>
             <Icon name="sparkles" />{["queued", "running"].includes(summary.creation.state)
@@ -186,7 +213,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
           : (zh ? "读取失败，正在尝试恢复连接。" : "Connection lost. Retrying…")}
           <button type="button" className="outline" onClick={() => setVersion(value => value + 1)}>{zh ? "重新读取" : "Reload"}</button>
         </p>}
-        {children}
+        <Fragment key={section === "delivery" ? scopeKey : section}>{children}</Fragment>
       </div>
     </main>
   </Scope.Provider>;

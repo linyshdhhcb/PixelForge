@@ -19,7 +19,7 @@ import { ReleaseInventory } from "./release-inventory";
 import { useProjectWorkspace } from "../project-shell";
 import { artwork, Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, Thumb, useProjectQuery, useRemote } from "../workspace-ui";
 
-type Source = { planId: string; plan: PlanIR };
+type Source = { planId: string; plan: { slots: PlanSlot[]; digest?: string } };
 type SourceInfo = { id: string; createdAt: string; styleRevisionId: string; prompt: string | null };
 export type Preview = { id: string; digest: string; state: string; snapshot: {
   selections?: { planId: string; slotIds: string[] }[];
@@ -36,14 +36,14 @@ export function AssetScope() {
     <AgentWorkbench />
     {localTools && <ReleaseInventory key={projectId} brief={summary?.projectBrief ?? ""} />}
   </>;
-  return <PlanScope />;
+  return <PlanScope key={query.get("batchId") ?? query.get("planId") ?? "project"} />;
 }
 
 function PlanScope() {
   const { t, base, summary, projectId, locale, date, refresh, localTools, creation } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
   const router = useRouter();
-  const selectedPlan = query.get("planId");
+  const selectedPlan = query.get("planId") ?? (query.has("batchId") ? summary?.plan?.planId : undefined);
   const { data: sourceResponse } = useRemote<{ plan: PlanIR; prompt?: string }>(selectedPlan ? `${base}/generation/asset-plans/${selectedPlan}` : null);
   const [sources, setSources] = useState<Source[]>([]);
   const [mode, setMode] = useState<Mode>("unit");
@@ -67,7 +67,19 @@ function PlanScope() {
   const { data: savedPreview, error: draftError } = useRemote<Preview>(storedDraft && !currentPreview ? `${base}/generation/batches/${storedDraft}/preview` : null);
   const preview = currentPreview ?? savedPreview;
   const main = selectedPlan ? sourceResponse && { planId: selectedPlan, plan: sourceResponse.plan } : summary?.latest ?? summary?.plan;
-  const all = main ? [main, ...(mode === "project" ? sources.filter(source => source.planId !== main.planId) : [])] : [];
+  const history = summary?.history && !selectedPlan;
+  const groupedPlans = new Map<string, Source>();
+  if (history) {
+    for (const { planId, slot } of summary.variants) {
+      const source = groupedPlans.get(planId) ?? { planId, plan: { slots: [] as PlanSlot[] } };
+      if (!source.plan.slots.some(item => item.id === slot.id)) source.plan.slots.push(slot);
+      groupedPlans.set(planId, source);
+    }
+    // Keep an unproduced latest plan available alongside past batches.
+    if (main && !groupedPlans.has(main.planId)) groupedPlans.set(main.planId, main);
+  }
+  const primary = history ? [...groupedPlans.values()] : main ? [main] : [];
+  const all = [...primary, ...(mode === "project" ? sources.filter(source => !primary.some(p => p.planId === source.planId)) : [])];
   const prop = copy[locale];
   const strings = studioCopy[locale];
   const brief = sourceResponse?.prompt ?? summary?.latest?.prompt ?? "";
@@ -133,7 +145,7 @@ function PlanScope() {
     return source.plan.slots.filter(slot => ids.has(slot.id)).map(slot => ({ planId: source.planId, slot }));
   });
   const total = selectedSlots.length;
-  const fullScope = main?.plan.projectScope;
+  const fullScope = history ? undefined : main?.plan.projectScope;
   const blocked = main?.plan.slots.filter(slot => slot.requirement === "required" && !isRunnable(slot)).length ?? 0;
   const assetCount = new Set(selectedSlots.map(({ planId, slot }) => `${planId}/${slot.spec.key}`)).size;
   const automatic = preview?.snapshot.logical.filter(item => item.automatic) ?? [];
@@ -151,9 +163,13 @@ function PlanScope() {
     event.preventDefault();
     if (busy || !total || (creation && preview)) return;
     void perform(async () => {
+      const selections = await Promise.all(all.filter(source => selected(source).size).map(async source => {
+        const { planId } = source;
+        const digest = source.plan.digest ?? (await api<{ plan: PlanIR }>(base + "/generation/asset-plans/" + planId)).plan.digest;
+        return { planId, digest, slotIds: [...selected(source)] };
+      }));
       const result = await post<Preview>(base + "/generation/batches", {
-        selections: all.map(source => ({ planId: source.planId, digest: source.plan.digest, slotIds: [...selected(source)] }))
-          .filter(item => item.slotIds.length),
+        selections,
         ...(fullScope && blocked + total === fullScope.requiredVariants && { entireProject: true }),
       });
       setCurrentPreview(result);
@@ -212,9 +228,9 @@ function PlanScope() {
         message={summary ? strings.noPlan : strings.restoring} /></Panel> : <>
         <div className="pw-split pw-scope-grid">
           <Panel title={t("资产计划", "Asset plan")} icon="grid" className="pw-scope-list" aside={available && available.plans.length > 1 ? <label className="pw-field">
-            {t("计划", "Plan")}<select name="plan" value={selectedPlan ?? main.planId} onChange={event => {
-              setPage(0); setCurrentPreview(null); replace({ planId: event.target.value, draftId: null });
-            }}>{available.plans.map(item => <option key={item.id} value={item.id}>{date(item.createdAt)}{item.id === summary?.latest?.planId ? t(" · 最新计划", " · Latest plan") : ""}</option>)}</select>
+            {t("计划", "Plan")}<select name="plan" value={history ? "" : selectedPlan ?? main.planId} onChange={event => {
+              setPage(0); setCurrentPreview(null); replace({ planId: event.target.value || null, batchId: null, runId: null, draftId: null, slotId: null, assetId: null });
+            }}>{(summary?.batches.length ?? 0) > 1 && <option value="">{t("全部计划", "All plans")}</option>}{available.plans.map(item => <option key={item.id} value={item.id}>{date(item.createdAt)}{item.id === summary?.latest?.planId ? t(" · 最新计划", " · Latest plan") : ""}</option>)}</select>
           </label> : undefined}>
             <details className="pw-secondary-disclosure pw-scope-tools">
               <summary>{t("筛选和批量选择", "Filter and select in bulk")}</summary>

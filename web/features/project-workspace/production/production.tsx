@@ -38,7 +38,8 @@ export function Production() {
     ["shield", t("质量检测", "Quality checks")], ["package", t("发布", "Publish")]] as const;
   const jobStage = current?.stage ?? job?.stage;
   const projectState = inventory ? running ? "running" : inventory.generated === inventory.expected ? "succeeded"
-    : inventory.blocked ? "blocked" : inventory.autoRun ? "queued" : "draft" : undefined;
+    : inventory.blocked ? "blocked" : inventory.autoRun ? "queued" : "draft" : summary?.history
+    ? running ? "running" : summary.totals.failed ? "blocked" : "succeeded" : undefined;
   const pipelineState = projectState ?? (query.has("runId") ? job?.state : batch?.state ?? job?.state);
   const step = !job || job.state === "queued" ? 0 : job.state === "succeeded" || jobStage === "publish" ? 3
     : jobStage === "process" ? 2 : 1;
@@ -67,7 +68,7 @@ export function Production() {
     return index < step ? "complete" : index === step ? "current" : "waiting";
   }
   const variantNames = new Map(summary?.variants.map(item =>
-    [wholeProject ? item.slot.id : item.planId + "/" + item.slot.id, item.slot.spec.name + " · " + item.slot.spec.variant.label]));
+    [wholeProject && !summary.history ? item.slot.id : item.planId + "/" + item.slot.id, item.slot.spec.name + " · " + item.slot.spec.variant.label]));
   const canCancel = batch ? running && batch.state !== "cancelled" : current?.actions.canCancel;
 
   const chargeRisk = new Set(batch?.chargeRisk?.map(item => item.job_id));
@@ -107,7 +108,7 @@ export function Production() {
       <select name="batch" value={query.get("batchId") ?? navigation.batch?.id ?? ""} onChange={event => replace({
         batchId: event.target.value || null, runId: null, planId: null, slotId: null, assetId: null,
       })}>
-        <option value="">{navigation.projectInventory ? t("整个项目", "Entire project") : t("最近记录", "Latest activity")}</option>
+        <option value="">{navigation.projectInventory || navigation.batches.length > 1 ? t("整个项目", "Entire project") : t("最近记录", "Latest activity")}</option>
         {navigation.batches.map(item => <option key={item.id} value={item.id}>{date(item.createdAt)} · {item.count} {t("变体", "variants")}</option>)}
       </select></label>}
     <RunPicker runs={navigation.runs as RunSummary[]} value={navigation.runs.find(item => item.id === (query.get("runId") ?? job?.id))?.statusUrl}
@@ -148,7 +149,7 @@ export function Production() {
         </div>}
         </div>
         {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
-        {wholeProject && localTools && <ProjectRecovery />}
+        {inventory && localTools && <ProjectRecovery />}
         {(canCancel || canRetry) && <div className="pw-actions">
           {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
           {canRetry && safeJobs.length > 0 && chargeRisk.size > 0 && <button className="outline" type="button" disabled={busy}
@@ -198,7 +199,7 @@ export function Production() {
                       item.artifact?.preview?.kind === "animation" && t(`${item.artifact.preview.frames.length} 帧`, `${item.artifact.preview.frames.length} frames`),
                     ].filter(Boolean).join(" · ")}</p>
                     <ReviewNote artifact={item.artifact} /></div>
-                  {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
+                  {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject && !summary.history ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
                   {!item.artifact && item.slot.blockedBy.length > 0 && <small>{item.slot.blockedBy.map(code => copy[locale].blockers[code]).join(" · ")}</small>}
                   <State value={item.status} />{item.artifact && <NextAction section="review" primary={false}
                     query={new URLSearchParams([...reviewQuery, ["assetId", item.artifact.assetId], ["revisionId", item.artifact.revisionId]])}>
