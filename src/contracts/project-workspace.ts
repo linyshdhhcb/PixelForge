@@ -37,4 +37,4 @@ export const RevisionPlanInput = z.strictObject({
 });
 export type RevisionPlanInput = z.infer<typeof RevisionPlanInput>;
 
-export const WorkspaceQuery = z.object({ batchId: Id.optional(), planId: Id.optional(), runId: Id.optional() });
+export const WorkspaceQuery = z.object({ history: z.literal("1").optional(), batchId: Id.optional(), planId: Id.optional(), runId: Id.optional() });

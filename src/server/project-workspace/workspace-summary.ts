@@ -77,8 +77,10 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
       ORDER BY rowid DESC LIMIT 1`, { project: projectId }) : undefined;
   const pendingCreation = creation && ["queued", "running"].includes(creation.state);
   const projectInventory = releaseProgress(db, projectId);
-  const projectScope = projectInventory && !query.batchId && !query.runId && !query.planId ? readReleaseWorkspace(db, projectId) : null;
   const batches = listBatches(db, projectId, false);
+  const unscoped = !query.batchId && !query.runId && !query.planId;
+  const history = unscoped && !projectInventory && query.history === "1" && batches.length > 1;
+  const projectScope = unscoped && (projectInventory || history) ? readReleaseWorkspace(db, projectId, history) : null;
   const draftBatchId = latest?.plan.projectScope
     ? db.get<{ id: string }>(`SELECT id FROM workspace_batches WHERE project_id = :project AND state = 'draft'
       AND json_extract(snapshot_json, '$.entireProject') = 1
@@ -123,18 +125,30 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     WHERE job_id IN (SELECT value FROM json_each(:jobs))`, { jobs: JSON.stringify(jobIds) });
   const parts = new Map(rows.map(row => [`${row.job_id}/${row.part_key}`, row]));
   const picked = new Map(jobs.map(job => [`${"batchId" in job ? job.batchId : ""}/${job.ordinal}`, job]));
-  const records = logical.map(logicalSlot => {
+  const candidates = logical.map(logicalSlot => {
     const job = picked.get(`${logicalSlot.batchId ?? ""}/${logicalSlot.ordinal}`);
     const part = job && parts.get(`${job.id}/${logicalSlot.slot.id}`);
     return { ...logicalSlot, job, part, original: part?.error_json ? null : parseJson<SlotCheckpoint>(part?.processed_json)?.output ?? null };
   });
-  const { byId, children } = outputs(db, projectId, records.flatMap(row => row.original?.revisionId ? [row.original.revisionId] : []));
+  const { byId, children } = outputs(db, projectId, candidates.flatMap(row => row.original?.revisionId ? [row.original.revisionId] : []));
+  // A rejected specification can be resubmitted under another profile. Keep
+  // its failed attempt in the batch, but count the later published slot once.
+  const published = new Set<string>();
+  const assets = new Set<string>();
+  const records = !history ? candidates : candidates.reverse().filter(row => {
+    const output = row.original;
+    if (!output || !byId.get(output.revisionId)?.file_id) return row.ordinal >= 0 || !published.has(row.slot.id);
+    published.add(row.slot.id);
+    if (assets.has(output.assetId)) return false;
+    assets.add(output.assetId);
+    return true;
+  }).reverse();
   const editing = new Set(db.all<{ asset_id: string }>(`SELECT p.asset_id FROM workspace_revision_plans p JOIN jobs j ON j.id = p.job_id
     WHERE p.project_id = :p AND j.state IN ('queued', 'running')`, { p: projectId }).map(row => row.asset_id));
   const totals = counters();
   const groupIndex = new Map<string, Counts & { id: PlanSlot["spec"]["profile"]; fileIds: string[] }>();
   const blocked = new Set<string>();
-  const scopeKey = (plan: string, slot: string) => projectScope ? slot : plan + "/" + slot;
+  const scopeKey = (plan: string, slot: string) => projectScope && !history ? slot : plan + "/" + slot;
   for (const { planId, slot, job, part, original, ordinal } of records) {
     if (original && byId.get(original.revisionId)?.file_id) continue;
     if (original || slot.blockedBy.length || (projectScope && ordinal < 0) || slot.dependencies.some(dep => blocked.has(scopeKey(planId, dep))) ||
@@ -202,7 +216,7 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
     : totals.pending ? "review" : totals.passed ? "delivery" : "production";
   const libraryAssetCount = countLibraryAssets(db, projectId);
   const stoppedRun = !batch && run && ["failed", "needs_attention"].includes(run.state) ? scopeRun : null;
-  return { project, latest, draftBatchId, ...(creation && (pendingCreation || ["failed", "needs_attention"].includes(creation.state)) && { creation }),
+  return { project, latest, draftBatchId, history, ...(creation && (pendingCreation || ["failed", "needs_attention"].includes(creation.state)) && { creation }),
     plan: plan && { planId: plan.planId, plan: plan.plan, locale: plan.locale },
     batch: batch && { id: batch.id, state: batch.state, execution: batch.execution, createdAt: batch.createdAt, traceId: batch.traceId, error: batch.error,
       concurrencyPeak: batch.concurrencyPeak, retryableJobIds: batch.retryableJobIds, chargeRisk: batch.chargeRisk, retryBudgets: batch.retryBudgets,

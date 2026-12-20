@@ -8,7 +8,7 @@ type Snapshot = ReturnType<typeof readBatch>["snapshot"];
 type LogicalSlot = Snapshot["logical"][number];
 type Source = LogicalSlot & { batchId: string | null; cancelled: boolean };
 
-export function readReleaseWorkspace(db: Db, projectId: string) {
+export function readReleaseWorkspace(db: Db, projectId: string, allBatches = false) {
   const args = { project: projectId };
   const slots = db.all<{ slot_id: string; batch_id: string | null; plan_id: string | null }>(`SELECT s.slot_id,s.batch_id,g.plan_id
     FROM release_items i JOIN release_slots s ON s.project_id=i.project_id AND s.item_key=i.key
@@ -17,14 +17,14 @@ export function readReleaseWorkspace(db: Db, projectId: string) {
   const batches = db.all<{ id: string; state: string; snapshot_json: string; dirty: number; hasError: number }>(`SELECT b.id,b.state,b.snapshot_json,
     (b.last_error_json IS NOT NULL) AS hasError,
     (b.state='confirmed' AND b.schedule_dirty=1 AND b.last_error_json IS NULL) AS dirty
-    FROM workspace_batches b WHERE b.project_id=:project AND b.id IN (
+    FROM workspace_batches b WHERE b.project_id=:project AND ((:allBatches = 1 AND b.state <> 'draft') OR b.id IN (
       SELECT g.batch_id FROM release_groups g WHERE g.project_id=:project
       UNION SELECT s.batch_id FROM release_slots s WHERE s.project_id=:project
-    ) ORDER BY b.rowid`, args);
+    )) ORDER BY b.rowid`, { ...args, allBatches: Number(allBatches) });
   const batchesById = new Map(batches.map(batch => {
     const snapshot = JSON.parse(batch.snapshot_json) as Snapshot;
     return [batch.id, { ...batch, chunks: snapshot.chunks.length,
-      logical: new Map(snapshot.logical.map(entry => [entry.slot.id, entry])) }];
+      entries: snapshot.logical, logical: new Map(snapshot.logical.map(entry => [entry.slot.id, entry])) }];
   }));
   const rows = db.all<{ id: string; batchId: string; ordinal: number; state: string; stage: string; error_json: string | null; batch_resume: number } & JobExecutionRow>(`
     SELECT j.id,w.batch_id AS batchId,w.ordinal,j.state,j.stage,j.error_json,j.batch_resume,${executionColumns}
@@ -33,6 +33,26 @@ export function readReleaseWorkspace(db: Db, projectId: string) {
   { ...args, batches: JSON.stringify(batches.map(batch => batch.id)) });
   const jobs = rows.map(row => ({ id: row.id, batchId: row.batchId, ordinal: row.ordinal, state: row.state, stage: row.stage,
     error: parseJson(row.error_json), execution: jobExecutionTiming(row) }));
+  const scheduled = new Map<string, number>();
+  for (const job of jobs) scheduled.set(job.batchId, (scheduled.get(job.batchId) ?? 0) + 1);
+  const awaitingProduction = [...batchesById.values()].some(batch => batch.dirty && batch.chunks > (scheduled.get(batch.id) ?? 0));
+  if (allBatches) {
+    // Ordinary workbench appends have no release inventory. Preserve the source
+    // batch and plan even when independent prompts reuse a slot name.
+    const logical: Source[] = [];
+    for (const batch of batchesById.values()) {
+      for (const entry of batch.entries) {
+        logical.push({ ...entry, id: batch.id + "/" + entry.id, batchId: batch.id, cancelled: batch.state === "cancelled" });
+      }
+    }
+    const running = rows.some(job => job.batch_resume > 0 || ["queued", "running"].includes(job.state)) ||
+      awaitingProduction;
+    const prompts = db.all<{prompt: string}>(`SELECT prompt FROM asset_plans WHERE project_id=:project
+      AND id IN (SELECT value FROM json_each(:plans)) AND prompt IS NOT NULL ORDER BY rowid`,
+      { ...args, plans: JSON.stringify([...new Set(logical.map(item => item.planId))]) });
+    return { jobs, logical, running, brief: prompts.map(item => item.prompt).join("\n\n"), recoveryBatches: [],
+      execution: batchExecutionTiming(rows, running ? "running" : "succeeded") };
+  }
   const unresolvedPlans = new Set(slots.flatMap(row => !row.batch_id && row.plan_id ? [row.plan_id] : []));
   const plans = db.all<{ id: string; plan_json: string }>(`SELECT id,plan_json FROM asset_plans
     WHERE project_id=:project AND id IN (SELECT value FROM json_each(:plans))`, { ...args, plans: JSON.stringify([...unresolvedPlans]) });
@@ -59,10 +79,6 @@ export function readReleaseWorkspace(db: Db, projectId: string) {
     }
   }
   logical.push(...components.values());
-
-  const scheduled = new Map<string, number>();
-  for (const job of jobs) scheduled.set(job.batchId, (scheduled.get(job.batchId) ?? 0) + 1);
-  const awaitingProduction = [...batchesById.values()].some(batch => batch.dirty && batch.chunks > (scheduled.get(batch.id) ?? 0));
   const awaitingPlanning = db.get(`SELECT 1 FROM release_groups g JOIN release_inventories i ON i.project_id=g.project_id
     LEFT JOIN workspace_batches b ON b.id=g.batch_id WHERE g.project_id=:project AND i.auto_run=1
     AND (g.error_code IS NULL OR g.next_attempt_at IS NOT NULL)
