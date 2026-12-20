@@ -18,6 +18,7 @@ import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "../project-shell";
 import { CreationStage } from "../creation/creation-stage";
 import { WorkbenchReplies } from "./workbench-replies";
+import { useBatchHistory } from "./use-batch-history";
 import { ReviewNote } from "../review-note";
 import { activityLabel, eventCopy, matches, type Activity } from "./activity";
 import type { EditPlan, Variant } from "../types";
@@ -37,7 +38,7 @@ function ActivityStep({ icon, children, tone }: { icon: string; children: ReactN
 }
 
 export function AgentWorkbench() {
-  const { projectId, summary, offline, t, locale,base } = useProjectWorkspace();
+  const { projectId, summary, offline, t, locale, date, base, primeBatch } = useProjectWorkspace();
   const sets=useRevisionSet(base);
   const search = useSearchParams();
   const router = useRouter();
@@ -51,8 +52,10 @@ export function AgentWorkbench() {
   }
   const selected = search.get("slotId");
   const selectedAsset = search.get("assetId");
-  function setSelected(id: string | undefined) {
+  function setSelected(id: string | undefined, batchId?: string) {
     const url = new URL(window.location.href);
+    if (batchId) url.searchParams.set("batchId", batchId);
+    if (url.hash === "#aw-outputs") url.hash = "";
     if (id) url.searchParams.set("slotId", id);
     else url.searchParams.delete("slotId");
     url.searchParams.delete("assetId");
@@ -62,14 +65,17 @@ export function AgentWorkbench() {
   const [target, setTarget] = useState<Variant | null>(null);
   const [filter, setFilter] = useState<"all" | "passed">("all");
   const previewRef = useRef<HTMLElement>(null);
-  const focusPreview = useRef(false);
+
   const planning = useProjectPlanning(projectId);
   const variants = summary?.variants ?? [];
+  const history = useBatchHistory(base, summary, search.has("runId") || search.has("planId"));
+  const outputs = history.outputs;
+  const passed = outputs.filter(item => item.status === "passed" && item.artifact);
   const events = summary?.events ?? [];
   const plan = summary?.plan?.plan ?? summary?.latest?.plan;
   const inventory = summary?.wholeProject ? summary.projectInventory : null;
   const prompt = summary?.wholeProject ? summary.projectBrief :
-    summary?.latest && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : null;
+    summary?.latest && (!summary.plan || summary.plan.planId === summary.latest.planId) ? summary.latest.prompt : history.prompts?.get(summary?.plan?.planId ?? "");
   const planned = (summary?.wholeProject ? variants.map(item => item.slot) : plan?.slots ?? [])
     .filter(slot => slot.requirement !== "excluded");
   const assetCount = inventory?.expected ?? plan?.projectScope?.assetCount;
@@ -81,7 +87,8 @@ export function AgentWorkbench() {
   const progressLabel = progress && eventCopy[progress.kind] && progress.kind !== "slot.started"
     ? activityLabel(progress, t) : null;
   const latestPublished = events.find(event => event.kind === "slot.published" || event.kind === "slot.reused");
-  const visible = filter === "all" ? variants : variants.filter(item => item.status === "passed" && item.artifact);
+  const visible = variants.filter(item => outputs.includes(item) &&
+    (filter === "all" || item.status === "passed" && item.artifact));
   const latest = summary?.running ? visible.find(item => latestPublished && matches(latestPublished, item) && item.artifact) : undefined;
   const targetKey = search.get("targetKey");
   const focused = targetKey ? preferredPreview(visible.filter(item => item.slot.spec.key === targetKey)) : undefined;
@@ -89,8 +96,10 @@ export function AgentWorkbench() {
     (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined) ?? focused ?? latest ?? preferredPreview(visible);
   const thread=useEditThread(preview);
   const ambiguous=visible.filter(item=>item.artifact).length>1&&!selected&&!selectedAsset&&!focused;
-  const pageCount = Math.max(1, Math.ceil(visible.length / 12));
-  const listPage = Math.floor(Math.max(0, visible.findIndex(item => item.id === preview?.id)) / 12);
+  const listed = filter === "all" ? outputs : passed;
+  const [page, setPage] = useState<number>();
+  const pageCount = Math.max(1, Math.ceil(listed.length / 12));
+  const listPage = Math.min(pageCount - 1, page ?? Math.floor(Math.max(0, listed.findIndex(item => item === preview)) / 12));
   const chosen = target && variants.find(item => item.id === target.id && item.artifact?.revisionId === target.artifact?.revisionId);
   const status = planning?.state === "pending" ? "pending" : inventory ? projectProgress(inventory, Boolean(summary?.running)) : summary?.batch?.state ??
     (summary?.running ? "running" : summary?.jobs.at(-1)?.state);
@@ -105,13 +114,6 @@ export function AgentWorkbench() {
   const formatNumber = new Intl.NumberFormat(locale);
 
   useEffect(() => {
-    if (!focusPreview.current) return;
-    focusPreview.current = false;
-    previewRef.current?.focus({ preventScroll: true });
-    previewRef.current?.scrollIntoView({ block: "start" });
-  }, [preview?.id]);
-
-  useEffect(() => {
     // Next can retain the scrolled position of the previous plan in this shared layout.
     if (!window.location.hash && new URLSearchParams(window.location.search).get("view") === "canvas") {
       document.getElementById("project-content")?.scrollIntoView({ block: "start" });
@@ -119,22 +121,25 @@ export function AgentWorkbench() {
   }, []);
 
   function choose(item: Variant) {
-    if (item.id === preview?.id && previewRef.current) {
-      if(ambiguous)setSelected(item.id);
-      previewRef.current.focus({ preventScroll: true });
-      previewRef.current.scrollIntoView({ block: "start" });
-      return;
+    const historical = item.batchId && item.batchId !== summary?.batch?.id && !summary?.wholeProject
+      ? history.snapshot(item.batchId) : undefined;
+    if (historical) primeBatch(historical);
+    if (item !== preview || ambiguous) {
+      setTarget(null);
+      setSelected(item.id, historical?.batch?.id);
     }
-    setTarget(null);
-    focusPreview.current = true;
-    setSelected(item.id);
+    if (window.matchMedia("(max-width: 1020px)").matches) {
+      previewRef.current?.focus({ preventScroll: true });
+      previewRef.current?.scrollIntoView({ block: "start" });
+    }
   }
 
   const interrupted = !summary?.running && (!!summary?.totals.failed || !!inventory?.blocked ||
     ["failed", "blocked", "cancelled", "needs_attention"].includes(status ?? ""));
-  const review = scopeQuery(summary);
+  const projectOutputs = history.batches.length > 1;
+  const review = projectOutputs ? new URLSearchParams() : scopeQuery(summary);
   if (preview?.artifact) {
-    review.set("slotId", preview.id);
+    if (!projectOutputs) review.set("slotId", preview.id);
     review.set("assetId", preview.artifact.assetId);
   }
 
@@ -153,7 +158,7 @@ export function AgentWorkbench() {
         </header>
         {preview?.slot.spec.character && <CharacterViews variants={visible} current={preview} choose={item=>{setTarget(null);setSelected(item.id)}}/>}
         {preview?.artifact
-          ? layered(preview) ? <VersionPreview item={preview} thread={thread}/> : <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={() => setTarget(preview)} />
+          ? layered(preview) ? <VersionPreview item={preview} thread={thread}/> : <WorkbenchPreview key={preview.artifact.preview?.kind === "animation" ? preview.artifact.revisionId : "still"} item={preview} onRevise={() => setTarget(preview)} />
           : <CreationStage live={summary?.running} label={!summary ? t("正在读取项目…", "Loading project…")
             : interrupted ? t("任务中断，等待处理", "Interrupted · action needed")
             : summary.running ? progressLabel ?? (producing ? t(`正在生成 ${title(producing)}`, `Generating ${title(producing)}`) : t("正在生产…", "In production…"))
@@ -169,7 +174,7 @@ export function AgentWorkbench() {
             <Icon name="layers" />{t("检查生成方案", "Check generation plan")}</Link>}
           {!!summary?.totals.generated && <Link {...destination(projectLink(projectId, "review", review))}>
             <Icon name="shield" />{preview?.slot.spec.character && preview.artifact ? t("修订当前变体", "Revise this variant") : t("验收已生成素材", "Review generated assets")}</Link>}
-          {!!summary?.totals.passed && <Link {...destination(projectLink(projectId, "delivery", scopeQuery(summary)))}>
+          {!!summary?.totals.passed && <Link {...destination(projectLink(projectId, "delivery", projectOutputs ? undefined : scopeQuery(summary)))}>
             <Icon name="package" />{t("批量交付", "Deliver as a package")}</Link>}
         </div>
       </section>
@@ -179,6 +184,19 @@ export function AgentWorkbench() {
         <div className="aw-feed">
           <ol className="aw-steps">
             <WorkbenchReplies />
+            {history.batches.length > 1 && <ActivityStep icon="clock">
+              <details className="aw-history">
+                <summary>{t("项目批次记录", "Project batch history")} · {history.batches.length}</summary>
+                <ul>{history.batches.map(batch => <li key={batch.id}>
+                  <Link aria-current={batch.id === summary?.batch?.id ? "page" : undefined}
+                    href={projectLink(projectId, "production", new URLSearchParams({ batchId: batch.id, view: "canvas" }))}>
+                    {date(batch.createdAt)} · {batch.count} {t("项", "items")}
+                  </Link>
+                  {batch.planIds.map(id => <small key={id}>{history.prompts?.get(id)}</small>)}
+                </li>)}</ul>
+              </details>
+              {history.failed && <button type="button" onClick={history.retry}>{t("重新读取历史记录", "Retry loading history")}</button>}
+            </ActivityStep>}
             {earlier.length > 0 && <ActivityStep icon="clock">
               <details className="aw-history">
                 <summary>{t("较早的生产事件", "Earlier production events")} · {formatNumber.format(earlier.length)}</summary>
@@ -231,24 +249,24 @@ export function AgentWorkbench() {
     <aside className="aw-panel aw-outputs" id="aw-outputs" aria-labelledby="aw-output-title">
       <header className="aw-header">
         <div className="aw-heading"><Icon name="layers" /><h2 id="aw-output-title">{t("产物", "Outputs")}</h2>
-          {!!summary?.totals.planned && <span className="aw-output-count">
-            {formatNumber.format(summary.totals.passed)} / {formatNumber.format(summary.totals.planned)} {t("通过", "passed")}
+          {!!outputs.length && <span className="aw-output-count">
+            {formatNumber.format(passed.length)} / {formatNumber.format(outputs.length)} {t("通过", "passed")}
           </span>}
         </div>
         <div className="aw-filter" role="group" aria-label={t("筛选产物", "Filter outputs")}>
           {(["all", "passed"] as const).map(value => <button key={value} type="button" aria-pressed={filter === value}
-            onClick={() => setFilter(value)}>
+            onClick={() => { setPage(undefined); setFilter(value); }}>
             {value === "all" ? t("全部", "All") : t("已完成", "Completed")}
           </button>)}
         </div>
       </header>
-      {visible.length ? <ul className="aw-assets">
-        {visible.slice(listPage * 12, (listPage + 1) * 12).map(item => {
+      {listed.length ? <ul className="aw-assets">
+        {listed.slice(listPage * 12, (listPage + 1) * 12).map(item => {
           const spec = item.slot.spec;
           const last = item.status === "running" ? latestFor(item) : undefined;
           const status = item.status === "running" && !last ? "queued" : item.status;
-          return <li key={item.id}>
-            <button type="button" className="aw-asset" aria-pressed={preview?.id === item.id}
+          return <li key={item.artifact?.assetId ?? item.id}>
+            <button type="button" className="aw-asset" aria-pressed={preview === item}
               onClick={() => choose(item)}>
               {item.artifact?.preview?.kind === "animation" ? <FrameStrip artifact={item.artifact} count={1} />
                 : <Thumb fileId={item.artifact?.fileId} icon={profileIcon(spec.profile)} />}
@@ -262,9 +280,9 @@ export function AgentWorkbench() {
       </ul> : <Empty message={filter === "passed" ? t("暂无通过质检的产物。", "No outputs have passed quality checks yet.")
         : t("规划后的变体与产物会出现在这里。", "Planned variants and outputs will appear here.")} />}
       {pageCount > 1 && <div className="aw-pages">
-        <button className="outline" type="button" disabled={listPage === 0} onClick={() => setSelected(visible[(listPage - 1) * 12]?.id)}>{t("上一页", "Previous")}</button>
+        <button className="outline" type="button" disabled={listPage === 0} onClick={() => setPage(listPage - 1)}>{t("上一页", "Previous")}</button>
         <span>{formatNumber.format(listPage + 1)} / {formatNumber.format(pageCount)}</span>
-        <button className="outline" type="button" disabled={listPage + 1 === pageCount} onClick={() => setSelected(visible[(listPage + 1) * 12]?.id)}>{t("下一页", "Next")}</button>
+        <button className="outline" type="button" disabled={listPage + 1 === pageCount} onClick={() => setPage(listPage + 1)}>{t("下一页", "Next")}</button>
       </div>}
     </aside>
   </div>;
@@ -272,7 +290,7 @@ export function AgentWorkbench() {
 
 function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => void }) {
   const { projectId, t, locale } = useProjectWorkspace();
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedFile, setFailedFile] = useState<string>();
   const output = item.artifact!;
   const url = media(projectId, output.fileId);
   const source = output.preview?.kind === "layers" ? output.auxiliary?.find(file => file.key === "layers") ?? output : output;
@@ -280,7 +298,7 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
     item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
   const strings = studioCopy[locale];
   const actions = <div className="aw-preview-actions">
-      <ImageDownloads media={url} name={output.assetId} t={strings} gifAsFormat preferGif
+      <ImageDownloads key={output.revisionId} media={url} name={output.assetId} t={strings} gifAsFormat preferGif
         atlas={output.preview?.kind === "animation"} animatedGif={output.preview?.kind === "animation" && output.preview.frames.length > 1} />
       {output.sourceFiles?.map(file => <SourceDownload key={file.fileId}
         media={media(projectId, file.fileId)} revisionId={output.revisionId} t={strings}
@@ -293,8 +311,8 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
   return <>
     <AssetPreview image={{ title: title(item), width: source.width, height: source.height }}
       src={media(projectId, source.fileId)} preview={output.preview} t={copy[locale]} studio={strings}
-      actions={actions} sceneLabel={t("场景背景，仅用于预览", "Scene background, preview only")} autoPlay="all" reviewControls scrub maxPreviewSize={288} onImageError={() => setImageFailed(true)} />
-    {imageFailed && <p role="status">{t("预览暂时不可用，请刷新或尝试下载源文件。", "Preview unavailable. Reload or try downloading the source.")}</p>}
+      actions={actions} sceneLabel={t("场景背景，仅用于预览", "Scene background, preview only")} autoPlay="all" reviewControls scrub maxPreviewSize={288} onImageError={() => setFailedFile(source.fileId)} />
+    {failedFile === source.fileId && <p role="status">{t("预览暂时不可用，请刷新或尝试下载源文件。", "Preview unavailable. Reload or try downloading the source.")}</p>}
   </>;
 }
 

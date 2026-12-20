@@ -20,6 +20,7 @@ const Scope = createContext<{
   base: string;
   summary: WorkspaceSummary | null;
   lastSummary: WorkspaceSummary | null;
+  primeBatch: (snapshot: WorkspaceSummary) => void;
   offline: boolean;
   creation: boolean;
   refresh: () => void;
@@ -44,7 +45,12 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const agentView = section === "agent";
   const scopeKey = [batch, run, plan, agentView || (section === "production" && search.get("view") === "canvas") ? "agent" : "workflow"].join("/");
   const [record, setRecord] = useState<{ key: string; data: WorkspaceSummary } | null>(null);
-  const summary = record?.key === scopeKey ? record.data : null;
+  // Selecting a cached output only changes the search params. Show its
+  // snapshot until the new batch stream supplies the authoritative state.
+  const [primed, primeBatch] = useState<WorkspaceSummary | null>(null);
+  const summary = record?.key === scopeKey ? record.data :
+    batch && !run && !plan && scopeKey.endsWith("/agent") && primed?.project.id === projectId &&
+    primed.batch?.id === batch ? primed : null;
   const planning = useProjectPlanning(projectId);
   const inventoryCanvas = section === "scope" && search.get("view") === "inventory";
   const productionCanvas = section === "production" && search.get("view") === "canvas";
@@ -74,6 +80,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
       let received = false;
       let reconnect: ReturnType<typeof setTimeout> | undefined;
       stream.onmessage = event => {
+        if (stream.readyState === EventSource.CLOSED) return;
         received = true;
         clearTimeout(reconnect);
         reconnect = undefined;
@@ -174,7 +181,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         <Icon name="sparkles" /><span>{zh ? "Agent 工作台" : "Agent Workbench"}</span><span className="pw-short">Agent</span>
       </Link>}
   </nav>;
-  return <Scope.Provider value={{ projectId, base, summary, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
+  return <Scope.Provider value={{ projectId, base, summary, primeBatch, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
     <main className="pf-studio pf-project-workspace" data-section={section} data-creation={creation || undefined}>
       <a className="pf-detail-skip" href="#project-content">{zh ? "跳到项目内容" : "Skip to project content"}</a>
       {locationSlot && createPortal(<div className="pw-location-bar"><nav className="pw-crumb" aria-label={zh ? "当前位置" : "Breadcrumb"}>

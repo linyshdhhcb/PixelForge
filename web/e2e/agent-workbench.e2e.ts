@@ -234,3 +234,56 @@ test("连续修订按资产隔离草稿，锁定部件只提交给选中候选�
   await expect(candidate).toBeVisible();
   expect(writes).toBe(1);
 });
+
+test("追加后保留旧批次的产物和需求，同名槽位仍能回到各自批次", async ({ page }) => {
+  await mockStudioApi(page);
+  const project = { ...recentProject, id: createdProjectId };
+  const base = "**/api/v1/projects/" + project.id + "/generation/";
+  const batches = ["bat_new", "bat_old"].map(id => ({
+    id, createdAt: project.lastActivityAt, state: "succeeded", count: 1, planIds: ["plan_" + id],
+  }));
+  function snapshot(url: string) {
+    const id = new URL(url).searchParams.get("batchId")!;
+    const ref = batches.find(batch => batch.id === id)!;
+    const planId = ref.planIds[0];
+    const name = id === "bat_old" ? "首批草地" : "追加灵花";
+    const source = plan.slots[0];
+    const slot = { ...source, spec: { ...source.spec, name } };
+    return fixtureSummary(project, {
+      batches, batch: { ...ref, traceId: id, error: null, chunkCount: 1, reservedBytes: 1024, reservedModelRuns: 1 },
+      plan: { planId, plan, locale: "zh-CN" },
+      variants: [{ id: "same-slot", slot, planId, status: "passed", automatic: false, runId: "job_" + id,
+        artifact: { assetId: "ast_" + id, revisionId: "rev_" + id, fileId: "fil_" + id,
+          title: name, width: 16, height: 16, bytes: 100, sha256: "a".repeat(64) },
+        originalRevisionId: "rev_" + id, hasCandidate: false, error: null },
+        ...(id === "bat_old" ? [{ id: "blocked", slot, planId, status: "blocked", automatic: false,
+          runId: null, artifact: null, originalRevisionId: null, hasCandidate: false, error: null }] : [])],
+      totals: { planned: 1, generated: 1, passed: 1, failed: 0, pending: 0 },
+    });
+  }
+  await page.route(base + "plans", route => route.fulfill({ json: {
+    plans: [{ id: "plan_bat_old", prompt: "第一批原始需求" }],
+  } }));
+  await page.route(base + "workspace-summary**", route => route.fulfill({ json: snapshot(route.request().url()) }));
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  await page.route(base + "workspace-activity**", async route => {
+    if (route.request().url().includes("bat_old")) await delayed;
+    await route.fulfill({ contentType: "text/event-stream", body: "data: " + JSON.stringify(snapshot(route.request().url())) + "\n\n" });
+  });
+  await page.goto("/studio/projects/" + project.id + "/production?batchId=bat_new&view=canvas");
+  await expect(page.getByText("2 / 2 通过")).toBeVisible();
+  await page.reload();
+  await page.getByText(/项目批次记录/).click();
+  await expect(page.getByText("第一批原始需求", { exact: true })).toBeVisible();
+  const list = await page.locator(".aw-assets").elementHandle();
+  const order = await page.locator(".aw-asset-name strong").allTextContents();
+  try {
+    await page.getByRole("button", { name: /首批草地/ }).click();
+    await expect(page).toHaveURL(/batchId=bat_old.*slotId=same-slot/);
+    await expect(page.getByRole("heading", { name: /首批草地/ })).toBeVisible();
+    expect(await list!.evaluate(node => node.isConnected)).toBe(true);
+    await expect(page.locator(".aw-asset-name strong")).toHaveText(order);
+  } finally { release(); }
+  await expect(page.getByRole("button", { name: /追加灵花/ })).toBeVisible();
+});
