@@ -22,7 +22,7 @@ try {
     cpSync(join("web", dir), join(stage, dir), {
       recursive: true,
       filter: (src) =>
-        !/^app\/(api|settings|studio|integrations|library\/import)$/.test(
+        !/^app\/(api|PixelForge|settings|studio|integrations|library\/import)$/.test(
           relative("web", src).replaceAll("\\", "/"),
         ),
     });

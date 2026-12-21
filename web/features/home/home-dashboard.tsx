@@ -21,7 +21,7 @@ import { ApiError, api, post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
 
-const gamesBase = process.env.NEXT_PUBLIC_PAGES_BASE ?? "https://linyshdhhcb.github.io/PixelForge";
+const gamesBase = process.env.NEXT_PUBLIC_PAGES_BASE ?? "/PixelForge";
 const games = [
   { slug: "yimu-xiantian", zh: "一亩仙田", en: "Yimu Xiantian", detail: "种田 · 炼丹 · 修仙", english: "Farming · Alchemy" },
   { slug: "gangtie-yujin", zh: "钢铁余烬", en: "Steel Embers", detail: "机甲 · 炮台 · 塔防", english: "Mech · Tower defense" },
@@ -407,7 +407,7 @@ export function HomeDashboard() {
               </div>
               <div className="pf-card-grid pf-games">
                 {filteredGames.map(game => (
-                  <a key={game.slug} className="pf-card pf-game" href={`${gamesBase}/games/${game.slug}/`} target="_blank" rel="noopener noreferrer">
+                  <a key={game.slug} className="pf-card pf-game" href={`${gamesBase}/games/${game.slug}${online ? "/" : ""}`} target="_blank" rel="noopener noreferrer">
                     <div className="pf-card-art">
                       <img src={`/home/games/${game.slug}.jpg`} alt="" width="640" height="360" />
                     </div>

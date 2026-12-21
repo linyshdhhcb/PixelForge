@@ -111,7 +111,7 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
   const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
   const game = page.locator("#games .pf-game").first();
   await expect(page.locator("#games .pf-game")).toHaveCount(3);
-  await expect(game).toHaveAttribute("href", /games\/yimu-xiantian\/$/);
+  await expect(game).toHaveAttribute("href", "/PixelForge/games/yimu-xiantian");
   const cover = game.locator("img");
   const useTemplate = page.getByRole("button", { name: "农场经营 RPG", exact: true });
   const genre = page.getByRole("button", { name: "经典像素 RPG", exact: true });
