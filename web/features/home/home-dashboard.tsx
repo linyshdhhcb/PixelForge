@@ -365,7 +365,7 @@ export function HomeDashboard() {
             <section className="pf-section" id="projects" aria-labelledby="pf-projects-title">
               <div className="pf-section-heading">
                 <h2 id="pf-projects-title"><Icon name="clock" />{loaded && !projects.length ? t.examples : t.recent}</h2>
-                {projects.length > 0 && <Link href={online ? "/library" : "/studio"}>{t.allProjects}<Icon name="arrow" /></Link>}
+                {projects.length > 0 && <Link href="/studio">{t.allProjects}<Icon name="arrow" /></Link>}
               </div>
               {notice && <p className="pf-empty" role="status">{t.backendUnavailable}</p>}
               {!loaded && !notice && <p className="pf-empty" role="status">{t.projectsLoading}</p>}

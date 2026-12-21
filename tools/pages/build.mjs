@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -26,6 +27,16 @@ try {
         ),
     });
   }
+  const routes = ["studio", "integrations", "settings"];
+  for (const route of routes) {
+    const dir = join(stage, "app", route);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "page.tsx"), `
+      import { PublicWorkspace } from "../../features/home/public-workspace";
+      import "../../features/home/home.css";
+      export default function Page() { return <PublicWorkspace route="${route}" />; }
+    `);
+  }
   symlinkSync(realpathSync("web/node_modules"), join(stage, "node_modules"), "junction");
   // Next prefixes Link and router navigation. Plain public URLs need the same prefix.
   for (const name of readdirSync(stage, { recursive: true })) {
@@ -50,7 +61,7 @@ try {
   });
   const output = join(stage, "out");
   // Static hosts cannot rewrite flattened segment requests to nested Next payloads.
-  for (const route of ["library", "starter"]) {
+  for (const route of ["library", "starter", ...routes]) {
     const prefix = join(output, route, "__next." + route);
     const nested = join(prefix, "__PAGE__.txt");
     if (existsSync(nested)) cpSync(nested, prefix + ".__PAGE__.txt");

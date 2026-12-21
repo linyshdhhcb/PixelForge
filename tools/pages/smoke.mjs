@@ -34,6 +34,13 @@ try {
           .evaluateAll((icons) => icons.length > 0 && icons.every((icon) => icon.getBBox().width > 0)),
       );
     }
+    const links = page.locator(".pf-navigation a");
+    assert.deepEqual(await links.allTextContents(), ["首页", "项目", "资产库", "MCP 接入", "模型与 Agent"]);
+    for (const i of [1, 3, 4, 0]) {
+      await links.nth(i).click();
+      await page.locator(".pf-navigation a:nth-child(" + (i + 1) + ")[aria-current=page]").waitFor();
+      if (i === 1) await page.locator(".pf-project-tile").first().waitFor();
+    }
     await page.locator("button[lang=en]").click();
     await page.getByText("Play Abyss Blade", { exact: true }).waitFor();
     await page.locator(".pf-brief textarea").fill("test brief");
