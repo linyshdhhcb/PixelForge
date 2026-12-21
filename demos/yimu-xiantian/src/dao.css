@@ -1,0 +1,41 @@
+#rank{font-size:1.25cqw;gap:.4cqw;padding:.22cqw .7cqw;color:#bcfff0;border:1px solid #927c52}
+#rank img{width:2.9cqw}#rank small{display:block;font-size:1.04cqw;color:#ffe4a3}
+.spirit button,.thunder button{margin:0}
+.spirit .heading span,.thunder .heading span{color:#a6f3dd;font-size:14px}
+.spirit .heading button{margin-left:auto}
+.spirit .tabs{justify-content:center;margin:10px 0;padding-bottom:7px}
+.spirit .tabs button{flex:1}
+.xp{position:relative;isolation:isolate;background:#0b2127;border:1px solid #90784a;line-height:28px;color:#fff4bf;margin-bottom:12px;text-shadow:1px 1px 2px #081a22;font-size:14px}
+.xp div{position:absolute;inset:0;background:linear-gradient(#439885,#246458);z-index:-1}
+.roots,.practice{display:grid;gap:10px;grid-template-columns:repeat(3,1fr)}
+.roots button,.practice>div,.gate{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;width:100%;background:radial-gradient(#284d45,#0b292b)!important;border:1px solid #9b804f;padding:16px 10px}
+.roots img,.practice>div:first-child img,.gate img{width:74px;filter:drop-shadow(0 0 12px #8cf7bb55)}
+.roots button:hover{transform:translateY(-3px)}
+.spirit small,.thunder small{color:#b8d9c9;line-height:1.6}
+.spirit strong{font: bold 19px KaiTi,serif;color:#ffdc88}
+.practice{grid-template-columns:1fr 1.8fr}
+.spirit .practice button,.spirit>button,.thunder>button{width:100%;padding:9px 12px;background:linear-gradient(#48634d,#23443b)!important}
+.spirit>button,.thunder>button{margin:10px 0 0}
+.spirit button img:not(.roots img){width:28px}
+.spirit .book{gap:10px;text-align:left;padding:7px;border-bottom:1px solid #856947}
+.book img{width:40px}.book div{flex:1}.book small{display:block}
+.gate{flex-direction:row;justify-content:space-evenly}
+.gate div{display:grid;gap:5px;text-align:left}
+.gate small{color:#ffbb91}.gate small.met{color:#a2efca}
+.spirit>button:last-of-type:not(:disabled),.thunder #shield:not(:disabled){background:linear-gradient(#a86632,#783e24)!important}
+.thunder .heading{justify-content:space-between}
+.thunder canvas{cursor:default;margin:12px 0;border:1px solid #bf9354}
+.fate{justify-content:space-between;font-size:14px}
+#verdict{color:#adffea}
+.thunder #shield{font-size:18px;margin-bottom:8px}
+@media(max-width:850px){#rank{font-size:1.65cqw}#rank small{font-size:1.45cqw}#goal{max-width:31cqw}}
+@media(max-width:540px){
+#rank{font-size:2.3cqw}#rank small{font-size:2cqw}#goal{max-width:100%}
+.spirit .heading span,.thunder .heading span{display:inline;font-size:12px}
+.spirit .heading,.thunder .heading{gap:5px;padding:4px}
+.spirit h2,.thunder h2{font-size:17px}.spirit .book{gap:4px;padding:5px 0}
+.spirit .book button,.spirit .heading button{padding:4px;font-size:12px}.book img{width:26px}
+.spirit strong{font-size:15px}.roots button{padding:8px 2px}.roots img,.practice>div:first-child img,.gate img{width:46px}
+.practice{grid-template-columns:1fr}.practice>div:first-child{flex-direction:row}
+.gate{flex-wrap:wrap}.xp{font-size:12px}.fate{font-size:12px}
+}

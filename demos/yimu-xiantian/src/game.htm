@@ -1,0 +1,149 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>一亩仙田 · 桃溪谷</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;background:radial-gradient(#294f43,#0a1d20);min-height:100dvh;color:#fff3ca;font:16px "Microsoft YaHei",sans-serif}main{width:min(100vw,137dvh,1500px);container-type:inline-size;background:#183735;border:2px solid #bd9054;box-shadow:0 0 0 4px #38291f,0 18px 65px #061412;user-select:none}
+header,footer,button,section{display:flex;align-items:center;gap:1cqw}header,footer{height:6cqw;padding:0 1.4cqw;background:linear-gradient(#244941,#132e30);font-size:1.45cqw;justify-content:space-between}
+b,h2{font-family:KaiTi,STKaiti,serif;font-size:2.65cqw;letter-spacing:.16em;color:#ffdc91}em{font-style:normal;color:#9ff5d7}button{font:inherit;color:inherit;cursor:pointer;border:1px solid #ad8853;background:#233e39;padding:.6cqw 1cqw;border-radius:.35cqw;box-shadow:0 2px #0b2120;justify-content:center}button:hover,button.active{color:#ffe6a4;border-color:#ffe798;background:#795032}button:disabled{opacity:.55;cursor:default}img{width:3cqw;image-rendering:pixelated}article{position:relative;border-block:2px solid #d5a65f}canvas{width:100%;display:block;image-rendering:pixelated;cursor:crosshair;touch-action:none}
+article button,#note{position:absolute;transform:translate(-50%,-50%);font-size:1.35cqw;background:#122a26eb;padding:.32cqw .95cqw;border-radius:2px}
+#note{top:91%;left:50%;pointer-events:none;padding:.7cqw 1.4cqw;border:1px solid #f6cd83}
+dialog{background:#173632;border:3px double #e6b66e;color:#ffeab4;text-align:center;width:min(420px,93vw);box-shadow:0 0 0 5px #2a211d;padding:20px;max-height:90dvh}dialog::backdrop{background:#03191c88}dialog button{width:100%;margin-top:12px;padding:10px}dialog img{width:36px}h2{font-size:25px;margin:5px}p{line-height:1.8;color:#d0ebd6}footer button{gap:.55cqw;height:4.45cqw}#goal{color:#ffdf96}#rank{border-left:1px solid #927c52;padding-left:1.2cqw}
+/*STYLE*//*SKIN*//*MARKET*//*CULTURE*//*HUD*/</style>
+<main><header><section class="brand"><b>一亩仙田</b><span id=place></span></section><button id=rank title="修行界面 (R)"></button><span id=goal></span><section id=sky><span id=clock></span></section><button id=money title="前往坊市 (M)"></button></header>
+<article><canvas width=640 height=368></canvas>
+<button style="left:27.5%;top:18%" id=home>洞府</button><button style="left:75%;top:18%" id=pot>丹炉</button><button style="left:66%;top:52%" id=well>灵泉</button><button id=stall style="left:61%;top:23%">坊市</button><div hidden id=note></div></article>
+<footer><div id=water></div><section id=seeds></section><section id=tools><button id=bag></button><button id=help></button></section></footer></main><dialog></dialog>
+<script>
+/*DATA*/
+const $=s=>document.querySelector(s),c=$('canvas'),ctx=c.getContext('2d'),modal=$('dialog'),pics={},names=['冰晶花','赤炎果','紫云芝'],ids=['C002','C003','C004'],key='taoxi.demo.1'
+for(let id in art){let im=pics[id]=new Image;im.src=art[id]}
+const fresh=()=>({root:-1,manual:0,books:[1,0,0],xp:0,sessions:0,sat:0,pillDay:0,ward:false,coins:36,seeds:[3,2,2],day:1,minute:0,ledger:[0,0],opened:{},elixirs:[0,0,0],tilled:Array(9).fill(false),chest:[0,0,0],skill:false,inside:false,tool:2,plots:[{i:0,age:2},null,null,null,{i:1,age:3},null,null,null,null],stock:[0,0,0],water:6,level:0,pills:0,harvest:0,sel:0})
+let s=fresh(),x=294,y=250,face=1,path=[],keys={},hover,fx=[],timer,last=0,walking=false
+const lightningTrial=typeof location!=='undefined'&&location.search==='?dao=1';const trial=lightningTrial||typeof location!=='undefined'&&(location.hash==='#trial'||location.search==='?trial=1');if(trial)s.stock=[3,3,3];else try{s={...s,...JSON.parse(localStorage.getItem(key))};if(s.tool>=2)s.tool=s.sel+2}catch{}
+if(lightningTrial)Object.assign(s,{root:1,xp:60,sessions:3,inside:true});const garden=[...world.plots.map(p=>[p.x+16,p.y+16]),[176,151],[480,151],[423,235]]
+const need=()=>s.level?[2,1,2]:[1,1,1],ready=()=>need().every((v,i)=>s.stock[i]>=v)
+function tip(msg){$('#note').hidden=false;$('#note').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#note').hidden=true,1900)}
+/*ALCHEMY*/
+/*ECON*/
+/*PLAY*/
+/*DAO*/
+function panel(title,desc,actions=[]){
+ queued=null;keys={};path=[];modal.className='scroll';modal.innerHTML='<h2>'+title+'</h2><p>'+desc+'</p>'
+ for(let [label,fn] of [...actions,['返回',()=>{}]]){
+ let b=document.createElement('button');b.innerHTML=label;b.disabled=!fn;b.onclick=()=>{modal.close();fn()};modal.append(b)}
+ decorate();modal.showModal()
+}
+const pill=()=>s.level?'筑基丹':'聚气丹'
+function recipe(){return names.map((n,i)=>n+' '+s.stock[i]+'/'+need()[i]).join('　')}
+function burst(a,b,color){for(let i=0;i<20;i++)fx.push({a,b,color,v:Math.random()*64-32,w:Math.random()*-52,t:0})}
+function act(k,tool=s.tool){
+ if(!s.inside&&isPlot(k))return farmMotion(k,tool)
+ const [a,b]=targets[k];burst(a,b,'#fff6ad')
+ if(s.inside){indoorAction(k);return}
+ if(k===shopIndex)return market()
+ if(k===11){s.water=6;tip('灵泉水已补满');burst(a,b,'#92fcff')}
+ else if(k===10)openLab()
+ else if(k===9)enter(true)
+
+ ui()
+}
+const walls=world.objects.map(o=>o.collision).filter(Boolean)
+function free(a,b){if(!s.inside&&Math.abs(a-390)<30&&b>110&&b<144)return false;if(s.inside)return a>=105&&a<=535&&b>=158&&b<=302&&!(b<184&&(a<209||a>433))&&!(b>259&&(a<140||a>500));return a>=36&&a<=604&&b>=52&&b<=340&&Math.hypot((a-423)/37,(b-212)/17)>1&&!walls.some(r=>a>=r.x-4&&a<=r.x+r.width+4&&b>=r.y-3&&b<=r.y+r.height+3)}
+function go(k,a,b,tool=s.tool){
+ if(pose){queued=[k,a,b,tool];return}
+ if(k>=0)[a,b]=targets[k];if(!s.inside&&isPlot(k)){a+=x>a?16:-16;b-=4}
+ let start=[Math.round(x/4)*4,Math.round(y/4)*4,null],q=[start],seen=new Set(),best=start,d=Infinity
+ for(let j=0;j<q.length;j++){
+ let n=q[j],r=Math.hypot(n[0]-a,n[1]-b)
+ if(r<d){best=n;d=r}
+ if(r<3)break
+ for(let [u,v] of [[4,0],[-4,0],[0,4],[0,-4],[4,4],[-4,4],[4,-4],[-4,-4]]){
+ let A=n[0]+u,B=n[1]+v,id=B*1000+A
+ if(!seen.has(id)&&free(A,B)){seen.add(id);q.push([A,B,n])}}
+ }
+ path=[];for(let n=best;n;n=n[2])path.push(n)
+ path[0][3]=k;path[0][4]=tool
+}
+;['home','pot','well'].forEach((id,i)=>$('#'+id).onclick=()=>go(9+i))
+function pointer(e){
+ let r=c.getBoundingClientRect(),a=(e.clientX-r.left)*640/r.width,b=(e.clientY-r.top)*368/r.height
+ if(s.inside)return [zones.findIndex(([u,v,w,h])=>Math.abs(u-a)<=w&&Math.abs(v-b)<=h),a,b]
+ let k=targets.findIndex(([u,v],i)=>isPlot(i)&&(i<9||s.opened[i]||s.tool===0)&&Math.abs(u-a)<=17&&Math.abs(v-b)<=17)
+ if(Math.abs(a-390)<32&&b>=90&&b<=150)k=shopIndex
+ if(a>115&&a<236&&b>32&&b<160)k=9
+ if(Math.abs(a-480)<34&&b>76&&b<158)k=10
+ if(Math.abs(a-423)<40&&Math.abs(b-214)<25)k=11
+ hover=k;return [k,a,b]
+}
+c.onpointermove=e=>{let [k]=pointer(e);c.title=!s.inside&&isPlot(k)&&s.plots[k]?cropInfo(s.plots[k]):''};c.onpointerleave=()=>{hover=-1;c.title=''};c.onpointerdown=e=>go(...pointer(e))
+onblur=()=>keys={}
+onkeyup=e=>delete keys[e.key.toLowerCase()]
+onkeydown=e=>{
+ if(modal.open&&storm&&e.code==='Space'){e.preventDefault();if(!e.repeat)guard();return}
+ if(modal.open||e.repeat)return
+ let k=e.key.toLowerCase()
+ if(k==='r')cultivate();if(k==='m')visitMarket();if('12345'.includes(k))equip(+k-1);if(k==='b')inventory();if(k==='h')$('#help').click()
+ if('wasd'.includes(k)){queued=null;path=[];keys[k]=1}
+ if(k==='e'){
+ let distances=targets.map(([a,b],i)=>!s.inside&&i!==shopIndex&&i>=12&&!s.opened[i]&&s.tool!==0?Infinity:Math.hypot(x-a,y-b)),d=Math.min(...distances)
+ path=[];if(d<38)go(distances.indexOf(d));else tip('靠近目标后再按 E')
+ }}
+function move(dt){
+ let dx=(keys.d||0)-(keys.a||0),dy=(keys.s||0)-(keys.w||0),step=dt*165
+ walking=!!(dx||dy||path.length)
+ if(path.length){
+ while(path.length&&step>0){
+ let [a,b,,k,tool]=path.at(-1),d=Math.hypot(a-x,b-y)
+ dx=a-x
+ if(d>step){x+=dx*step/d;y+=(b-y)*step/d;break}
+ x=a;y=b;step-=d;path.pop();if(k>=0){act(k,tool);break}
+ }}
+ else if(walking){
+ step/=Math.hypot(dx,dy)
+ if(free(x+dx*step,y))x+=dx*step
+ if(free(x,y+dy*step))y+=dy*step
+ }
+ if(dx)face=Math.sign(dx)
+}
+function rect(a,b,w,h,col){ctx.fillStyle=col;ctx.fillRect(Math.round(a),Math.round(b),w,h)}
+function oval(a,b,w,h,col){for(let j=-h;j<=h;j++){let r=Math.round(w*Math.sqrt(1-j*j/(h*h)));rect(a-r,b+j,2*r+1,1,col)}}
+function pond(t){
+ for(let [w,h,y,col] of [[38,16,214,'#599439'],[36,15,212,'#765732'],[34,14,211,'#e4bc6c'],[33,13,211,'#24615b'],[32,12,212,'#43c9bd'],[28,10,211,'#2a9fa6'],[22,8,210,'#267ca0']])oval(423,y,w,h,col)
+ for(let i=0;i<20;i++){
+ let a=423+Math.cos(i*.89)*35,b=212+Math.sin(i*.89)*14
+ if(i%3){oval(a,b,4,3,'#485b52');oval(a,b-1,3,2,'#95a997');rect(a-2,b-3,3,1,'#ffe3ab')}
+ }
+ for(let i=0;i<14;i++)rect(421+Math.sin(i*7)*21+Math.sin(i+t)*3,205+i,3+i%4,1,'#9af6df')
+ for(let a of [403,410,441]){oval(a,216-a%6,5,2,'#7cb541');rect(a-2,212-a%6,5,3,'#ff92a4');rect(a,211-a%6,2,3,'#fff3ca')}
+}
+function frame(ms){
+ let dt=Math.min(.04,(ms-last)/1000),t=ms/1000;last=ms;if(!modal.open){if(!pose)advance(dt);movement(dt)}
+ ctx.imageSmoothingEnabled=false;if(s.inside)room(t);else{ctx.drawImage(pics.map,0,0);pond(t);stall(t)
+ targets.forEach(([a,b],k)=>{
+ if(!isPlot(k))return
+ if(k>=12&&!drawPlot(a,b,k))return
+ let p=s.plots[k]
+ if(hover===k||path[0]?.[3]===k){ctx.strokeStyle='#fff694';ctx.lineWidth=2;ctx.strokeRect(a-15,b-15,30,30)}
+ if(!p){if(s.tilled[k]){for(let i=-10;i<=10;i+=5){rect(a-13,b+i,26,3,"#72391e");rect(a-12,b+i-1,24,1,"#f1a451")}}return}
+ renderCrop(p,a,b,t,k)
+ })
+ for(let i=0;i<13;i++)rect(480+Math.sin(i*7+t)*11,105-(i*11+t*12)%28,2,2,'#afffff')
+ }
+ drawHero(t);drawAscension(t);labFrame(dt,t);stormFrame(dt,t)
+ if(!s.inside)for(let i=0;i<36;i++)rect((i*141+t*10+Math.sin(t+i)*6)%640,(i*57+t*8)%368,3,2,i%2?'#ffb2ad':'#fff5ad')
+ fx=fx.filter(p=>(p.t+=dt)<.65)
+ for(let p of fx)rect(p.a+p.t*p.v,p.b+p.t*p.w+44*p.t*p.t,2,2,p.color)
+ lighting(t);requestAnimationFrame(frame)
+}
+/*MOTION*/
+/*ROOM*/
+ui();Promise.all(Object.values(pics).map(im=>im.decode())).then(()=>{requestAnimationFrame(frame);if(lightningTrial)cultivate(2)})
+</script></html>
+
+
+
+
+
+
+
+
+
+

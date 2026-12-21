@@ -1,0 +1,148 @@
+body{background:#153443;isolation:isolate}
+body:before{content:"";position:fixed;inset:0;z-index:-2;background:var(--mountains) center/100% 100%;image-rendering:pixelated}
+main{width:min(99.4vw,134dvh,1540px);border:0;box-shadow:0 12px 45px #091e2bc2;background:#3a2628}
+main,button,dialog,header,footer,article,aside,.slots i,.kiln,.roots>button,.practice>div,.gate,.xp,.paper{image-rendering:pixelated}
+header,footer{border:0;background:none;box-shadow:none;gap:1cqw;padding:0 1.8cqw;border-image:var(--timber) 10 fill / 1.35cqw}
+header{height:6.8cqw;color:#ffeebf}
+article{border:0;outline:2px solid #402637;outline-offset:-2px}
+button{border-radius:0;transition:filter .1s,transform .1s}
+button:enabled:hover{filter:brightness(1.12)}
+button:enabled:active{transform:translateY(1px)}
+article button:enabled:active{transform:translate(-50%,-46%)}
+button:focus-visible{outline:2px solid #fff2ab;outline-offset:1px}
+.brand{display:block;min-width:15cqw;position:relative;padding-left:.7cqw;text-shadow:1px 2px #301424}
+.brand:after{content:'';position:absolute;right:0;top:-.65cqw;width:4.5cqw;height:4.5cqw;background:var(--I024) center/contain;pointer-events:none}
+.brand b{font-size:2.63cqw;letter-spacing:.1em;color:#ffe2a1}
+#place{display:block;color:#f1c993;font-size:1.08cqw;letter-spacing:.45em}
+header #rank,header #money,footer #bag,footer #help,article button,#note{border:0;box-shadow:none;background:none;border-image:var(--darkjade) 10 fill / .91cqw;color:#ffedbf}
+header #rank{min-width:14cqw;height:4.95cqw;gap:.4cqw;padding:.55cqw 1.1cqw;font-size:1.32cqw}
+#rank span{position:relative;text-align:left;min-width:7.2cqw}
+#rank span:after,#rank span i{display:block;position:absolute;height:.24cqw;bottom:-.2cqw;background:#86f6ca;z-index:1}
+#rank span:after{content:'';width:100%;background:#0f2124;z-index:0}
+#rank img{width:3.5cqw}
+#rank small{font:1.12cqw Georgia;color:#adedd1}
+header #goal{max-width:32cqw;font-size:1.4cqw;color:#ffe4a9;text-shadow:0 2px #361f20;flex:1}
+#clock{display:flex;align-items:center;gap:.55cqw;font-size:1.4cqw;color:#fff0c8;text-shadow:1px 1px #371921;line-height:1.3}
+#clock img{width:4cqw}
+header #money{min-width:8cqw;font:bold 1.9cqw Georgia;padding:.9cqw 1.2cqw}
+article button{padding:.53cqw 1.18cqw;letter-spacing:.06em;font-size:1.24cqw}
+#note{font-size:1.35cqw;padding:.9cqw 1.5cqw;white-space:nowrap}
+footer{height:9cqw}
+#water{padding-left:1.3cqw;color:#ffdda3;text-shadow:0 1px #24141a}
+#water em{color:#adf7fa}#water i{height:1.12cqw;width:1.65cqw;box-shadow:0 0 0 1px #231726}
+#seeds{gap:.52cqw}
+#seeds button,footer #tools button{font-size:1.22cqw;line-height:1.15;box-shadow:none;text-shadow:none}
+#seeds button{width:8.3cqw;height:7.05cqw;padding:.55cqw;background:none;color:#4a2b22;font-weight:bold;border:0;border-image:var(--silk) 10 fill / 1cqw}
+#seeds button.active{border-image-source:var(--jade);color:#fff3c0;transform:translateY(-.33cqw);filter:drop-shadow(0 .3cqw #391f25)}
+#seeds button img{width:4.2cqw}
+#seeds kbd,#seeds small{font:bold 1.3cqw Georgia;color:inherit;text-shadow:none;top:.72cqw}
+#seeds kbd{left:.85cqw}#seeds small{top:auto;bottom:2.15cqw;right:.7cqw;padding:.1cqw .27cqw;color:white;background:#502a22}
+#tools{gap:.4cqw}
+footer #tools button{width:6.8cqw;height:6.8cqw;display:grid;gap:0;padding:.6cqw;justify-items:center;position:relative}
+#tools img,#bag img{width:3.6cqw}
+#tools kbd,#bag kbd{border:none;position:absolute;right:.65cqw;top:.6cqw;font-size:1cqw}
+dialog:is(.pack,.scroll,.lab){width:min(735px,96vw);max-height:96dvh;padding:25px 27px;color:#4e3028;border:0;box-shadow:0 16px 38px #07192499;background:none;border-image:var(--silk) 10 fill / 20px}
+dialog.scroll{width:min(452px,94vw)}
+dialog::backdrop{background:#0a1927ad}
+dialog .trim{width:25px;height:25px;inset:auto;display:none}
+dialog .heading,dialog.lab .heading,dialog.pack .heading{border:0;border-bottom:2px solid #b87e4b;padding:0 1px 9px;gap:10px}
+dialog .heading:before{content:'';position:absolute;pointer-events:none;width:64px;height:54px;right:112px;top:14px;background:var(--I024) center/contain no-repeat}
+dialog .heading>img{width:45px;height:45px}
+dialog .heading h2,dialog.scroll h2{color:#6e3020;letter-spacing:.13em;text-shadow:0 1px #fff9d6;font-size:26px}
+dialog .heading span,.spirit .heading span,.thunder .heading span,.bazaar .heading span{color:#216055;font-weight:bold}
+dialog .heading button,.lab .heading #leave{margin-left:auto}
+dialog:is(.pack,.lab,.scroll) button:not(.active):not(.slots button):not(.roots button),dialog.pack button.active,dialog.lab button.active{
+ border-radius:0;border:0;background:none!important;border-image:var(--tea) 9 fill / 9px!important;color:#52291e;box-shadow:none!important;text-shadow:none;font-weight:600;min-height:34px;padding:8px 15px}
+dialog:is(.pack,.lab,.scroll) :is(.tabs,.heading,#ops,nav,#control) button.active,dialog.lab #control button.primary,dialog.pack #ops button,dialog.spirit>button:last-of-type:not(:disabled),dialog.thunder #shield:not(:disabled),dialog.scroll button:first-of-type{
+ border-image-source:var(--jade)!important;color:#fff6c6!important}
+dialog .tabs{margin:10px 0 13px;padding:0;border:0;gap:6px}
+dialog.pack .tabs button{flex:1;font-size:15px}
+dialog.pack .body{grid-template-columns:1.4fr 1fr;gap:16px}
+.pack .slots{grid-template-columns:repeat(4,1fr);gap:6px;align-content:center}
+dialog.pack .slots :is(button,i){padding:0;border:0;box-shadow:none;background:none!important;border-image:var(--recess) 9 fill / 11px;position:relative}
+dialog.pack .slots button.active{border-image-source:var(--jade)}
+.slots small{bottom:7px;right:10px;text-shadow:1px 1px #331d20}
+dialog.pack aside,.spirit .practice>div,.spirit .gate,.spirit .roots button,.lab .kiln,.scroll p,.bazaar .offer{
+ background:none!important;border:0;border-image:var(--darkjade) 10 fill / 13px;box-shadow:none;color:#ffedb7;padding:16px}
+dialog.pack aside{display:grid;align-content:center;gap:5px}
+.displayItem img{width:72px;filter:drop-shadow(0 4px 5px #112322)}
+aside p{color:#e2f2ce;line-height:1.5;min-height:0}
+dialog .summary,.bazaar .summary,.spirit>small,.thunder small,.end{color:#74462d;font-weight:600}
+.summary img{width:22px;vertical-align:middle}
+.lab .kiln{padding:10px}
+.lab nav p,.lab nav strong,.spirit>p,.spirit .book strong,.spirit .book small,.bazaar .ware small,.ware strong,.thunder #verdict{color:#613726}
+.lab nav small,#herbs small,#herbs em{color:#5c3529}
+.lab nav button.active small{color:#baf6d4}
+.lab nav button{justify-content:start}
+.lab #control{background:#11252b}
+.lab #control small{color:#c5dfc0}
+.lab #herbs{border-color:#c18549}
+.lab #herbs button:not(:disabled){border-image-source:var(--jade)!important;color:#fff1c6}
+.lab #herbs button:not(:disabled) :is(em,small){color:#bbf5d5}
+.lab #herbs button:disabled,.lab nav button:disabled{opacity:.8}
+.lab .bench{margin:12px 0}
+.spirit .xp{background:#672f25;border:2px solid #88492d;box-shadow:0 1px #fff9ce}
+.spirit .practice>div,.spirit .gate,.spirit .roots button{gap:8px}
+.spirit .roots button{color:#ffdf96}
+.spirit .book,.bazaar .ware{border-color:#c88d53}
+.spirit .book strong{font-size:17px}
+.spirit .gate small:not(.met){color:#ffcca1}
+.bazaar .offer{padding:11px}
+.ware strong.hot{color:#af381c}
+dialog .paper{background:none;box-shadow:none;border:0}
+dialog button:disabled{opacity:.58}
+@media(max-width:740px){
+header #rank{font-size:1.65cqw;min-width:16cqw}#rank small{font-size:1.5cqw}
+header #goal{font-size:1.68cqw}#clock{font-size:1.75cqw}
+#seeds button,footer #tools button{font-size:1.6cqw}
+article button{font-size:1.75cqw}
+dialog .heading:before{display:none}
+dialog:is(.pack,.scroll,.lab){padding:21px 20px;border-image-width:16px}
+dialog:is(.pack,.lab,.scroll) button:not(.active):not(.slots button):not(.roots button),dialog.pack button.active,dialog.lab button.active{padding:7px 10px}
+}
+@media(max-width:540px){
+dialog.pack .body{grid-template-columns:1fr}
+dialog.pack .tabs button{font-size:13px;padding:6px!important}
+.spirit .book button,.bazaar .ware button{padding:7px 5px!important;font-size:12px}
+dialog .heading h2{font-size:19px}
+dialog .heading>img{width:30px;height:30px}
+.lab #herbs button{padding:6px!important}
+.spirit .roots button{padding:12px 3px}
+}
+@media(max-width:540px) and (orientation:portrait){
+header{height:16cqw;padding:2cqw}header #goal{max-width:100%;flex-basis:100%;font-size:2.6cqw}header #rank{height:7cqw;font-size:2.4cqw}#rank small{font-size:2cqw}
+#clock,header #money{font-size:2.5cqw}.brand b{font-size:3.6cqw}.brand{min-width:21cqw}
+footer{height:auto;padding:2cqw}
+#seeds button{width:18cqw;height:16cqw;font-size:2.9cqw;border-image-width:2cqw}
+#seeds button img{width:9cqw}#seeds kbd,#seeds small{font-size:2.6cqw;left:1.5cqw;top:1.4cqw}#seeds small{left:auto;top:auto;bottom:4cqw;right:1.5cqw}
+footer #tools button{display:flex;width:22cqw;height:9cqw;font-size:3cqw}#tools img,#bag img{width:7cqw}#tools kbd{display:none}
+#note,article button{font-size:2.3cqw}
+}
+.brand{min-width:17.8cqw}
+.brand:after{right:0;width:4cqw;height:4cqw;top:-.24cqw}
+dialog.pack .slots button.active{border-image:var(--jade) 9 fill / 11px!important;padding:0;box-shadow:inset 0 0 0 2px #ffdd8a!important}
+dialog.pack .slots button:enabled:hover{filter:brightness(1.18)}
+dialog.pack.spirit>button:last-of-type:enabled,dialog.pack.thunder #shield:enabled,dialog.scroll button:first-of-type:enabled{border-image-source:var(--jade)!important;color:#ffffd7!important}
+dialog.pack.spirit .book button:disabled{opacity:.78;filter:saturate(.6)}
+dialog.pack .heading:before,dialog.lab .heading:before{right:116px;top:19px}
+dialog.lab .heading button{margin-left:auto}
+dialog.pack.thunder .heading:before{display:none}
+dialog.pack .ware strong.hot{color:#913011}
+dialog.pack .ware button{padding:7px 4px!important}
+@media(max-width:740px) and (min-width:541px) and (max-aspect-ratio:6/5){
+header{height:8.6cqw}
+header #rank{height:6.3cqw}
+footer{height:11.7cqw}
+#seeds button{width:10.3cqw;height:9.1cqw}
+#seeds button img{width:5.45cqw}
+#seeds kbd,#seeds small{font-size:1.65cqw}
+footer #tools button{width:8cqw;height:8.7cqw}
+#tools img,#bag img{width:4.5cqw}
+}
+@media(max-width:540px) and (orientation:portrait){
+.brand{min-width:22.5cqw}
+#place{font-size:1.9cqw}
+#clock img,header #rank img{width:5cqw}
+header #rank{min-width:20cqw}
+header #money{min-width:10cqw}
+}

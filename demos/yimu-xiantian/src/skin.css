@@ -1,0 +1,59 @@
+dialog{isolation:isolate;background:radial-gradient(ellipse at top,#2e5348 0,#153534 53%,#102629);color:#ffe9b5;box-shadow:0 0 0 3px #4b291e,0 0 0 5px #b08750,0 15px 60px #031516cc,inset 0 0 0 4px #112625,inset 0 0 0 5px #997443;animation:unroll .18s ease-out}
+@keyframes unroll{from{opacity:.35;transform:translateY(8px) scale(.98)}}
+dialog::backdrop{background:#020f19ac}
+dialog .trim{width:36px;height:36px;position:absolute;pointer-events:none;z-index:3}
+.t0{left:0;top:0}.t1{right:0;top:0;transform:scaleX(-1)}.t2{left:0;bottom:0;transform:scaleY(-1)}.t3{right:0;bottom:0;transform:scale(-1)}
+dialog button{background:linear-gradient(#31534a,#1a3735);border-radius:2px;box-shadow:inset 0 0 0 2px #122724,0 2px #0d2221;text-shadow:1px 1px #382219}
+dialog button:hover:not(:disabled){border-color:#ffda7c;filter:brightness(1.18)}
+dialog button:disabled{opacity:.64}
+dialog.scroll{width:min(440px,92vw);padding:30px}
+.scroll h2,.heading h2{color:#ffda85;text-shadow:2px 2px #42291a}
+.scroll p{background:#0a242780;padding:15px;border-block:1px solid #99845b;color:#f6e6bd;line-height:2}
+.scroll p img{width:72px;filter:drop-shadow(0 4px 8px #dfb15444)}
+.scroll button:not(:disabled):first-of-type,.lab button.primary,.lab button.active{background:linear-gradient(#ac6a36,#7d4323)!important;box-shadow:inset 0 0 0 2px #683119,0 2px #251b19;border-color:#ffdb84;color:#fff1bf}
+dialog.lab,dialog.pack{width:min(704px,95vw);padding:23px 25px 25px;font-size:15px;max-height:95dvh}
+.lab button{margin:0;padding:7px;gap:6px}
+.lab .heading,.pack .heading{border-bottom:1px solid #bd955a;padding:0 7px 10px}
+.heading span{font-size:13px;color:#c4d5b4}
+.lab .heading button{margin-left:auto;width:auto;padding:6px 15px}
+.bench{display:grid;grid-template-columns:30% 1fr;gap:13px;margin:13px 0}
+.lab nav{display:flex;gap:7px;flex-direction:column}
+.lab nav strong{font: bold 18px KaiTi,serif;letter-spacing:.2em}
+.lab nav button{justify-content:flex-start;padding:6px 10px;gap:12px}
+.lab nav img,#herbs img{width:40px;filter:drop-shadow(1px 2px #0f2828)}
+.lab nav p{font-size:13px;margin:4px 2px;line-height:1.65;text-align:left;color:#c8d9be}
+.lab small{display:block;color:#bcd2b9;font-size:12px;margin-top:3px}
+.lab .active small{color:#ffe09e}
+.kiln{background:#102928;border:1px solid #ab8c54;box-shadow:0 0 0 2px #091e22;display:flex;flex-direction:column;justify-content:center}
+.kiln canvas{width:100%;height:auto;max-height:218px;object-fit:contain;cursor:default}
+#control{padding:6px 14px 12px;background:#091f22aa;min-height:94px;display:grid;align-content:center;gap:6px}
+#control section{gap:9px}
+#control section button{flex:1}
+#herbs{display:flex;gap:9px;border-top:1px solid #957849;padding-top:12px}
+#herbs button{flex:1;justify-content:space-evenly;padding:7px 2px}
+#herbs button:disabled{opacity:.85;background:#112827}
+#herbs em{font-size:14px}
+#herbs button:not(:disabled){border-color:#ffce7d;background:#405a42}
+.gauge{height:12px;position:relative;background:linear-gradient(90deg,#347895,#d8a038,#b43021);border:1px solid #e2ba7a}
+.gauge i,.gauge b{position:absolute;top:0;bottom:0}
+.gauge i{width:20%;background:#4cc09d;box-shadow:inset 0 0 0 1px #98ffcb}
+.gauge b{width:4px;margin-left:-2px;background:white;box-shadow:0 0 0 1px #292118;top:-4px;bottom:-4px;transition:left .12s}
+progress{width:100%;height:6px;accent-color:#f3b65a}
+.award{font:bold 20px KaiTi,serif;color:#ffdb76}
+.pack .slots button,.pack .slots i{background:radial-gradient(#2f584b,#102d2d)!important;border-color:#836d46}
+.pack .slots button.active{background:radial-gradient(#ab7340,#62361f)!important}
+.pack aside{background:linear-gradient(#264337,#142c2a);border:1px solid #ad8851}
+@media(max-width:540px){
+dialog.lab,dialog.pack{padding:20px 14px;font-size:13px}
+.lab .heading span,.lab nav strong{display:none}.bench{display:block}.lab nav{display:grid;grid-template-columns:repeat(3,1fr)}.lab nav p{grid-column:1/-1;text-align:center;margin:0 0 6px}
+.lab nav button{padding:4px 0;justify-content:center;gap:2px}.lab nav img,#herbs img{width:26px}
+.lab small{font-size:10px}#herbs button{flex-direction:column;gap:2px}.lab .trim{width:24px;height:24px}
+}
+.lab .heading #leave,.lab #control button:not(.primary),.lab nav button:not(.active){background:linear-gradient(#2c5148,#183830)}
+.paper{padding:4px 16px;background:linear-gradient(105deg,#eed39b,#ffedc3 55%,#e5c28b);border:4px double #745532;text-align:left;color:#713c26}
+.paper section{padding:10px 0;gap:14px}
+.paper section+section{border-top:1px solid #aa805a}
+.paper img{width:46px}
+.paper p{color:#463727;margin:3px 0 0;line-height:1.5}
+.end{margin-top:14px;justify-content:space-between;color:#ccbb92}
+.journal .end button{font-size:12px}

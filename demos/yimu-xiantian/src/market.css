@@ -1,0 +1,28 @@
+#place{display:none}
+#clock{font-size:1.38cqw;font-variant-numeric:tabular-nums;color:#ffefa3}
+#money{color:#a4fafa;font-size:1.55cqw;padding:.24cqw .7cqw;gap:.45cqw}
+#money img{width:2.5cqw}
+#goal{font-size:1.25cqw;text-align:center;max-width:36cqw}
+#seeds small{position:absolute;top:.35cqw;right:.45cqw;font-size:1.25cqw;color:#fff0be;text-shadow:1px 1px #102422}
+.bazaar .heading span,.ware strong{display:flex;align-items:center;color:#9eefe9;gap:5px}
+.bazaar .heading span img,.ware strong img{width:24px}
+.bazaar .offer{border:1px solid #956438;background:#513623;padding:8px;color:#ffda87}
+.ware{display:grid;grid-template-columns:58px 1fr 78px 70px 70px;text-align:left;gap:10px;border-bottom:1px solid #9c875c85;padding:11px 6px}
+.ware small{display:block;color:#bfd5b9;margin-top:4px;font-size:12px}
+.ware img{width:50px}
+.ware strong.hot{color:#ffd261}
+.ware button:disabled{opacity:.46}
+.bazaar .ware button{padding:8px 0}
+.bazaar .summary{color:#ffda98}
+@media(max-width:850px){
+#clock,#money,#goal{font-size:1.65cqw}
+#seeds small{font-size:1.7cqw}
+}
+@media(max-width:540px){
+.ware{grid-template-columns:32px 1fr 45px 44px 44px;gap:4px;padding:12px 0}
+.ware small{font-size:10px}.ware img{width:32px}.ware strong img{width:16px}.ware strong{gap:1px}.bazaar .heading span{font-size:12px;display:flex}
+.bazaar .heading{gap:5px}.bazaar h2{font-size:18px}.bazaar .heading button{padding:6px}
+#clock,#money,#seeds small{font-size:2.6cqw}
+#goal{font-size:2.8cqw;max-width:100%}
+#money img{width:4cqw}
+}

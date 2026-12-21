@@ -1,0 +1,7 @@
+const fs=require('fs'),read=p=>fs.readFileSync(__dirname+'/src/'+p,'utf8')
+let images={}
+for(let id of ['map','C002','C003','C004','P001','I002','I001','I003','I004','B022','B023','B024','I022','I023','I024','I025','I015','I016','I017','I018','I019','I020','I021','B025','C006','C007','I011','I012','I013','I014','B021','I005','I006','I007','I008','I009','I010','down','up','left','right','idle','hoe','pour','pick','sit']){
+ images[id]='data:image/png;base64,'+fs.readFileSync((__dirname+'/assets/')+id+'.png').toString('base64')
+}
+const vars=':root{'+['silk','timber','recess','jade','tea','darkjade','mountains','I024','I025'].map(id=>'--'+id+':url(data:image/png;base64,'+fs.readFileSync(__dirname+'/assets/'+id+'.png').toString('base64')+');').join('')+'}';
+fs.writeFileSync(__dirname+'/index.html',read('game.htm').replace('/*HUD*/',()=>vars+read('hud.css')).replace('/*DAO*/',()=>read('dao.js')).replace('/*CULTURE*/',()=>read('dao.css')).replace('/*ECON*/',()=>read('economy.js')).replace('/*MARKET*/',()=>read('market.css')).replace('/*ALCHEMY*/',()=>read('alchemy.js')).replace('/*SKIN*/',()=>read('skin.css')).replace('/*MOTION*/',()=>read('motion.js')).replace('/*STYLE*/',()=>read('style.css')).replace('/*PLAY*/',()=>read('play.js')).replace('/*ROOM*/',()=>read('room.js')).replace('/*DATA*/','const art='+JSON.stringify(images)+', world='+read('blueprint.json').replace(/^\uFEFF/,'')+';'))
