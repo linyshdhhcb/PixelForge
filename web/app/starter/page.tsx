@@ -79,7 +79,7 @@ export default function Starter() {
     <main className="pf-demo">
       <header>
         <Link href="/">{zh ? "首页" : "Home"}</Link> / {online ? (zh ? "在线试玩" : "Play demo") : zh ? "离线示例" : "Offline demo"}
-        <h1>{zh ? "藏潮坊 · 秋日药铺" : "Tide Market · Autumn Apothecary"}</h1>
+        <h1>{zh ? "深渊魔剑 · 遗忘地窖" : "Abyss Blade · Forgotten Crypt"}</h1>
       </header>
       {error ? (
         <p role="alert">
@@ -106,8 +106,8 @@ export default function Starter() {
               ref={canvas}
               aria-label={
                 zh
-                  ? "藏潮坊，方向键移动，E 交互，空格施法"
-                  : "Tide Market, arrows to move, E to interact, Space to cast"
+                  ? "深渊魔剑，方向键移动，E 交互，空格施法"
+                  : "Abyss Blade, arrows to move, E to interact, Space to cast"
               }
             />
           </div>
@@ -130,7 +130,7 @@ export default function Starter() {
                     disabled={!near || paused}
                     onClick={() => runner.current?.act("interact")}
                   >
-                    {zh ? "摇铃" : "Ring"}
+                    {zh ? "激活传送门" : "Activate"}
                   </button>
                   <button className="pf-recipe-btn" onClick={() => runner.current?.pause(!paused)}>
                     {paused ? (zh ? "继续" : "Resume") : zh ? "暂停" : "Pause"}
@@ -139,8 +139,8 @@ export default function Starter() {
               </div>
               <p>
                 {zh
-                  ? "沿小路走到药铺门前摇铃。聚焦画面后可用方向键移动，E 交互，空格施法。"
-                  : "Follow the path to ring the shop bell. Focus the scene to use arrows, E and Space."}
+                  ? "沿小路走到封印门前激活传送门。聚焦画面后可用方向键移动，E 交互，空格施法。"
+                  : "Follow the path to activate the portal. Focus the scene to use arrows, E and Space."}
               </p>
             </>
           )}

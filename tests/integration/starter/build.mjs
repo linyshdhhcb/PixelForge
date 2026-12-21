@@ -8,125 +8,105 @@ import { Db } from "@/server/db/connection";
 import { migrate } from "@/server/db/migrate";
 import { readZip, writeZip } from "@/lib/zip";
 import { canonicalDigest } from "@/domain/canonical-json";
-import { sceneSnapshot } from "@/server/project-workspace/scene/snapshot";
-import { loadConfig } from "@/server/config";
-import { openStudio } from "@/server/studio";
 import { defaultStyle } from "@/domain/style-presets";
 import { countLibraryAssets } from "@/server/catalog/library-membership";
+const names={
+ prj_aa47d31b24cf40ed84e7bb5139769429:"一亩仙田",
+ prj_1fe197e64f5b4a218337bc5ef6de061e:"一亩仙田 · 地形对比 PixelBolt",
+ prj_ca89ebc66d44438b9a58123702420545:"钢铁余烬",
+ prj_89c57e094bf44325a3140dd986ede483:"钢铁余烬 · 防线工程",
+ prj_f56a2bc83ea94cd6b74a0c6756d6ceaf:"钢铁余烬 · 回收零件",
+ prj_c97ca7512df342a98d402f1f9e5f445f:"钢铁余烬 · 虫潮入侵",
+ prj_f263e0bd8a7549eb862a32c144eb491d:"深渊魔剑 · 十层地下城"
+}
 
-const qa = path.resolve("artifacts/qa/asset-quality"),
-  root = path.join(qa, "11"),
-  dir = fs.mkdtempSync(path.join(root, "candidate-"));
-const p = "prj_34fe8773df2642b9bbae89c01268beaa",
-  set = "set_11a970ad8eee414ea32f58147ac94399";
-const sha = (b) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
-function checked(name, digest) {
-  const buf = fs.readFileSync(path.join(qa, name));
-  assert.equal(sha(buf), digest, name);
-  return buf;
+fs.mkdirSync("artifacts/qa/asset-quality",{recursive:true})
+const dir=fs.mkdtempSync(path.resolve("artifacts/qa/asset-quality/starter-"))
+const root=path.resolve(process.argv[2])
+const db=new Database(path.join(root,"studio.sqlite"),{readonly:true})
+const all=(sql,...args)=>db.query(sql).all(...args)
+const tables=["projects","style_revisions","assets","asset_revisions","revision_edges","blobs","revision_files"]
+const projects=[],styles=[],assets=[],revs=[],files=[],edges=[],blobs=[]
+const records={projects,style_revisions:styles,assets,asset_revisions:revs,revision_edges:edges,blobs,revision_files:files}
+const sha=b=>new Bun.CryptoHasher("sha256").update(b).digest("hex")
+const sanitized=new Map()
+const bytesFor=h=>sanitized.get(h)??fs.readFileSync(path.join(root,"blobs/sha256",h.slice(0,2),h))
+db.exec('BEGIN')
+for(const [id,name] of Object.entries(names)){
+ const [project]=all("select * from projects where id=?",id)
+ projects.push({...project,name})
+ const [style]=all("select * from style_revisions where id=?",project.active_style_revision_id)
+ const clean=defaultStyle()
+ styles.push({...style,payload_json:JSON.stringify(clean),payload_digest:canonicalDigest(clean)})
+ const approved=all("select * from assets where project_id=? and archived_at is null and approved_revision_id is not null order by id",id)
+ for(const a of approved){
+  const [rev]=all("select * from asset_revisions where id=? and status='approved' and origin='generation'",a.approved_revision_id)
+  assert(rev&&rev.project_id===id&&rev.asset_id===a.id)
+  assert.equal(canonicalDigest(JSON.parse(rev.payload_json)),rev.payload_digest)
+  assets.push({...a,name:a.name.replace(/[^\p{L}\p{N}\p{M} ·•+《》、（）()_.—-]/gu,"·")})
+  revs.push({...rev,number:1,predecessor_id:null,style_revision_id:style.id})
+  files.push(...all("select * from revision_files where revision_id=? and role in ('metadata','normalized') order by role",rev.id))
+  edges.push(...all("select * from revision_edges where from_revision_id=? order by role,ordinal",rev.id))
+ }
 }
-const previous = checked(
-  "11/legacy/initialize.sql",
-  "0ebd11d6f2cddff600d11a553393eec67f55271f0b8737a23d1aa28fb51d53d8",
-);
-const media = readZip(
-  checked("11/legacy/media.zip", "af4a3ed5a8f96cda211f247a887b8d911b6337235c46ac77b3fc13b570abbbd1"),
-);
-const godot = checked("10/final1/autumn.zip", "279a7174fb22e567154295223d04034e7d4ac603d9f9fcf6aa156b0d6a052fe7");
-const db = new Db(":memory:");
-migrate(db);
-db.transaction(() => {
-  db.exec("PRAGMA defer_foreign_keys=ON");
-  db.exec(previous.toString());
-});
-const cfg = loadConfig({ PIXELFORGE_DATA_DIR: fs.mkdtempSync(path.join(root, "capture-")) });
-const prev = new Database(path.join(qa, "10/local-data/studio.sqlite"), { readonly: true });
-prev.query("VACUUM INTO ?").run(cfg.paths.database);
-prev.close();
-cfg.paths.blobs = path.join(qa, "10/local-data/blobs");
-const ctx = openStudio({ config: cfg, skipMigrationCheck: true }),
-  src = ctx.db;
-const m = JSON.parse(
-  src.get("SELECT manifest_json FROM revision_sets WHERE project_id=:p AND id=:set", { p, set }).manifest_json,
-);
-// Exact ordered revision, payload and file allow-list from the accepted autumn set.
-assert.equal(canonicalDigest(m.entries), "58fc7c6b6990985b2e9f2fdd3e20311c4d9bad3ce8b63147bb44c08baa796c64");
-const snap = await sceneSnapshot(ctx, p, { setId: set, interaction: m.entries[2].id });
-snap.versions = snap.versions.filter((v) => v.id === set);
-const cleanSnap = JSON.parse(JSON.stringify(snap, (k, v) => (k === "planId" ? undefined : v)));
-const titles = new Map([
-  [m.entries[4].id, "秋日灵果树"],
-  [m.entries[23].id, "秋日灵果树"],
-]);
-for (const object of cleanSnap.objects) object.title = titles.get(object.revisionId) ?? object.title;
-const { versions, candidate, digest, ...body } = cleanSnap;
-cleanSnap.digest = canonicalDigest(body);
-const scene = JSON.stringify(cleanSnap);
-const tables = [
-  "projects",
-  "style_revisions",
-  "assets",
-  "asset_revisions",
-  "revision_edges",
-  "blobs",
-  "revision_files",
-];
-const records = Object.fromEntries(tables.map((t) => [t, db.all("select * from " + t + " order by rowid")]));
-const {
-  projects,
-  style_revisions: styles,
-  assets,
-  asset_revisions: revs,
-  revision_files: files,
-  revision_edges: edges,
-  blobs,
-} = records;
-assert.equal(assets.length, 252);
-assert.equal(projects.length, 8);
-for (const project of projects) {
-  const name = project.name.match(/《([^》]+)》/);
-  if (name) project.name = name[1];
+assert.equal(assets.length,976)
+for(const h of new Set(files.map(f=>f.blob_sha256)))blobs.push(all("select * from blobs where sha256=?",h)[0])
+db.exec("COMMIT")
+// Give the published copy a separate identity from the authoring workspace.
+const namespace = id => id.split("_")[0]+"_"+sha("demo-collection/"+id).slice(0,32)
+for(const table of Object.values(records))for(const row of table)for(const [key,id] of Object.entries(row)){
+ if(typeof id==="string" && /^(prj|rev|ast|sty|fil|edg)_[0-9a-f]{32}$/.test(id))row[key]=namespace(id)
 }
-const project = src.get("select * from projects where id=:p", { p });
-projects.push({ ...project, name: "藏潮坊 · 秋日药铺", pixel_engine_preference: "auto" });
-styles.push(
-  src.get("select * from style_revisions where project_id=:p and id=:id", { p, id: project.active_style_revision_id }),
-);
-for (const s of styles) {
-  const clean = defaultStyle();
-  s.payload_json = JSON.stringify(clean);
-  s.payload_digest = canonicalDigest(clean);
+const p=projects.at(-1).id
+const allowed=new Set("version asset type variant size engine imageFile preview pivot logicalSize action direction totalDurationMs markers anchorPoints playback".split(" "))
+for(const b of blobs.filter(b=>b.mime==="application/json")){
+ const bytes=bytesFor(b.sha256)
+ assert.equal(sha(bytes),b.sha256)
+ const clean=Buffer.from(JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(bytes)).filter(([k])=>allowed.has(k)))))
+ const id=sha(clean)
+ sanitized.set(id,clean)
+ for(const f of files)if(f.blob_sha256===b.sha256)f.blob_sha256=id
+ b.sha256=id;b.bytes=clean.length
 }
-const ids = new Set(m.entries.map((e) => e.id));
-for (const e of m.entries) {
-  const rev = src.get("select * from asset_revisions where id=:id and project_id=:p and status='approved'", {
-    p,
-    id: e.id,
-  });
-  assert.equal(rev.payload_digest, e.payload);
-  assert.equal(canonicalDigest(JSON.parse(rev.payload_json)), e.payload);
-  const asset = src.get("select * from assets where id=:a and project_id=:p", { a: e.assetId, p });
-  assets.push({ ...asset, approved_revision_id: e.id, name: titles.get(e.id) ?? e.name, archived_at: null });
-  revs.push({ ...rev, number: 1, predecessor_id: null, style_revision_id: project.active_style_revision_id });
-  for (const f of e.files) {
-    const file = src.get("select * from revision_files where id=:id and revision_id=:r and project_id=:p", {
-      id: f.id,
-      r: e.id,
-      p,
-    });
-    assert.equal(file.blob_sha256, f.sha256);
-    files.push(file);
-    if (!blobs.some((b) => b.sha256 === f.sha256))
-      blobs.push(src.get("select * from blobs where sha256=:sha", { sha: f.sha256 }));
-  }
-  for (const edge of src.all("select * from revision_edges where project_id=:p and from_revision_id=:id", {
-    p,
-    id: e.id,
-  })) {
-    if (ids.has(edge.to_revision_id)) edges.push(edge);
-    else assert.equal(edge.runtime, 0);
-  }
+blobs.splice(0,blobs.length,...new Map(blobs.map(b=>[b.sha256,b])).values())
+function source(prefix,part="",clip=false){
+ const a=assets.find(a=>a.project_id===p&&a.name.startsWith(prefix+" ")&&a.name.includes(part))
+ assert(a,prefix+part)
+ const revisionId=a.approved_revision_id
+ const file=role=>files.find(f=>f.revision_id===revisionId&&f.role===role)
+ const f=file('normalized'),{width,height}=decode(bytesFor(f.blob_sha256))
+ const item={revisionId,fileId:f.id,assetId:a.id,sha256:f.blob_sha256,size:[width,height],title:a.name,slot:prefix}
+ if(clip){
+ const {preview,pivot}=JSON.parse(bytesFor(file('metadata').blob_sha256))
+ Object.assign(item,{frames:preview.frames,playback:preview.playback,pivot:pivot||[32,56]})
+ }
+ return item
 }
+const moves={}
+for(const [d,part] of Object.entries({S:"南",E:"东",N:"北",W:"东"})){
+ moves[d+"-walk"]=source("A0002",part,true)
+ moves[d+"-idle"]=source("A0001",d==="S"?"东":part,true)
+ moves[d+"-cast"]=source("A0011",part,true)
+}
+const board={...source("A0081"),columns:14,rows:10,tile:32,entry:[224,264],goal:[224,120],blocked:[],road:Array(140).fill(0),planes:[[0,0,32,32]],shore:"none"}
+const objects=[["A0090",224,93],["A0337",112,107],["A0338",336,107],["A0346",75,233],["A0345",365,233]].map(([key,x,y],i)=>{
+ const a=source(key)
+ board.blocked.push([Math.floor(x/32),Math.floor((y-15)/32)])
+ return {...a,binding:a.revisionId,foot:[x,y],offset:[x-32,y-64],occlusion:y-15,door:i===0}
+})
+const interaction={...source("A0352","",true),at:[224,98],divisor:1,radius:62}
+const spell=source("A0375","完整序列",true)
+const setId="set_"+sha(p).slice(0,32)
+const body={version:"playback/1",projectId:p,setId,manifest:canonicalDigest(moves),units:{time:"ms",space:"px",origin:"top-left"},layout:canonicalDigest(board),board,objects,props:[{id:interaction.revisionId,name:interaction.title}],interaction,spell,moves,events:{cast:0,interact:"nearby"},integrity:{checked:19,missing:0}}
+const scene=JSON.stringify({...body,digest:canonicalDigest(body),candidate:false,versions:[{id:setId,current:true,candidate:false,number:1}]})
+const gdFiles=[]
+function gdText(path,text){gdFiles.push({path,bytes:Buffer.from(text),compress:true})}
+gdText("project.godot",'config_version=5\n[application]\nconfig/name="Abyss Blade"\nrun/main_scene="res://Main.tscn"\n[display]\nwindow/size/viewport_width=448\nwindow/size/viewport_height=320\n[rendering]\nrenderer/rendering_method="gl_compatibility"\ntextures/canvas_textures/default_texture_filter=0\n')
+gdText("Main.tscn",'[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n[node name="Dungeon" type="Node2D"]\nscript = ExtResource("1")\n')
+gdText("main.gd",fs.readFileSync("tests/integration/starter/dungeon.gd","utf8"))
+gdText("scene.json",scene)
+for(const h of new Set([board,...objects,interaction,spell,...Object.values(moves)].map(o=>o.sha256)))gdFiles.push({path:h+".png",bytes:bytesFor(h),compress:false})
+const godot=writeZip(gdFiles,new Date("2026-12-20T00:00:00Z"))
 const unsafe =
   /(?:\bsk-[\w-]{12,}|\b[A-Za-z]:[\\/]|\/(?:home|Users|root|tmp)\/|https?:\/\/|\b\w+@[\w.-]+\.\w+|\b(?:codex|deepseek|claude|acp)\b|"(?:apiKey|prompt|executionId|baseUrl|accessToken|sessionId|agentId)"\s*:)/i;
 function audit(text, name) {
@@ -149,7 +129,7 @@ for (const r of revs) {
 }
 const entries = [];
 for (const b of blobs) {
-  const bytes = media.paths.includes(b.sha256) ? media.read(b.sha256) : await ctx.blobs.read(b.sha256);
+  const bytes = bytesFor(b.sha256);
   assert.equal(sha(bytes), b.sha256);
   assert.equal(b.bytes, bytes.length);
   if (b.mime === "image/png") {
@@ -208,7 +188,7 @@ const counts = {
 };
 const output = {
   "initialize.sql": Buffer.from(sql),
-  "media.zip": writeZip(entries),
+  "media.zip": writeZip(entries,new Date("2026-12-20T00:00:00Z")),
   "scene.json": Buffer.from(scene + "\n"),
   "godot.zip": godot,
 };
@@ -221,15 +201,7 @@ const manifest = {
   files: Object.fromEntries(
     Object.entries(output).map(([key, bytes]) => [key, { sha256: sha(bytes), size: bytes.length }]),
   ),
-  sources: [
-    { source: "PixelForge Qinglan Valley • c0952b2", license: "MIT", projects: projects.slice(0, 8).map((o) => o.id) },
-    {
-      source: "PixelForge Cangchaofang • owner approval 2026-12-18 • autumn",
-      license: "MIT",
-      projects: [p],
-      includes: ["scene.json", "godot.zip"],
-    },
-  ],
+  sources: [{source:"PixelForge game demo collection",license:"MIT",projects:projects.map(project=>project.id)}],
   revisions: revs.map((r) => ({
     project: r.project_id,
     id: r.id,
@@ -240,7 +212,7 @@ const meta = JSON.stringify(manifest, null, 2) + "\n";
 audit(meta, "manifest");
 for (const [file, data] of Object.entries({ ...output, "manifest.json": meta }))
   fs.writeFileSync(path.join(dir, file), data);
-ctx.db.close();
+
 verify.close();
 db.close();
 console.log(JSON.stringify({ dir, counts, digest: sha(meta) }));

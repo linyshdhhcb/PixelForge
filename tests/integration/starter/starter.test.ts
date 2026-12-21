@@ -41,6 +41,9 @@ test("official pair rejects corruption or insufficient space, interrupted boot r
       loadStarterData(db, data);
     });
     expect(db.all("pragma foreign_key_check")).toEqual([]);
+    expect(data.m.counts).toMatchObject({ projects: 7, assets: 976, cards: 908, animated: 510 });
+    expect(db.all("SELECT id FROM projects")).toHaveLength(7);
+    expect(db.all("SELECT id FROM assets WHERE approved_revision_id IS NOT NULL")).toHaveLength(976);
     expect(db.all("SELECT * FROM jobs")).toHaveLength(0);
     expect(db.all("SELECT * FROM runtime_preferences")).toHaveLength(0);
     const id = createProject(db, clock, { name: "keep-me" }).id;
@@ -66,12 +69,12 @@ test("approved static, timed animation and graph round-trip to independent IDs w
         p,
         name,
       })!.r;
-    const r = id("青瓷药壶");
+    const r = id("A0346 存档祭坛");
     await expect(exportRecipe(src, "prj_unknown", r)).rejects.toThrow();
     const draft = await copyDraft(src, p, r);
-    expect(draft.request).toContain("青瓷药壶");
+    expect(draft.request).toContain("A0346 存档祭坛");
     expect(src.db.all("select id from jobs")).toHaveLength(0);
-    for (const name of ["青瓷药壶", "萤火风铃", "藏潮坊·药铺街巷"]) {
+    for (const name of ["A0346 存档祭坛", "A0352 传送门旋转", "A0375 连锁闪电 · 完整序列"]) {
       const a = await exportRecipe(src, p, id(name));
       const [first, again] = await Promise.all([importRecipe(dest, a.bytes), importRecipe(dest, a.bytes)]);
       expect(first.projectId).toEqual(again.projectId);

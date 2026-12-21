@@ -32,7 +32,7 @@ const origin = await api.listen({ host: "127.0.0.1", port: 0 });
 const sdk = (p) => new PixelForgeClient(p, origin),
   info = await sdk("prj_local").invoke("starter.info", {});
 const p = info.demo.projectId,
-  from = db.get("select approved_revision_id id from assets where project_id=:p and name='青瓷药壶'", { p }).id;
+  from = db.get("select approved_revision_id id from assets where project_id=:p and name='A0346 存档祭坛'", { p }).id;
 async function equivalent(scope, name, args) {
   const env = { PIXELFORGE_API_ORIGIN: origin, PIXELFORGE_MCP_PROJECT_ID: scope };
   const client = new Client({ name: "starter-proof", version: "1.0.0" });

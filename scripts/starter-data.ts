@@ -16,7 +16,7 @@ export async function stageStarterData(config: StudioConfig, dir = STARTER_DIR) 
     file("scene.json"),
   ]);
   const sql = text.toString();
-  const archive = readZip(media, { maxEntries: 1024, maxEntryBytes: 4 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 });
+  const archive = readZip(media, { maxEntries: 4096, maxEntryBytes: 4 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 });
   const store = new BlobStore(config.paths.blobs, path.join(config.paths.staging, "tmp"), config.minFreeBytes);
   const sizes = new Map<string, number>();
   for (const name of archive.paths) {

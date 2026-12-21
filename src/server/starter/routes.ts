@@ -42,7 +42,7 @@ export function starterRoutes(app: FastifyInstance, ctx: Studio) {
     });
     return reply
       .type("application/zip")
-      .header("content-disposition", 'attachment; filename="cangchaofang-godot43.zip"')
+      .header("content-disposition", 'attachment; filename="abyss-blade-godot43.zip"')
       .send(bytes);
   });
   app.get<Scoped>(url + "/view/:id", async (req) => {

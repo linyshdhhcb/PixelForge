@@ -35,7 +35,7 @@ try {
       );
     }
     await page.locator("button[lang=en]").click();
-    await page.getByText("Play Tide Market", { exact: true }).waitFor();
+    await page.getByText("Play Abyss Blade", { exact: true }).waitFor();
     await page.locator(".pf-brief textarea").fill("test brief");
     await download(".pf-brief-submit");
     await page.locator(".pf-starter-link").click();

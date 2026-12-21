@@ -90,7 +90,7 @@ async function run(mobile) {
     const text = page.locator(".pf-brief textarea");
     await page.locator("a[href^='/settings?from=']").waitFor();
     const original = await text.inputValue();
-    assert(original.includes("萤火风铃"));
+    assert(original.includes("A0352 传送门旋转"));
     await text.fill(original + " 修改配色");
     await page.locator("a[href^='/settings?from=']").click();
     await page.getByText("返回配方草稿").click();

@@ -45,7 +45,7 @@ export function StarterEntry({ demo }: { demo: boolean }) {
       {demo && (
         <Link href="/starter" className="pf-starter-link">
           <Icon name="gamepad" />
-          <strong>{zh ? "试玩藏潮坊" : "Play Tide Market"}</strong>
+          <strong>{zh ? "试玩深渊魔剑" : "Play Abyss Blade"}</strong>
           <span>{online ? (zh ? "在线试玩 · 无需密钥" : "Play online · No key needed") : zh ? "离线示例 · 无需模型密钥" : "Offline demo · No key needed"}</span>
           <Icon name="arrow" />
         </Link>

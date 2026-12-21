@@ -98,7 +98,13 @@ export function engine(
     const b = s.board;
     boxes = [];
     context.imageSmoothingEnabled = false;
-    for (const plane of b.planes) context.drawImage(images.get(b.sha256)!, ...plane, 0, 0, plane[2], plane[3]);
+    if (b.size[0] === b.tile && b.size[1] === b.tile) {
+      const pattern = context.createPattern(images.get(b.sha256)!, "repeat");
+      if (pattern) {
+        context.fillStyle = pattern;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    } else for (const plane of b.planes) context.drawImage(images.get(b.sha256)!, ...plane, 0, 0, plane[2], plane[3]);
     const layers: { depth: number; paint: () => void }[] = [];
     const clip = (m: SceneMotion, x: number, y: number, time: number, action: string) => {
       const {
