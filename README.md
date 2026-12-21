@@ -44,13 +44,25 @@ Use a trusted service that allows browser requests (CORS). Refreshing clears the
 
 ## Play the games
 
-Click a cover for a one-minute silent OBS recording. The demos use scripted inputs and selected encounters. Play with a keyboard and mouse on desktop.
+Watch the one-minute videos here or play with a keyboard and mouse. The silent OBS recordings use scripted inputs and selected encounters.
 
-| Yimu Xiantian | Steel Embers | Abyss Blade |
-|:---:|:---:|:---:|
-| [![Yimu Xiantian gameplay](docs/media/yimu-xiantian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [![Steel Embers gameplay](docs/media/gangtie-yujin.jpg)](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [![Abyss Blade gameplay](docs/media/shenyuan-mojian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
-| Farm, brew elixirs and cultivate | Build turrets and fight the swarm | Fight through ten dungeon floors |
-| [**Play**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [Video 01:00](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [**Play**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [Video 01:00](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [**Play**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [Video 01:00](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+### Yimu Xiantian
+
+Farm, brew elixirs and cultivate · [**Play**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [Original MP4](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4)
+
+https://github.com/user-attachments/assets/3d12730e-0b06-4972-8602-a385bac27fb4
+
+### Steel Embers
+
+Build turrets and fight the swarm · [**Play**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [Original MP4](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4)
+
+https://github.com/user-attachments/assets/5d3ad41c-4d8d-4361-b5e4-aeee84b23995
+
+### Abyss Blade
+
+Fight through ten dungeon floors · [**Play**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [Original MP4](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4)
+
+https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 ## PixelForge workspace
 

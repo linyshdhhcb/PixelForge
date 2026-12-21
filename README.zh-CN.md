@@ -44,13 +44,25 @@ PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台�
 
 ## 在线试玩
 
-点击封面观看 1 分钟 OBS 静音实录。演示使用自动操作和指定战斗场景，建议在电脑上用键鼠试玩。
+点击播放按钮即可在本页观看 1 分钟静音实录。录像使用 OBS 录制，包含自动操作和指定战斗场景。试玩建议使用电脑键鼠。
 
-| 一亩仙田 | 钢铁余烬 | 深渊魔剑 |
-|:---:|:---:|:---:|
-| [![一亩仙田实机录像](docs/media/yimu-xiantian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [![钢铁余烬实机录像](docs/media/gangtie-yujin.jpg)](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [![深渊魔剑实机录像](docs/media/shenyuan-mojian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
-| 种田、炼丹与渡劫 | 机甲、建塔与虫潮防守 | 魔剑双修与十层地牢 |
-| [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [视频 01:00](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [视频 01:00](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [视频 01:00](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+### 一亩仙田
+
+种田、炼丹与渡劫 · [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [高清原片](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4)
+
+https://github.com/user-attachments/assets/3d12730e-0b06-4972-8602-a385bac27fb4
+
+### 钢铁余烬
+
+机甲、建塔与虫潮防守 · [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [高清原片](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4)
+
+https://github.com/user-attachments/assets/5d3ad41c-4d8d-4361-b5e4-aeee84b23995
+
+### 深渊魔剑
+
+魔剑双修与十层地牢 · [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [高清原片](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4)
+
+https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 ## 项目截图
 
