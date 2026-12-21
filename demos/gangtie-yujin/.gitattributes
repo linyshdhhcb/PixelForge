@@ -1,0 +1,3 @@
+# Keep V4 checksum targets byte-identical across checkouts.
+/index.html -text
+/src/*.js -text
