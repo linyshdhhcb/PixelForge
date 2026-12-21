@@ -22,9 +22,9 @@
 
 Turn a game brief into pixel art you can play, revise and ship. PixelForge is an open-source local workspace for game developers and coding agents.
 
-**32 projects and 178 downloadable assets, including 150 animations and 28 stills.** The library groups skill stages into 98 cards. The asset total includes 80 stage assets. The pack contains 375 distinct media objects.
+**7 projects and 976 downloadable assets, including 510 animations and 466 stills.** The library groups skill stages into 908 cards. The asset total includes 68 stage assets. The pack contains 1951 distinct media objects.
 
-![Playable shop](docs/media/desktop-scene.png)
+![Playable dungeon](docs/media/desktop-scene.png)
 
 ## Quick start
 
@@ -40,11 +40,11 @@ node scripts/pixelforge.mjs setup
 
 No key is required to browse, play or download samples. Setup seeds a new workspace only. Set `PIXELFORGE_STARTER_DATA=0` before first launch to start empty.
 
-Switch languages in the header. Walk up to the shop to ring the chime or press Space to cast. Use touch controls on mobile. To run in Godot 4.3, extract the example, open `project.godot` and press F5.
+Switch languages in the header. Walk up to the gate to activate the portal or press Space to cast. Use touch controls on mobile. To run in Godot 4.3, extract the example, open `project.godot` and press F5.
 
-![Firefly chime at actual speed](docs/media/desktop-chime.gif) **64 × 64 · 48 frames · 2.4 s**
+![Dungeon portal at actual speed](docs/media/desktop-chime.gif) **64 × 64 · 6 frames · 0.6 s**
 
-[Mobile](docs/media/mobile-scene.png) · [Godot project](starter/godot.zip) · [Godot screenshot](docs/media/godot.png) · [Offline gallery (open locally)](docs/media/index.html)
+[Mobile](docs/media/mobile-scene.png) · [Godot project](starter/godot.zip) · [Offline gallery (open locally)](docs/media/index.html)
 
 ## Create your first asset
 
@@ -63,7 +63,7 @@ Switch languages in the header. Walk up to the shop to ring the chime or press S
 - **Revisions** · Keep prior results, compare candidates and deliver a consistent set of approved revisions. The library plays full skill animations and exposes individual stages in details.
 - **Portable recipes** · Inspect an asset’s recipe and import the ZIP from Home into a separate project. The package contains indexed pixels, palette, frame rectangles, timing, dependencies and a PNG preview. It excludes private engine commands. Reimport reuses the copy.
 
-[Download the chime recipe](docs/media/desktop-recipe.zip)
+[Download the portal recipe](docs/media/desktop-recipe.zip)
 
 ![Recipe inspector](docs/media/desktop-recipe.png)
 

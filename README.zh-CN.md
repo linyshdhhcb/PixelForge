@@ -22,9 +22,9 @@
 
 PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台。从一句游戏需求出发，制作能试玩、能修订、能交付的像素素材。
 
-**32 个项目，178 项可下载素材，含 150 项动态和 28 项静态。** 技能分阶段素材合并展示，资产库共 98 张卡片。素材总数包含 80 项阶段素材，包内共有 375 个不同的媒体对象。
+**7 个项目，976 项可下载素材，含 510 项动态和 466 项静态。** 技能分阶段素材合并展示，资产库共 908 张卡片。素材总数包含 68 项阶段素材，包内共有 1951 个不同的媒体对象。
 
-![藏潮坊实机场景](docs/media/desktop-scene.png)
+![深渊魔剑实机场景](docs/media/desktop-scene.png)
 
 ## 本地启动
 
@@ -36,15 +36,15 @@ cd PixelForge
 node scripts/pixelforge.mjs setup
 ```
 
-[首页](http://127.0.0.1:3001/) · [资产库](http://127.0.0.1:3001/library) · [试玩藏潮坊](http://127.0.0.1:3001/starter)
+[首页](http://127.0.0.1:3001/) · [资产库](http://127.0.0.1:3001/library) · [试玩深渊魔剑](http://127.0.0.1:3001/starter)
 
 浏览、试玩和下载示例无需密钥。仅首次启动新工作区时导入示例。需要空库时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。
 
-可在顶部切换语言。走到药铺门口摇铃，或按空格施法。手机使用屏幕控件。要在 Godot 4.3 运行，解压示例工程，打开 `project.godot` 并按 F5。
+可在顶部切换语言。走到封印门前激活传送门，或按空格施法。手机使用屏幕控件。要在 Godot 4.3 运行，解压示例工程，打开 `project.godot` 并按 F5。
 
-![萤火风铃原速动图](docs/media/desktop-chime.gif) **64 × 64 · 48 帧 · 2.4 s**
+![A0352 传送门旋转原速动图](docs/media/desktop-chime.gif) **64 × 64 · 6 帧 · 0.6 s**
 
-[手机预览](docs/media/mobile-scene.png) · [Godot 工程](starter/godot.zip) · [Godot 实录](docs/media/godot.png) · [离线演示（请在本地打开）](docs/media/index.html)
+[手机预览](docs/media/mobile-scene.png) · [Godot 工程](starter/godot.zip) · [离线演示（请在本地打开）](docs/media/index.html)
 
 ## 生成第一项素材
 
@@ -63,7 +63,7 @@ node scripts/pixelforge.mjs setup
 - **修订** · 保留历史结果，对比候选，按采用的修订组合交付。资产库播放完整技能动画，详情中可单独查看阶段。
 - **配方复用** · 在素材详情查看配方，从首页导入 ZIP 到独立项目。包内含索引像素、调色板、帧矩形、时序、依赖和 PNG 预览，不含引擎私有指令。重复导入复用副本。
 
-[下载风铃配方](docs/media/desktop-recipe.zip)
+[下载传送门配方](docs/media/desktop-recipe.zip)
 
 ![配方详情](docs/media/desktop-recipe.png)
 

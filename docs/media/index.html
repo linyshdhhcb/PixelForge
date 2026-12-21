@@ -7,7 +7,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'self' file:; base-uri 'none'; form-action 'none'"
     />
-    <title>PixelForge • The firefly chime</title>
+    <title>PixelForge • The dungeon portal</title>
     <style>
       * {
         box-sizing: border-box;
@@ -155,10 +155,10 @@
   </head>
   <body>
     <main>
-      <header><strong>PixelForge</strong><small>Offline demo &nbsp; / &nbsp; 18 Dec 2026</small></header>
-      <h1>The firefly chime</h1>
+      <header><strong>PixelForge</strong><small>Offline demo &nbsp; / &nbsp; 21 Dec 2026</small></header>
+      <h1>The dungeon portal</h1>
       <p>
-        See how a game sprite travels from its editable timing sheet to a downloadable loop. This Cangchaofang sample
+        See how a game sprite travels from its editable timing sheet to a downloadable loop. This Abyss Blade sample
         runs locally with no model calls.
       </p>
       <nav>
@@ -169,11 +169,11 @@
       <section>
         <figure>
           <figcaption>Source · 64 × 64</figcaption>
-          <canvas width="64" height="64" aria-label="Chime replayed from the original frame sheet"></canvas>
+          <canvas width="64" height="64" aria-label="Portal replayed from the original frame sheet"></canvas>
         </figure>
         <figure>
           <figcaption>Export · 64 × 64</figcaption>
-          <img id="loop" alt="Exported transparent chime animation" data-gif="./desktop-chime.gif" /><canvas
+          <img id="loop" alt="Exported transparent portal animation" data-gif="./desktop-chime.gif" /><canvas
             id="still"
             width="64"
             height="64"
@@ -183,33 +183,22 @@
         </figure>
       </section>
       <p>
-        <button id="motion" type="button">Stop animation</button> &nbsp; <small>48 frames · 2.4 s · 1× speed</small>
+        <button id="motion" type="button">Stop animation</button> &nbsp; <small>6 frames · 0.6 s · 1× speed</small>
       </p>
       <p>
-        <strong>0 visible pixel mismatches</strong> across 196,608 pixel positions in one approved export. GIF timing
-        uses 10 ms units. The largest frame difference is 5 ms. Both loops retain their original duration. Browser
-        playback clocks can drift apart.
+        The portal uses six 64 × 64 frames at 100 ms per frame. The GIF and source use independent browser clocks.
       </p>
       <article>
         <h2>From a brief to a playable room</h2>
-        <p>
-          Describe an object and its motion. For example, ask for a glass chime with a swinging pendant. Inspect the
-          result at game scale. Ask to change the pendant while preserving the frame. Compare the candidate and adopt it
-          before placing the approved version. Generation and edits require an Agent.
-        </p>
+        <p>Try a rotating magic portal. Inspect the sprite and its animation at game scale before adding it to the scene.</p>
         <img
           loading="lazy"
-          alt="PixelForge starter scene with an interactive apothecary"
+          alt="PixelForge starter scene with an interactive dungeon gate"
           src="./desktop-scene.png"
         />
         <p>
-          <b>Try the included scene.</b> Walk up to the shop and ring its bell. Press Space to cast. Open the chime,
+          <b>Try the included scene.</b> Walk up to the gate and activate the portal. Press Space to cast. Open the portal,
           inspect its frames and save the recipe. Extract the separate Godot ZIP, open project.godot and press F5.
-        </p>
-        <img loading="lazy" alt="Casting in the Godot desktop build" src="./godot.png" />
-        <p>
-          Captured steps from the Web demo and Godot desktop run. The illustration above uses an existing approved
-          revision. The prompt is an example for your own run.
         </p>
       </article>
       <article>
@@ -229,7 +218,7 @@
           usability even though both files played.
         </p>
         <p>
-          These are historical pairs. No preference score has been assigned to the chime or to the current release
+          These are historical pairs. No preference score has been assigned to the portal or to the current release
           build. <a href="../architecture/capabilities.md">Read the scope and evidence</a>.
         </p>
       </article>

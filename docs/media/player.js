@@ -11,7 +11,7 @@ function draw(canvas, index) {
   canvas.dataset.frame = String(index);
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, 64, 64);
-  ctx.drawImage(source, (index % 8) * 64, Math.floor(index / 8) * 64, 64, 64, 0, 0, 64, 64);
+  ctx.drawImage(source, (index % 6) * 64, Math.floor(index / 6) * 64, 64, 64, 0, 0, 64, 64);
 }
 function tick(now) {
   let offset = Math.max(0, now - start) % period,

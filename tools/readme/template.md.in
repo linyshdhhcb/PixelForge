@@ -24,7 +24,7 @@
 
 **{{@projects@ projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups skill stages into @cards@ cards. The asset total includes @stages@ stage assets. The pack contains @files@ distinct media objects.|技能分阶段素材合并展示，资产库共 @cards@ 张卡片。素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
 
-![{{Playable shop|藏潮坊实机场景}}](docs/media/desktop-scene.png)
+![{{Playable dungeon|深渊魔剑实机场景}}](docs/media/desktop-scene.png)
 
 ## {{Quick start|本地启动}}
 
@@ -36,15 +36,15 @@ cd PixelForge
 node scripts/pixelforge.mjs setup
 ```
 
-[{{Home|首页}}](http://127.0.0.1:3001/) · [{{Library|资产库}}](http://127.0.0.1:3001/library) · [{{Play the demo|试玩藏潮坊}}](http://127.0.0.1:3001/starter)
+[{{Home|首页}}](http://127.0.0.1:3001/) · [{{Library|资产库}}](http://127.0.0.1:3001/library) · [{{Play the demo|试玩深渊魔剑}}](http://127.0.0.1:3001/starter)
 
 {{No key is required to browse, play or download samples. Setup seeds a new workspace only. Set `PIXELFORGE_STARTER_DATA=0` before first launch to start empty.|浏览、试玩和下载示例无需密钥。仅首次启动新工作区时导入示例。需要空库时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。}}
 
-{{Switch languages in the header. Walk up to the shop to ring the chime or press Space to cast. Use touch controls on mobile. To run in Godot 4.3, extract the example, open `project.godot` and press F5.|可在顶部切换语言。走到药铺门口摇铃，或按空格施法。手机使用屏幕控件。要在 Godot 4.3 运行，解压示例工程，打开 `project.godot` 并按 F5。}}
+{{Switch languages in the header. Walk up to the gate to activate the portal or press Space to cast. Use touch controls on mobile. To run in Godot 4.3, extract the example, open `project.godot` and press F5.|可在顶部切换语言。走到封印门前激活传送门，或按空格施法。手机使用屏幕控件。要在 Godot 4.3 运行，解压示例工程，打开 `project.godot` 并按 F5。}}
 
-![{{Firefly chime at actual speed|萤火风铃原速动图}}](docs/media/desktop-chime.gif) **64 × 64 · {{48 frames|48 帧}} · 2.4 s**
+![{{Dungeon portal at actual speed|A0352 传送门旋转原速动图}}](docs/media/desktop-chime.gif) **64 × 64 · {{6 frames|6 帧}} · 0.6 s**
 
-[{{Mobile|手机预览}}](docs/media/mobile-scene.png) · [{{Godot project|Godot 工程}}](starter/godot.zip) · [{{Godot screenshot|Godot 实录}}](docs/media/godot.png) · [{{Offline gallery (open locally)|离线演示（请在本地打开）}}](docs/media/index.html)
+[{{Mobile|手机预览}}](docs/media/mobile-scene.png) · [{{Godot project|Godot 工程}}](starter/godot.zip) · [{{Offline gallery (open locally)|离线演示（请在本地打开）}}](docs/media/index.html)
 
 ## {{Create your first asset|生成第一项素材}}
 
@@ -63,7 +63,7 @@ node scripts/pixelforge.mjs setup
 - **{{Revisions|修订}}** · {{Keep prior results, compare candidates and deliver a consistent set of approved revisions. The library plays full skill animations and exposes individual stages in details.|保留历史结果，对比候选，按采用的修订组合交付。资产库播放完整技能动画，详情中可单独查看阶段。}}
 - **{{Portable recipes|配方复用}}** · {{Inspect an asset’s recipe and import the ZIP from Home into a separate project. The package contains indexed pixels, palette, frame rectangles, timing, dependencies and a PNG preview. It excludes private engine commands. Reimport reuses the copy.|在素材详情查看配方，从首页导入 ZIP 到独立项目。包内含索引像素、调色板、帧矩形、时序、依赖和 PNG 预览，不含引擎私有指令。重复导入复用副本。}}
 
-[{{Download the chime recipe|下载风铃配方}}](docs/media/desktop-recipe.zip)
+[{{Download the portal recipe|下载传送门配方}}](docs/media/desktop-recipe.zip)
 
 ![{{Recipe inspector|配方详情}}](docs/media/desktop-recipe.png)
 
