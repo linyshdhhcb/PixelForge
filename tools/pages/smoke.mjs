@@ -9,11 +9,24 @@ try {
   const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
   const failures = [];
+  const endpoint = "https://chat.example.invalid/v1/chat/completions";
+  const testKey = "test-key-never-persist";
+  let requests = 0;
+  await page.route(endpoint, async route => {
+    const req = route.request();
+    assert.equal(req.headers().authorization, "Bearer " + testKey);
+    assert.equal(req.postDataJSON().model, "mock-chat");
+    const content = requests++ === 0 ? "OK" : JSON.stringify({ sprites: [
+      { name: "Coin", ops: [{ op: "ellipse", x: 2, y: 2, w: 28, h: 28, color: "#ffaa22" }] }
+    ] });
+    await route.fulfill({ json: { choices: [{ message: { content } }] } });
+  });
   page.on("response", (r) => {
     if (r.status() >= 400) failures.push(r.url());
   });
   page.on("pageerror", (e) => failures.push(e.message));
   page.on("request", (r) => {
+    if (r.url() === endpoint) return;
     if (r.url().includes("/api/") || !["GET", "HEAD"].includes(r.method())) failures.push(r.url());
   });
   async function download(selector) {
@@ -44,7 +57,54 @@ try {
     await page.locator("button[lang=en]").click();
     await page.getByText("Play Abyss Blade", { exact: true }).waitFor();
     await page.locator(".pf-brief textarea").fill("test brief");
-    await download(".pf-brief-submit");
+    await links.nth(4).click();
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme });
+      await page.locator(".pf-browser").screenshot({ path: ".pages-test/model-" + colorScheme + ".png" });
+    }
+    await page.getByLabel("Base URL").fill("https://chat.example.invalid/v1");
+    await page.getByLabel("Chat model", { exact: true }).fill("mock-chat");
+    await page.getByLabel("API Key").fill(testKey);
+    await page.getByText("Test and save").click();
+    await page.getByText("Connected and configured.").waitFor();
+    await links.first().click();
+    await page.locator(".pf-brief textarea").fill("test brief");
+    await page.locator(".pf-brief-submit").click();
+    await page.getByLabel("Project name").fill("First project");
+    assert.equal(await page.getByLabel("Asset brief").inputValue(), "test brief");
+    await page.getByText("Create and generate").click();
+    await page.locator(".pf-sprites img").waitFor();
+    await page.getByText("Add assets").click();
+    await page.locator(".pf-sprites img").nth(1).waitFor();
+    assert.equal(requests, 3);
+    const sprite = page.locator(".pf-sprites img").first();
+    assert.deepEqual(await sprite.evaluate(async img => {
+      await img.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return [img.naturalWidth, img.naturalHeight, ...ctx.getImageData(16, 16, 1, 1).data];
+    }), [32, 32, 255, 170, 34, 255]);
+    await page.route(endpoint, route => route.fulfill({ json: { choices: [{ message: { content: "invalid" } }] } }));
+    await page.getByText("Add assets").click();
+    await page.locator(".pf-browser [role=alert]").waitFor();
+    assert.equal(await page.locator(".pf-sprites img").count(), 2);
+    await download(".pf-sprites a");
+    await page.reload();
+    await page.locator(".pf-sprites img").nth(1).waitFor();
+    assert.equal(await page.getByLabel("API Key").inputValue(), "");
+    assert.equal(await page.evaluate(async key => {
+      const db = await new Promise(resolve => {
+        const req = indexedDB.open("PixelForge.browser.v1");
+        req.onsuccess = () => resolve(req.result);
+      });
+      const data = await new Promise(resolve => {
+        const req = db.transaction("batches").objectStore("batches").getAll();
+        req.onsuccess = () => resolve(req.result);
+      });
+      db.close();
+      return JSON.stringify([localStorage, sessionStorage, data]).includes(key);
+    }, testKey), false);
+    await links.first().click();
     await page.locator(".pf-starter-link").click();
     await page.locator("canvas[data-ready=true]").waitFor();
     await page.keyboard.press("ArrowRight");

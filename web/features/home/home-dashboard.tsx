@@ -87,7 +87,7 @@ export function HomeDashboard() {
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
   const showPixelEngine = localTools && !briefTarget && production !== "image";
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
-  const submitLabel = online ? (locale === "en" ? "Save brief" : "保存创作需求") : briefTarget ? t.updatePlan : t.start;
+  const submitLabel = online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
@@ -200,11 +200,9 @@ export function HomeDashboard() {
   async function create(draftPrompt: string, theme?: Theme) {
     if (blocked || createRequest.current) return;
     if (online) {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([draftPrompt], {type:"text/plain;charset=utf-8"}));
-      link.download = "pixelforge-brief.txt";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      try { sessionStorage.setItem("pixelforge:online-brief", draftPrompt); }
+      catch { setBriefError("request"); return; }
+      router.push("/studio");
       return;
     }
     if(draft&&!modelReady&&!(production==="image"&&imageConfigured)){
@@ -289,7 +287,7 @@ export function HomeDashboard() {
                 <Cover theme="farm" />
               </div>
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
-              <p className="pf-lead">{online ? (locale === "en" ? "Try a template and save your brief. Generate art in the local app." : "选择模板，保存创作需求。AI 生成请使用本地完整版。") : t.lead}</p>
+              <p className="pf-lead">{online ? (locale === "en" ? "Describe your sprites, then configure Chat and generate with PixelBolt." : "描述素材需求，下一步配置 Chat 模型，使用 PixelBolt 生成像素素材。") : t.lead}</p>
               {draft&&<div className="pf-starter-row">
                 <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
                 {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}

@@ -1,0 +1,31 @@
+.pf-browser {
+  display: grid; gap: 15px; min-width: 0; margin: 12px 0 26px; padding: clamp(14px,2vw,26px);
+  background: linear-gradient(125deg,#202940,#191d31); border: 1px solid #434e6b; border-radius: 15px;
+  overflow-wrap: anywhere; font-size: var(--pf-type-body);
+}
+.pf-browser h3,.pf-browser-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.pf-browser h3 .pf-icon { width:22px; height:22px; }
+.pf-browser p,.pf-browser output { color:#bdcce3; font-size:var(--pf-type-small); line-height:1.65; }
+.pf-browser output:empty { display:none; }
+.pf-browser form,.pf-browser label,.pf-browser article { display:grid; gap:12px; min-width:0; }
+.pf-browser label { gap:6px; font-weight:600; }
+.pf-browser input,.pf-browser select,.pf-browser textarea,.pf-browser button {
+  min-width:0; border:1px solid #546480; border-radius:8px; background:#12192b; color:#edf3ff;
+  padding:10px 12px; font:inherit;
+}
+.pf-browser input,.pf-browser textarea { width:100%; resize:vertical; }
+.pf-browser summary,.pf-browser a,.pf-browser button:hover,.pf-browser button[aria-pressed=true] { cursor:pointer; color:var(--pf-cyan); }
+.pf-browser form button[type=submit],form.pf-browser button:first-child,.pf-browser form button:not([type]) {
+  background:var(--pf-cyan); color:#10282d; font-weight:700;
+}
+.pf-browser :disabled { opacity:.55; cursor:default; }
+.pf-browser [role=alert] { color:#ffb6b6; }
+.pf-browser-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+.pf-browser article { padding-top:16px; border-top:1px solid #485670; }
+.pf-browser article button { justify-self:start; font-size:var(--pf-type-small); }
+.pf-sprites { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:12px; }
+.pf-sprites a { display:grid; gap:7px; max-width:220px; }
+.pf-sprites img { width:100%; aspect-ratio:1; image-rendering:pixelated; background:#182035 url("/icons/studio-checker.svg") repeat; border-radius:10px; }
+.pf-sprites small { color:#cdd7ec; }
+.pf-dashboard.pf-online-page { grid-template-columns:minmax(0,1fr); max-width:1120px; }
+@media(max-width:520px){.pf-browser-fields { grid-template-columns:1fr; }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { BrowserSettings, BrowserStudio } from "./browser-studio";
 import { useEffect, useState } from "react";
 import { repository, samples } from "../../shared/demo";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -37,18 +38,16 @@ export function PublicWorkspace({ route }: { route: "studio" | "integrations" | 
     : { studio: "Projects", integrations: "MCP Integration", settings: "Models and Agent" };
   const mcp = route === "integrations";
   const guide = zh ? "/blob/main/README.zh-CN.md#本地启动" : "#quick-start";
-  return <div className="pf-home"><div className="pf-dashboard"><main className="pf-main">
+  return <div className="pf-home"><div className="pf-dashboard pf-online-page"><main className="pf-main">
     <section className="pf-section">
       <div className="pf-section-heading">
         <h2 id="studio-projects-title" tabIndex={-1}>{titles[route]}</h2>
-        {route !== "studio" && <a href={repository + guide}>{zh ? "查看本地启动指南" : "Local setup guide"}</a>}
+        {mcp && <a href={repository + guide}>{zh ? "查看本地启动指南" : "Local setup guide"}</a>}
       </div>
-      {route === "studio" ? <PublicProjects /> : <p className="pf-empty">
-        {mcp ? (zh ? "MCP 需要连接本地服务。启动 PixelForge 后，在「MCP 接入」复制客户端配置。" :
-          "Start PixelForge locally and open MCP Integration to copy the client configuration.") :
-          (zh ? "在线体验版不接收密钥。启动本地版后，在「模型与 Agent」配置模型或选择本地 Agent。" :
-          "The online demo does not collect API keys. Open Models and Agent locally to configure a model or choose a local Agent.")}
-      </p>}
+      {route === "studio" ? <><BrowserStudio /><PublicProjects /></> : mcp ? <p className="pf-empty">
+        {zh ? "MCP 需要连接本地服务。启动 PixelForge 后，在「MCP 接入」复制客户端配置。" :
+          "Start PixelForge locally and open MCP Integration to copy the client configuration."}
+      </p> : <BrowserSettings />}
     </section>
   </main></div></div>;
 }

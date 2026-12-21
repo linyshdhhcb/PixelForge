@@ -1,8 +1,12 @@
 # PixelForge browser demo · 在线体验版
 
-The demo uses the same home, library and playable scene as the local app. It reads only the official starter pack. You can browse animations, download artwork, recipes and the Godot project, or save a brief as text. Generation, editing, imports and agent settings require the local app. SVG downloads embed a PNG.
+Open **Models and Agent** and enter a trusted HTTPS OpenAI-compatible base URL, Chat model ID and restricted API key. Save, then open Projects, name a project and describe 1–4 static sprites. PixelBolt renders PNGs in the browser. Use the same project name to append assets. Click a sprite to download. Samples and games require no key.
 
-在线版复用本地首页、素材库和试玩场景。可切换语言、搜索筛选、播放动画、下载图片、配方包与 Godot 工程。首页提交按钮将需求保存为文本。生成、编辑、导入和 Agent 设置请使用[本地完整版](../README.zh-CN.md)。在线 SVG 内嵌 PNG。
+在 **模型与 Agent** 填写可信的 HTTPS 接口地址（例如以 /v1 结尾）、Chat 模型名及限额 API Key。保存后进入「项目」，填写项目名与需求，每批可生成 1–4 张静态 PNG。同名项目自动追加，点击图片下载。示例和试玩无需密钥。
+
+The browser sends your prompt and key directly to the selected service. It must support Chat Completions and CORS for Authorization and Content-Type. Requests including tests may incur charges. Credentials stay in page memory until reload. Projects live in IndexedDB on this browser and origin only. Clearing site data removes them. Use the local app for Aseprite, imports and local agents.
+
+浏览器直接向指定服务发送密钥和提示词。服务须支持 Chat Completions 及带 Authorization 和 Content-Type 的跨域访问。测试和生成可能计费。配置仅保留在页面内存中，刷新后需重填。项目只保存在当前浏览器的 IndexedDB 中，清除站点数据会删除项目。Aseprite、导入和本地 Agent 请使用本地版。
 
 ## Preview · 本地预览
 
