@@ -21,6 +21,13 @@ import { ApiError, api, post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
 
+const gamesBase = process.env.NEXT_PUBLIC_PAGES_BASE ?? "https://linyshdhhcb.github.io/PixelForge";
+const games = [
+  { slug: "yimu-xiantian", zh: "一亩仙田", en: "Yimu Xiantian", detail: "种田 · 炼丹 · 修仙", english: "Farming · Alchemy" },
+  { slug: "gangtie-yujin", zh: "钢铁余烬", en: "Steel Embers", detail: "机甲 · 炮台 · 塔防", english: "Mech · Tower defense" },
+  { slug: "shenyuan-mojian", zh: "深渊魔剑", en: "Abyss Blade", detail: "魔剑 · 地牢 · 十层挑战", english: "Dungeon · Action RPG" },
+];
+
 const newBriefKey = "pixelforge:new-project:brief";
 function readNewBrief() {
   try { return sessionStorage.getItem(newBriefKey); } catch { return null; }
@@ -262,10 +269,11 @@ export function HomeDashboard() {
     const { name, title, tag, detail } = t.cards[theme];
     return matches(`${name} ${title} ${tag} ${detail}`);
   });
+  const filteredGames = games.filter(game => matches(Object.values(game).join(" ")));
   const filteredProjects = projects.filter(project => matches(project.name));
   const shownProjects = key ? filteredProjects : filteredProjects.slice(0, 4);
 
-  const searchTarget = shownProjects.length ? "projects" : "templates";
+  const searchTarget = shownProjects.length ? "projects" : "games";
   useEffect(() => {
     if (!searchRequested || (!loaded && !notice)) return;
     document.getElementById(searchTarget)?.scrollIntoView({ block: "start" });
@@ -393,24 +401,25 @@ export function HomeDashboard() {
               </p>}
             </section>
 
-            <section className="pf-section pf-template-section" id="templates" aria-labelledby="pf-templates-title">
+            <section className="pf-section" id="games" aria-labelledby="pf-games-title">
               <div className="pf-section-heading">
-                <h2 id="pf-templates-title"><Icon name="grid" />{t.templates}</h2>
+                <h2 id="pf-games-title"><Icon name="gamepad" />{t.games}</h2>
               </div>
-              <div className="pf-card-grid">
-                {filteredThemes.map((theme) => {
-                  const card = t.cards[theme];
-                  return (
-                    <article className="pf-card pf-template" key={theme}>
-                      <div className="pf-card-art"><Cover theme={theme} /></div>
-                      <div className="pf-card-body"><h3>{card.title}</h3><p>{card.detail}</p>
-                        <button type="button" onClick={event => selectGenre(theme, event.detail > 0)}>{t.useTemplate}<Icon name="arrow" /></button>
-                      </div>
-                    </article>
-                  );
-                })}
+              <div className="pf-card-grid pf-games">
+                {filteredGames.map(game => (
+                  <a key={game.slug} className="pf-card pf-game" href={`${gamesBase}/games/${game.slug}/`} target="_blank" rel="noopener noreferrer">
+                    <div className="pf-card-art">
+                      <img src={`/home/games/${game.slug}.jpg`} alt="" width="640" height="360" />
+                    </div>
+                    <div className="pf-card-body">
+                      <h3>{locale === "zh-CN" ? game.zh : game.en}</h3>
+                      <span className="pf-meta">{locale === "zh-CN" ? game.detail : game.english}</span>
+                      <span className="pf-card-action">{locale === "zh-CN" ? "开始游戏" : "Play"}<Icon name="arrow" /></span>
+                    </div>
+                  </a>
+                ))}
               </div>
-              {key && !filteredThemes.length && <p className="pf-empty">{locale === "zh-CN" ? "未找到匹配的模板" : "No matching templates"}</p>}
+              {key && !filteredGames.length && <p className="pf-empty">{locale === "zh-CN" ? "未找到匹配的游戏" : "No matching games"}</p>}
             </section>
           </main>
 

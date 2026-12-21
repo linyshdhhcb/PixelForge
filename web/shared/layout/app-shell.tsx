@@ -19,13 +19,13 @@ export function useWorkspace() {
 const copy = {
   "zh-CN": {
     product: "AI 游戏资产工厂", home: "首页", projects: "项目",
-    mcp: "MCP 接入", library: "资产库", search: "搜索项目或模板…",
+    mcp: "MCP 接入", library: "资产库", search: "搜索项目或游戏…",
     language: "切换语言", workspace: "本地工作区", menu: "菜单", settings: "模型与 Agent",
     collapseSidebar: "收起侧边栏", expandSidebar: "展开侧边栏",
   },
   en: {
     product: "AI Game Asset Studio", home: "Home", projects: "Projects",
-    mcp: "MCP Integration", library: "Asset library", search: "Search projects or templates…",
+    mcp: "MCP Integration", library: "Asset library", search: "Search projects or games…",
     language: "Switch language", workspace: "Local workspace", menu: "Menu", settings: "Models and Agent",
     collapseSidebar: "Collapse sidebar", expandSidebar: "Expand sidebar",
   },

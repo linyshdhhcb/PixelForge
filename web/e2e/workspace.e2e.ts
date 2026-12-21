@@ -109,9 +109,11 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
   const root = page.locator("html");
   const engine = page.getByRole("combobox", { name: "像素引擎" });
   const editor = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
-  const template = page.locator("#templates article").first();
-  const cover = template.locator(".pf-cover");
-  const useTemplate = template.getByRole("button", { name: "使用模板" });
+  const game = page.locator("#games .pf-game").first();
+  await expect(page.locator("#games .pf-game")).toHaveCount(3);
+  await expect(game).toHaveAttribute("href", /games\/yimu-xiantian\/$/);
+  const cover = game.locator("img");
+  const useTemplate = page.getByRole("button", { name: "农场经营 RPG", exact: true });
   const genre = page.getByRole("button", { name: "经典像素 RPG", exact: true });
 
   await expect(root).toHaveClass(/seen-pf-hero-settle/);
@@ -127,12 +129,12 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
 
   if (isMobile) {
     await expect(cover).toHaveCSS("transition-duration", "0s");
-    await template.scrollIntoViewIfNeeded();
+    await game.scrollIntoViewIfNeeded();
   } else {
     await cover.hover();
     await expect(cover).toHaveCSS("transform", /^matrix\(1\.03,/);
   }
-  await page.screenshot({ path: info.outputPath("home-template-motion.png") });
+  await page.screenshot({ path: info.outputPath("home-game-motion.png") });
   if (isMobile) await useTemplate.tap();
   else await useTemplate.click();
   await expect(editor).toHaveValue(/俯视像素农场地图/);
@@ -235,7 +237,7 @@ test("首页提交十四项清单直接排队两组，刷新后保留素材进�
 
 test("工作区导航、项目检索和语言切换", async ({ page, isMobile }, testInfo) => {
   const prompt = page.getByRole("textbox", { name: "描述你的游戏素材需求" });
-  const search = page.getByRole("searchbox", { name: "搜索项目或模板…" });
+  const search = page.getByRole("searchbox", { name: "搜索项目或游戏…" });
   const menu = page.getByRole("button", { name: "菜单" });
   const navigation = page.getByRole("navigation", { name: "本地工作区" });
   const sidebar = page.locator(".pf-sidebar");

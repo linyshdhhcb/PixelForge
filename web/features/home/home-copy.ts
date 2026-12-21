@@ -8,7 +8,7 @@ export const homeCopy = {
     start: "创建项目", submitting: "正在提交…", genres: "游戏类型", recent: "最近项目", examples: "示例项目",
     briefLoading: "正在读取项目需求…", stopEditing: "取消修改", updatePlan: "更新资产计划",
     allProjects: "查看全部项目", count: "个资产",
-    openProject: "打开项目", templates: "推荐模板",
+    openProject: "打开项目", games: "试玩游戏",
     useTemplate: "使用模板", noMatches: "未找到匹配的项目或模板。", backendUnavailable: "暂时无法读取项目，请检查本地服务。", projectsLoading: "正在读取项目…",
     agentSubtitle: "规划、生成、质检与交付", agentPanel: "PixelForge Agent 能力",
     features: [
@@ -39,7 +39,7 @@ export const homeCopy = {
     start: "Create project", submitting: "Submitting…", genres: "Game genres", recent: "Recent projects", examples: "Example projects",
     briefLoading: "Loading project brief…", stopEditing: "Cancel editing", updatePlan: "Update asset plan",
     allProjects: "View all projects", count: "assets",
-    openProject: "Open project", templates: "Recommended templates",
+    openProject: "Open project", games: "Play games",
     useTemplate: "Use template", noMatches: "No matching projects or templates.", backendUnavailable: "Projects are unavailable. Check the local service.", projectsLoading: "Loading projects…",
     agentSubtitle: "Plan, generate, check, and deliver", agentPanel: "PixelForge Agent capabilities",
     features: [

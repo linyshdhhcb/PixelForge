@@ -49,7 +49,7 @@ test("六个项目页面拥有独立地址、选中状态、旧链接映射与�
   }
   await page.reload();
   await expect(navigation.getByRole("link", { name: "交付" })).toHaveAttribute("aria-current", "page");
-  const workspaceSearch = page.getByRole("searchbox", { name: "搜索项目或模板…" });
+  const workspaceSearch = page.getByRole("searchbox", { name: "搜索项目或游戏…" });
   await workspaceSearch.focus();
   await expect(workspaceSearch).toBeFocused();
   await expect.poll(() => workspaceSearch.evaluate(element => element.getBoundingClientRect().width)).toBeGreaterThan(150);

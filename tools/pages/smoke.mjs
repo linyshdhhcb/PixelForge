@@ -71,8 +71,11 @@ try {
     await page.goto(url);
     await page.locator(".pf-starter-link").waitFor();
     await page.setViewportSize({ width: 1280, height: 720 });
-    for (const game of ["yimu-xiantian", "gangtie-yujin", "shenyuan-mojian"]) {
-      await page.goto(new URL("games/" + game + "/", url).href);
+    const games = ["yimu-xiantian", "gangtie-yujin", "shenyuan-mojian"];
+    const linksToGames = await page.locator("#games a").evaluateAll(cards => cards.map(card => card.href));
+    assert.deepEqual(linksToGames, games.map(game => new URL("games/" + game + "/", url).href));
+    for (const href of linksToGames) {
+      await page.goto(href);
       await page.waitForFunction(() =>
         Array.from(document.querySelectorAll("canvas")).some((canvas) =>
           canvas.getContext("2d")?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] === 255

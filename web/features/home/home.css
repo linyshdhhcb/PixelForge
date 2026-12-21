@@ -213,8 +213,8 @@
   .pf-genres button { transition: transform 160ms var(--pf-home-ease-out); }
   @media (hover: hover) and (pointer: fine) {
     .pf-genres button:hover { transform: translateY(-2px); }
-    .pf-template .pf-cover { transition: transform 180ms var(--pf-home-ease-out); }
-    .pf-template:hover .pf-cover { transform: scale(1.03); }
+    .pf-game img { transition: transform 180ms var(--pf-home-ease-out); }
+    .pf-game:hover img { transform: scale(1.03); }
   }
   .pf-genres button:active { transform: scale(.97); }
 }
@@ -254,20 +254,15 @@
 .pf-cover--fantasy { background-position: 100% 17%; }
 .pf-cover--dungeon { background-position: 0 84%; }
 .pf-cover--island { background-position: 100% 84%; }
-.pf-template p { color: #d0d8ea; font-size: var(--pf-type-small); line-height: 1.5; }
-.pf-template button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid #97a3be;
-  border-radius: 18px;
-  background: #222838;
-  font-size: var(--pf-type-small);
-  padding: 5px 9px;
-  margin-top: 3px;
+.pf-card-grid.pf-games { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pf-game .pf-card-art { aspect-ratio: 16 / 9; }
+.pf-game img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pf-game:hover, .pf-game:focus-visible { border-color: var(--pf-cyan); }
+.pf-game .pf-card-body { padding: 11px 13px 13px; gap: 6px; }
+.pf-game .pf-card-action { margin-top: 3px; color: var(--pf-cyan); font-weight: 650; }
+@container (max-width: 560px) {
+  .pf-card-grid.pf-games { grid-template-columns: 1fr; }
 }
-.pf-template button:hover { border-color: var(--pf-cyan); background: #244247; }
-.pf-template button .pf-icon { width: 13px; height: 13px; }
 .pf-empty { color: var(--pf-muted); font-size: var(--pf-type-small); padding-block: 7px; }
 .pf-agent-column { min-width: 0; }
 .pf-agent {
