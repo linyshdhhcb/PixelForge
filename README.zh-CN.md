@@ -7,6 +7,8 @@
 
 <h1 align="center">PixelForge</h1>
 
+![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
+
 <p align="center">
   <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
 </p>
@@ -48,9 +50,17 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 ## 项目截图
 
-| 首页 | 资产库 |
+| 首页 | 模型配置（示例值） |
 |:---:|:---:|
-| [![首页](docs/media/home.png)](docs/media/home.png) | [![资产库](docs/media/library.png)](docs/media/library.png) |
+| [![首页](docs/media/home.png)](docs/media/home.png) | [![模型配置（示例值）](docs/media/models.png)](docs/media/models.png) |
+
+| 项目概览 | Agent 工作台 |
+|:---:|:---:|
+| [![项目概览](docs/media/workbench.png)](docs/media/workbench.png) | [![Agent 工作台](docs/media/agent.png)](docs/media/agent.png) |
+
+| 资产库 | 素材详情与动画帧 |
+|:---:|:---:|
+| [![资产库](docs/media/library.png)](docs/media/library.png) | [![素材详情与动画帧](docs/media/detail.png)](docs/media/detail.png) |
 
 ## 功能列表
 

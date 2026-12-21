@@ -7,6 +7,8 @@
 
 <h1 align="center">PixelForge</h1>
 
+![{{PixelForge pixel art forge with a farm, a mech and a dungeon knight|PixelForge 像素锻造台与仙田、机甲和地牢骑士}}](docs/media/banner.png)
+
 <p align="center">
   <a href="https://linyshdhhcb.github.io/PixelForge/">{{Open PixelForge|打开在线版}}</a> · <a href="{{#features|#功能列表}}">{{Features|功能列表}}</a> · <a href="docs/pages.md">{{Browser demo · Preview and deployment|在线体验版 · 预览与部署}}</a>
 </p>
@@ -48,9 +50,17 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 ## {{PixelForge workspace|项目截图}}
 
-| {{Home|首页}} | {{Asset library|资产库}} |
+| {{Home|首页}} | {{Model settings (example values)|模型配置（示例值）}} |
 |:---:|:---:|
-| [![{{Home|首页}}](docs/media/home.png)](docs/media/home.png) | [![{{Asset library|资产库}}](docs/media/library.png)](docs/media/library.png) |
+| [![{{Home|首页}}](docs/media/home.png)](docs/media/home.png) | [![{{Model settings (example values)|模型配置（示例值）}}](docs/media/models.png)](docs/media/models.png) |
+
+| {{Project overview|项目概览}} | {{Agent workbench|Agent 工作台}} |
+|:---:|:---:|
+| [![{{Project overview|项目概览}}](docs/media/workbench.png)](docs/media/workbench.png) | [![{{Agent workbench|Agent 工作台}}](docs/media/agent.png)](docs/media/agent.png) |
+
+| {{Asset library|资产库}} | {{Asset details and animation frames|素材详情与动画帧}} |
+|:---:|:---:|
+| [![{{Asset library|资产库}}](docs/media/library.png)](docs/media/library.png) | [![{{Asset details and animation frames|素材详情与动画帧}}](docs/media/detail.png)](docs/media/detail.png) |
 
 ## {{Features|功能列表}}
 
