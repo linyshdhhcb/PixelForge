@@ -24,24 +24,6 @@ Turn a game brief into pixel art you can play, revise and ship. PixelForge is an
 
 **7 projects and 976 downloadable assets, including 510 animations and 466 stills.** The library groups skill stages into 908 cards. The asset total includes 68 stage assets. The pack contains 1951 distinct media objects.
 
-## Features
-
-| Feature | Browser | Local workspace |
-| --- | --- | --- |
-| Games | Play all three demos without a key | Run the same games from local files |
-| Asset library | Search samples, preview animations and download assets | Also manage generated assets and inspect revisions |
-| Models | Bring your own OpenAI-compatible Chat API key | Chat, Coding, optional Image model and local ACP agents |
-| PixelBolt generation | 1–4 static PNGs per batch, from 16 × 16 to 64 × 64 | Sprites, animation frames and autotiles |
-| Projects | Create projects, append assets and delete batches | Plan batches, check quality, retry tasks and compare revisions |
-| Advanced tools | Preview existing animations and effects | Aseprite layers, skeletal animation, effects and tilemaps |
-| Export and reuse | Save generated PNGs, download sample recipes and the Godot demo | Import recipes, package approved revisions and export eligible scenes to Godot |
-| Storage | IndexedDB in the current browser | Local SQLite database and asset files |
-| Developer tools | Requires the local service | MCP, CLI and SDK |
-
-**Generate online** · [Configure Chat](https://linyshdhhcb.github.io/PixelForge/settings/) → [Create a project](https://linyshdhhcb.github.io/PixelForge/studio/) → Describe your sprites, generate and click a preview to download.
-
-Use a trusted service that allows browser requests (CORS). Refreshing clears the API key. Clearing site data deletes browser projects, so download assets you want to keep.
-
 ## Play the games
 
 Watch the one-minute videos here or play with a keyboard and mouse. The silent OBS recordings use scripted inputs and selected encounters.
@@ -69,6 +51,24 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Home | Asset library |
 |:---:|:---:|
 | [![Home](docs/media/home.png)](docs/media/home.png) | [![Asset library](docs/media/library.png)](docs/media/library.png) |
+
+## Features
+
+| Feature | Browser | Local workspace |
+| --- | --- | --- |
+| Games | Play all three demos without a key | Run the same games from local files |
+| Asset library | Search samples, preview animations and download assets | Also manage generated assets and inspect revisions |
+| Models | Bring your own OpenAI-compatible Chat API key | Chat, Coding, optional Image model and local ACP agents |
+| PixelBolt generation | 1–4 static PNGs per batch, from 16 × 16 to 64 × 64 | Sprites, animation frames and autotiles |
+| Projects | Create projects, append assets and delete batches | Plan batches, check quality, retry tasks and compare revisions |
+| Advanced tools | Preview existing animations and effects | Aseprite layers, skeletal animation, effects and tilemaps |
+| Export and reuse | Save generated PNGs, download sample recipes and the Godot demo | Import recipes, package approved revisions and export eligible scenes to Godot |
+| Storage | IndexedDB in the current browser | Local SQLite database and asset files |
+| Developer tools | Requires the local service | MCP, CLI and SDK |
+
+**Generate online** · [Configure Chat](https://linyshdhhcb.github.io/PixelForge/settings/) → [Create a project](https://linyshdhhcb.github.io/PixelForge/studio/) → Describe your sprites, generate and click a preview to download.
+
+Use a trusted service that allows browser requests (CORS). Refreshing clears the API key. Clearing site data deletes browser projects, so download assets you want to keep.
 
 ## Quick start
 
