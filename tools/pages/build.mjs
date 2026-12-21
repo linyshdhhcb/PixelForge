@@ -1,5 +1,6 @@
 import {
   cpSync,
+  existsSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -51,7 +52,8 @@ try {
   // Static hosts cannot rewrite flattened segment requests to nested Next payloads.
   for (const route of ["library", "starter"]) {
     const prefix = join(output, route, "__next." + route);
-    cpSync(join(prefix, "__PAGE__.txt"), prefix + ".__PAGE__.txt");
+    const nested = join(prefix, "__PAGE__.txt");
+    if (existsSync(nested)) cpSync(nested, prefix + ".__PAGE__.txt");
   }
   execFileSync("bun", ["tools/pages/catalog.ts", join(output, "samples")], { stdio: "inherit" });
   // Publish only the game runtime. Design files and local QA scripts stay out of Pages.
