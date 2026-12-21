@@ -54,6 +54,19 @@ try {
     cpSync(join(prefix, "__PAGE__.txt"), prefix + ".__PAGE__.txt");
   }
   execFileSync("bun", ["tools/pages/catalog.ts", join(output, "samples")], { stdio: "inherit" });
+  // Publish only the game runtime. Design files and local QA scripts stay out of Pages.
+  for (const [source, slug] of [
+    ["yimu-xiantian", "yimu-xiantian"],
+    ["gangtie-yujin", "gangtie-yujin"],
+    ["demo-03", "shenyuan-mojian"],
+  ]) {
+    const game = join("demos", source);
+    const dest = join(output, "games", slug);
+    cpSync(join(game, "index.html"), join(dest, "index.html"));
+    if (source !== "yimu-xiantian") {
+      for (const part of ["assets", "src"]) cpSync(join(game, part), join(dest, part), { recursive: true });
+    }
+  }
   rmSync("pages-dist", { recursive: true, force: true });
   cpSync(output, "pages-dist", { recursive: true });
 } finally {
