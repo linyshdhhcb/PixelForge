@@ -65,6 +65,7 @@ try {
     const game = join("demos", source);
     const dest = join(output, "games", slug);
     cpSync(join(game, "index.html"), join(dest, "index.html"));
+    cpSync(join("docs", "media", slug + ".mp4"), join(dest, "gameplay.mp4"));
     if (source !== "yimu-xiantian") {
       for (const part of ["assets", "src"]) cpSync(join(game, part), join(dest, part), { recursive: true });
     }

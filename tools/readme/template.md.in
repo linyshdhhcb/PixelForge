@@ -24,7 +24,21 @@
 
 **{{@projects@ projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups skill stages into @cards@ cards. The asset total includes @stages@ stage assets. The pack contains @files@ distinct media objects.|技能分阶段素材合并展示，资产库共 @cards@ 张卡片。素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
 
-![{{Playable dungeon|深渊魔剑实机场景}}](docs/media/desktop-scene.png)
+## {{Play the games|在线试玩}}
+
+{{Click a cover for a one-minute silent OBS recording. The demos use scripted inputs and selected encounters. Play with a keyboard and mouse on desktop.|点击封面观看 1 分钟 OBS 静音实录。演示使用自动操作和指定战斗场景，建议在电脑上用键鼠试玩。}}
+
+| {{Yimu Xiantian|一亩仙田}} | {{Steel Embers|钢铁余烬}} | {{Abyss Blade|深渊魔剑}} |
+|:---:|:---:|:---:|
+| [![{{Yimu Xiantian gameplay|一亩仙田实机录像}}](docs/media/yimu-xiantian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [![{{Steel Embers gameplay|钢铁余烬实机录像}}](docs/media/gangtie-yujin.jpg)](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [![{{Abyss Blade gameplay|深渊魔剑实机录像}}](docs/media/shenyuan-mojian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+| {{Farm, brew elixirs and cultivate|种田、炼丹与渡劫}} | {{Build turrets and fight the swarm|机甲、建塔与虫潮防守}} | {{Fight through ten dungeon floors|魔剑双修与十层地牢}} |
+| [**{{Play|开始游戏}}**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [{{Video|视频}} 01:00](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [**{{Play|开始游戏}}**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [{{Video|视频}} 01:00](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [**{{Play|开始游戏}}**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [{{Video|视频}} 01:00](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+
+## {{PixelForge workspace|项目截图}}
+
+| {{Home|首页}} | {{Asset library|资产库}} |
+|:---:|:---:|
+| [![{{Home|首页}}](docs/media/home.png)](docs/media/home.png) | [![{{Asset library|资产库}}](docs/media/library.png)](docs/media/library.png) |
 
 ## {{Quick start|本地启动}}
 

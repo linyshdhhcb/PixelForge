@@ -24,7 +24,21 @@ PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台�
 
 **7 个项目，976 项可下载素材，含 510 项动态和 466 项静态。** 技能分阶段素材合并展示，资产库共 908 张卡片。素材总数包含 68 项阶段素材，包内共有 1951 个不同的媒体对象。
 
-![深渊魔剑实机场景](docs/media/desktop-scene.png)
+## 在线试玩
+
+点击封面观看 1 分钟 OBS 静音实录。演示使用自动操作和指定战斗场景，建议在电脑上用键鼠试玩。
+
+| 一亩仙田 | 钢铁余烬 | 深渊魔剑 |
+|:---:|:---:|:---:|
+| [![一亩仙田实机录像](docs/media/yimu-xiantian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [![钢铁余烬实机录像](docs/media/gangtie-yujin.jpg)](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [![深渊魔剑实机录像](docs/media/shenyuan-mojian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+| 种田、炼丹与渡劫 | 机甲、建塔与虫潮防守 | 魔剑双修与十层地牢 |
+| [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [视频 01:00](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [视频 01:00](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [视频 01:00](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+
+## 项目截图
+
+| 首页 | 资产库 |
+|:---:|:---:|
+| [![首页](docs/media/home.png)](docs/media/home.png) | [![资产库](docs/media/library.png)](docs/media/library.png) |
 
 ## 本地启动
 

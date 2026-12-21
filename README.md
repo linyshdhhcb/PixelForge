@@ -24,7 +24,21 @@ Turn a game brief into pixel art you can play, revise and ship. PixelForge is an
 
 **7 projects and 976 downloadable assets, including 510 animations and 466 stills.** The library groups skill stages into 908 cards. The asset total includes 68 stage assets. The pack contains 1951 distinct media objects.
 
-![Playable dungeon](docs/media/desktop-scene.png)
+## Play the games
+
+Click a cover for a one-minute silent OBS recording. The demos use scripted inputs and selected encounters. Play with a keyboard and mouse on desktop.
+
+| Yimu Xiantian | Steel Embers | Abyss Blade |
+|:---:|:---:|:---:|
+| [![Yimu Xiantian gameplay](docs/media/yimu-xiantian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [![Steel Embers gameplay](docs/media/gangtie-yujin.jpg)](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [![Abyss Blade gameplay](docs/media/shenyuan-mojian.jpg)](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+| Farm, brew elixirs and cultivate | Build turrets and fight the swarm | Fight through ten dungeon floors |
+| [**Play**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [Video 01:00](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4) | [**Play**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [Video 01:00](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4) | [**Play**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [Video 01:00](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4) |
+
+## PixelForge workspace
+
+| Home | Asset library |
+|:---:|:---:|
+| [![Home](docs/media/home.png)](docs/media/home.png) | [![Asset library](docs/media/library.png)](docs/media/library.png) |
 
 ## Quick start
 
