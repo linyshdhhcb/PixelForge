@@ -8,7 +8,7 @@
 <h1 align="center">PixelForge</h1>
 
 <p align="center">
-  <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
 </p>
 
 <p align="center">
@@ -23,6 +23,24 @@
 PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台。从一句游戏需求出发，制作能试玩、能修订、能交付的像素素材。
 
 **7 个项目，976 项可下载素材，含 510 项动态和 466 项静态。** 技能分阶段素材合并展示，资产库共 908 张卡片。素材总数包含 68 项阶段素材，包内共有 1951 个不同的媒体对象。
+
+## 功能列表
+
+| 功能 | 在线版 | 本地版 |
+| --- | --- | --- |
+| 游戏试玩 | 三款游戏免密钥试玩 | 从本地项目加载三款游戏 |
+| 资产库 | 搜索示例、预览动画、下载素材 | 还可管理生成的素材、查看历史修订 |
+| 模型接入 | 自带密钥，使用兼容 OpenAI 的 Chat 接口 | Chat、Coding、可选 Image 模型及本地 ACP Agent |
+| PixelBolt 生成 | 每批 1–4 张静态 PNG，可选 16、24、32、48、64 像素方图 | 精灵、动画帧和自动瓦片 |
+| 项目管理 | 创建项目、追加素材、按批次删除 | 批量规划、质量检查、任务重试、修订对比 |
+| 进阶制作 | 预览已有动画和特效 | Aseprite 图层、骨骼动画、技能特效和瓦片地图 |
+| 导出与复用 | 下载生成的 PNG、示例配方和 Godot 示例工程 | 导入配方、打包已采用的修订、导出符合条件的 Godot 场景 |
+| 数据存储 | 当前浏览器的 IndexedDB | 本机 SQLite 数据库和素材文件 |
+| 开发者工具 | 需连接本地服务 | MCP、CLI、SDK |
+
+**在线生成** · [配置 Chat 模型](https://linyshdhhcb.github.io/PixelForge/settings/) → [创建项目](https://linyshdhhcb.github.io/PixelForge/studio/) → 输入素材需求并生成，点击预览图下载。
+
+请使用支持浏览器跨域请求（CORS）的可信服务。刷新页面后需重新填写密钥。清除站点数据会删除浏览器中的项目，请及时下载素材。
 
 ## 在线试玩
 

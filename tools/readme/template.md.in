@@ -8,7 +8,7 @@
 <h1 align="center">PixelForge</h1>
 
 <p align="center">
-  <a href="docs/pages.md">{{Browser demo · Preview and deployment|在线体验版 · 预览与部署}}</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">{{Open PixelForge|打开在线版}}</a> · <a href="{{#features|#功能列表}}">{{Features|功能列表}}</a> · <a href="docs/pages.md">{{Browser demo · Preview and deployment|在线体验版 · 预览与部署}}</a>
 </p>
 
 <p align="center">
@@ -23,6 +23,24 @@
 {{Turn a game brief into pixel art you can play, revise and ship. PixelForge is an open-source local workspace for game developers and coding agents.|PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台。从一句游戏需求出发，制作能试玩、能修订、能交付的像素素材。}}
 
 **{{@projects@ projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups skill stages into @cards@ cards. The asset total includes @stages@ stage assets. The pack contains @files@ distinct media objects.|技能分阶段素材合并展示，资产库共 @cards@ 张卡片。素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
+
+## {{Features|功能列表}}
+
+| {{Feature|功能}} | {{Browser|在线版}} | {{Local workspace|本地版}} |
+| --- | --- | --- |
+| {{Games|游戏试玩}} | {{Play all three demos without a key|三款游戏免密钥试玩}} | {{Run the same games from local files|从本地项目加载三款游戏}} |
+| {{Asset library|资产库}} | {{Search samples, preview animations and download assets|搜索示例、预览动画、下载素材}} | {{Also manage generated assets and inspect revisions|还可管理生成的素材、查看历史修订}} |
+| {{Models|模型接入}} | {{Bring your own OpenAI-compatible Chat API key|自带密钥，使用兼容 OpenAI 的 Chat 接口}} | {{Chat, Coding, optional Image model and local ACP agents|Chat、Coding、可选 Image 模型及本地 ACP Agent}} |
+| {{PixelBolt generation|PixelBolt 生成}} | {{1–4 static PNGs per batch, from 16 × 16 to 64 × 64|每批 1–4 张静态 PNG，可选 16、24、32、48、64 像素方图}} | {{Sprites, animation frames and autotiles|精灵、动画帧和自动瓦片}} |
+| {{Projects|项目管理}} | {{Create projects, append assets and delete batches|创建项目、追加素材、按批次删除}} | {{Plan batches, check quality, retry tasks and compare revisions|批量规划、质量检查、任务重试、修订对比}} |
+| {{Advanced tools|进阶制作}} | {{Preview existing animations and effects|预览已有动画和特效}} | {{Aseprite layers, skeletal animation, effects and tilemaps|Aseprite 图层、骨骼动画、技能特效和瓦片地图}} |
+| {{Export and reuse|导出与复用}} | {{Save generated PNGs, download sample recipes and the Godot demo|下载生成的 PNG、示例配方和 Godot 示例工程}} | {{Import recipes, package approved revisions and export eligible scenes to Godot|导入配方、打包已采用的修订、导出符合条件的 Godot 场景}} |
+| {{Storage|数据存储}} | {{IndexedDB in the current browser|当前浏览器的 IndexedDB}} | {{Local SQLite database and asset files|本机 SQLite 数据库和素材文件}} |
+| {{Developer tools|开发者工具}} | {{Requires the local service|需连接本地服务}} | {{MCP, CLI and SDK|MCP、CLI、SDK}} |
+
+**{{Generate online|在线生成}}** · [{{Configure Chat|配置 Chat 模型}}](https://linyshdhhcb.github.io/PixelForge/settings/) → [{{Create a project|创建项目}}](https://linyshdhhcb.github.io/PixelForge/studio/) → {{Describe your sprites, generate and click a preview to download.|输入素材需求并生成，点击预览图下载。}}
+
+{{Use a trusted service that allows browser requests (CORS). Refreshing clears the API key. Clearing site data deletes browser projects, so download assets you want to keep.|请使用支持浏览器跨域请求（CORS）的可信服务。刷新页面后需重新填写密钥。清除站点数据会删除浏览器中的项目，请及时下载素材。}}
 
 ## {{Play the games|在线试玩}}
 
