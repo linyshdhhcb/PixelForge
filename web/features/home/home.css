@@ -321,3 +321,8 @@
   .pf-genres button { padding-inline: 8px; font-size: var(--pf-type-small); }
   .pf-features { grid-template-columns: minmax(0, 1fr); }
 }
+.pf-home-guide { border-top: 1px solid #414961; padding-block: 18px; }
+.pf-home-guide h2 { font-size: var(--pf-type-heading); }
+.pf-home-guide p { color: #cdd5ec; line-height: 1.65; padding-block: 9px; }
+.pf-home .pf-home-guide a { display: inline-block; margin-right: 20px; color: var(--pf-cyan); padding-block: 6px; }
+.pf-home-guide a:hover { text-decoration: underline; }

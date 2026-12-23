@@ -28,6 +28,8 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run pages:build
+        env:
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
       - run: node web/node_modules/@playwright/test/cli.js install --with-deps chromium --only-shell
       - run: bun run pages:test
       - uses: actions/upload-pages-artifact@v4

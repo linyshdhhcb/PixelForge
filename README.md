@@ -10,7 +10,7 @@
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-Turn a game brief into pixel art you can play, revise and ship. PixelForge is an open-source local workspace for game developers and coding agents.
+PixelForge is an open-source AI pixel art generator for game developers. Create transparent PNG sprites in your browser, or run the local workspace to animate characters, build tilemaps and export Godot scenes.
 
 **7 projects and 976 downloadable assets, including 510 animations and 466 stills.** The library groups skill stages into 908 cards. The asset total includes 68 stage assets. The pack contains 1951 distinct media objects.
 

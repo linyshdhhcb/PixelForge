@@ -1,3 +1,4 @@
+import { prepareMetadata, publishMetadata } from "./seo.mjs";
 import {
   cpSync,
   existsSync,
@@ -37,6 +38,7 @@ try {
       export default function Page() { return <PublicWorkspace route="${route}" />; }
     `);
   }
+  prepareMetadata(stage);
   symlinkSync(realpathSync("web/node_modules"), join(stage, "node_modules"), "junction");
   // Next prefixes Link and router navigation. Plain public URLs need the same prefix.
   for (const name of readdirSync(stage, { recursive: true })) {
@@ -82,6 +84,7 @@ try {
       for (const part of ["assets", "src"]) cpSync(join(game, part), join(dest, part), { recursive: true });
     }
   }
+  publishMetadata(output);
   rmSync("pages-dist", { recursive: true, force: true });
   cpSync(output, "pages-dist", { recursive: true });
 } finally {

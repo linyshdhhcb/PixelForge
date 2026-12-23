@@ -287,7 +287,7 @@ export function HomeDashboard() {
                 <Cover theme="farm" />
               </div>
               <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
-              <p className="pf-lead">{online ? (locale === "en" ? "Describe your sprites, then configure Chat and generate with PixelBolt." : "描述素材需求，下一步配置 Chat 模型，使用 PixelBolt 生成像素素材。") : t.lead}</p>
+              <p className="pf-lead">{online ? (locale === "en" ? "Create pixel art sprites with your Chat model. PixelBolt renders transparent PNGs." : "用自己的 Chat 模型生成像素游戏素材，PixelBolt 在浏览器中绘制透明 PNG。") : t.lead}</p>
               {draft&&<div className="pf-starter-row">
                 <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
                 {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
@@ -419,6 +419,14 @@ export function HomeDashboard() {
               </div>
               {key && !filteredGames.length && <p className="pf-empty">{locale === "zh-CN" ? "未找到匹配的游戏" : "No matching games"}</p>}
             </section>
+            {online && <section className="pf-section pf-home-guide">
+              <h2>{locale === "zh-CN" ? "用 PixelForge 制作像素素材" : "Creating pixel art with PixelForge"}</h2>
+              <p>{locale === "zh-CN"
+                ? "从一瓶 32 × 32 的治疗药水开始，学习如何设置模型、编写提示词并导出透明 PNG。"
+                : "Start with a 32 × 32 healing potion. Connect your model, write a prompt and export a transparent PNG."}</p>
+              <a href={gamesBase + "/guide/"} lang="zh-CN">中文入门指南</a>
+              <a href={gamesBase + "/en/guide/"} lang="en">Pixel art tutorial</a>
+            </section>}
           </main>
 
           <aside className="pf-agent-column" aria-label={t.agentPanel}>

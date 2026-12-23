@@ -6,6 +6,39 @@ const { chromium } = createRequire(new URL("../../web/package.json", import.meta
 import { server, url } from "./preview.mjs";
 const browser = await chromium.launch();
 try {
+  // Inspect the static response without relying on hydration or a signed-in browser.
+  const crawler = await browser.newPage({ javaScriptEnabled: false });
+  const sitemap = await crawler.request.get(url + "sitemap.xml");
+  assert.equal(sitemap.status(), 200);
+  const entries = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]));
+  assert.equal(entries.length, 8);
+  const titles = new Set();
+  for (const entry of entries) {
+    assert.equal(entry.protocol, "https:");
+    assert(entry.pathname.startsWith(new URL(url).pathname));
+    const response = await crawler.goto(new URL(entry.pathname, url).href);
+    assert.equal(response.status(), 200);
+    assert.equal(await crawler.locator('link[rel="canonical"]').getAttribute("href"), entry.href);
+    assert.equal(await crawler.locator('meta[name="robots"][content*="noindex"]').count(), 0);
+    assert(await crawler.locator('meta[name="description"]').getAttribute("content"));
+    const image = await crawler.locator('meta[property="og:image"]').getAttribute("content");
+    assert.equal((await crawler.request.head(new URL(new URL(image).pathname, url).href)).status(), 200);
+    titles.add(await crawler.title());
+    if (entry.pathname.endsWith("/guide/")) {
+      assert.equal(await crawler.locator("link[hreflang]").count(), 2);
+      assert(await crawler.locator("h1").textContent());
+    }
+    if (entry.pathname.includes("/games/") || entry.pathname === new URL(url).pathname) {
+      const data = JSON.parse(await crawler.locator('script[type="application/ld+json"]').textContent());
+      assert.equal(data.url, entry.href);
+    }
+  }
+  assert.equal(titles.size, entries.length);
+  for (const path of ["settings/", "studio/", "integrations/"]) {
+    await crawler.goto(url+path);
+    assert.equal(await crawler.locator('meta[name="robots"][content*="noindex"]').count(), 1);
+  }
+  await crawler.close();
   const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(8000);
   const failures = [];

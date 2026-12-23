@@ -10,7 +10,7 @@
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台。从一句游戏需求出发，制作能试玩、能修订、能交付的像素素材。
+PixelForge 是面向游戏开发者的开源 AI 像素画生成器。在线版可用文字生成透明 PNG 精灵，本地工作台支持角色动画、瓦片地图制作和 Godot 场景导出。
 
 **7 个项目，976 项可下载素材，含 510 项动态和 466 项静态。** 技能分阶段素材合并展示，资产库共 908 张卡片。素材总数包含 68 项阶段素材，包内共有 1951 个不同的媒体对象。
 

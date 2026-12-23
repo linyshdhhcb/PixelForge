@@ -36,3 +36,9 @@ Private repositories can run the build and tests manually. After making the repo
 私有仓库可手动触发构建和测试，不上传站点或发布。仓库公开后，首次在 **Settings → Pages** 选择 **GitHub Actions** 作为来源，再从 **Actions → Pages** 对 main 手动运行一次。此后推送到 main 并通过测试即可自动部署。首次上线验证后，将部署网址填入 About 和双语 README 的入口。请通过 `tools/readme/template.md.in` 修改入口，再运行 `bun run docs:write`。
 
 Expected project URL · 预计地址 `https://linyshdhhcb.github.io/PixelForge/`
+
+## Google Search Console
+
+Add the URL-prefix property `https://linyshdhhcb.github.io/PixelForge/` in [Search Console](https://search.google.com/search-console/). For HTML tag verification, put only the public tag's `content` value in the GitHub Actions repository variable `GOOGLE_SITE_VERIFICATION`. Run Pages again, verify ownership, and submit [sitemap.xml](https://linyshdhhcb.github.io/PixelForge/sitemap.xml). Keep the verification value configured.
+
+在 Search Console 添加上述网址前缀资源。选择 HTML 标记验证，将标记中的 `content` 值填入仓库的 Actions 变量 `GOOGLE_SITE_VERIFICATION`。重新运行 Pages 工作流，通过验证后提交站点地图。请保留验证变量。
