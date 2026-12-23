@@ -169,6 +169,11 @@ try {
     assert.deepEqual(linksToGames, games.map(game => new URL("games/" + game + "/", url).href));
     for (const href of linksToGames) {
       await page.goto(href);
+      const repoLink = page.locator("a.github");
+      assert.equal(await repoLink.getAttribute("href"), "https://github.com/linyshdhhcb/PixelForge");
+      assert.equal(await repoLink.getAttribute("target"), "_blank");
+      assert(await repoLink.locator("svg").isVisible());
+      await repoLink.click({ trial: true });
       await page.waitForFunction(() =>
         Array.from(document.querySelectorAll("canvas")).some((canvas) =>
           canvas.getContext("2d")?.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] === 255
