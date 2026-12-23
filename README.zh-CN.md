@@ -34,17 +34,23 @@ PixelForge 是为游戏开发者和编程 Agent 打造的开源本地工作台�
 
 种田、炼丹与渡劫 · [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [高清原片](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4)
 
+![一亩仙田素材集锦 · 修士动作、灵植与农具](docs/media/yimu-xiantian-assets.png)
+
 https://github.com/user-attachments/assets/3d12730e-0b06-4972-8602-a385bac27fb4
 
 ### 钢铁余烬
 
 机甲、建塔与虫潮防守 · [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [高清原片](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4)
 
+![钢铁余烬素材集锦 · 机甲、虫群与武器](docs/media/gangtie-yujin-assets.png)
+
 https://github.com/user-attachments/assets/5d3ad41c-4d8d-4361-b5e4-aeee84b23995
 
 ### 深渊魔剑
 
 魔剑双修与十层地牢 · [**开始游戏**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [高清原片](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4)
+
+![深渊魔剑素材集锦 · 魔剑士、守护者与装备](docs/media/shenyuan-mojian-assets.png)
 
 https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 

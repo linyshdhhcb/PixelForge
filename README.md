@@ -34,17 +34,23 @@ Watch the one-minute videos here or play with a keyboard and mouse. The silent O
 
 Farm, brew elixirs and cultivate · [**Play**](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/) · [Original MP4](https://linyshdhhcb.github.io/PixelForge/games/yimu-xiantian/gameplay.mp4)
 
+![Yimu Xiantian sprites, crops and tools](docs/media/yimu-xiantian-assets.png)
+
 https://github.com/user-attachments/assets/3d12730e-0b06-4972-8602-a385bac27fb4
 
 ### Steel Embers
 
 Build turrets and fight the swarm · [**Play**](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/) · [Original MP4](https://linyshdhhcb.github.io/PixelForge/games/gangtie-yujin/gameplay.mp4)
 
+![Steel Embers mech, enemies and weapons](docs/media/gangtie-yujin-assets.png)
+
 https://github.com/user-attachments/assets/5d3ad41c-4d8d-4361-b5e4-aeee84b23995
 
 ### Abyss Blade
 
 Fight through ten dungeon floors · [**Play**](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/) · [Original MP4](https://linyshdhhcb.github.io/PixelForge/games/shenyuan-mojian/gameplay.mp4)
+
+![Abyss Blade hero, guardians and gear](docs/media/shenyuan-mojian-assets.png)
 
 https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
