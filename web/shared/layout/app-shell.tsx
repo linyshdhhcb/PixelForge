@@ -196,6 +196,10 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
                 <button type="button" lang="zh-CN" aria-pressed={locale === "zh-CN"} onClick={() => changeLocale("zh-CN")}>中文</button>
                 <button type="button" lang="en" aria-label="English" aria-pressed={locale === "en"} onClick={() => changeLocale("en")}>EN</button>
               </div>
+              <a className="pf-github" href="https://github.com/linyshdhhcb/PixelForge" target="_blank" rel="noopener noreferrer"
+                title="PixelForge · GitHub" aria-label={locale === "en" ? "Open PixelForge on GitHub in a new tab" : "在新标签页打开 PixelForge GitHub 仓库"}>
+                <Icon name="github" />
+              </a>
             </div>
           </header>
           {children}

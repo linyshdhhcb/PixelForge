@@ -7,6 +7,8 @@
 
 <h1 align="center">PixelForge</h1>
 
+**PixelForge** 是面向 2D 游戏开发者的开源 AI 像素画生成器。在浏览器中输入文字描述，即可生成透明背景的 PNG 精灵图。本地工作台支持制作角色动画、绘制瓦片地图并导出 Godot 场景。
+
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
@@ -21,8 +23,6 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
-
-PixelForge 是面向游戏开发者的开源 AI 像素画生成器。在线版可用文字生成透明 PNG 精灵，本地工作台支持角色动画、瓦片地图制作和 Godot 场景导出。
 
 **7 个项目，976 项可下载素材，含 510 项动态和 466 项静态。** 技能分阶段素材合并展示，资产库共 908 张卡片。素材总数包含 68 项阶段素材，包内共有 1951 个不同的媒体对象。
 

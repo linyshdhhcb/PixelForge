@@ -147,6 +147,9 @@
 .pf-toolbar-end, .pf-workspace, .pf-languages { display: flex; align-items: center; gap: 12px; }
 .pf-workspace { gap: 7px; padding: 5px 10px; color: #dce8f5; white-space: nowrap; font-size: var(--pf-type-small); }
 .pf-workspace .pf-icon { width: 18px; height: 18px; color: var(--pf-cyan); }
+.pf-github { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 7px; color: var(--pf-ink); }
+.pf-github:hover, .pf-github:focus-visible { color: var(--pf-cyan); background: #295057; }
+.pf-github:focus-visible { outline: 2px solid currentColor; }
 .pf-languages { gap: 2px; padding: 2px; border-radius: 7px; background: #1a2032; border: 1px solid #3f4b64; }
 .pf-languages button { border: 0; padding: 5px 8px; background: none; color: #c1c9da; border-radius: 5px; white-space: nowrap; font-size: var(--pf-type-small); }
 .pf-languages button[aria-pressed="true"] { background: #295057; color: #e3fffa; }

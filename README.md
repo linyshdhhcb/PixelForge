@@ -7,6 +7,8 @@
 
 <h1 align="center">PixelForge</h1>
 
+**PixelForge** is an open-source AI pixel art generator for 2D games. Turn text prompts into transparent PNG sprites in your browser. Use the local workspace to animate characters, build tilemaps and export scenes to Godot.
+
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
@@ -21,8 +23,6 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
-
-PixelForge is an open-source AI pixel art generator for game developers. Create transparent PNG sprites in your browser, or run the local workspace to animate characters, build tilemaps and export Godot scenes.
 
 **7 projects and 976 downloadable assets, including 510 animations and 466 stills.** The library groups skill stages into 908 cards. The asset total includes 68 stage assets. The pack contains 1951 distinct media objects.
 
