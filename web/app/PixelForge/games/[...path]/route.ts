@@ -17,7 +17,7 @@ export async function GET(_request: Request, context: { params: Promise<{ path: 
   const html = file === "index.html";
   const script = file.startsWith("src/") && file.endsWith(".js");
   const image = file.startsWith("assets/") && file.endsWith(".png");
-  if (!html && (directory === "yimu-xiantian" || (!script && !image))) return missing();
+  if (!html && ((directory === "yimu-xiantian" && file !== "assets/turns-v7.png") || (!script && !image))) return missing();
 
   try {
     const data = await readFile(join(process.cwd(), "..", "demos", directory, file));

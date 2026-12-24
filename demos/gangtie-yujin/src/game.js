@@ -191,6 +191,8 @@ for(let x of [440,940,1240]){
  for(let x of [520,720]){for(let y of [460,500,540])sprite('T024',x,y,44,Math.PI/2)}
  sprite('B001',620,509,214);sprite('B002',620,498,170)
 }
+const turnSheet=new Image()
+if(new URLSearchParams(location.search).get('turns')==='7')turnSheet.src='assets/turns-v7.png'
 let floor
 function world(){
  c.save();c.scale(2,2);c.translate(-Math.round(cam.x),-Math.round(cam.y));c.drawImage(floor,0,0)
@@ -205,6 +207,12 @@ function world(){
  }
  c.restore()
  glow(p.x,p.y+22,52,'#000000dd')
+ if(turnSheet.naturalWidth&&!p.moving&&p.boost<=0&&p.gun===0&&!(p.flash>time)){
+   const k=(Math.round(aim*2/Math.PI)+4)%4
+   const box=[[79,155,369,437],[591,117,448,470],[1145,155,406,438],[1670,117,445,470]][k]
+   const w=Math.round(box[2]*64/box[3])
+   c.drawImage(turnSheet,...box,Math.round(p.x-w/2),Math.round(p.y)-34,w,64)
+ }else{
  const legs=p.boost>0?'M003':p.moving?'M002':'M001'
  const frame=p.boost>0?Math.min(3,Math.floor((1-p.boost/.17)*4)):Math.floor(p.moving?p.stride/14:p.idle*4)
  const lift=legs==='M003'&&p.dir===7?boostNEOffset[frame]*69/64:0
@@ -219,6 +227,7 @@ function world(){
  let ax=Math.cos(aim),ay=Math.sin(aim)
  sprite('W00'+(p.gun+1),p.x+ax*29,p.y+ay*29,51,aim)
  if(p.flash>time)sprite('F001',p.x+ax*58,p.y+ay*58,42,aim)
+ }
  if(p.shield>0)sprite('F011',p.x,p.y,105)
  sprite('H021',p.x,p.y-42,16,Math.PI)
  for(let s of shots){

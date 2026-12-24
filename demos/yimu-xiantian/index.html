@@ -1128,6 +1128,8 @@ function movement(dt){
  fx.push({a:x,b:y,color:'#ffeb9a99',v:Math.random()*6-3,w:-12,t:0})
  }else{restTime+=dt;stride=0}
 }
+const turnSheet=new Image()
+if(new URLSearchParams(location.search).get('turns')==='7')turnSheet.src='assets/turns-v7.png'
 function drawHero(t){
  const p=pose,phase=p?p.age/p.duration:0
  let id=p?.id||(walking?heading:heading==='down'?'idle':heading)
@@ -1135,6 +1137,15 @@ function drawHero(t){
  let {a,b}=p||{}
  ctx.save();ctx.translate(Math.round(x),Math.round(y))
  oval(0,0,12,3,'#183e3577')
+ if(!p&&!walking&&turnSheet.naturalWidth){
+   const k=['right','down','left','up'].indexOf(heading)
+   const box=[[120,61,145,235],[466,61,156,235],[820,61,144,235],[1186,60,160,236]][k]
+   if(box){
+     const w=Math.round(box[2]*43/box[3])
+     ctx.drawImage(turnSheet,...box,-Math.round(w/2),-42,w,43)
+     ctx.restore();return
+   }
+ }
  if(id==='sit'){
  let m=Math.sin(phase*Math.PI)
  for(let i=0;i<36;i++){

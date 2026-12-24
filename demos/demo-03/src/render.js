@@ -1,3 +1,5 @@
+const turnSheet=new Image()
+if(new URLSearchParams(location.search).get('turns')==='7')turnSheet.src='assets/turns-v7.png'
 let g=c
 function rect(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
 function txt(s,x,y,n=17,col='#fff4dd'){
@@ -117,7 +119,13 @@ function world(){
   if(hero){glow(x,y,92,'#53bdff55');if(block)sp(380,x,y,142)}
   if(o.ice>t)sp(384,x,y,112)
   if(o.hit>t||hero&&p.inv>t)c.filter='brightness(1.33)'
-  sp(id,x,y,w,0,...actorFrame(o,id,hero))
+  const pose=actorFrame(o,id,hero)
+  if(hero&&id===1&&turnSheet.naturalWidth){
+    const k=pose[0]==='n'?3:pose[0]==='s'?1:pose[2]?2:0
+    const box=[[78,143,411,382],[617,146,387,377],[1147,143,402,382],[1700,146,401,379]][k]
+    const width=Math.round(box[2]*86/box[3])
+    c.drawImage(turnSheet,...box,Math.round(x-width/2),Math.round(o.y)-75,width,86)
+  }else sp(id,x,y,w,0,...pose)
   c.filter='none'
   if(!hero&&!o.boss)bar(x-27,y-49,54,5,o.hp/o.max,'#d73453')
  }
