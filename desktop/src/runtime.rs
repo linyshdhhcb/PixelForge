@@ -30,6 +30,7 @@ impl Services{
     let name=k.to_string_lossy().to_ascii_uppercase();
     if name.starts_with("PIXELFORGE_")||name.starts_with("OPENAI_")||["NODE_OPTIONS","NODE_PATH","NEXT_PUBLIC_PAGES_BASE"].contains(&name.as_str()){cmd.env_remove(k);}
   }
+  crate::tools::configure(&mut cmd);
   let mut child=cmd.spawn().map_err(|_|"Runtime launch failed")?;
   let out=child.stdout.take().unwrap();
   self.child.lock().unwrap().replace(child);

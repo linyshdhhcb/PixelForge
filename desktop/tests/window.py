@@ -44,6 +44,14 @@ with sync_playwright() as pw:
             assert "Application error" not in page.locator("body").inner_text()
             print(route or "home",r.status)
         page.locator(".pf-brief textarea").wait_for()
+    if phase==6:
+        import subprocess,tempfile
+        pid=(Path(tempfile.gettempdir())/"pfdesk6.pid").read_text().strip()
+        with page.expect_event("dialog") as event:
+            subprocess.run([sys.executable,"desktop/tests/control.py",pid,"诊断"],check=True)
+        print(event.value.message)
+        assert "codex.exe" in event.value.message and "未发现" in event.value.message
+        event.value.accept()
     if phase==5:
         url=f"http://{root.netloc}"
         r=ctx.request.post(url+"/api/v1/projects",data={"name":"Desktop import"})

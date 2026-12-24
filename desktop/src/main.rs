@@ -2,6 +2,7 @@
 mod runtime;
 mod menu;
 mod files;
+mod tools;
 use tauri::{Manager, WebviewWindowBuilder,WebviewUrl,Url,webview::NewWindowResponse};
 fn in_workspace(url:&Url,origin:&Url)->bool{
  url.origin()==origin.origin() && url.username().is_empty() && url.password().is_none()
