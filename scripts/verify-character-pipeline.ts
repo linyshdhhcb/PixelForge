@@ -1,0 +1,58 @@
+import path from "node:path";
+import {mkdirSync} from "node:fs";
+import {openBench} from "../tests/benchmarks/bench/live";
+import {JobRunner} from "@/server/jobs/runner";
+import {readRun} from "@/server/generation/planning/asset-harness";
+
+
+const cases={
+ farm:["一亩仙田","黑色发髻、金簪、青白长袍、蓝腰带、金扣、黑靴的修仙小药师，装备腰挂药囊。"],
+ mech:["钢铁余烬","橙白重装机甲，深蓝关节、青色目镜、左臂固定深灰转管炮，右拳白色。"],
+ knight:["深渊魔剑","金色封闭面甲、银色翼盔、蓝色披风的魔剑士，右手银剑，左手金色法球。"],
+};
+const name=Bun.argv[2] as keyof typeof cases;
+if(!Object.hasOwn(cases,name))throw Error("Choose farm, mech or knight");
+const [title,description]=cases[name];
+const dir=path.resolve("artifacts/pipeline",name+"-"+Date.now());
+mkdirSync(dir,{recursive:true});
+const settings=await (await fetch("http://127.0.0.1:3000/api/v1/settings")).json() as import("@/contracts/runtime-settings").RuntimeSettingsView;
+const agent=settings.agent;
+if(agent.mode!=="local"||agent.command.name!=="Codex"||agent.command.args.length!==1)throw Error("Expected local Codex ACP");
+process.env.PIXELFORGE_BENCH_CODEX_ACP=agent.command.args[0]!;
+
+
+process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH=Bun.which("codex")!;
+const ctx=await openBench(dir,9,true);
+try{
+ const prompt=description+"同一名原创 NPC，64x64 透明像素画。四个正方向 S E N W 各一个待机循环，4帧呼吸。精简几何像素块，保持装备与脸型，双脚固定。";
+ const launch=await ctx.post<{project:{id:string};creationId:string}>("/api/v1/projects/launch",{
+   name:title+" · 角色验收",pixelEnginePreference:"pixelbolt",autoGenerate:true,
+   brief:{locale:"zh-CN",prompt,characterPreset:"idle-four",productionMode:"agent"},
+ },crypto.randomUUID());
+ const project=launch.project.id,base="/api/v1/projects/"+project;
+ const runner=new JobRunner(ctx.studio,{workerId:"qa-"+name,heartbeatMs:5000});
+ const drain=async(job:string)=>{
+   while(["queued","running"].includes(ctx.studio.queue.getForProject(project,job).state))
+     if(!await runner.runOnce())await Bun.sleep(600);
+   console.log(job,ctx.studio.queue.getForProject(project,job).state);
+ };
+ console.log(dir,project);
+ await drain(launch.creationId);
+ const jobId=ctx.studio.db.get<{id:string}>("SELECT id FROM jobs WHERE json_extract(request_json,'$.type')='asset-plan/1' AND project_id=:p",{p:project})?.id;
+ if(!jobId)throw Error("Missing generation job");
+ await Bun.write(path.join(dir,"ids.json"),JSON.stringify({project,jobId}));
+ await drain(jobId);
+ const run=readRun(ctx.studio,project,jobId);
+ await Bun.write(path.join(dir,"result.json"),JSON.stringify(run,null,2));
+ for(const slot of run.slots){
+   console.log(slot.id,slot.executionState,slot.error);
+   if(!slot.artifact){process.exitCode=1;continue}
+   const file=await ctx.app.inject({url:base+"/media/"+slot.artifact.fileId+"/download?format=png"});
+   if(file.statusCode!==200)throw Error("Download failed");
+   await Bun.write(path.join(dir,slot.id.split(":").pop()+".png"),file.rawPayload);
+ }
+}finally{await ctx.close()}
+
+
+
+
