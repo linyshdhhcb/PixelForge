@@ -49,10 +49,10 @@ try{
    if(!slot.artifact){process.exitCode=1;continue}
    const file=await ctx.app.inject({url:base+"/media/"+slot.artifact.fileId+"/download?format=png"});
    if(file.statusCode!==200)throw Error("Download failed");
-   await Bun.write(path.join(dir,slot.id.split(":").pop()+".png"),file.rawPayload);
+   const stem=path.join(dir,slot.id.split(":").pop()!);
+   await Bun.write(stem+".png",file.rawPayload);
+   const meta=await ctx.app.inject({url:base+"/media/"+slot.artifact.metadataFileId+"/download?format=json"});
+   if(meta.statusCode!==200)throw Error("Metadata download failed");
+   await Bun.write(stem+".json",meta.rawPayload);
  }
 }finally{await ctx.close()}
-
-
-
-

@@ -1,3 +1,4 @@
+import {observe} from "../../../observability";
 import sharp from "sharp";
 import {reviewViews,verifyViews} from "./multiview";
 import { z } from "zod";
@@ -19,6 +20,7 @@ const instructions = [
   "The registration point is [32,56]. One foot must touch y=56 ±1 on EVERY pose, feet at rest end at y=56. All moved layers must stay inside the canvas. Don't draw terrain, text or shadow on the ground. Deliver a transparent-background production sprite with clear silhouette, cluster shading, negative space, facial expression and individual objects readable at 1x.",
 ].join("\n");
 const painting = [
+  "Plan the pose as readable joined masses at 1x. Follow project lighting, default upper left. Each large garment, hair mass, helmet and torso needs a broad midtone, connected shadow planes and a narrow lit edge. Shape robe folds around the waist and hem, reserve tiny glints for metal and eyes. Keep a clear face and separated limbs. Do not use scattered noise, rectangular placeholder bodies or outlines as the only shading. Preserve the named hues in the brief using the closest palette entries. Carry the same material ramps around the turn.",
   "Use referenceParts measurements from the painted layers. Match dominant garment tones and trim, helmet height, torso proportions, weapon type, blade length, grip and handedness. Rotate weapons with the character. Account for foreshortening and legitimate hidden parts. Keep original material tones for each visible garment and weapon.",
   "For ranged weapons, identify the grip, barrel and muzzle before painting. In E the muzzle must be to the RIGHT of the grip, in W to the LEFT. Draw the round barrel opening on the forward end only. A far arm can be behind the torso but its muzzle projects forward. Do not reverse the weapon to keep it visible. For held swords preserve the hand and a clear continuous blade, crossguard and tip. Keep cloak and faceplate material consistent.",
   "Render each requested facing separately within the same response. Layers are in back-to-front order. Paint every part visible in this direction exactly once, full layer silhouette and details. Use role garment for every recolorable fabric piece (separate from the hands), head for the main head, foot for footwear, mark and gear for distinctive emblems and equipment. Use multiple tone steps and small precise highlights. Only use a part's listed palette indices. Keep identifying marks, gear, face/head and garment at least 10% visible. No horizontal image flips. S looks at viewer: anatomical right = screen left; N the reverse. E looks right and exposes anatomical right, W the left. For each direction choose truthful occlusions. Front fasteners should not float on a back view. Keep the full standing body height and head-layer ink height within two pixels of the declared values.",
@@ -234,6 +236,8 @@ export const identityEngine: AssetEngine = {
     }
     const reference=prior && spec.character?.role==="view" ? referenceParts(prior.saved,spec) : undefined;
     const image = drawCharacter(r, spec, undefined, reference);
+    const registration=image.metadata!.registration as {parts:ReturnType<typeof referenceParts>};
+    observe("slot.art_inspected",{affected:registration.parts.filter(part=>part.art.flags.length).length});
     if (!prior) check(digest(image.png) === r.visual!.image, "Visual proof does not match anchor");
     return image;
   },
