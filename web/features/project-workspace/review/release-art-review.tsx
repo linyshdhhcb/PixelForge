@@ -24,7 +24,7 @@ export function ReleaseArtReview({ revisionId, animated }: { revisionId: string;
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState("");
   const url = base + "/release/reviews/" + revisionId;
-  const { data, error } = useRemote<{ review: ArtReviewInput | null }>(open ? url : null, version);
+  const { data, error } = useRemote<{ review: ArtReviewInput | null }>(url, version);
   const criteria = animated ? artCriteria : artCriteria.slice(0, 3);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -45,7 +45,9 @@ export function ReleaseArtReview({ revisionId, animated }: { revisionId: string;
   }
 
   return <details ref={panel} className="pw-divider pw-release-art" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>{t("发行美术验收", "Release art review")}</summary>
+    <summary><span>{t("发行美术验收", "Release art review")}</span> · {data?.review?
+      data.review.decision==="approved"?t("已通过","Passed"):t("待返工","Needs rework"):
+      data?t("尚未评分","Not rated"):error?t("读取失败","Unavailable"):t("读取中","Loading")}</summary>
     {!open ? null : error ? <p role="alert">{t("无法读取当前修订的验收记录。", "Could not read the review for this revision.")}</p>
     : !data ? <p role="status">{t("正在读取验收记录…", "Loading art review…")}</p>
     : <form className="pw-release-body" onSubmit={event => void submit(event)}>

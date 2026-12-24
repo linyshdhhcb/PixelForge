@@ -357,6 +357,9 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
           quality={{ report: qa, failed: Boolean(qaError) }} t={copy[locale]} ui={studioCopy[locale]}
           active={item.status === "running"} runUrl={runUrl} refresh={() => setVersion(value => value + 1)}
           onRepair={run => replace({ runId: run.jobId, batchId: null, assetId: null, slotId: null })} />
+        {localTools && output && item.status === "passed" && (!selected || selected.id === output.revisionId) &&
+          <ReleaseArtReview key={output.revisionId} revisionId={output.revisionId}
+            animated={item.slot.spec.form === "clip" || preview?.kind === "animation"} />}
         {output && item.status === "passed" && !item.hasCandidate && <NextAction section="delivery" query={deliver}>
           {t("进入交付", "Go to delivery")}
         </NextAction>}
@@ -405,9 +408,6 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
             <button type="button" className="primary" disabled={busy} onClick={confirm}>{t("确认生成候选", "Confirm candidate generation")}</button>
           </div>}
         </section>}
-        {localTools && output && item.status === "passed" && (!selected || selected.id === output.revisionId) &&
-          <ReleaseArtReview key={output.revisionId} revisionId={output.revisionId}
-            animated={item.slot.spec.form === "clip" || preview?.kind === "animation"} />}
         {localTools && localEdit && frameCount === 1 && asset && output && <details className="pw-divider">
           <summary>{t("外部编辑与导入", "External edit and import")}</summary>
           <p><a href={media(projectId, output.fileId) + "/download?format=png"} download>{t("下载源 PNG", "Download source PNG")}</a></p>

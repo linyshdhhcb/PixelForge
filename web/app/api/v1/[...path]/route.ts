@@ -85,6 +85,13 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       const value = result.headers.get(name);
       if (value) copied.set(name, value);
     }
+    // The Web client verifies the bytes before offering a local download.
+    if (result.status === 200 && path.length === 5 && path[0] === "projects" &&
+        path[2] === "exports" && path[4] === "download" && headers.get("accept") === "application/octet-stream") {
+      copied.delete("content-disposition");
+      copied.set("content-type", "application/octet-stream");
+      copied.set("cache-control", "private, no-store");
+    }
     return new Response(result.body, { status: result.status, headers: copied });
   } catch {
     return Response.json({ code: "api_unavailable" }, { status: 503 });

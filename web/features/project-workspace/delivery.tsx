@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { GodotDelivery } from "./godot-delivery";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SlotOutput } from "../../../src/contracts/asset-plan";
 import { AssetCheckbox } from "./scope/asset-plan-panel";
 import { studioCopy } from "../../shared/copy/studio-copy";
@@ -18,6 +18,32 @@ type ExportView = {
   id: string; profile?: string; sceneSet?: string; state: string; createdAt: string; fileName: string | null; bytes: number | null; zipSha256: string | null;
   revisionIds: string[]; jobId: string | null; error: unknown; downloadAvailable?: boolean;
 };
+function VerifiedArchive({archive,url}:{archive:ExportView;url:string}) {
+  const {t}=useProjectWorkspace();
+  const [state,setState]=useState<"idle"|"checking"|"failed">("idle");
+  async function save(){
+    setState("checking");
+    try{
+      const response=await fetch(url,{headers:{Accept:"application/octet-stream"},cache:"no-store"});
+      if(response.status!==200)throw Error("download");
+      const bytes=await response.arrayBuffer();
+      if(!bytes.byteLength||bytes.byteLength!==archive.bytes)throw Error("size");
+      const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+      if(Array.from(hash,n=>n.toString(16).padStart(2,"0")).join("")!==archive.zipSha256)throw Error("checksum");
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
+      a.download=archive.fileName||"PixelForge.zip";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      setState("idle");
+    }catch{setState("failed")}
+  }
+  return <><button className="primary" disabled={state==="checking"} onClick={save}>
+    <Icon name="download"/>{state==="checking"?t("校验中…","Verifying…"):t("下载 ZIP","Download ZIP")}</button>
+    {state==="failed"&&<p role="alert">{t("未能获取完整文件，请重试下载。","Incomplete download. Please retry.")}</p>}</>;
+}
 type DeliveryPreview = {
   revisionIds: string[]; digest: string | null;
   problems: { code: string; revisionId: string; requiredBy: string | null }[];
@@ -33,6 +59,13 @@ export function Delivery() {
   const archive = query.get("exportId");
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [selectAll, setSelectAll] = useState(false);
+  const [focusPackage,setFocusPackage]=useState("");
+  useEffect(()=>{
+    if(focusPackage&&focusPackage===archive){
+      document.getElementById("package-status")?.scrollIntoView({block:"center"});
+      setFocusPackage("");
+    }
+  },[focusPackage,archive]);
   const [preflight, setPreflight] = useState<DeliveryPreview>();
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,15 +117,15 @@ export function Delivery() {
     try { await action(); } catch (error) { setProblem(errorCode(error)); } finally { setBusy(false); }
   }
 
-  function download(index: number) {
-    if (!preflight?.digest) return;
-    void run(async () => {
+  async function build(preflight:DeliveryPreview,index:number) {
+      if(!preflight.digest||preflight.problems.length)return;
       const { export: next } = await post<{ export: ExportView }>(base + "/exports/confirm", {
         revisionIds: preflight.revisionIds, digest: preflight.digest, partition: index,
       });
       replace({ exportId: next.id });
       setVersion(value => value + 1);
-    });
+      setPreflight(undefined);
+      setFocusPackage(next.id);
   }
 
   return <>
@@ -178,7 +211,12 @@ export function Delivery() {
           void run(async () => setPreflight(await post<DeliveryPreview>(base + "/exports/preview", { revisionIds })));
         }}>
           <div className="pw-export-selection" aria-live="polite"><Icon name="package" /><strong>{revisionIds.length}</strong><span>{t("个修订已选", "revisions selected")}</span><small>portable-v1 ZIP</small></div>
-          <button className={preflight ? "outline" : "primary"} type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
+          <button type="button" className="primary" disabled={busy||!revisionIds.length} onClick={()=>void run(async()=>{
+            const plan=await post<DeliveryPreview>(base+"/exports/preview",{revisionIds});
+            if(plan.digest&&!plan.problems.length&&plan.partitions.length===1)await build(plan,0);
+            else setPreflight(plan);
+          })}><Icon name="package"/>{t("预检并打包 ZIP","Check and build ZIP")}</button>
+          <button className="outline" type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
           {preflight && (preflight.digest ? <a className="pw-inline-link" href="#package-manifest">{t("查看清单并生成 ZIP", "Check manifest and build ZIP")}<Icon name="arrow" /></a>
             : <a className="pw-inline-link" href="#package-manifest">{t("查看预检问题", "View preflight issues")}<Icon name="arrow" /></a>)}
           {archive && <a className="pw-inline-link" href="#package-status">{t("查看资源包状态", "View package status")}<Icon name="arrow" /></a>}
@@ -195,7 +233,7 @@ export function Delivery() {
           {selectedAnimation && <NextAction section="review" query={previewQuery} primary={false}>
             <Icon name="play" />{t("打开播放预览", "Open animation preview")}
           </NextAction>}
-          <ImageDownloads media={media(projectId, selected.artifact.fileId)} name={"pixelforge-" + selected.artifact.revisionId}
+          <ImageDownloads filename={selected.slot.spec.name+"-"+selected.artifact.revisionId.slice(-8)} media={media(projectId, selected.artifact.fileId)} name={"pixelforge-" + selected.artifact.revisionId}
             t={studioCopy[locale]} atlas={Boolean(selected.artifact.preview)} animatedGif={(selectedAnimation?.frames.length ?? 0) > 1} segmented />
           {selected.artifact.metadataFileId && <a className="outline" href={media(projectId, selected.artifact.metadataFileId) + "/download?format=json"} download>
             {selected.artifact.preview?.kind === "animation" ? t("下载动画数据（JSON）", "Download animation data (JSON)") : t("下载素材数据", "Download asset data")}</a>}
@@ -214,14 +252,14 @@ export function Delivery() {
       {preflight?.partitions.map((part, index) => <section className="pw-divider" key={part.revisionIds[0]}>
         <div className="pw-row"><div className="pw-fill"><strong>{part.revisionIds.length} {t("个修订", "revisions")} · {part.files.length} {t("个文件", "files")}</strong>
           <p>{t("自动依赖", "Dependencies")} {part.dependencies.length} · {t("未压缩", "Uncompressed")} {fmt(part.contentBytes)}</p></div>
-          <button type="button" className="primary" disabled={busy} onClick={() => download(index)}>
+          <button type="button" className="primary" disabled={busy} onClick={() => void run(()=>build(preflight,index))}>
             <Icon name="download" />{t("生成 ZIP", "Build ZIP")}{preflight.partitions.length > 1 ? " " + (index + 1) : ""}</button>
         </div>
         <div className="pw-split pw-delivery-files">
           <table><thead><tr><th scope="col">{t("名称", "Name")}</th><th scope="col">{t("大小", "Size")}</th></tr></thead><tbody>
             {part.files.slice(0, 12).map(file => <tr key={file.path}><td><Icon name="folder" /><code>{file.path}</code></td><td>{fmt(file.bytes)}</td></tr>)}
           </tbody></table>
-          <details open={part.manifest.entries.length < 10 ? true : undefined}><summary><Icon name="clipboard" />manifest.json</summary>
+          <details><summary><Icon name="clipboard" />manifest.json</summary>
             <pre className="pw-code">{JSON.stringify(part.manifest, null, 2)}</pre></details>
         </div>
         {part.files.length > 12 && <details><summary>{t("其余文件", "More files")} · {part.files.length - 12}</summary>
@@ -236,7 +274,7 @@ export function Delivery() {
         {unavailable && <p role="status">{t("资源包文件在存储中不可用，可以继续下载单素材。", "The package file is unavailable. Individual downloads are still available.")}</p>}
         {result.state === "ready" && !unavailable && <div className="pw-form">
           <p>{result.bytes !== null ? fmt(result.bytes) : ""} · SHA-256 <code>{result.zipSha256}</code></p>
-          <a className="primary" href={base + "/exports/" + result.id + "/download"} download><Icon name="download" />{t("下载 ZIP", "Download ZIP")}</a>
+          <VerifiedArchive key={result.id} archive={result} url={base + "/exports/" + result.id + "/download"}/>
         </div>}
         {result.state === "failed" && <><Notice code={errorCode(result.error) || "export_failed"} />
           {result.jobId && <button type="button" className="outline" disabled={busy} onClick={() => void run(async () => {
@@ -253,7 +291,7 @@ export function Delivery() {
         if (item.sceneSet) next.set("sceneSet", item.sceneSet);
         else next.delete("sceneSet");
         return <li className="pw-row" key={item.id}><Link className="pw-fill" href={"?" + next}>{date(item.createdAt)} · {item.profile && item.profile+" · "}{item.sceneSet && item.sceneSet.slice(4,12)+" · "}{item.revisionIds.length} {t("个修订", "revisions")}</Link>
-          <State value={item.state} /></li>;
+          <State value={result?.id===item.id?result.state:item.state} /></li>;
       })}</ul>
     </Panel> : null}
     {(pending.length > 0 || generating.length > 0 || blocked.length > 0) && <Panel title={t("尚未交付", "Not ready for delivery")} icon="clock">
