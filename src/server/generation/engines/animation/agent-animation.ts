@@ -124,7 +124,7 @@ function render(drawing: MotionDrawing, spec: AssetSpec, motion?: MotionStudy, v
     });
   }
   const pixels = native.map(pixel => enlarge(pixel, spec.size, base));
-  checkEffectFinish(spec,pixels);
+  const envelope=checkEffectFinish(spec,pixels,durations);
   if (validateLoop && playback === "loop") checkLoop(pixels, spec.size);
   const first = pixels[0]!;
   if (pixels.every(frame => Buffer.from(frame).equals(first))) throw drawingIssue("animation_frames_must_move");
@@ -155,6 +155,7 @@ function render(drawing: MotionDrawing, spec: AssetSpec, motion?: MotionStudy, v
   if (effect && effectStage && effectStage !== "sequence") {
     const packed = packEffect(spec, [{ stage: effectStage, pivot, playback,
       frames: frames.map(frame => ({ ...frame, ...inspectStageFrame(frame.pixels, spec.size) })), evidence: metadata }]);
+    if(envelope)packed.metadata={...packed.metadata,envelope};
     if(performance) packed.metadata = {...packed.metadata,performance};
     return packed;
   }

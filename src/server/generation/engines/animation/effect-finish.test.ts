@@ -16,3 +16,12 @@ test("explicit dissolution in a standalone one-shot includes the end, never forc
  expect(timeline("fade away","particle-effect")).toBeUndefined();
  expect(()=>checkEffectFinish({...spec,effectTimeline:undefined},frames(8,70,100))).not.toThrow();
 });
+test("explicit build-up and transparent endpoint use rendered area and frame timing",()=>{
+ const spec={description:"蓄势，末帧透明",effectTimeline:{version:"one-shot/1",end:"dissolve"}} as AssetSpec;
+ const frame=(n:number)=>new Uint8Array(160).fill(255,0,n*4);
+ const frames=[5,40,10,0].map(frame);
+ expect(checkEffectFinish(spec,frames,[50,80,40,30])).toMatchObject({peakMs:50,durationMs:200,transparentEnd:true});
+ expect(()=>checkEffectFinish(spec,frames,[50])).toThrow();
+ expect(()=>checkEffectFinish(spec,[40,20,10,0].map(frame))).toThrow();
+ expect(()=>checkEffectFinish(spec,[5,40,10,1].map(frame))).toThrow();
+});

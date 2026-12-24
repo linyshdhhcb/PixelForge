@@ -108,7 +108,7 @@ export function singleEffectTimeline(asset:AssetRequest):AssetSpec["effectTimeli
  if(asset.profile!=="effect"||!kind||effectProfiles[kind].loops||effectProfiles[kind].stages.length!==1)return;
  const text=asset.description;
  const hold=/定格|保持末帧|保留(?:残|尾|印|痕)|不(?:要|需|必)?(?:消失|消散|淡出|散去)|(?:do not|never|no) (?:fade|dissolve)|hold (?:the )?(?:last|final)|persistent (?:mark|residue)/i;
- const dissolve=/消[失隐散退]|散去|渐隐|淡出|归零|湮灭|熄灭|透明(?:结尾|收尾|末帧)|dissipat|vanish|disappear|fade[sd]? (?:out|away|to)|dissolve|end transparent/i;
+ const dissolve=/消[失隐散退]|散去|渐隐|淡出|归零|湮灭|熄灭|末帧(?:完全)?透明|透明(?:结尾|收尾|末帧)|dissipat|vanish|disappear|fade[sd]? (?:out|away|to)|dissolve|end transparent/i;
  return {version:"one-shot/1",end:hold.test(text)?"hold":dissolve.test(text)?"dissolve":"free"};
 }
 function variantForm(asset: AssetRequest, variant: AssetSpec["variant"]): AssetSpec["form"] {

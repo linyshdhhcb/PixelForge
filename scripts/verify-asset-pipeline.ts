@@ -7,6 +7,7 @@ import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 
 const suites:Record<string,object[]>={
+ effect:[{key:"blast",name:"魔剑奥术爆破",profile:"effect",production:"hit-effect",size:64,effect:{element:"arcane",shape:"burst"},description:"紫金色魔剑命中特效，蓄势小星点，爆发为尖锐星芒和环形冲击波，碎片逐渐消散，末帧完全透明。一次播放。"}],
  terrain:["草地","泥土"].map((name,i)=>({key:i?"dirt":"grass",name,profile:"tile",production:"terrain-texture",size:32,description:name+"，俯视满铺无缝像素纹理，边缘纯底色，内部簇状细节，"+(i?"棕褐土和碎石":"绿色草叶和小花")})),
  style:["青铜药锄","青铜镰刀"].map((name,i)=>({key:i?"sickle":"hoe",name,profile:"prop",production:"equipment",size:32,description:name+"，仙田工具，木柄，深色描边，西北光，透明像素图"})),
 };
@@ -32,9 +33,10 @@ try{
    prompt:"为游戏制作同一美术风格的像素素材",locale:"zh-CN",productionMode:"agent",
    intent:{summary:suite,assets},budget:{maxModelRuns:24,maxVariants:24,maxOutputBytes:16777216}});
  await Bun.write(dir+"/plan.json",JSON.stringify(plan,null,2));
- for(const s of plan.slots){console.log(s.id,s.engine?.id,s.blockedBy);assert(s.engine&&!s.blockedBy.length)}
+ const selected=plan.slots.filter(s=>s.requirement==="required");
+ for(const s of selected){console.log(s.id,s.engine?.id,s.blockedBy);assert(s.engine&&!s.blockedBy.length)}
  const {jobId}=await ctx.post<{jobId:string}>(base+"/generation/asset-runs",{planId,digest:plan.digest,
-   slotIds:plan.slots.map(s=>s.id),modelRuns:plan.slots.reduce((n,s)=>n+s.engine!.modelRuns,0)},crypto.randomUUID());
+   slotIds:selected.map(s=>s.id),modelRuns:selected.reduce((n,s)=>n+s.engine!.modelRuns,0)},crypto.randomUUID());
  console.log(jobId);
  const runner=new JobRunner(ctx.studio,{workerId:"qa-"+suite,heartbeatMs:5000});
  while(["queued","running"].includes(ctx.studio.queue.getForProject(project,jobId).state))
@@ -61,6 +63,12 @@ try{
    assert.equal(style.digest,plan.styleDigest);
    assert.equal(style.revisionId,plan.styleRevisionId);
    console.log(style.paletteCoverage,style.lightFrom,style.warnings);
+   if(suite==="effect"){
+     const {envelope}=JSON.parse(meta.toString());
+     assert(envelope.transparentEnd&&envelope.peakFrame>0&&envelope.peakMs<envelope.durationMs);
+     assert.equal(a.preview?.playback,"once");
+     console.log(envelope);
+   }
    if(suite==="style"){
      assert.equal(style.paletteCoverage,1);
      assert.deepEqual(style.colors,plan.slots[0]!.spec.palette.colors);

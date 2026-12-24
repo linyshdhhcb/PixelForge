@@ -131,7 +131,7 @@ export async function renderArticulated(
     : undefined;
   if (edit && !native) for (const [i, name] of doc.layers.entries()) layers.set(name, raster(doc, spec, i));
   const pixels = native ? native.frames.map((f) => f.pixels) : raster(doc, spec);
-  checkEffectFinish(spec,pixels);
+  const envelope=checkEffectFinish(spec,pixels,holds);
   const playback = clipPlayback(spec);
   const report = performanceReport(
     spec,
@@ -169,7 +169,7 @@ export async function renderArticulated(
       },
     };
   }
-  graphic.metadata = { ...graphic.metadata, performance: report };
+  graphic.metadata = { ...graphic.metadata, ...(envelope&&{envelope}), performance: report };
   return { graphic, native };
 }
 export async function prepareArticulated(
