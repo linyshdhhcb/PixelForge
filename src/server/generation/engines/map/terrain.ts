@@ -1,3 +1,5 @@
+import { checkSharedEdges } from "./shared-edges";
+import { DomainFailure } from "../../../errors";
 import {z} from "zod";
 import sharp from "sharp";
 import {engineCatalog,type AssetEngine} from "../engine-sdk";
@@ -24,6 +26,13 @@ export async function terrain(input:Terrain,images:Uint8Array[]){
   for(let i=0;i<rotation;i++)grid=rotate(grid);
   const patches=await Promise.all(textures.map(({x,y},i)=>sharp(images[i]!,{limitInputPixels:16777216})
     .extract({left:x,top:y,width:size,height:size}).toColourspace("srgb").ensureAlpha().raw().toBuffer()));
+  for (const index of new Set(grid.flat())) {
+    if (!patches[index]!.some((value,i)=>i%4===3 && value>0)) {
+      throw new DomainFailure("validation_failed","Terrain texture is empty.",{
+        reason:"empty_terrain_texture",index,
+      });
+    }
+  }
   const cols=grid[0]!.length-1,rows=grid.length-1,width=cols*size,height=rows*size;
   const data=Buffer.alloc(width*height*4);
   const masks:number[][]=[];
@@ -58,10 +67,11 @@ export async function terrain(input:Terrain,images:Uint8Array[]){
       patches[material]!.copy(data,((j*size+y)*width+i*size+x)*4,p,p+4);
     }
   }
+  const seams=checkSharedEdges(data,width,height,size);
   const graphic=await inspectRaster(await sharp(data,{raw:{width,height,channels:4}}).png().toBuffer());
-  return {...graphic,metadata:{cols,rows,size,masks,order:["NW","NE","SE","SW"]}};
+  return {...graphic,metadata:{cols,rows,size,masks,seams,order:["NW","NE","SE","SW"]}};
 }
-const engine:AssetEngine={id:"terrain",version:"corners/1",capabilities:()=>[],supports:()=>false,inspect,
+const engine:AssetEngine={id:"terrain",version:"corners/2",capabilities:()=>[],supports:()=>false,inspect,
   estimate:()=>({modelRuns:0,outputBytes:18000000}),
   async prepare(){throw Error("Expected agent terrain parameters")},
   async generate(value,_,ctx){
