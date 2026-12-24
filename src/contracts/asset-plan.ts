@@ -89,7 +89,7 @@ const Budget = z.strictObject({
 export const PixelEnginePreference = z.enum(["auto", "pixelbolt", "aseprite"]);
 export type PixelEnginePreference = z.infer<typeof PixelEnginePreference>;
 export const PlanBrief = z.strictObject({
-  characterPreset: z.literal("idle-four").optional(),
+  characterPreset: z.enum(["idle-four","combat-four"]).optional(),
   prompt: z.string().trim().min(1), locale: z.enum(PROP_LOCALES),
   budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
   palette: Subset.optional(),

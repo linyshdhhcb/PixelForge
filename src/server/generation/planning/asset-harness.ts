@@ -1,3 +1,4 @@
+import {characterVariants} from "@/contracts/character-presets";
 import { activeShader } from "../engines/plugins/shader";
 import { pinShader } from "../engines/plugins/adapter";
 import { pinMotion } from "../engines/motion/engine";
@@ -98,8 +99,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
     intentInput={summary:brief.prompt.slice(0,240),assets:[{
       key:"hero",name:brief.locale==="zh-CN"?"主角":"Hero",description:brief.prompt,
       profile:"character",production:"npc",size:64,
-      variants:["S","E","N","W"].map(direction=>({key:direction.toLowerCase()+"-idle",
-        label:direction+" idle",direction,action:"idle",playback:"loop"})),
+      variants:characterVariants(brief.characterPreset),
     }]};
   }
   if (production === "image") imageIdentity(frozen.execution);

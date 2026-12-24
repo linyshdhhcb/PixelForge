@@ -22,12 +22,13 @@ process.env.PIXELFORGE_BENCH_CODEX_ACP=agent.command.args[0]!;
 
 
 process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH=Bun.which("codex")!;
-const ctx=await openBench(dir,9,true);
+const preset=Bun.argv[3]??"idle-four";
+const ctx=await openBench(dir,preset==="combat-four"?16:9,true);
 try{
- const prompt=description+"同一名原创 NPC，64x64 透明像素画。四个正方向 S E N W 各一个待机循环，4帧呼吸。精简几何像素块，保持装备与脸型，双脚固定。";
+ const prompt=description+"同一名原创 NPC，64x64 透明像素画。按规格生成所选方向和动作，待机时自然呼吸。精简几何像素块，保持装备与脸型，双脚固定。";
  const launch=await ctx.post<{project:{id:string};creationId:string}>("/api/v1/projects/launch",{
    name:title+" · 角色验收",pixelEnginePreference:"pixelbolt",autoGenerate:true,
-   brief:{locale:"zh-CN",prompt,characterPreset:"idle-four",productionMode:"agent"},
+   brief:{locale:"zh-CN",prompt,characterPreset:preset,productionMode:"agent"},
  },crypto.randomUUID());
  const project=launch.project.id,base="/api/v1/projects/"+project;
  const runner=new JobRunner(ctx.studio,{workerId:"qa-"+name,heartbeatMs:5000});

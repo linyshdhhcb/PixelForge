@@ -153,8 +153,22 @@ function standingLayers(r:Recipe,spec:AssetSpec,reference?:ReturnType<typeof ref
 export function standingPixels(r:Recipe,spec:AssetSpec,reference:ReturnType<typeof referenceParts>){
   const {layers}=standingLayers(r,spec,reference);
   const pixels=Buffer.alloc(64*64*4);
-  for(const layer of layers)for(const i of layer.active)
+  const owners=new Int16Array(4096).fill(-1);
+  for(const [index,layer] of layers.entries())for(const i of layer.active){
     pixels.set(layer.image.subarray(i*4,i*4+4),i*4);
+    owners[i]=index;
+  }
+  for(const [index,layer] of layers.entries()){
+    if(layer.f.role!=="gear" || layer.active.length<16)continue;
+    const visible=layer.active.filter(i=>owners[i]===index);
+    const span=(points:number[])=>{
+      if(!points.length)return 0;
+      const b=bounds(points);
+      return Math.max(b.x1-b.x0,b.y1-b.y0)+1;
+    };
+    check(visible.length>=layer.active.length*.22 && span(visible)>=span(layer.active)*.55,
+      layer.f.part+" is hidden in "+r.direction+". Move it clear of the body or paint it in front. Keep blade and tip visible.");
+  }
   return pixels;
 }
 export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void, reference?: ReturnType<typeof referenceParts>) {

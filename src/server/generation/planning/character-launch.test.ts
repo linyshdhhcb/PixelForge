@@ -25,6 +25,12 @@ test("four-direction launch pins the reviewed engine, queues one batch and respe
   const {plan}=lookupAssetPlan(studio.db,project.id,request.planId);
   expect(plan.slots.map(slot=>slot.spec.character?.role)).toEqual(["identity","view","view","view"]);
   expect(plan.slots[0]!.spec.character?.turns).toEqual(["E","N","W"]);
+  const combat=await submit({...payload,brief:{...payload.brief,characterPreset:"combat-four"}});
+  expect(combat.statusCode).toBe(201);
+  const queued=studio.queue.get(combat.json().creationId)!;
+  const budget=JSON.parse(queued.request_json).brief.budget;
+  expect(budget.maxModelRuns).toBe(14);
+  expect(budget.maxVariants).toBe(12);
  }finally{
   if(old===undefined)delete process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH;
   else process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH=old;

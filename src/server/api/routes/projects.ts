@@ -1,3 +1,4 @@
+import {characterBudget} from "@/contracts/character-presets";
 import type { FastifyInstance } from "fastify";
 import { removeProject } from "../../catalog/project-removal";
 import { renameProject, setProjectPixelEngine, setStyleLocks } from "../../catalog/projects";
@@ -53,7 +54,7 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     }
     const digest = key ? canonicalDigest({ name, ...(inventory ? { inventory } : { brief }), ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
     const schedule = (id: string) => autoGenerate && !inventory && key
-      ? enqueueCreation(studio, id, PlanBrief.parse(brief.characterPreset ? {...brief,budget:{maxModelRuns:6,maxOutputBytes:4*1024*1024}} : brief), key, req.headers["x-pixelforge-public-proxy"] === "1") : undefined;
+      ? enqueueCreation(studio, id, PlanBrief.parse(brief.characterPreset ? {...brief,budget:characterBudget(brief.characterPreset)} : brief), key, req.headers["x-pixelforge-public-proxy"] === "1") : undefined;
     const { project, created, creationId } = studio.db.transaction(() => {
       const existing = key && studio.db.get<{ project_id: string; request_digest: string }>(
         "SELECT project_id,request_digest FROM project_release_submissions WHERE id=:key", { key });

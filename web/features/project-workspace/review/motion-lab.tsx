@@ -53,9 +53,9 @@ function CharacterProfile({card}:{card:CharacterCard}){
 
 function Player({clips}:{clips:ApprovedMotion[]}){
   const {t,projectId}=useProjectWorkspace();
-  const [action,setAction]=useState(clips[0]!.clip.action);
+  const [action,setAction]=useState(clips.find(c=>c.clip.action==="idle")?.clip.action??clips[0]!.clip.action);
   const list=clips.filter(c=>c.clip.action===action);
-  const [direction,setDirection]=useState(clips[0]!.clip.direction);
+  const [direction,setDirection]=useState(list.find(c=>c.clip.direction==="S")?.clip.direction??list[0]!.clip.direction);
   const [offset,setOffset]=useState<Record<string,number>>({});
   const [paused,setPaused]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [failed,setFailed]=useState("");
@@ -79,7 +79,7 @@ function Player({clips}:{clips:ApprovedMotion[]}){
     const {clip,fileId}=current;
     const img=new Image();
     let frame=0,alive=true;
-    const start=performance.now();
+    let start=0;
     function draw(now:number){
       if(!alive)return;
       const f=sampleMotion(clip,paused?0:now-start);
@@ -89,13 +89,15 @@ function Player({clips}:{clips:ApprovedMotion[]}){
       ctx.fillStyle="#477679";ctx.fillRect(0,104,240,1);
       ctx.drawImage(img,f.x,f.y,f.w,f.h,Math.round(120-f.ax*scale),Math.round(104-(f.ay+y)*scale),f.w*scale,f.h*scale);
       ctx.fillStyle="#aef453";ctx.fillRect(118,103,4,3);
-      if(!paused)frame=requestAnimationFrame(draw);
+      if(!paused && clip.playback==="once" && now-start>=clip.duration){
+        if(clips.some(c=>c.clip.action==="idle"&&c.clip.direction===direction))setAction("idle");
+      }else if(!paused)frame=requestAnimationFrame(draw);
     }
-    img.onload=()=>{if(alive){setFailed("");draw(performance.now())}};
+    img.onload=()=>{if(alive){setFailed("");start=performance.now();draw(start)}};
     img.onerror=()=>{if(alive)setFailed(fileId)};
     img.src=media(projectId,fileId);
     return ()=>{alive=false;cancelAnimationFrame(frame);img.onload=img.onerror=null};
-  },[current,paused,y,projectId]);
+  },[current,paused,y,projectId,clips,direction]);
   function press(id:string,key?:string){
     const held=pressed.current;
     if(key)held.set(id,key);else held.delete(id);
@@ -105,7 +107,9 @@ function Player({clips}:{clips:ApprovedMotion[]}){
   const keys:Record<string,string>={ArrowUp:"w",ArrowDown:"s",ArrowLeft:"a",ArrowRight:"d",KeyW:"w",KeyS:"s",KeyA:"a",KeyD:"d"};
   return <>
     <label className="pw-field">{t("动作","Action")}<select value={action} onChange={e=>{
-      setAction(e.target.value);setDirection(clips.find(c=>c.clip.action===e.target.value)!.clip.direction);
+      const next=clips.filter(c=>c.clip.action===e.target.value);
+      setAction(e.target.value);
+      if(!next.some(c=>c.clip.direction===direction))setDirection(next[0]!.clip.direction);
     }}>{[...new Set(clips.map(c=>c.clip.action))].map(a=><option key={a}>{a}</option>)}</select></label>
     <canvas width={240} height={128} tabIndex={0} aria-label={t("聚焦后按方向键或 WASD 转向","Focus and use arrows or WASD")}
       style={{background:"#0c1728",width:"100%",maxWidth:480,imageRendering:"pixelated"}} ref={screen}

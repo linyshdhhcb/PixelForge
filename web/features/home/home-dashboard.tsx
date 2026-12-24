@@ -1,4 +1,5 @@
 "use client";
+import {characterBudget,type CharacterPreset} from "../../../src/contracts/character-presets";
 import {ToolShelf,detectMode,modes,type Mode} from "./asset-tools";
 import { online } from "../../shared/demo";
 
@@ -87,7 +88,7 @@ export function HomeDashboard() {
   const [tool,openTool]=useState<Mode>();
   const [regular,setRegular]=useState<string>();
   const [reviewReady,setReviewReady]=useState(false);
-  const [joint,setJoint]=useState(false);
+  const [joint,setJoint]=useState<CharacterPreset|"">("");
   const [planFirst,setPlanFirst]=useState(false);
   const allowTools=localTools&&!draft&&!requestedProject;
   const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
@@ -96,8 +97,8 @@ export function HomeDashboard() {
   const showPixelEngine = localTools && !briefTarget && production !== "image";
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
   const offerJoint=allowTools&&!mode&&showPixelEngine&&!planFirst;
-  const useJoint=offerJoint&&joint&&reviewReady;
-  const submitLabel = useJoint?(locale==="zh-CN"?"生成四向待机":"Generate four idle views"):mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
+  const useJoint=offerJoint&&!!joint&&reviewReady;
+  const submitLabel = useJoint?(locale==="zh-CN"?"生成角色动画":"Generate character animations"):mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
@@ -232,7 +233,7 @@ export function HomeDashboard() {
     setSubmitting(true);
     setBriefError("");
     setCounts(undefined);
-    const brief = { ...(useJoint?{characterPreset:"idle-four" as const}:{}),prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
+    const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}),prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
     try {
       let project = briefTarget;
       let autoProduction: boolean | undefined;
@@ -364,10 +365,16 @@ export function HomeDashboard() {
                 </div>
               </form>
               {offerJoint&&<label className="pf-launch-mode">
-                <input type="checkbox" checked={useJoint} disabled={blocked||!reviewReady} onChange={event=>setJoint(event.target.checked)}/>
-                {locale==="zh-CN"?"四向待机":"Four idle views"}
-                <small>{reviewReady?(locale==="zh-CN"?"单个角色 · PixelBolt 64×64 · 含两次视觉复核，预计 6 次模型调用":"One 64×64 PixelBolt character · 6 model calls including 2 visual checks"):
-                  (locale==="zh-CN"?"请先配置本地 Codex 视觉复核":"Configure local Codex visual review first")}</small>
+                {locale==="zh-CN"?"角色动画":"Character animation"}
+                <select value={joint} disabled={blocked||!reviewReady} onChange={e=>setJoint(e.target.value as CharacterPreset|"")}>
+                  <option value="">{locale==="zh-CN"?"按描述规划":"From brief"}</option>
+                  <option value="idle-four">{locale==="zh-CN"?"四向待机":"Four idle views"}</option>
+                  <option value="combat-four">{locale==="zh-CN"?"四向待机、步行、攻击":"Four views · idle, walk, attack"}</option>
+                </select>
+                <small>{!reviewReady?(locale==="zh-CN"?"请先配置本地 Codex 视觉复核":"Configure local Codex visual review first"):
+                  joint?(locale==="zh-CN"?"单角色 · 64×64 · 含复核，预计 "+characterBudget(joint).maxModelRuns+" 次调用":
+                  "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls including review"):
+                  (locale==="zh-CN"?"选定动作集后将使用 PixelBolt":"Action sets use PixelBolt")}</small>
               </label>}
               {allowTools&&!mode&&<label className="pf-launch-mode">
                 <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
