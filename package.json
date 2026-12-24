@@ -17,6 +17,7 @@
     "test:xiantian": "bun run --cwd web playwright test --config ../demos/yimu-xiantian/tests/playwright.config.cjs",
     "shader": "bun scripts/shader.ts",
     "preview:motion": "bun scripts/preview-motion.ts",
+    "audit:demos": "bun scripts/audit-demo-motion.ts",
     "test:motion": "bun run preview:motion && bun run --cwd web playwright test --config ../tools/motion-preview/playwright.config.cjs",
     "docs:write": "node tools/readme/render.mjs --write",
     "docs:check": "node tools/readme/render.mjs --check",
