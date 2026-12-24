@@ -8,6 +8,7 @@ First stable source release. Local generation and the hosted browser edition hav
 - Added project style diagnostics, reproducible terrain transitions, effect timing checks and protected title regions for nine-slice panels.
 - Included three playable demos and a browser edition with local storage and user-configured Chat models for PixelBolt.
 - Fixed preview playback resetting on pause or baseline adjustments. Reject out-of-bounds vector paths and require fresh consent after editing a drawing request.
+- Fixed an intermittent local restart failure when the service manager closed a connection during shutdown.
 - Recheck approvals before returning layer archives and exclude local QA sessions from the source release.
 
 

@@ -39,17 +39,23 @@ function controlKey(create = false) {
   return key;
 }
 
-async function control(endpoint = "/status", method = "GET") {
+async function control(endpoint = "/status", method = "GET", confirmingStop = false) {
   const key = controlKey();
   if (!key) return undefined;
   let response;
   try {
     response = await fetch(controlUrl + endpoint, {
-      method, headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(3_000),
+      method, headers: { authorization: `Bearer ${key}`, ...(confirmingStop && { connection: "close" }) }, signal: AbortSignal.timeout(3_000),
     });
   } catch (error) {
     if (error.cause?.code === "ECONNREFUSED") return undefined;
-    throw new Error("本地服务管理进程没有响应。");
+    // The last keep-alive connection may close between polls on Windows.
+    // Confirm on a new GET. Never replay a stop request or infer success from a reset.
+    if (confirmingStop && (["ECONNRESET", "UND_ERR_SOCKET", "EPIPE"].includes(error.cause?.code) || error.name === "TimeoutError")) {
+      await sleep(150);
+      return control();
+    }
+    throw new Error("本地服务管理进程没有响应。", { cause: error });
   }
   if (!response.ok) throw new Error(`本地服务管理端口 ${new URL(controlUrl).port} 不可用。`);
   return await response.json();
@@ -114,7 +120,7 @@ async function stop(forceStop) {
   const deadline = Date.now() + (forceStop ? 12_000 : 30_000);
   while (Date.now() < deadline) {
     await sleep(300);
-    if (!(await control())) {
+    if (!(await control("/status", "GET", true))) {
       console.log("Web、API 和 Worker 已停止。");
       return;
     }
