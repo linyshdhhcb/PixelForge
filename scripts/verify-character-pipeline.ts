@@ -23,7 +23,7 @@ process.env.PIXELFORGE_BENCH_CODEX_ACP=agent.command.args[0]!;
 
 process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH=Bun.which("codex")!;
 const preset=Bun.argv[3]??"idle-four";
-const ctx=await openBench(dir,preset==="combat-four"?16:9,true);
+const ctx=await openBench(dir,preset==="combat-four"?16:preset==="idle-eight"?12:9,true);
 try{
  const prompt=description+"同一名原创 NPC，64x64 透明像素画。按规格生成所选方向和动作，待机时自然呼吸。精简几何像素块，保持装备与脸型，双脚固定。";
  const launch=await ctx.post<{project:{id:string};creationId:string}>("/api/v1/projects/launch",{

@@ -3,8 +3,8 @@ import { canonicalDigest } from "@/domain/canonical-json";
 
 type Variant = AssetSpec["variant"];
 type Row = { variant: Variant; requirement: PlanSlot["requirement"] };
-export const cardinal = ["S", "E", "N", "W"] as const;
-export const cardinalView = (v?: string) => cardinal.some((d) => d === v);
+export const characterDirections = ["S", "E", "N", "W", "NE", "SE", "SW", "NW"] as const;
+export const isCharacterView = (v?: string) => characterDirections.some((d) => d === v);
 export function wardrobeIssue(variant: Variant, rows: Row[], size: number | undefined) {
   if (variant.outfit !== "palette_swap") return;
   const originals = rows.filter(
@@ -17,14 +17,14 @@ export function wardrobeIssue(variant: Variant, rows: Row[], size: number | unde
   );
   if (
     size !== 64 ||
-    !cardinalView(variant.direction) ||
+    !isCharacterView(variant.direction) ||
     !variant.color ||
     originals.length !== 1 ||
     variant.frameDurationMs !== originals[0]?.variant.frameDurationMs ||
     !variant.playback ||
     originals[0]?.variant.playback !== variant.playback
   )
-    return "A clothing palette_swap needs size 64, a color, a cardinal facing and exactly one required matching base clip with the same playback and timing.";
+    return "A clothing palette_swap needs size 64, a color, a supported facing and exactly one required matching base clip with the same playback and timing.";
 }
 
 // Use existing deliverables as checkpoints. A sparse request never creates new turns or extra idle clips.
@@ -37,7 +37,7 @@ export function organizeCharacter(asset: AssetRequest, rows: Row[], size: number
     clips.length < 2 ||
     clips.some(
       ({ variant: v }) =>
-        !cardinalView(v.direction) ||
+        !isCharacterView(v.direction) ||
         !v.action ||
         !v.playback ||
         v.frameEdit ||
@@ -62,7 +62,7 @@ export function organizeCharacter(asset: AssetRequest, rows: Row[], size: number
       version: "identity/1",
       role,
       namespace,
-      ...(role==="identity" && {turns:cardinal.filter(d=>d!==v.direction && base.some(r=>r.variant.direction===d))}),
+      ...(role==="identity" && {turns:characterDirections.filter(d=>d!==v.direction && base.some(r=>r.variant.direction===d))}),
       ...(source && { parent: asset.key + ":" + source.variant.key }),
       ...(role === "wardrobe" && {
         dye: "garment/2" as const,
@@ -71,7 +71,7 @@ export function organizeCharacter(asset: AssetRequest, rows: Row[], size: number
     });
   }
   add(primary, "identity");
-  for (const d of cardinal) {
+  for (const d of characterDirections) {
     const perView = base.filter((r) => r.variant.direction === d);
     if (!perView.length) continue;
     const master = perView.find((r) => r.variant.action === "idle") ?? perView[0]!;
@@ -100,7 +100,7 @@ export function validCharacter(spec: AssetSpec) {
     spec.production === "npc" &&
     spec.form === "clip" &&
     spec.size === 64 &&
-    cardinalView(v.direction) &&
+    isCharacterView(v.direction) &&
     !!v.action &&
     !!v.playback &&
     !v.expression &&

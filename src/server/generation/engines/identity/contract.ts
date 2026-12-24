@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { Slug } from "@/contracts/common";
-import { cardinal } from "@/domain/production/character-identity";
+import { characterDirections } from "@/domain/production/character-identity";
 import { DomainFailure } from "../../../errors";
 
 export function requireIdentity(ok: unknown, message: string): asserts ok {
   if (!ok) throw new DomainFailure("validation_failed", message, { reason: "character_identity_mismatch" });
 }
 const Name = Slug.max(28);
-const View = z.enum(cardinal);
+const View = z.enum(characterDirections);
 const Atom = z.array(z.int().min(0).max(64)).min(4).max(26);
 const Layers = z
   .array(z.strictObject({ part: Name, ink: z.array(Atom).min(1).max(96) }))
@@ -22,7 +22,7 @@ export const Body = z.strictObject({
         role: z.enum(["head", "garment", "foot", "hand", "mark", "gear", "hair", "body", "trim"]),
         description: z.string().trim().min(1).max(72),
         side: z.enum(["left", "right", "center"]),
-        views: z.array(View).min(1).max(4),
+        views: z.array(View).min(1).max(8),
         colors: z.array(z.int().min(0).max(11)).min(1).max(12),
       }),
     )
@@ -49,7 +49,7 @@ export const Primary = ViewDraft.extend({
   headHeight: z.int().min(5).max(36),
 });
 export const Turn = z.strictObject({direction:View,layers:Layers});
-export const Joint = Primary.extend({turns:z.array(Turn).min(1).max(3)});
+export const Joint = Primary.extend({turns:z.array(Turn).min(1).max(7)});
 export const Capture = z.strictObject({
   code: z.string(),
   coherent: z.boolean(),

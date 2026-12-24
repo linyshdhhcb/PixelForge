@@ -1,5 +1,6 @@
 export const characterPresets={
  "idle-four":{directions:["S","E","N","W"],actions:["idle"]},
+ "idle-eight":{directions:["S", "E", "N", "W", "NE", "SE", "SW", "NW"],actions:["idle"]},
  "combat-four":{directions:["S","E","N","W"],actions:["idle","walk","attack"]},
 } as const;
 export type CharacterPreset=keyof typeof characterPresets;

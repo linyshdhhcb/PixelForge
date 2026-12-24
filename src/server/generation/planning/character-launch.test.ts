@@ -25,6 +25,11 @@ test("four-direction launch pins the reviewed engine, queues one batch and respe
   const {plan}=lookupAssetPlan(studio.db,project.id,request.planId);
   expect(plan.slots.map(slot=>slot.spec.character?.role)).toEqual(["identity","view","view","view"]);
   expect(plan.slots[0]!.spec.character?.turns).toEqual(["E","N","W"]);
+  const eight=await submit({...payload,brief:{...payload.brief,characterPreset:"idle-eight"}});
+  expect(eight.statusCode).toBe(201);
+  const eightBudget=JSON.parse(studio.queue.get(eight.json().creationId)!.request_json).brief.budget;
+  expect(eightBudget.maxVariants).toBe(8);
+  expect(eightBudget.maxModelRuns).toBe(10);
   const combat=await submit({...payload,brief:{...payload.brief,characterPreset:"combat-four"}});
   expect(combat.statusCode).toBe(201);
   const queued=studio.queue.get(combat.json().creationId)!;

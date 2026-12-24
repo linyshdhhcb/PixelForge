@@ -89,7 +89,7 @@ const Budget = z.strictObject({
 export const PixelEnginePreference = z.enum(["auto", "pixelbolt", "aseprite"]);
 export type PixelEnginePreference = z.infer<typeof PixelEnginePreference>;
 export const PlanBrief = z.strictObject({
-  characterPreset: z.enum(["idle-four","combat-four"]).optional(),
+  characterPreset: z.enum(["idle-four","combat-four","idle-eight"]).optional(),
   prompt: z.string().trim().min(1), locale: z.enum(PROP_LOCALES),
   budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
   palette: Subset.optional(),
@@ -124,7 +124,7 @@ export type StyleSnapshot={
 export interface CharacterLink {
   version: "identity/1";
   namespace: string;
-  turns?: ("S"|"N"|"E"|"W")[];
+  turns?: z.infer<typeof PlanDirection>[];
   role: "identity" | "view" | "action" | "wardrobe";
   parent?: string;
   costume?: string;

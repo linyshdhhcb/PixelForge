@@ -369,6 +369,7 @@ export function HomeDashboard() {
                 <select value={joint} disabled={blocked||!reviewReady} onChange={e=>setJoint(e.target.value as CharacterPreset|"")}>
                   <option value="">{locale==="zh-CN"?"按描述规划":"From brief"}</option>
                   <option value="idle-four">{locale==="zh-CN"?"四向待机":"Four idle views"}</option>
+                  <option value="idle-eight">{locale==="zh-CN"?"八向待机":"Eight idle views"}</option>
                   <option value="combat-four">{locale==="zh-CN"?"四向待机、步行、攻击":"Four views · idle, walk, attack"}</option>
                 </select>
                 <small>{!reviewReady?(locale==="zh-CN"?"请先配置本地 Codex 视觉复核":"Configure local Codex visual review first"):
