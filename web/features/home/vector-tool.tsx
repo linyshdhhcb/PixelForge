@@ -32,8 +32,8 @@ export function VectorTool({prompt:initial,t,busy,data,run,failed}:Controls){
   const validSize=inRange(width)&&inRange(height)&&(!panel||(Object.values(edges).every(n=>Number.isInteger(n)&&n>=0)&&
     edges.left+edges.right<width&&edges.top+edges.bottom<height&&Number.isInteger(titleHeight)&&titleHeight>=0&&titleHeight<=Math.min(256,edges.top)));
   const validPath=Boolean(fill||stroke)&&points.length>=(fill?3:2)&&weight>=1&&weight<=32&&Number.isInteger(weight);
-  const ready=validSize&&drawing.length>0&&drawing.length<=128&&(!points.length||validPath)&&
-    drawing.every(p=>p.points.every(([u,v])=>u<=width&&v<=height));
+  const inside=drawing.every(p=>p.points.every(([u,v])=>u<=width&&v<=height));
+  const ready=validSize&&inside&&drawing.length>0&&drawing.length<=128&&(!points.length||validPath);
   function point(u:number,v:number){
     if(points.length<128&&Number.isInteger(u)&&Number.isInteger(v)&&u>=0&&v>=0&&u<=width&&v<=height){
       draw([...points,[u,v]]);setX(u);setY(v);
@@ -46,7 +46,9 @@ export function VectorTool({prompt:initial,t,busy,data,run,failed}:Controls){
   }
   const signature=JSON.stringify({prompt,...size});
   const authorized=allow===signature;
-  return <fieldset className="pf-terrain" disabled={busy}>
+  return <fieldset className="pf-terrain" disabled={busy} onChangeCapture={event=>{
+    if(!(event.target instanceof HTMLInputElement && event.target.type==="checkbox"))authorize("");
+  }}>
     <legend>{t("矢量源与 PNG 预览","Vector source and PNG preview")}</legend>
     <div className="pf-grid-size">
       <label>{t("类型","Type")}<select value={panel?"panel":"icon"} onChange={e=>choose(e.target.value)}>
@@ -99,9 +101,10 @@ export function VectorTool({prompt:initial,t,busy,data,run,failed}:Controls){
       </div>
       <div className="pf-tool-options">
         <button type="button" disabled={!drawing.length} onClick={undo}>{t("撤销","Undo")}</button>
-        <button type="button" disabled={!validPath||paths.length>=127} onClick={()=>{save(drawing);draw([])}}>{t("新建路径","New path")}</button>
+        <button type="button" disabled={!ready||!points.length||paths.length>=127} onClick={()=>{save(drawing);draw([])}}>{t("新建路径","New path")}</button>
         <span>{drawing.length} / 128</span>
       </div>
+      {validSize&&!inside&&<p role="alert">{t("部分顶点超出画布，请恢复尺寸或撤销越界的路径。","Some points are outside the canvas. Restore the size or undo the affected paths.")}</p>}
       {points.length>0&&!validPath&&<p>{t("填色需至少三个点，线条需至少两个点。","Fills need three points. Lines need two.")}</p>}
       <button type="button" className="primary" disabled={!ready} onClick={()=>run({tool:"vector",drawing:{...size,paths:drawing}})}>
         {t("开始渲染 · 本地处理","Queue rendering · Local")}</button>

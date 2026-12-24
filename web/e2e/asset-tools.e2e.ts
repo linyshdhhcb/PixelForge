@@ -121,6 +121,10 @@ test("九宫格手绘路径可渲染并在批准后下载源文件",async({page,
   await box.getByRole("button",{name:"撤销"}).click();
   await expect(pad.locator("circle")).toHaveCount(3);
   await pad.click({position:{x:10,y:94}});
+  await box.getByLabel("宽",{exact:true}).fill("16");
+  await expect(box.getByRole("alert")).toContainText("超出画布");
+  await expect(box.getByRole("button",{name:"新建路径"})).toBeDisabled();
+  await box.getByLabel("宽",{exact:true}).fill("64");
   await pad.evaluate(el=>el.scrollIntoView({block:"center"}));
   await pad.screenshot({path:info.outputPath("vectortool.png"),scale:"css"});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -182,6 +186,9 @@ test("九宫格标题受上边距保护，内容区随尺寸更新",async({page}
   await box.getByRole("checkbox").check();
   await box.getByLabel("标题高度").fill("30");
   await expect(box.getByRole("alert")).toBeVisible();
+  await expect(box.getByRole("checkbox")).not.toBeChecked();
+  await expect(box.getByText("开始绘制矢量图")).toBeDisabled();
+  await box.getByLabel("标题高度").fill("18");
   await expect(box.getByRole("checkbox")).not.toBeChecked();
   await expect(box.getByText("开始绘制矢量图")).toBeDisabled();
 });

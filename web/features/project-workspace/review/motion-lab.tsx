@@ -60,6 +60,7 @@ function Player({clips}:{clips:ApprovedMotion[]}){
   const [paused,setPaused]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [failed,setFailed]=useState("");
   const current=list.find(c=>c.clip.direction===direction);
+  const updatePlayback=useRef<((pause:boolean,offset:number)=>void)|null>(null);
   const screen=useRef<HTMLCanvasElement>(null);
   const pressed=useRef(new Map<string,string>());
   const count=list.some(c=>c.clip.direction.length===2)?8:4;
@@ -75,29 +76,43 @@ function Player({clips}:{clips:ApprovedMotion[]}){
     const canvas=screen.current!;
     const ctx=canvas.getContext("2d")!;
     ctx.clearRect(0,0,240,128);
+    delete canvas.dataset.frame;
     if(!current)return;
     const {clip,fileId}=current;
     const img=new Image();
     let frame=0,alive=true;
-    let start=0;
+    let elapsed=0,last=0,stopped=true,baseline=0,loaded=false;
+    updatePlayback.current=(pause,offset)=>{
+      stopped=pause;
+      baseline=offset;
+      if(!loaded)return;
+      cancelAnimationFrame(frame);
+      // Keep the last displayed frame when pausing or moving the baseline.
+      last=performance.now();
+      draw(last);
+    };
     function draw(now:number){
       if(!alive)return;
-      const f=sampleMotion(clip,paused?0:now-start);
+      if(!stopped)elapsed+=Math.max(0,now-last);
+      last=now;
+      const f=sampleMotion(clip,elapsed);
+      canvas.dataset.frame=String(clip.frames.indexOf(f));
       const scale=Math.min(3,100/Math.max(f.w,f.h));
       ctx.clearRect(0,0,240,128);
       ctx.imageSmoothingEnabled=false;
       ctx.fillStyle="#477679";ctx.fillRect(0,104,240,1);
-      ctx.drawImage(img,f.x,f.y,f.w,f.h,Math.round(120-f.ax*scale),Math.round(104-(f.ay+y)*scale),f.w*scale,f.h*scale);
+      ctx.drawImage(img,f.x,f.y,f.w,f.h,Math.round(120-f.ax*scale),Math.round(104-(f.ay+baseline)*scale),f.w*scale,f.h*scale);
       ctx.fillStyle="#aef453";ctx.fillRect(118,103,4,3);
-      if(!paused && clip.playback==="once" && now-start>=clip.duration){
+      if(!stopped && clip.playback==="once" && elapsed>=clip.duration){
         if(clips.some(c=>c.clip.action==="idle"&&c.clip.direction===direction))setAction("idle");
-      }else if(!paused)frame=requestAnimationFrame(draw);
+      }else if(!stopped)frame=requestAnimationFrame(draw);
     }
-    img.onload=()=>{if(alive){setFailed("");start=performance.now();draw(start)}};
+    img.onload=()=>{if(alive){setFailed("");loaded=true;last=performance.now();draw(last)}};
     img.onerror=()=>{if(alive)setFailed(fileId)};
     img.src=media(projectId,fileId);
-    return ()=>{alive=false;cancelAnimationFrame(frame);img.onload=img.onerror=null};
-  },[current,paused,y,projectId,clips,direction]);
+    return ()=>{updatePlayback.current=null;alive=false;cancelAnimationFrame(frame);img.onload=img.onerror=null};
+  },[current,projectId,clips,direction]);
+  useEffect(()=>{updatePlayback.current?.(paused,y)},[current,projectId,clips,direction,paused,y]);
   function press(id:string,key?:string){
     const held=pressed.current;
     if(key)held.set(id,key);else held.delete(id);

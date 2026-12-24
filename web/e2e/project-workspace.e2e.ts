@@ -562,8 +562,16 @@ test("角色测试场只播放已有方向并在关闭时释放画布",async({pa
   const south=lab.getByRole("button",{name:"S",exact:true});
   if(isMobile)await south.tap();else await south.click();
   await expect.poll(()=>canvas.evaluate((c:HTMLCanvasElement)=>c.getContext("2d")!.getImageData(0,0,240,100).data.some(n=>n>0))).toBe(true);
+  await expect(lab.getByRole("link",{name:"分层 ZIP"})).toHaveAttribute("href",/rev_s\/layers$/);
+  await expect(canvas).toHaveAttribute("data-frame",/^[1-3]$/);
+  await lab.getByRole("button",{name:"暂停",exact:true}).click();
+  const pausedFrame=await canvas.getAttribute("data-frame");
+  expect(pausedFrame).not.toBeNull();
   await lab.getByRole("slider").press("ArrowRight");
   await expect(lab.getByRole("slider")).toHaveValue("1");
+  await expect(canvas).toHaveAttribute("data-frame",pausedFrame!);
+  await lab.getByRole("button",{name:"播放",exact:true}).click();
+  await expect(canvas).not.toHaveAttribute("data-frame",pausedFrame!);
   await lab.screenshot({path:info.outputPath("motion.png"),scale:"css"});
   await title.click();
   await expect(canvas).toHaveCount(0);
