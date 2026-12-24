@@ -1,0 +1,21 @@
+[package]
+name = "pixelforge-desktop"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "PixelForge"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+[profile.release]
+strip = true

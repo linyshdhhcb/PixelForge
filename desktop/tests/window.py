@@ -1,0 +1,28 @@
+"""Run against a test instance launched with a loopback-only WebView2 debug port."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import sys,time,urllib.request
+
+port=int(sys.argv[1])
+phase=int(sys.argv[2])
+target=Path(__file__).resolve().parents[2]/"artifacts"/"windows"
+target.mkdir(exist_ok=True,parents=True)
+origin=f"http://127.0.0.1:{port}"
+with sync_playwright() as pw:
+    for attempt in range(120):
+        try:
+            urllib.request.urlopen(origin+"/json/version",timeout=1).close()
+            break
+        except OSError:
+            time.sleep(.5)
+    browser=pw.chromium.connect_over_cdp(origin)
+    ctx=browser.contexts[0]
+    page=ctx.pages[0] if ctx.pages else ctx.wait_for_event("page")
+    page.set_default_timeout(60000)
+    if phase==1:
+        page.get_by_role("heading",name="PixelForge").wait_for()
+        assert page.title()=="PixelForge"
+    else:
+        page.locator(".pf-brief textarea").wait_for()
+    print("WebView2",phase,page.title(),page.viewport_size)
+    page.screenshot(path=target/f"phase-{phase}.png")

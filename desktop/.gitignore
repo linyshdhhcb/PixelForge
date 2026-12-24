@@ -1,0 +1,8 @@
+/target/
+/node_modules/
+/gen/
+/bundle/
+/ui-dist/
+/out/
+*.key
+*.key.pub
