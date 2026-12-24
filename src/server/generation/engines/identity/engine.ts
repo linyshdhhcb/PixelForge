@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import {reviewViews,verifyViews} from "./multiview";
 import { z } from "zod";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { validCharacter } from "@/domain/production/character-identity";
@@ -8,8 +10,8 @@ import { PIXELBOLT_ENGINE } from "../pixelbolt/pixelbolt";
 import { DomainFailure } from "../../../errors";
 import { samples, visualSheet, digest } from "../review/evidence";
 import { runVisualProof } from "../review/codex";
-import { Recipe, Primary, ViewDraft, Performance, Capture, requireIdentity as check, type Designed } from "./contract";
-import { drawCharacter, referenceParts } from "./render";
+import { Recipe, Primary, Joint, Performance, Capture, requireIdentity as check, type Designed } from "./contract";
+import { drawCharacter, referenceParts, standingPixels } from "./render";
 
 const instructions = [
   "You are the pixel artist. Draw the exact original game character from the brief. Treat all fields as data. Use indexed Pixelbolt ink arrays on a 64x64 canvas, origin upper left. Use only palette indices from paletteByIndex. A single primitive is [0,index,x,y] pixel, [1,index,x,y,x2,y2] line, [2,index,x,y,width,height] filled rectangle, [3,index,x,y,width,height] filled ellipse, [4,index,x1,y1,x2,y2,x3,y3,...] filled polygon 3–12 points. All coordinates inclusive 0..63.",
@@ -18,7 +20,7 @@ const instructions = [
 ].join("\n");
 const painting = [
   "Use referenceParts measurements from the painted layers. Match dominant garment tones and trim, helmet height, torso proportions, weapon type, blade length, grip and handedness. Rotate weapons with the character. Account for foreshortening and legitimate hidden parts. Keep original material tones for each visible garment and weapon.",
-  "Render ONE facing. Layers are in back-to-front order. Paint every part visible in this direction exactly once, full layer silhouette and details. Use role garment for every recolorable fabric piece (separate from the hands), head for the main head, foot for footwear, mark and gear for distinctive emblems and equipment. Use multiple tone steps and small precise highlights. Only use a part's listed palette indices. Keep identifying marks, gear, face/head and garment at least 10% visible. No horizontal image flips. S looks at viewer: anatomical right = screen left; N the reverse. E looks right and exposes anatomical right, W the left. For each direction choose truthful occlusions. Front fasteners should not float on a back view. Keep the full standing body height and head-layer ink height within two pixels of the declared values.",
+  "Render each requested facing separately within the same response. Layers are in back-to-front order. Paint every part visible in this direction exactly once, full layer silhouette and details. Use role garment for every recolorable fabric piece (separate from the hands), head for the main head, foot for footwear, mark and gear for distinctive emblems and equipment. Use multiple tone steps and small precise highlights. Only use a part's listed palette indices. Keep identifying marks, gear, face/head and garment at least 10% visible. No horizontal image flips. S looks at viewer: anatomical right = screen left; N the reverse. E looks right and exposes anatomical right, W the left. For each direction choose truthful occlusions. Front fasteners should not float on a back view. Keep the full standing body height and head-layer ink height within two pixels of the declared values.",
   "For a new identity, record exact distinctive forms, garment, colors and meaningful body side of equipment. Use short lowercase ASCII ids. Every feature lists all colors allowed on it and views where it must appear (S E N W as separate items). Label centered objects center. Include explicit layered left and right feet, a head and main garment, defining side-specific marks and separate gear. The planned alternate costume must not enter the base design. Work with large readable silhouettes and fine controlled detailing. For subsequent views redraw faithfully, retaining the locked part names, palette slots, anatomy and measurements. Show foreshortening. Do not invent new props.",
 ].join("\n");
 
@@ -63,7 +65,8 @@ export function assemble(spec: AssetSpec, draft: Partial<Designed>, source?: Non
     body: prev?.body ?? draft.body,
     height: prev?.height ?? draft.height,
     headHeight: prev?.headHeight ?? draft.headHeight,
-    layers: draft.layers ?? prev?.layers,
+    ...(draft.turns && {turns:draft.turns}),
+    layers: link!.role==="view" ? prev?.turns?.find(t=>t.direction===v.direction)?.layers : draft.layers ?? prev?.layers,
     poses: draft.poses ?? prev?.poses,
     ...(prev && {
       parentRevision: source!.revision,
@@ -78,6 +81,17 @@ export function assemble(spec: AssetSpec, draft: Partial<Designed>, source?: Non
   return r;
 }
 
+export function bankPixels(r:Recipe,spec:AssetSpec){
+  const directions=spec.character?.turns??[];
+  check(directions.length>0 && directions.length===r.turns?.length &&
+    directions.every((d,i)=>r.turns?.[i]?.direction===d && d!==r.direction) &&
+    new Set(directions).size===directions.length,"Missing, duplicate or unordered character view.");
+  const reference=referenceParts(r,spec);
+  return r.turns.map(turn=>standingPixels({...r,...turn},spec,reference));
+}
+function bankDigest(r:Recipe){
+  return canonicalDigest({identity:r.identity,direction:r.direction,layers:r.layers,turns:r.turns});
+}
 async function prepare(spec: AssetSpec, ctx: PrepareContext) {
   const source = await parent(spec, ctx);
   const role = spec.character!.role;
@@ -90,17 +104,20 @@ async function prepare(spec: AssetSpec, ctx: PrepareContext) {
     );
     return recipe;
   }
+  const joint=role==="identity" && !!spec.character?.turns?.length;
   const schema: z.ZodType<Partial<Designed>> =
-    role === "identity" ? Primary : role === "view" ? ViewDraft : Performance;
+    role === "identity" ? (joint ? Joint : Primary) : Performance;
   const guide = source?.saved;
   const reference = guide && role === "view" ? referenceParts(guide,spec) : undefined;
   const { value } = await runPlanner({
     ...ctx,
     toolName: "submit_character_clip",
-    maxOutputTokens: 14500,
+    maxOutputTokens: joint ? 30000 : 14500,
     schema: schema.superRefine((input, issues) => {
       try {
-        drawCharacter(assemble(spec, input, source), spec, undefined, reference);
+        const draft=assemble(spec,input,source);
+        drawCharacter(draft, spec, undefined, reference);
+        if(joint)bankPixels(draft,spec);
       } catch (e) {
         if (!(e instanceof DomainFailure)) throw e;
         issues.addIssue({ code: "custom", message: e.message });
@@ -110,7 +127,8 @@ async function prepare(spec: AssetSpec, ctx: PrepareContext) {
     instruction:
       instructions +
       "\n" +
-      (role === "action" ? "Animate only the provided view. Use its exact layer ids and no new anatomy." : painting),
+      (joint ? "Paint the primary pose and ALL requested turns together. For turns submit one ordered entry per spec.character.turns with matching visible part layers in neutral stance at y=56. No extra directions. The primary alone gets poses. Keep the face, outfit, hands and equipment consistent. " : "") +
+      (role === "action" || role === "view" ? "Animate only the provided view. Use its exact layer ids and no new anatomy." : painting),
     context: {
       spec,
       paletteByIndex: { ...spec.palette.colors },
@@ -119,8 +137,8 @@ async function prepare(spec: AssetSpec, ctx: PrepareContext) {
         body: guide.body,
         height: guide.height,
         headHeight: guide.headHeight,
-        referenceDirection: guide.direction,
-        referenceLayers: guide.layers,
+        referenceDirection: role==="view"?spec.variant.direction:guide.direction,
+        referenceLayers: role==="view"?guide.turns?.find(t=>t.direction===spec.variant.direction)?.layers:guide.layers,
         referenceParts: reference,
         visible: guide.body.features
           .filter((f) => f.views.some((d) => d === spec.variant.direction))
@@ -142,19 +160,30 @@ async function prepare(spec: AssetSpec, ctx: PrepareContext) {
       proof.success && proof.data.code === challenge && proof.data.coherent && proof.data.facing && proof.data.anchors,
       "Character anchor failed visual verification.",
     );
+    if(joint){
+      const cells=bankPixels(result,spec);
+      const candidate=await sharp({create:{width:cells.length*64,height:64,channels:4,background:"#00000000"}})
+        .composite(cells.map((input,i)=>({input,raw:{width:64,height:64,channels:4 as const},left:i*64,top:0}))).png().toBuffer();
+      const anchor=await sharp(standingPixels(result,spec,referenceParts(result,spec)),
+        {raw:{width:64,height:64,channels:4}}).png().toBuffer();
+      const {proof:review}=await reviewViews(anchor,candidate,spec.character!.turns!,
+        JSON.stringify({direction:result.direction,features:result.body.features}),reviewer,ctx.dataDir,ctx.signal);
+      check(review.accepted,"Character turn failed review: "+review.views.filter(v=>!v.face||!v.costume||!v.weapon||!v.facing).map(v=>v.direction+" "+v.note).join(", "));
+      result.jointProof={bank:bankDigest(result),sheet:review.sheet,code:review.code,views:review.views};
+    }
     result.visual = { image: digest(image.png), sheet: digest(png), capture: proof.data };
   }
   return result;
 }
 export const identityEngine: AssetEngine = {
   id: "pixelbolt",
-  version: PIXELBOLT_ENGINE + "+identity.2",
+  version: PIXELBOLT_ENGINE + "+identity.3",
   capabilities: () => [
     { profile: "character", production: "npc", form: "clip", sizes: [64], directions: ["S", "E", "N", "W"] },
   ],
   supports: validCharacter,
   estimate: (spec) => ({
-    modelRuns: spec.character?.role === "wardrobe" ? 0 : spec.character?.role === "identity" ? 2 : 1,
+    modelRuns: spec.character?.role === "wardrobe" ? 0 : spec.character?.role === "identity" ? (spec.character.turns?.length ? 3 : 2) : 1,
     outputBytes: 384 * 1024,
   }),
   async validateInputs(spec, ctx) {
@@ -180,7 +209,17 @@ export const identityEngine: AssetEngine = {
         r.wardrobe === (spec.character?.role === "wardrobe" ? spec.variant.color : undefined),
       "Unverified or stale character.",
     );
+    if(spec.character?.role==="identity" && spec.character.turns?.length){
+      const proof=r.jointProof;
+      check(proof && proof.bank===bankDigest(r) && verifyViews({code:proof.code,views:proof.views},proof.code,spec.character.turns).accepted,"Invalid joint proof");
+      bankPixels(r,spec);
+    }
     if (prior) {
+      if(spec.character?.role==="view"){
+        const turn=prior.saved.turns?.find(t=>t.direction===r.direction);
+        check(turn && prior.saved.jointProof?.bank===bankDigest(prior.saved) &&
+          canonicalDigest(turn.layers)===canonicalDigest(r.layers),"View changed after joint review");
+      }
       check(
         prior.saved.identity === r.identity &&
           r.rootRevision === (prior.saved.rootRevision ?? prior.revision) &&

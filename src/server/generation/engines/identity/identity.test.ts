@@ -46,7 +46,7 @@ test("a sparse wardrobe is a single child of the original action in a 13-slot gr
   const branch = slots.find((s) => s.id === "one:light")!;
   expect(branch.dependencies).toEqual(["one:e-walk"]);
   expect(branch.engine?.modelRuns).toBe(0);
-  expect(slots.reduce((n, s) => n + s.engine!.modelRuns, 0)).toBe(13);
+  expect(slots.reduce((n, s) => n + s.engine!.modelRuns, 0)).toBe(14);
   for (const s of slots) {
     expect(lockedEngine(s.engine!, s.spec)?.id).toBe("pixelbolt");
     expect(routeEngine(s.spec, "aseprite", true)).toBeNull();
@@ -139,4 +139,20 @@ test("facing compares actual garment and gear pixels, not just declared palette 
   expect(graphic.metadata!.registration).toMatchObject({
     facing:expect.arrayContaining([expect.objectContaining({part:"gear",flags:["equipment_length","area"]})]),
   });
+});
+test("joint bank enumerates only required directions and reuses approved layer geometry",async()=>{
+ const {bankPixels}=await import("./engine");
+ const spec=plan.slots[0]!.spec;
+ expect(spec.character?.turns).toEqual(["E","N","W"]);
+ const f=fixture();
+ const turns=spec.character!.turns!.map(direction=>{
+   const layers=structuredClone(f.layers);
+   if(direction==="N")layers.find(l=>l.part==="mark")!.ink[0]![2]=34;
+   return {direction,layers};
+ });
+ const r=assemble(spec,{...f,turns});
+ expect(bankPixels(r,spec)).toHaveLength(3);
+ expect(()=>bankPixels({...r,turns:turns.slice(1)},spec)).toThrow();
+ const east=plan.slots.find(s=>s.id==="one:e-idle")!.spec;
+ expect(assemble(east,{poses:f.poses},{saved:r,revision:"rev"}).layers).toEqual(turns[0]!.layers);
 });

@@ -62,6 +62,7 @@ export function organizeCharacter(asset: AssetRequest, rows: Row[], size: number
       version: "identity/1",
       role,
       namespace,
+      ...(role==="identity" && {turns:cardinal.filter(d=>d!==v.direction && base.some(r=>r.variant.direction===d))}),
       ...(source && { parent: asset.key + ":" + source.variant.key }),
       ...(role === "wardrobe" && {
         dye: "garment/2" as const,

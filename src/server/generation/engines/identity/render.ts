@@ -101,9 +101,9 @@ export function referenceParts(r:Recipe,spec:AssetSpec) {
   return paintLayers(r,spec,r.body.features.filter(f=>f.views.includes(r.direction)))
     .map(l=>measurePart(l.f,l.image));
 }
-export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void, reference?: ReturnType<typeof referenceParts>) {
-  const { features } = r.body,
-    { direction, poses } = r;
+function standingLayers(r:Recipe,spec:AssetSpec,reference?:ReturnType<typeof referenceParts>){
+  const {features}=r.body, direction=r.direction;
+
   const visible = features.filter((f) => f.views.includes(direction));
   const names = visible.map((f) => f.part);
   check(
@@ -147,6 +147,19 @@ export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: U
       ", head " +
       headHeight,
   );
+  return {layers,parts,facing,height,headHeight,names};
+}
+
+export function standingPixels(r:Recipe,spec:AssetSpec,reference:ReturnType<typeof referenceParts>){
+  const {layers}=standingLayers(r,spec,reference);
+  const pixels=Buffer.alloc(64*64*4);
+  for(const layer of layers)for(const i of layer.active)
+    pixels.set(layer.image.subarray(i*4,i*4+4),i*4);
+  return pixels;
+}
+export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void, reference?: ReturnType<typeof referenceParts>) {
+  const {layers,parts,facing,height,headHeight,names}=standingLayers(r,spec,reference);
+  const {direction,poses}=r;
   const playback = spec.variant.playback!;
   const trace: { ground: number; visible: Record<string, number>; markers: Record<string, number> }[] = [];
   let targetVisible = 0;

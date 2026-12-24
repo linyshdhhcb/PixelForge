@@ -48,6 +48,8 @@ export const Primary = ViewDraft.extend({
   height: z.int().min(20).max(56),
   headHeight: z.int().min(5).max(36),
 });
+export const Turn = z.strictObject({direction:View,layers:Layers});
+export const Joint = Primary.extend({turns:z.array(Turn).min(1).max(3)});
 export const Capture = z.strictObject({
   code: z.string(),
   coherent: z.boolean(),
@@ -56,6 +58,10 @@ export const Capture = z.strictObject({
 });
 const Hash = z.string().regex(/^[0-9a-f]{64}$/);
 export const Recipe = Primary.extend({
+  turns: Joint.shape.turns.optional(),
+  jointProof: z.strictObject({bank:Hash,sheet:Hash,code:z.string(),views:z.array(z.strictObject({
+    direction:View,face:z.boolean(),costume:z.boolean(),weapon:z.boolean(),facing:z.boolean(),note:z.string(),
+  }))}).optional(),
   type: z.literal("identity/1"),
   namespace: Hash,
   direction: View,
@@ -71,6 +77,6 @@ export const Recipe = Primary.extend({
   visual: z.strictObject({ image: Hash, sheet: Hash, capture: Capture }).optional(),
 });
 export type Recipe = z.infer<typeof Recipe>;
-export type Designed = z.infer<typeof Primary>;
+export type Designed = z.infer<typeof Primary> & {turns?:z.infer<typeof Turn>[]};
 export type Sheet = z.infer<typeof Body>;
 export type Feature = Sheet["features"][number];

@@ -123,6 +123,7 @@ export type StyleSnapshot={
 export interface CharacterLink {
   version: "identity/1";
   namespace: string;
+  turns?: ("S"|"N"|"E"|"W")[];
   role: "identity" | "view" | "action" | "wardrobe";
   parent?: string;
   costume?: string;
