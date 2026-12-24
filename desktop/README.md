@@ -1,0 +1,32 @@
+# PixelForge Desktop
+
+Windows x64 当前用户安装包。推荐 Windows 11，需要系统 tar.exe 和 Edge WebView2。安装程序在缺少 WebView2 时会尝试联网安装。使用云模型、下载工具和检查更新需联网。生成所需的模型账号、API Key、Aseprite 和 ACP 适配器由用户自行配置。
+
+## 使用
+
+- 桌面程序独立启动 Node、Bun API 和 Worker。关闭窗口会隐藏到托盘，彻底停止需在菜单选择「退出 PixelForge」。退出或更新前请等待生成任务结束。
+- 导出目录是系统下载文件夹下的 PixelForge。文件同名会自动编号。任务与日志、工具诊断、检查更新均在 PixelForge 菜单。
+- 用户数据位于 %LOCALAPPDATA%\com.linyshdhhcb.pixelforge 。选择「打开数据目录」查看 data 和 logs。请勿把项目放入安装目录的 runtime，升级或卸载时程序会清理该目录。
+- 「备份并退出」在服务停止后创建 snapshots 快照，内含私密配置和本机密钥，切勿公开。「恢复最近备份」会校验快照，旧数据保留在 rollback 目录。
+- 迁移时先完全停止原实例，把可信的原 data 完整复制到桌面数据目录的 import\data，确保其中有 studio.sqlite，再选择「导入本地数据」。有未写回的 WAL、版本过新或迁移历史不一致时拒绝导入。
+- 启动后后台检查 GitHub 最新稳定版。确认下载后校验 Tauri 签名与版本，再次确认才退出安装。Windows Authenticode 与此更新签名独立。
+
+## 构建
+
+在 Windows x64 安装 MSVC C++ Build Tools、Rust MSVC、Node 24、Bun 和 WebView2。从仓库根目录执行以下 PowerShell 命令。
+
+```powershell
+Push-Location desktop
+bun install --frozen-lockfile
+Pop-Location
+node desktop/prepare.mjs
+node desktop/pack.mjs
+Push-Location desktop
+cargo test --locked
+bun run tauri build --bundles nsis --ci
+Pop-Location
+```
+
+安装程序位于 desktop/target/release/bundle/nsis。发布者通过外部环境注入 TAURI_SIGNING_PRIVATE_KEY_PATH 和 TAURI_SIGNING_PRIVATE_KEY_PASSWORD，运行 node desktop/release.mjs 导出已验签的安装程序、签名、清单与 SHA256SUMS.txt。分叉项目需换用自己的更新地址、标识和公钥。私钥不得放入仓库。
+
+开发时先准备运行环境和压缩包，再在 desktop 运行 cargo run。网页或后端变更需要重新 prepare 和 pack。测试脚本从仓库根目录执行，WebView2 调试端口仅用于本机隔离验收。

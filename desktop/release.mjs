@@ -1,0 +1,23 @@
+// Sign the exact executable delivered by GitHub. Private key stays outside the project.
+import {copyFileSync,readFileSync,writeFileSync,mkdirSync,readdirSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {join} from "node:path";
+import {createHash} from "node:crypto";
+import {check} from "./runtime/update.mjs";
+import {fileURLToPath} from "node:url";
+process.chdir(fileURLToPath(new URL(".",import.meta.url)));
+const {version}=JSON.parse(readFileSync("tauri.conf.json","utf8"));
+const src="target/release/bundle/nsis",out="out/release";
+const candidates=readdirSync(src).filter(n=>n.endsWith("_"+version+"_x64-setup.exe"));
+if(candidates.length!==1)throw Error("Expected one x64 installer");
+mkdirSync(out,{recursive:true});
+const name="PixelForge_"+version+"_x64-setup.exe",file=join(out,name);
+copyFileSync(join(src,candidates[0]),file);
+execFileSync(process.execPath,["node_modules/@tauri-apps/cli/tauri.js","signer","sign","--app-version",version,file],{stdio:"ignore"});
+const signature=readFileSync(file+".sig","utf8").trim();
+check(readFileSync(file),signature,version);
+const url="https://github.com/linyshdhhcb/PixelForge/releases/download/v"+version+"/"+name;
+writeFileSync(join(out,"latest.json"),JSON.stringify({version,notes:"PixelForge Desktop for Windows x64",pub_date:new Date().toISOString(),platforms:{"windows-x86_64":{signature,url}}},null,2)+"\n");
+const sums=[name,name+".sig","latest.json"].map(f=>createHash("sha256").update(readFileSync(join(out,f))).digest("hex")+"  "+f+"\n").join("");
+writeFileSync(join(out,"SHA256SUMS.txt"),sums);
+console.log(sums);
