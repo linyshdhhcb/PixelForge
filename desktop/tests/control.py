@@ -18,7 +18,7 @@ def menu(label):
     for i in range(u.GetMenuItemCount(sub)):
         buf=c.create_unicode_buffer(150)
         u.GetMenuStringW(sub,i,buf,150,1024)
-        if label in buf.value:
+        if (label in buf.value if label!='退出' else buf.value.startswith(label)):
             assert u.PostMessageW(h,273,u.GetMenuItemID(sub,i),0)
             return
     raise ValueError(label)

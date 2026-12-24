@@ -33,7 +33,7 @@ pub fn message(text:&str,flags:u32)->bool{
 pub fn setup(app:&AppHandle)->tauri::Result<()>{
  let menu=Menu::new(app)?;
  let sub=Submenu::new(app,"PixelForge",true)?;
- for (id,title) in [("show","显示工作台"),("tasks","任务与日志"),("files","打开导出目录"),("tools","本机工具诊断"),("folder","打开数据目录"),("backup","备份并退出…"),("restore","恢复最近备份…"),("import","导入本地数据…"),("quit","退出 PixelForge")]{
+ for (id,title) in [("show","显示工作台"),("tasks","任务与日志"),("files","打开导出目录"),("tools","本机工具诊断"),("folder","打开数据目录"),("backup","备份并退出…"),("restore","恢复最近备份…"),("import","导入本地数据…"),("update","检查更新"),("quit","退出 PixelForge")]{
  sub.append(&MenuItem::with_id(app,id,title,true,None::<&str>)?)?;
  }
  menu.append(&sub)?;
@@ -50,6 +50,7 @@ pub fn setup(app:&AppHandle)->tauri::Result<()>{
  *app.state::<crate::runtime::Services>().operation.lock().unwrap()=op.into();app.exit(0)
  }
  },
+ "update"=>crate::runtime::update(app,true),
  "quit"=>app.exit(0),
  _=>()
  });

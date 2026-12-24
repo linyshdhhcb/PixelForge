@@ -1,0 +1,15 @@
+import {readFileSync} from "node:fs";
+import {newer,check,update} from "../runtime/update.mjs";
+import assert from "node:assert/strict";
+const [file="desktop/out/sample",version="0.3.0"]=process.argv.slice(2);
+const bytes=readFileSync(file),signature=readFileSync(file+".sig","utf8");
+assert(newer("1.10.0","1.9.9"));
+assert(!newer("0.2.0","0.2.0"));
+assert(!newer("0.1.0","0.2.0"));
+await assert.rejects(update("0.2.0",null,async()=>{throw Error("offline")}));
+check(bytes,signature,version);
+assert.throws(()=>check(bytes,"",version));
+assert.throws(()=>check(bytes,signature,"99.0.0"));
+bytes[0]^=1;
+assert.throws(()=>check(bytes,signature,version));
+console.log("signature, tamper, version and offline checks OK");

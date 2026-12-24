@@ -2,7 +2,7 @@ use std::{io::{BufRead,BufReader},os::windows::process::CommandExt,path::PathBuf
 use tauri::{AppHandle,Manager,Url};
 
 #[derive(Default)]
-pub struct Services{pub operation:Mutex<String>,child:Mutex<Option<Child>>}
+pub struct Services{pub operation:Mutex<String>,pub installer:Mutex<Option<PathBuf>>,child:Mutex<Option<Child>>}
 pub fn home(app:&AppHandle)->PathBuf{
  #[cfg(debug_assertions)]
  if let Some(p)=std::env::var_os("PF_TEST_DIR"){return PathBuf::from(p)}
@@ -15,11 +15,33 @@ fn root(_: &AppHandle)->Result<PathBuf,String>{
  let root=PathBuf::from(path.trim());
  std::fs::copy(dir.join("runtime/host.mjs"),root.join("host.mjs")).map_err(|_|"Host missing")?;
  std::fs::copy(dir.join("runtime/data.mjs"),root.join("data.mjs")).map_err(|_|"Data helper missing")?;
+ for f in ["update.mjs","windows.pub"]{std::fs::copy(dir.join("runtime").join(f),root.join(f)).map_err(|_|"Updater missing")?;}
  Ok(root)
 }
 #[cfg(not(debug_assertions))]
 fn root(app:&AppHandle)->Result<PathBuf,String>{
  Ok(app.path().resource_dir().map_err(|_|"Runtime missing")?.join("runtime"))
+}
+pub fn update(app:&AppHandle,manual:bool){
+ static BUSY:Mutex<()>=Mutex::new(());
+ let app=app.clone();
+ std::thread::spawn(move||{
+ let Ok(_guard)=BUSY.try_lock() else{if manual{crate::menu::message("正在检查或下载更新。",0);}return};
+ let run=|args:&[&str]|->Option<String>{
+ let dir=root(&app).ok()?;
+ let out=Command::new(dir.join("node.exe")).current_dir(dir).args(["update.mjs",env!("CARGO_PKG_VERSION")]).args(args).env_remove("NODE_OPTIONS").creation_flags(0x08000000).output().ok()?;
+ out.status.success().then(||String::from_utf8_lossy(&out.stdout).trim().to_owned())
+ };
+ let Some(version)=run(&[]) else{if manual{crate::menu::message("无法读取更新清单，请稍后重试。",0);}return};
+ if version=="current"{if manual{crate::menu::message("已是最新稳定版。",0);}return}
+ if crate::menu::message(&format!("发现 PixelForge {version}，立即下载并验证更新吗？"),260){
+ if let Some(path)=run(&[&version]){
+ if crate::menu::message("签名验证通过。请确认任务已完成，立即退出并安装吗？",260){
+ *app.state::<Services>().installer.lock().unwrap()=Some(path.into());app.exit(0)
+ }
+ }else{crate::menu::message("更新下载或签名验证失败，已取消安装。",0);}
+ }
+ });
 }
 impl Services{
  pub fn start(&self,app:&AppHandle)->Result<Url,String>{
@@ -48,6 +70,10 @@ impl Services{
  pub fn running(&self)->bool{self.child.lock().unwrap().as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(None)))}
  pub fn finish(&self,app:&AppHandle){
  self.stop();
+ if let Some(p)=self.installer.lock().unwrap().take(){
+ if Command::new(p).spawn().is_err(){crate::menu::message("无法启动更新程序，请手动下载。",0);}
+ return
+ }
  let op=self.operation.lock().unwrap();
  if op.is_empty(){return}
  let ok=root(app).is_ok_and(|dir|Command::new(dir.join("node.exe")).current_dir(dir).args(["--no-warnings","data.mjs"]).arg(home(app)).arg(&*op).env_remove("NODE_OPTIONS").creation_flags(0x08000000).status().is_ok_and(|s|s.success()));

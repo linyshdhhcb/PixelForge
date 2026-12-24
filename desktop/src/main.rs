@@ -55,6 +55,7 @@ fn main(){
    if services.start(&handle).and_then(|url|workspace(&handle,url).map_err(|_|"window".into())).is_ok(){
     let _=splash.destroy();
     if menu::setup(&handle).is_err(){handle.exit(1);return}
+    runtime::update(&handle,false);
     while services.running(){std::thread::sleep(std::time::Duration::from_secs(1));}
     handle.exit(1);
    }else{
