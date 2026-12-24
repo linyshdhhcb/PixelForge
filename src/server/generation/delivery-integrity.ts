@@ -1,3 +1,4 @@
+import { inspectFrames, readAtlas } from "@/lib/media/frame-quality";
 import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import { clipPlayback } from "@/domain/production/animation-playback";
 import { readAsepriteHeader } from "@/lib/media/aseprite";
@@ -82,4 +83,19 @@ export async function verifyDeliveryFiles(blobs: BlobStore, output: SlotOutput) 
     if (!file.sha || !await blobs.verify(file.sha)) return false;
   }
   return true;
+}
+
+/** Empty cells are valid for dissolving effects. Only actor clips require a visible subject. */
+export async function inspectActorFrames(slot: Pick<PlanSlot,"id"|"spec">, image: Pick<Graphic,"png"|"preview">) {
+  if(slot.spec.profile!=="character" || slot.spec.form!=="clip" || image.preview?.kind!=="animation") return;
+  let report;
+  try{
+    report=inspectFrames(await readAtlas(image.png), image.preview.frames).summary;
+  }catch{
+    throw new DomainFailure("validation_failed","Cannot inspect actor frames.",{slotId:slot.id,reason:"invalid_actor_atlas"});
+  }
+  if(report.empty.length)throw new DomainFailure("validation_failed","Actor frame has no visible pixels.",{
+    slotId:slot.id,reason:"empty_actor_frame",frameIndexes:report.empty,
+  });
+  return report;
 }

@@ -1,6 +1,6 @@
 import { reviewSummary } from "../engines/review/service";
 import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys } from "../production-cache";
-import { assertRenderedDelivery, deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
+import { inspectActorFrames, assertRenderedDelivery, deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
 import { runProductionSlots } from "./production-scheduler";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
@@ -254,6 +254,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     const workDir = path.join(ctx.workDir, canonicalDigest(slot.id));
     await mkdir(workDir, { recursive: true });
     let image: Awaited<ReturnType<typeof engine.generate>>;
+    let frameQuality: Awaited<ReturnType<typeof inspectActorFrames>>;
     let recipe = savedRecipe ?? checkpoint.recipe;
     const renderContext: RenderContext = {
       workDir, dataDir: ctx.config.paths.dataDir, stagingDir: ctx.config.paths.staging, signal, dependencies,
@@ -270,6 +271,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         measure("slot.render", async () => {
           const rendered = await engine.generate(recipe, slot.spec, renderContext);
           assertRenderedDelivery(slot, rendered);
+          frameQuality=await inspectActorFrames(slot,rendered);
           return rendered;
         }, "worker", { engine: loggedEngine }));
       image = await render();
@@ -358,7 +360,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         inputRevisions: dependencies.map(item => item.revisionId),
         provenance: { planId: input.planId, slotId: slot.id, slotDigest: slot.digest, model: input.planner.id,
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
-          dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata } },
+          dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata, ...(frameQuality && {frameQuality}) } },
         result: choice?.visualCheck ? { visualReview: reviewSummary(recipe) } : {},
       }, blob, metadata, auxiliary, sources);
       canFit(result);

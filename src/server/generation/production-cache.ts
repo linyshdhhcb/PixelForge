@@ -16,7 +16,7 @@ export function getCachedOutput(db: Db, projectId: string, digest: string): Slot
 }
 
 export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, linkedRevisions?: readonly string[]) {
-  return canonicalDigest({ slot: slot.digest, ...(slot.spec?.character && { character: slot.spec.character, reviewer: slot.engine?.configurationHash }), ...(slot.engine?.visualCheck && { reviewer: slot.engine.configurationHash }), ...(slot.engine?.stillArt && { stillArt: slot.engine.stillArt }), planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
+  return canonicalDigest({ slot: slot.digest, ...(slot.spec?.profile==="character" && slot.spec.form==="clip" && {framePolicy:"actor/1"}), ...(slot.spec?.character && { character: slot.spec.character, reviewer: slot.engine?.configurationHash }), ...(slot.engine?.visualCheck && { reviewer: slot.engine.configurationHash }), ...(slot.engine?.stillArt && { stillArt: slot.engine.stillArt }), planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
 }
 
 export function sharedRecipeKey(slot: PlanSlot, plan: Pick<PlanIR, "styleDigest" | "compilerVersion">, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, revisions?: readonly string[]) {
