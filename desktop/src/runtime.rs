@@ -43,6 +43,7 @@ impl Services{
   }
   Err("Local startup failed".into())
  }
+ pub fn running(&self)->bool{self.child.lock().unwrap().as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(None)))}
  pub fn stop(&self){
   if let Some(mut child)=self.child.lock().unwrap().take(){
     drop(child.stdin.take());

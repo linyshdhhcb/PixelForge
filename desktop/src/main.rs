@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod runtime;
+mod menu;
 use tauri::{Manager, WebviewWindowBuilder,WebviewUrl,Url,webview::NewWindowResponse};
 fn in_workspace(url:&Url,origin:&Url)->bool{
  url.origin()==origin.origin() && url.username().is_empty() && url.password().is_none()
@@ -27,13 +28,22 @@ fn workspace(app:&tauri::AppHandle,origin:Url)->tauri::Result<()>{
  Ok(())
 }
 fn main(){
- tauri::Builder::default().manage(runtime::Services::default()).setup(|app|{
+ let Some(event)=menu::instance() else{return};
+ tauri::Builder::default()
+ .on_window_event(|w,e|if w.label()=="main"{if let tauri::WindowEvent::CloseRequested{api,..}=e{api.prevent_close();let _=w.hide();}})
+ .manage(runtime::Services::default()).setup(move |app|{
+  let a=app.handle().clone();
+  std::thread::spawn(move||menu::listen(event,a));
+  
   let splash=WebviewWindowBuilder::new(app,"startup",WebviewUrl::default()).title("PixelForge").inner_size(520.,280.).resizable(false).build()?;
   let handle=app.handle().clone();
   std::thread::spawn(move||{
    let services=handle.state::<runtime::Services>();
    if services.start(&handle).and_then(|url|workspace(&handle,url).map_err(|_|"window".into())).is_ok(){
     let _=splash.destroy();
+    if menu::setup(&handle).is_err(){handle.exit(1);return}
+    while services.running(){std::thread::sleep(std::time::Duration::from_secs(1));}
+    handle.exit(1);
    }else{
     services.stop();
     let _=splash.eval("document.querySelector('p').textContent='工作台启动失败，请检查磁盘空间及本地日志后重试。'");
