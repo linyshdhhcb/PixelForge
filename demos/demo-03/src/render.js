@@ -7,7 +7,11 @@ function txt(s,x,y,n=17,col='#fff4dd'){
 // hero rolls or the spell effects that deliberately extend below an actor.
 const attack58South=[0,3,2,-5,-4,0]
 function sp(id,x,y,w,a=0,d='e',f=clock*10,flip=false){
- const [start,n,s]=frames[id+d]||frames[id+'e'],i=start+Math.floor(Math.max(0,f))%n
+ // The packed south idle is a running contact. Use the planted two-foot pose
+ // from the same armor set, preserving the sword and spell in their original hands.
+ const planted=id===1&&d==='s'
+ const [start,n,s]=frames[planted?'2s':id+d]||frames[id+'e'],i=planted?start+2:start+Math.floor(Math.max(0,f))%n
+ if(planted)y+=3*w/s
  if(id===58&&d==='s')y+=attack58South[i-start]*w/s
  g.save();g.translate(Math.round(x),Math.round(y));g.rotate(a);if(flip)g.scale(-1,1)
  g.drawImage(atlas,i%64*64,Math.floor(i/64)*64,s,s,-w/2,-w/2,w,w);g.restore()

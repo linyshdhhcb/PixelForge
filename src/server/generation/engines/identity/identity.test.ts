@@ -2,7 +2,7 @@ import { test, expect } from "bun:test";
 import { AssetIntent, PlanBrief, type AssetSpec } from "@/contracts/asset-plan";
 import { compilePlan } from "@/domain/production/compile-plan";
 import { routeEngine, lockedEngine } from "../registry";
-import { drawCharacter } from "./render";
+import { drawCharacter, referenceParts } from "./render";
 import { assemble } from "./engine";
 import { type Designed } from "./contract";
 import { digest } from "../review/evidence";
@@ -121,4 +121,22 @@ test("wardrobe changes only garment ink. Ground, visible markers and anatomy are
     bad.poses[0]!.offsets.push({ part, x, y });
     expect(() => drawCharacter(bad, spec)).toThrow();
   }
+});
+
+test("facing compares actual garment and gear pixels, not just declared palette slots",()=>{
+  const spec=plan.slots[0]!.spec;
+  const original=assemble(spec,fixture());
+  const reference=referenceParts(original,spec);
+  const east=structuredClone(original);
+  east.direction="E";
+  for(const part of ["garment","gear"]){
+    const changed=structuredClone(east);
+    changed.layers.find(l=>l.part===part)!.ink[0]![1]=0;
+    expect(()=>drawCharacter(changed,spec,undefined,reference)).toThrow(part+" lost all reference colors");
+  }
+  east.layers.find(l=>l.part==="gear")!.ink=[[2,2,35,40,2,2]];
+  const graphic=drawCharacter(east,spec,undefined,reference);
+  expect(graphic.metadata!.registration).toMatchObject({
+    facing:expect.arrayContaining([expect.objectContaining({part:"gear",flags:["equipment_length","area"]})]),
+  });
 });

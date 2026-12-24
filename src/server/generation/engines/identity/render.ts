@@ -1,3 +1,4 @@
+import { compareParts, measurePart } from "./facing";
 import { canonicalDigest } from "@/domain/canonical-json";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import type { DrawOp } from "@/contracts/pixelbolt-recipe";
@@ -79,7 +80,28 @@ function onSide(r: Recipe, feature: Feature, x: number) {
   const sign = (feature.side === "right" ? 1 : -1) * (r.direction === "N" ? 1 : -1);
   check((x - r.pivot[0]) * sign > 0, feature.part + " crossed anatomical " + feature.side + " in " + r.direction);
 }
-export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void) {
+function paintLayers(r:Recipe,spec:AssetSpec,visible:Feature[]) {
+  return r.layers.map((l) => {
+    const f = visible.find((f) => f.part === l.part)!;
+    const palette =
+      f.role === "garment" && r.wardrobe
+        ? spec.character?.dye
+          ? dye(r.palette, r.wardrobe.toLowerCase(), l.ink)
+          : fabric(r.palette, r.wardrobe)
+        : r.palette;
+    const ops = l.ink.map((a) => op(a, palette, f));
+    const [image] = renderPixelFrames(64, [{ name: l.part, ops }], spec.palette);
+    const active = pixels(image!);
+    const b = bounds(active);
+    onSide(r, f, (b.x0 + b.x1) / 2);
+    return { f, image: image!, active, b, hash: digest(image!) };
+  });
+}
+export function referenceParts(r:Recipe,spec:AssetSpec) {
+  return paintLayers(r,spec,r.body.features.filter(f=>f.views.includes(r.direction)))
+    .map(l=>measurePart(l.f,l.image));
+}
+export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void, reference?: ReturnType<typeof referenceParts>) {
   const { features } = r.body,
     { direction, poses } = r;
   const visible = features.filter((f) => f.views.includes(direction));
@@ -99,21 +121,13 @@ export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: U
       role + " must be visible in every direction.",
     );
   check(r.layers.reduce((s, l) => s + l.ink.length, 0) <= 480, "Reduce ink to <=480 primitives.");
-  const layers = r.layers.map((l) => {
-    const f = visible.find((f) => f.part === l.part)!;
-    const palette =
-      f.role === "garment" && r.wardrobe
-        ? spec.character?.dye
-          ? dye(r.palette, r.wardrobe.toLowerCase(), l.ink)
-          : fabric(r.palette, r.wardrobe)
-        : r.palette;
-    const ops = l.ink.map((a) => op(a, palette, f));
-    const [image] = renderPixelFrames(64, [{ name: l.part, ops }], spec.palette);
-    const active = pixels(image!);
-    const b = bounds(active);
-    onSide(r, f, (b.x0 + b.x1) / 2);
-    return { f, image: image!, active, b, hash: digest(image!) };
-  });
+  const layers = paintLayers(r,spec,visible);
+  const parts=layers.map(l=>measurePart(l.f,l.image));
+  const facing=reference && compareParts(reference,parts);
+  for(const item of facing??[]) {
+    if(item.role==="gear" || item.role==="garment")
+      check(item.overlap>0,item.part+" lost all reference colors. Restore its original material tones.");
+  }
   const standing = bounds(layers.flatMap((l) => l.active));
   const height = standing.y1 - standing.y0 + 1;
   const head = layers.find((l) => l.f.role === "head")!.b,
@@ -220,6 +234,8 @@ export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: U
     source: "agent-authored-geometry",
     character: r,
     registration: {
+      parts,
+      ...(facing && { facing }),
       height,
       headHeight,
       trace,

@@ -208,7 +208,12 @@ function world(){
  const legs=p.boost>0?'M003':p.moving?'M002':'M001'
  const frame=p.boost>0?Math.min(3,Math.floor((1-p.boost/.17)*4)):Math.floor(p.moving?p.stride/14:p.idle*4)
  const lift=legs==='M003'&&p.dir===7?boostNEOffset[frame]*69/64:0
- sprite(legs,p.x,p.y+10+lift,69,0,p.dir,frame)
+ // Rear idle plates are wider than the running chassis.
+ // Keep the gun and upper body on the aim axis and the feet on the ground.
+ if(legs==='M001'&&p.dir===6){
+   c.save();c.translate(Math.round(p.x),Math.round(p.y)+10);c.scale(.86,1)
+   sprite(legs,0,0,69,0,p.dir,frame);c.restore()
+ }else sprite(legs,p.x,p.y+10+lift,69,0,p.dir,frame)
  c.save();c.translate(Math.round(p.x),Math.round(p.y)-7);if(p.lookLeft)c.scale(-1,1)
  sprite('M004',0,0,79);sprite('M005',-6,-4,67);sprite('M006',-6,3,67);c.restore()
  let ax=Math.cos(aim),ay=Math.sin(aim)

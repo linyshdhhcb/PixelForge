@@ -1,0 +1,41 @@
+import type { Feature } from "./contract";
+
+// Measure the unoccluded layer. A cloak covering a sword in the final composite
+// should not shrink its reference geometry. Positions and left/right are handled
+// separately by the renderer.
+export function measurePart(feature: Feature, rgba: Uint8Array) {
+  let left=64, top=64, right=-1, bottom=-1, area=0;
+  const colors=new Map<string,number>();
+  for(let i=0;i<rgba.length;i+=4) {
+    if(!rgba[i+3]) continue;
+    const x=(i/4)%64, y=Math.floor(i/256);
+    left=Math.min(left,x); right=Math.max(right,x);
+    top=Math.min(top,y); bottom=Math.max(bottom,y);
+    const color="#"+Buffer.from(rgba.subarray(i,i+3)).toString("hex");
+    colors.set(color,(colors.get(color)??0)+1);
+    area++;
+  }
+  if(!area) throw Error("Empty character layer");
+  return {part:feature.part,role:feature.role,width:right-left+1,height:bottom-top+1,area,
+    colors:Object.fromEntries([...colors].map(([key,n])=>[key,n/area]))};
+}
+type Part=ReturnType<typeof measurePart>;
+export function compareParts(reference:Part[],current:Part[]) {
+  const comparisons=[];
+  for(const part of current) {
+    const base=reference.find(p=>p.part===part.part);
+    if(!base || !["gear","mark","head","garment","body"].includes(part.role)) continue;
+    const overlap=Object.entries(base.colors).reduce((n,[color,share])=>
+      n+Math.min(share,part.colors[color]??0),0);
+    const flags:string[]=[];
+    if(overlap<.35) flags.push("palette");
+    const gear=part.role==="gear";
+    const extent=(p:Part)=>gear?Math.max(p.width,p.height):p.height;
+    const ratio=extent(part)/extent(base);
+    if(Math.abs(extent(part)-extent(base))>2 && (ratio<.72 || ratio>1.35))
+      flags.push(gear?"equipment_length":"height");
+    if(part.area<base.area*.38 || part.area>base.area*2.6) flags.push("area");
+    comparisons.push({part:part.part,role:part.role,overlap,ratio,flags});
+  }
+  return comparisons;
+}
