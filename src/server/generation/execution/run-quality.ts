@@ -11,6 +11,16 @@ import type { Studio } from "../../studio";
 import { parseJson } from "../../util";
 import { lookupAssetPlan, readRun, requestPlanRun } from "../planning/asset-harness";
 
+// The final atlas row can contain unused cells. Count only authored frames.
+export function motionArea(output:Pick<SlotOutput,"preview"|"width"|"height">){
+  const preview=output.preview;
+  if(preview?.kind==="animation"){
+    const area=preview.frames.reduce((sum,{rect})=>sum+rect[2]*rect[3],0);
+    if(area>0&&area<=output.width*output.height)return area;
+  }
+  return output.width*output.height;
+}
+
 export async function inspectRun(studio: Studio, projectId: string, jobId: string): Promise<QualityReport> {
   const run = readRun(studio, projectId, jobId);
   const { plan } = lookupAssetPlan(studio.db, projectId, run.planId);
@@ -86,7 +96,7 @@ export async function inspectRun(studio: Studio, projectId: string, jobId: strin
       if (profile === "character" && variant.direction && variant.action && !variant.expression && metadata?.foreground) {
         const group = `${key}:${variant.action}:${variant.outfit ?? ""}`;
         const entries = silhouette.get(group) ?? [];
-        entries.push({ slotId: slot.id, direction: variant.direction, occupancy: metadata.foreground / (output.width * output.height),
+        entries.push({ slotId: slot.id, direction: variant.direction, occupancy: metadata.foreground / motionArea(output),
           pivotY: metadata.qa?.pivot?.[1] === undefined ? undefined : metadata.qa.pivot[1] / size });
         silhouette.set(group, entries);
       }
