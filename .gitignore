@@ -92,3 +92,6 @@ Desktop.ini
 
 /.pages-*/
 /pages-dist/
+
+# Generated QA runs contain local databases and session metadata.
+/artifacts/

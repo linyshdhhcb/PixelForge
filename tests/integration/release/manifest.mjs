@@ -7,7 +7,7 @@ const git = (...args) => execFileSync("git", args, { maxBuffer: 128 * 1024 * 102
 const hash = (b) => createHash("sha256").update(b).digest("hex");
 const paths = git("ls-files", "-z").toString().split("\0").filter(Boolean).sort();
 if (git("status", "--porcelain").length) throw Error("A clean candidate is required");
-if (paths.some((p) => /(^|\/)(\.env$|[^/]*\.sqlite|node_modules\/|artifacts\/qa\/asset-quality\/)/i.test(p)))
+if (paths.some((p) => /(^|\/)(\.env$|[^/]*\.sqlite|node_modules\/|artifacts\/)/i.test(p)))
   throw Error("Private file");
 const files = Object.fromEntries(
   paths
@@ -16,7 +16,7 @@ const files = Object.fromEntries(
 );
 const group = (prefix) => hash(JSON.stringify(Object.entries(files).filter(([p]) => p.startsWith(prefix))));
 const report = {
-  version: "0.1.0-rc.1-local",
+  version: JSON.parse(git("show", "HEAD:package.json").toString("utf8")).version,
   schema: 28,
   commit: git("rev-parse", "HEAD").toString().trim(),
   tracked: paths.length,
