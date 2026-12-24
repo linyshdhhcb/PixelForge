@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod runtime;
 use tauri::{Manager, WebviewWindowBuilder,WebviewUrl,Url,webview::NewWindowResponse};
 fn in_workspace(url:&Url,origin:&Url)->bool{
  url.origin()==origin.origin() && url.username().is_empty() && url.password().is_none()
@@ -8,9 +9,9 @@ fn browser(url:&Url){
   let _=std::process::Command::new("explorer.exe").arg(url.as_str()).spawn();
  }
 }
-fn workspace(app:&tauri::App,origin:Url)->tauri::Result<()>{
+fn workspace(app:&tauri::AppHandle,origin:Url)->tauri::Result<()>{
  let local=origin.clone();
- let handle=app.handle().clone();
+ let handle=app.clone();
  WebviewWindowBuilder::new(app,"main",WebviewUrl::External(origin.clone()))
  .title("PixelForge").inner_size(1280.,820.).min_inner_size(840.,600.)
  .disable_drag_drop_handler()
@@ -26,10 +27,22 @@ fn workspace(app:&tauri::App,origin:Url)->tauri::Result<()>{
  Ok(())
 }
 fn main(){
- tauri::Builder::default().setup(|app|{
-  workspace(app,"http://127.0.0.1:3001/".parse()?)?;
+ tauri::Builder::default().manage(runtime::Services::default()).setup(|app|{
+  let splash=WebviewWindowBuilder::new(app,"startup",WebviewUrl::default()).title("PixelForge").inner_size(520.,280.).resizable(false).build()?;
+  let handle=app.handle().clone();
+  std::thread::spawn(move||{
+   let services=handle.state::<runtime::Services>();
+   if services.start(&handle).and_then(|url|workspace(&handle,url).map_err(|_|"window".into())).is_ok(){
+    let _=splash.destroy();
+   }else{
+    services.stop();
+    let _=splash.eval("document.querySelector('p').textContent='工作台启动失败，请检查磁盘空间及本地日志后重试。'");
+   }
+  });
   Ok(())
- }).run(tauri::generate_context!()).expect("Windows runtime unavailable")
+ }).build(tauri::generate_context!()).expect("Windows runtime unavailable").run(|app,event|{
+  if let tauri::RunEvent::Exit=event{app.state::<runtime::Services>().stop();}
+ });
 }
 #[cfg(test)]
 mod tests{

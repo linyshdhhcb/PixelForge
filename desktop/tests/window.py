@@ -18,6 +18,15 @@ with sync_playwright() as pw:
     browser=pw.chromium.connect_over_cdp(origin)
     ctx=browser.contexts[0]
     page=ctx.pages[0] if ctx.pages else ctx.wait_for_event("page")
+    if phase>=3:
+        for _ in range(300):
+            candidates=[p for p in ctx.pages if p.url.startswith("http://127.0.0.1:")]
+            if candidates:
+                page=candidates[0]
+                break
+            browser.is_connected()
+            try:ctx.pages[0].wait_for_timeout(200)
+            except Exception:time.sleep(.2)
     page.set_default_timeout(60000)
     if phase==1:
         page.get_by_role("heading",name="PixelForge").wait_for()
