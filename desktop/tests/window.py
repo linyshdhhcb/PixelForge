@@ -24,5 +24,16 @@ with sync_playwright() as pw:
         assert page.title()=="PixelForge"
     else:
         page.locator(".pf-brief textarea").wait_for()
+    if phase>=2:
+        from urllib.parse import urlsplit
+        root=urlsplit(page.url)
+        assert root.hostname=="127.0.0.1"
+        for route in ["studio","settings","library",""]:
+            r=page.goto(f"{root.scheme}://{root.netloc}/"+route,wait_until="domcontentloaded")
+            assert r and r.ok
+            page.wait_for_function("document.body.innerText.length>40")
+            assert "Application error" not in page.locator("body").inner_text()
+            print(route or "home",r.status)
+        page.locator(".pf-brief textarea").wait_for()
     print("WebView2",phase,page.title(),page.viewport_size)
     page.screenshot(path=target/f"phase-{phase}.png")
