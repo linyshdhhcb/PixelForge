@@ -170,3 +170,18 @@ test("tools open explicitly and preserve drafts across switches and Escape",asyn
   await page.locator(".pf-tool-launch [data-tool=convert]").click();
   await expect(box.getByLabel("有序抖动")).toBeChecked();
 });
+
+test("九宫格标题受上边距保护，内容区随尺寸更新",async({page})=>{
+  await setup(page,"vector",1);
+  await page.locator(".pf-brief textarea").fill("画 144×96 矢量九宫格面板");
+  await page.locator(".pf-brief-submit").click();
+  const box=page.locator(".pf-tools");
+  await box.getByLabel("上边距").fill("28");
+  await box.getByLabel("标题高度").fill("18");
+  await expect(box.getByText(/正文区 136 × 64/)).toBeVisible();
+  await box.getByRole("checkbox").check();
+  await box.getByLabel("标题高度").fill("30");
+  await expect(box.getByRole("alert")).toBeVisible();
+  await expect(box.getByRole("checkbox")).not.toBeChecked();
+  await expect(box.getByText("开始绘制矢量图")).toBeDisabled();
+});

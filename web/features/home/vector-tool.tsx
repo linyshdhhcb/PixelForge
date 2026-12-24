@@ -19,17 +19,18 @@ export function VectorTool({prompt:initial,t,busy,data,run,failed}:Controls){
   const width=w??Number(dimensions?.[1]??(panel?96:32));
   const height=h??Number(dimensions?.[2]??(panel?48:32));
   const [edges,adjust]=useState({left:4,right:4,top:4,bottom:4});
+  const [titleHeight,setTitleHeight]=useState(0);
   const [paths,save]=useState<Shape[]>([]);
   const [points,draw]=useState<Point[]>([]);
   const [fill,paint]=useState(data.colors[1]??data.colors[0]!);
   const [stroke,outline]=useState(data.colors[0]!);
   const [weight,setWeight]=useState(1);
   const [x,setX]=useState(0),[y,setY]=useState(0);
-  const size={width,height,...(panel?{nineSlice:edges}:{})};
+  const size={width,height,...(panel?{nineSlice:edges,...(titleHeight?{titleHeight}:{})}:{})};
   const active:Shape={points,...(fill?{fill}:{}),...(stroke?{stroke}:{}),weight,closed:!!fill};
   const drawing=points.length?[...paths,active]:paths;
   const validSize=inRange(width)&&inRange(height)&&(!panel||(Object.values(edges).every(n=>Number.isInteger(n)&&n>=0)&&
-    edges.left+edges.right<width&&edges.top+edges.bottom<height));
+    edges.left+edges.right<width&&edges.top+edges.bottom<height&&Number.isInteger(titleHeight)&&titleHeight>=0&&titleHeight<=Math.min(256,edges.top)));
   const validPath=Boolean(fill||stroke)&&points.length>=(fill?3:2)&&weight>=1&&weight<=32&&Number.isInteger(weight);
   const ready=validSize&&drawing.length>0&&drawing.length<=128&&(!points.length||validPath)&&
     drawing.every(p=>p.points.every(([u,v])=>u<=width&&v<=height));
@@ -59,8 +60,10 @@ export function VectorTool({prompt:initial,t,busy,data,run,failed}:Controls){
       <label>{t("高","Height")}<input type="number" min={8} max={1024} value={height||""} onChange={e=>setH(Number(e.target.value))}/></label>
       {panel&&(["left","right","top","bottom"] as const).map((k,i)=><label key={k}>{t(["左边距","右边距","上边距","下边距"][i]!,k)}
         <input type="number" min={0} value={edges[k]} onChange={e=>adjust({...edges,[k]:Number(e.target.value)})}/></label>)}
+      {panel&&<label>{t("标题高度","Title height")}<input type="number" min={0} max={Math.min(256,edges.top)} value={titleHeight} onChange={e=>setTitleHeight(Number(e.target.value))}/></label>}
     </div>
-    {!validSize&&<p role="alert">{t("宽高为 8–1024，边距之间需留出中心。","Use 8–1024 px and leave room between margins.")}</p>}
+    {panel&&validSize&&<output>{t("正文区","Content")} {width-edges.left-edges.right} × {height-edges.top-edges.bottom} px · {t("标题占用上边距，0 表示无标题","Title fits inside the top inset. Set 0 for no title.")}</output>}
+    {!validSize&&<p role="alert">{t("宽高为 8–1024，边距之间需留出中心，标题高度不能超过上边距或 256 px。","Use 8–1024 px and leave a center. Title must fit the top inset and be at most 256 px.")}</p>}
     {automatic?<>
       <label>{t("绘制描述","Drawing brief")}<textarea rows={3} placeholder={t("例如，一枚带金色镶边的蓝宝石图标","Describe your icon or panel")} value={prompt} onChange={e=>setBrief(e.target.value)}/></label>
       {!data.agent?<Link href="/settings">{t("先配置 Chat 模型或本地 Agent","Configure Chat or a local Agent")}</Link>:<>
