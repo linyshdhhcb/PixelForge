@@ -9,7 +9,6 @@ windows=[]
 def collect(h,_):
     owner=c.c_ulong()
     u.GetWindowThreadProcessId(h,c.byref(owner))
-    if owner.value==pid and u.IsWindowVisible(h): print(h,u.GetMenu(h),u.GetMenuItemCount(u.GetMenu(h)))
     if owner.value==pid and u.GetSubMenu(u.GetMenu(h),0):windows.append(h)
     return 1
 u.EnumWindows(collect,0)
@@ -19,7 +18,6 @@ def menu(label):
     for i in range(u.GetMenuItemCount(sub)):
         buf=c.create_unicode_buffer(150)
         u.GetMenuStringW(sub,i,buf,150,1024)
-        print(h,sub,buf.value)
         if label in buf.value:
             assert u.PostMessageW(h,273,u.GetMenuItemID(sub,i),0)
             return

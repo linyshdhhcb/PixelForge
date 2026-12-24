@@ -27,7 +27,7 @@ pub fn show(app:&AppHandle){
 pub fn setup(app:&AppHandle)->tauri::Result<()>{
  let menu=Menu::new(app)?;
  let sub=Submenu::new(app,"PixelForge",true)?;
- for (id,title) in [("show","显示工作台"),("tasks","任务与日志"),("quit","退出 PixelForge")]{
+ for (id,title) in [("show","显示工作台"),("tasks","任务与日志"),("files","打开导出目录"),("quit","退出 PixelForge")]{
  sub.append(&MenuItem::with_id(app,id,title,true,None::<&str>)?)?;
  }
  menu.append(&sub)?;
@@ -35,6 +35,7 @@ pub fn setup(app:&AppHandle)->tauri::Result<()>{
  app.on_menu_event(|app,e|match e.id().as_ref(){
  "show"=>show(app),
  "tasks"=>{show(app);if let Some(w)=app.get_webview_window("main"){let _=w.eval("location.assign('/studio/logs')");}},
+ "files"=>if let Some(path)=crate::files::folder(app){if std::fs::create_dir_all(&path).is_ok(){let _=std::process::Command::new("explorer.exe").arg(path).spawn();}},
  "quit"=>app.exit(0),
  _=>()
  });

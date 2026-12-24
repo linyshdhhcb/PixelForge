@@ -44,5 +44,26 @@ with sync_playwright() as pw:
             assert "Application error" not in page.locator("body").inner_text()
             print(route or "home",r.status)
         page.locator(".pf-brief textarea").wait_for()
+    if phase==5:
+        url=f"http://{root.netloc}"
+        r=ctx.request.post(url+"/api/v1/projects",data={"name":"Desktop import"})
+        assert r.status==201,r.status
+        page.goto(url+"/library?project="+r.json()["project"]["id"])
+        page.get_by_role("link",name="导入骨骼模型").click()
+        page.get_by_label("模型文件").set_input_files("tests/fixtures/rig-import/Fox.glb")
+        page.get_by_label("素材许可").select_option("CC-BY-4.0")
+        page.get_by_role("button",name="导入模型").click()
+        page.get_by_label("原始动画").wait_for()
+        assert page.get_by_label("原始动画").locator("option").count()==3
+        ctx.new_cdp_session(page).send("Browser.setDownloadBehavior",{"behavior":"default"})
+        name="pf"+str(time.time_ns())
+        for suffix in [""," (1)"]:
+            page.evaluate("""name=>{let a=document.createElement('a');a.download=name+'.json';a.href=URL.createObjectURL(new Blob(['{"ok":1}'],{type:'application/json'}));a.click()}""",name)
+            dest=target/"test-desktop"/"downloads"/(name+suffix+".json")
+            for _ in range(40):
+                if dest.exists() and dest.stat().st_size:break
+                page.wait_for_timeout(100)
+            assert dest.read_bytes()==b'{"ok":1}'
+        print("Fox and duplicate downloads OK")
     print("WebView2",phase,page.title(),page.viewport_size)
     page.screenshot(path=target/f"phase-{phase}.png")

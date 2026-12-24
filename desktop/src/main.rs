@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod runtime;
 mod menu;
+mod files;
 use tauri::{Manager, WebviewWindowBuilder,WebviewUrl,Url,webview::NewWindowResponse};
 fn in_workspace(url:&Url,origin:&Url)->bool{
  url.origin()==origin.origin() && url.username().is_empty() && url.password().is_none()
@@ -12,10 +13,21 @@ fn browser(url:&Url){
 }
 fn workspace(app:&tauri::AppHandle,origin:Url)->tauri::Result<()>{
  let local=origin.clone();
+ let source=origin.origin();
  let handle=app.clone();
  WebviewWindowBuilder::new(app,"main",WebviewUrl::External(origin.clone()))
  .title("PixelForge").inner_size(1280.,820.).min_inner_size(840.,600.)
  .disable_drag_drop_handler()
+ .on_download(move|w,event|{
+ if let tauri::webview::DownloadEvent::Requested{url,destination,..}=event{
+ 
+ if url.origin()!=source{return false}
+ let Some(path)=files::folder(w.app_handle()).and_then(|dir|files::reserve(&dir,destination)) else{return false};
+ *destination=path;
+ }else if let tauri::webview::DownloadEvent::Finished{success:false,..}=event{let _=w.eval("alert('导出失败，请检查下载目录及磁盘空间。')");
+ }
+ true
+ })
  .on_navigation(move |url| {
   if in_workspace(url,&origin){true}else{browser(url);false}
  })
