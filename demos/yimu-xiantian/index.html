@@ -342,7 +342,7 @@ const art={"map":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAFwCAYAAAAo
 const $=s=>document.querySelector(s),c=$('canvas'),ctx=c.getContext('2d'),modal=$('dialog'),pics={},names=['冰晶花','赤炎果','紫云芝'],ids=['C002','C003','C004'],key='taoxi.demo.1'
 for(let id in art){let im=pics[id]=new Image;im.src=art[id]}
 const fresh=()=>({root:-1,manual:0,books:[1,0,0],xp:0,sessions:0,sat:0,pillDay:0,ward:false,coins:36,seeds:[3,2,2],day:1,minute:0,ledger:[0,0],opened:{},elixirs:[0,0,0],tilled:Array(9).fill(false),chest:[0,0,0],skill:false,inside:false,tool:2,plots:[{i:0,age:2},null,null,null,{i:1,age:3},null,null,null,null],stock:[0,0,0],water:6,level:0,pills:0,harvest:0,sel:0})
-let s=fresh(),x=294,y=250,face=1,path=[],keys={},hover,fx=[],timer,last=0,walking=false
+let s=fresh(),x=294,y=250,path=[],keys={},hover,fx=[],timer,last=0,walking=false
 const lightningTrial=typeof location!=='undefined'&&location.search==='?dao=1';const trial=lightningTrial||typeof location!=='undefined'&&(location.hash==='#trial'||location.search==='?trial=1');if(trial)s.stock=[3,3,3];else try{s={...s,...JSON.parse(localStorage.getItem(key))};if(s.tool>=2)s.tool=s.sel+2}catch{}
 if(lightningTrial)Object.assign(s,{root:1,xp:60,sessions:3,inside:true});const garden=[...world.plots.map(p=>[p.x+16,p.y+16]),[176,151],[480,151],[423,235]]
 const need=()=>s.level?[2,1,2]:[1,1,1],ready=()=>need().every((v,i)=>s.stock[i]>=v)
@@ -958,6 +958,14 @@ function act(k,tool=s.tool){
 }
 const walls=world.objects.map(o=>o.collision).filter(Boolean)
 function free(a,b){if(!s.inside&&Math.abs(a-390)<30&&b>110&&b<144)return false;if(s.inside)return a>=105&&a<=535&&b>=158&&b<=302&&!(b<184&&(a<209||a>433))&&!(b>259&&(a<140||a>500));return a>=36&&a<=604&&b>=52&&b<=340&&Math.hypot((a-423)/37,(b-212)/17)>1&&!walls.some(r=>a>=r.x-4&&a<=r.x+r.width+4&&b>=r.y-3&&b<=r.y+r.height+3)}
+// Skip intermediate grid nodes only when the entire shortcut is walkable.
+function clearWalk(ax,ay,bx,by){
+ const steps=Math.ceil(Math.hypot(bx-ax,by-ay))
+ for(let i=1;i<=steps;i++){
+  if(!free(ax+(bx-ax)*i/steps,ay+(by-ay)*i/steps))return false
+ }
+ return true
+}
 function go(k,a,b,tool=s.tool){
  if(pose){queued=[k,a,b,tool];return}
  if(k>=0)[a,b]=targets[k];if(!s.inside&&isPlot(k)){a+=x>a?16:-16;b-=4}
@@ -970,7 +978,19 @@ function go(k,a,b,tool=s.tool){
  let A=n[0]+u,B=n[1]+v,id=B*1000+A
  if(!seen.has(id)&&free(A,B)){seen.add(id);q.push([A,B,n])}}
  }
- path=[];for(let n=best;n;n=n[2])path.push(n)
+ const nodes=[]
+ for(let n=best;n&&n!==start;n=n[2])nodes.push(n)
+ path=[]
+ let ax=x,ay=y
+ while(nodes.length){
+  let i=0
+  while(i<nodes.length-1&&!clearWalk(ax,ay,nodes[i][0],nodes[i][1]))i++
+  const [nx,ny]=nodes[i]
+  path.push([nx,ny]);ax=nx;ay=ny
+  nodes.length=i
+ }
+ if(!path.length)path.push([x,y])
+ path.reverse()
  path[0][3]=k;path[0][4]=tool
 }
 ;['home','pot','well'].forEach((id,i)=>$('#'+id).onclick=()=>go(9+i))
@@ -1012,7 +1032,6 @@ function move(dt){
  if(free(x+dx*step,y))x+=dx*step
  if(free(x,y+dy*step))y+=dy*step
  }
- if(dx)face=Math.sign(dx)
 }
 function rect(a,b,w,h,col){ctx.fillStyle=col;ctx.fillRect(Math.round(a),Math.round(b),w,h)}
 function oval(a,b,w,h,col){for(let j=-h;j<=h;j++){let r=Math.round(w*Math.sqrt(1-j*j/(h*h)));rect(a-r,b+j,2*r+1,1,col)}}
@@ -1047,7 +1066,7 @@ function frame(ms){
 let heading='down',stride=0,pose=null,restTime=0,queued=null
 function perform(id,duration,impact,apply,flip=false){
  pose={id,duration,impact,apply,flip,age:0,done:false}
- path=[];walking=false;restTime=0
+ path=[];walking=false;restTime=0;stride=0
 }
 function tickPose(dt){
  const p=pose
@@ -1083,6 +1102,17 @@ function farmMotion(k,tool){
  },left)
  Object.assign(pose,{a,b,item})
 }
+// Eight movement directions share four strips. Keep a compatible facing
+// through diagonal travel, even when floating point rounding changes the larger delta.
+function walkHeading(dx,dy){
+ const h=dx>0?'right':'left',v=dy>0?'down':'up'
+ const ax=Math.abs(dx),ay=Math.abs(dy)
+ if(ax>ay*1.2)return h
+ if(ay>ax*1.2)return v
+ if(heading===h||heading===v)return heading
+ return h
+}
+const stepPixels=15
 function movement(dt){
  if(pose){tickPose(dt);return}
  let ox=x,oy=y
@@ -1093,16 +1123,15 @@ function movement(dt){
  if(walking){
  restTime=0
  let prev=stride;stride+=len
- if(Math.abs(dx)>Math.abs(dy))heading=dx>0?'right':'left'
- else heading=dy>0?'down':'up'
- if(Math.floor(prev/18)!==Math.floor(stride/18)&&!s.inside)
+ heading=walkHeading(dx,dy)
+ if(Math.floor(prev/(2*stepPixels))!==Math.floor(stride/(2*stepPixels))&&!s.inside)
  fx.push({a:x,b:y,color:'#ffeb9a99',v:Math.random()*6-3,w:-12,t:0})
  }else{restTime+=dt;stride=0}
 }
 function drawHero(t){
  const p=pose,phase=p?p.age/p.duration:0
  let id=p?.id||(walking?heading:heading==='down'?'idle':heading)
- let frame=p?(id==='sit'?Math.floor(p.age*2.5)%4:Math.min(3,Math.floor(phase*4))):walking?Math.floor(stride/9)%4:id==='idle'?Math.floor(restTime*3)%4:0
+ let frame=p?(id==='sit'?Math.floor(p.age*2.5)%4:Math.min(3,Math.floor(phase*4))):walking?Math.floor(stride/stepPixels)%4:id==='idle'?Math.floor(restTime*3)%4:1
  let {a,b}=p||{}
  ctx.save();ctx.translate(Math.round(x),Math.round(y))
  oval(0,0,12,3,'#183e3577')
@@ -1117,6 +1146,10 @@ function drawHero(t){
  rect(Math.cos(t+i*3)*17,-u*45,1,2,'#bcffdc')
  }}
  if(p?.flip)ctx.scale(-1,1)
+ // Align the feet with the shadow across strips. Frames 1 and 3 are passing poses.
+ if(id==='down')ctx.translate(frame<2?1:-1,1)
+ else if(id==='up')ctx.translate(0,frame%2?3:1)
+ else if(p&&id!=='sit')ctx.translate(0,id==='hoe'&&frame!==2?3:1)
  let lift=!p&&!walking&&id!=='idle'&&Math.sin(restTime*3)>.25?1:0
  if(lift){
  ctx.drawImage(pics[id],frame*32,0,32,22,-24,-46,48,33)

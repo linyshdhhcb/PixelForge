@@ -1,7 +1,7 @@
 let heading='down',stride=0,pose=null,restTime=0,queued=null
 function perform(id,duration,impact,apply,flip=false){
  pose={id,duration,impact,apply,flip,age:0,done:false}
- path=[];walking=false;restTime=0
+ path=[];walking=false;restTime=0;stride=0
 }
 function tickPose(dt){
  const p=pose
@@ -37,6 +37,17 @@ function farmMotion(k,tool){
  },left)
  Object.assign(pose,{a,b,item})
 }
+// Eight movement directions share four strips. Keep a compatible facing
+// through diagonal travel, even when floating point rounding changes the larger delta.
+function walkHeading(dx,dy){
+ const h=dx>0?'right':'left',v=dy>0?'down':'up'
+ const ax=Math.abs(dx),ay=Math.abs(dy)
+ if(ax>ay*1.2)return h
+ if(ay>ax*1.2)return v
+ if(heading===h||heading===v)return heading
+ return h
+}
+const stepPixels=15
 function movement(dt){
  if(pose){tickPose(dt);return}
  let ox=x,oy=y
@@ -47,16 +58,15 @@ function movement(dt){
  if(walking){
  restTime=0
  let prev=stride;stride+=len
- if(Math.abs(dx)>Math.abs(dy))heading=dx>0?'right':'left'
- else heading=dy>0?'down':'up'
- if(Math.floor(prev/18)!==Math.floor(stride/18)&&!s.inside)
+ heading=walkHeading(dx,dy)
+ if(Math.floor(prev/(2*stepPixels))!==Math.floor(stride/(2*stepPixels))&&!s.inside)
  fx.push({a:x,b:y,color:'#ffeb9a99',v:Math.random()*6-3,w:-12,t:0})
  }else{restTime+=dt;stride=0}
 }
 function drawHero(t){
  const p=pose,phase=p?p.age/p.duration:0
  let id=p?.id||(walking?heading:heading==='down'?'idle':heading)
- let frame=p?(id==='sit'?Math.floor(p.age*2.5)%4:Math.min(3,Math.floor(phase*4))):walking?Math.floor(stride/9)%4:id==='idle'?Math.floor(restTime*3)%4:0
+ let frame=p?(id==='sit'?Math.floor(p.age*2.5)%4:Math.min(3,Math.floor(phase*4))):walking?Math.floor(stride/stepPixels)%4:id==='idle'?Math.floor(restTime*3)%4:1
  let {a,b}=p||{}
  ctx.save();ctx.translate(Math.round(x),Math.round(y))
  oval(0,0,12,3,'#183e3577')
@@ -71,6 +81,10 @@ function drawHero(t){
  rect(Math.cos(t+i*3)*17,-u*45,1,2,'#bcffdc')
  }}
  if(p?.flip)ctx.scale(-1,1)
+ // Align the feet with the shadow across strips. Frames 1 and 3 are passing poses.
+ if(id==='down')ctx.translate(frame<2?1:-1,1)
+ else if(id==='up')ctx.translate(0,frame%2?3:1)
+ else if(p&&id!=='sit')ctx.translate(0,id==='hoe'&&frame!==2?3:1)
  let lift=!p&&!walking&&id!=='idle'&&Math.sin(restTime*3)>.25?1:0
  if(lift){
  ctx.drawImage(pics[id],frame*32,0,32,22,-24,-46,48,33)

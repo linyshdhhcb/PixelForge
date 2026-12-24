@@ -3,8 +3,12 @@ function rect(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
 function txt(s,x,y,n=17,col='#fff4dd'){
  g.font='bold '+n+'px Georgia,"Microsoft YaHei",serif';g.textAlign='center';g.lineWidth=3;g.strokeStyle='#120b17';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y)
 }
+// Anchor the south attack of enemy 58 to the ground. Do not flatten
+// hero rolls or the spell effects that deliberately extend below an actor.
+const attack58South=[0,3,2,-5,-4,0]
 function sp(id,x,y,w,a=0,d='e',f=clock*10,flip=false){
  const [start,n,s]=frames[id+d]||frames[id+'e'],i=start+Math.floor(Math.max(0,f))%n
+ if(id===58&&d==='s')y+=attack58South[i-start]*w/s
  g.save();g.translate(Math.round(x),Math.round(y));g.rotate(a);if(flip)g.scale(-1,1)
  g.drawImage(atlas,i%64*64,Math.floor(i/64)*64,s,s,-w/2,-w/2,w,w);g.restore()
 }
@@ -72,6 +76,22 @@ function makeStage(){
  for(let i=0;i<4;i++){sp(316,410+i*56,621,58);sp(316,700+i*56,621,58)}
  g=c
 }
+// Use a dead band around diagonals and remember the side for actors without back art.
+function actorFrame(o,id,hero){
+ const horizontal=Math.cos(o.a),vertical=Math.sin(o.a)
+ if(Math.abs(horizontal)>.14)o.side=horizontal<0?-1:1
+ if(Math.abs(vertical)>.78)o.view=vertical>0?'s':'n'
+ else if(Math.abs(vertical)<.62||!o.view)o.view='e'
+ else if(o.view!=='e')o.view=vertical>0?'s':'n'
+ const d=frames[id+o.view]?o.view:'e'
+ const count=frames[id+d][1]
+ const acting=o.act>t&&!(hero&&block)
+ const duration=hero?.32:.48
+ // A one-shot action must finish once even when its strip has a different length.
+ const f=acting?cap(Math.floor(count*(1-(o.act-t)/duration)),0,count-1)
+  :o.walk&&!(hero&&block)?o.stride||0:t*5
+ return [d,f,d==='e'&&o.side===-1]
+}
 function world(){
  c.save();c.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);c.drawImage(stage,0,0)
  if(!enemies.length){glow(640,132,138,cold);sp(352,640,119,149)}
@@ -88,13 +108,12 @@ function world(){
  for(let o of [...enemies,p].sort((a,b)=>a.y-b.y)){
   let hero=o===p,w=hero?111:o.boss?224:89,x=o.x,y=o.y-w*.28
   c.save();c.translate(x,o.y+7);c.scale(1,.27);ring(0,0,w*.37,'#050515aa',1,true);c.restore()
-  let d=Math.sin(o.a)>.69?'s':Math.sin(o.a)<-.69?'n':'e'
   let id=hero?(block?7:o.act>t?o.action:o.walk?2:1):o.id+(o.act>t?(o.skill||2):o.walk?1:0)
   if(o.boss){glow(x,y,w*.8,o.phase===2?'#ee174f88':'#822cff88');if(o.phase===2)sp(392,x,o.y,193)}
   if(hero){glow(x,y,92,'#53bdff55');if(block)sp(380,x,y,142)}
   if(o.ice>t)sp(384,x,y,112)
   if(o.hit>t||hero&&p.inv>t)c.filter='brightness(1.33)'
-  sp(id,x,y,w,0,d,o.act>t?(t-o.act+(hero?.32:.48))*18:clock*10,Math.cos(o.a)<0&&(!frames[id+d]||d==='e'))
+  sp(id,x,y,w,0,...actorFrame(o,id,hero))
   c.filter='none'
   if(!hero&&!o.boss)bar(x-27,y-49,54,5,o.hp/o.max,'#d73453')
  }

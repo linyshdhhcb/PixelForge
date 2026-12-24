@@ -26,7 +26,7 @@ function addEnemy(i,x,y,boss=false){
 }
 function enter(){
  base=81+23*l;t=0;mode='play';shake=0;combo=0;lastSwing=-1;held=block=chestOpen=false
- Object.assign(p,{x:515,y:444,a:0,cd:Array(8).fill(0),inv:0,dash:0,act:0,slow:0})
+ Object.assign(p,{x:515,y:444,a:0,walk:false,stride:0,side:1,view:"e",cd:Array(8).fill(0),inv:0,dash:0,act:0,slow:0})
  enemies=[];marks=[];fx=[];shots=[]
  if(r===2)addEnemy(0,815,320,true)
  else for(let i=0;i<3+r+Math.floor(l/4);i++){
@@ -86,7 +86,7 @@ function ability(i){
  }
  if(i===2){
   let x=+!!K.KeyD-!!K.KeyA,y=+!!K.KeyS-!!K.KeyW
-  p.da=x||y?Math.atan2(y,x):a;p.dash=t+.18;p.inv=t+.32;p.st-=28;p.action=9;effect(368,p);return
+  p.da=x||y?Math.atan2(y,x):a;p.a=p.da;p.dash=t+.18;p.inv=t+.32;p.st-=28;p.action=9;effect(368,p);return
  }
  tone(510+i*55,.32);effect(369,p,115,gold)
  if(i===3)ball(p,a,560,371,p.mag*1.6)
@@ -104,16 +104,18 @@ function telegraph(o,rad,delay,id,n,kind=''){
  marks.push({x:o.x,y:o.y,rad,start:t,end:t+delay,id,n,kind})
 }
 function guard(e,dt){
- let boss=e.boss,d=dist(e,p),a=e.a=ang(e,p)
- if(e.ice>t)return
+ let boss=e.boss,d=dist(e,p),a=ang(e,p)
+ if(e.ice>t){e.walk=false;return}
+ if(!(e.act>t))e.a=a
  e.cd-=dt
  if(boss&&e.phase===1&&e.hp<=e.max*.5){
   e.phase=2;effect(393,e,275,pink);notice('守护者狂暴 · '+ults[l]);e.cd=.5
   addEnemy(l,320,295);addEnemy(l+2,955,470)
  }
  let reach=boss?215:e.range?310:60
- e.walk=d>reach
- if(e.walk)move(e,a,dt*(boss?80:65+l*3))
+ const ox=e.x,oy=e.y
+ if(d>reach)move(e,a,dt*(boss?80:65+l*3))
+ gait(e,ox,oy,boss?22:12)
  for(let m of enemies)if(m!==e&&dist(m,e)<(boss||m.boss?94:45))move(e,ang(m,e),dt*40)
  if(e.cd>0||d>(boss?650:reach+12))return
  e.act=t+.48;e.cd=boss?(e.phase===2?1.65:2.25):1.6
@@ -140,15 +142,23 @@ function guard(e,dt){
  }
  if(e.phase===2)for(let i=-1;i<=1;i++)ball(e,a+i*.24,255,399,17+l,true)
 }
+function gait(o,ox,oy,pixels){
+ const distance=Math.hypot(o.x-ox,o.y-oy)
+ o.walk=distance>.01
+ o.stride=o.walk?(o.stride||0)+distance/pixels:0
+}
 function tick(dt){
  if(mode!=='play')return
  t+=dt;shake=Math.max(0,shake-dt*30)
  let x=+!!K.KeyD-!!K.KeyA,y=+!!K.KeyS-!!K.KeyW
- p.walk=x||y
+ const ox=p.x,oy=p.y
  if(!block)p.st=Math.min(100,p.st+dt*18)
  p.mp=Math.min(110,p.mp+dt*4)
  if(p.dash>t)move(p,p.da,dt*830)
- else if(p.walk){let b=Math.atan2(y,x);move(p,b,dt*(block?93:p.slow>t?105:208));if(p.act<t)p.a=b}
+ else if(x||y)move(p,Math.atan2(y,x),dt*(block?93:p.slow>t?105:208))
+ gait(p,ox,oy,16)
+ if(block)p.a=aim()
+ else if(p.act<=t&&p.walk)p.a=Math.atan2(p.y-oy,p.x-ox)
  if(held)ability(0)
  for(let e of enemies.slice())if(e.hp>0){
   if(e.land&&e.land.end<=t){e.x=e.land.x;e.y=e.land.y;e.land=null}
@@ -226,7 +236,7 @@ cv.onmousedown=e=>{
  if(mode==='reward'){if(mouse.y>310&&mouse.y<445&&Math.abs(mouse.x-640)<335)action('Digit'+(2+Math.round((mouse.x-640)/225)));return}
  if(mode!=='play'){action(['win','dead'].includes(mode)?'Enter':'Escape');return}
  if(!enemies.length){if(e.button===0)interact();return}
- if(e.button===2)block=true
+ if(e.button===2&&p.dash<=t){block=true;p.a=aim()}
  if(e.button===0){held=true;ability(0)}
 }
 onmouseup=e=>{if(e.button===2)block=false;else held=false}

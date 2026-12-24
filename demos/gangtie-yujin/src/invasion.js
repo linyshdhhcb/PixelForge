@@ -146,7 +146,14 @@ function drawInvaders(){
   }
   if(e.type===3&&e.fire<.45)glow(e.x+25*Math.cos(e.a),e.y+25*Math.sin(e.a),20,'#b6ff48cc')
   if(e.type===6)glow(e.x,e.y,62,'#ffab4077')
-  sprite(id,e.x,e.y-lift,size,big?Math.sin(time*2)*.09:e.a)
+  // Side-view sprites face east. Mirror them without rolling them upside down.
+  const facing=e.lunge?angle(e,e.lunge):e.a
+  if(Math.abs(Math.cos(facing))>.12)e.left=Math.cos(facing)<0
+  c.save()
+  c.translate(Math.round(e.x),Math.round(e.y-lift))
+  if(e.left)c.scale(-1,1)
+  sprite(id,0,0,size,Math.sin(facing)*(e.type===5?.46:.18))
+  c.restore()
   if(e.chill>time)glow(e.x,e.y,41,'#42cdffcc')
   if(e.hit>0||e.fuse&&Math.sin(time*30)>0)glow(e.x,e.y,34,'#ffb96b')
   if(!big){

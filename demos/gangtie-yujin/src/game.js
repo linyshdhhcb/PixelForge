@@ -3,7 +3,8 @@ c.imageSmoothingEnabled=false
 let p,core,mobs,shots,fx,wave,left,delay,time,mode,aim,cam,down,boss,score,held,audio
 const cyan='#46ecff',gold='#ffab40',red='#ff5479',dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),clamp=(x,l,r)=>Math.max(l,Math.min(r,x))
 function reset(){
- p={x:812,y:540,h:100,max:100,s:60,heat:0,cd:[0,0,0,0,0],dir:0,damage:14,speed:175,fire:0,boost:0,shield:0,rapid:0}
+ p={x:812,y:540,h:100,max:100,s:60,heat:0,cd:[0,0,0,0,0],dir:0,stride:0,idle:0,lookLeft:false,damage:14,speed:175,fire:0,boost:0,shield:0,rapid:0}
+ aim=0
  core={x:620,y:500,h:1000};mobs=[];shots=[];fx=[];wave=1;left=9;delay=0;time=score=0;mode='ready';cam={x:320,y:270};down=false;boss=false;held=0;wrecks=[];marks=[];deploy()
  for(let i=0;i<5;i++)spawn(i)
 }
@@ -31,10 +32,21 @@ function hit(e,n){
  if(e.h<=0){scrap.push({x:e.x,y:e.y,value:e.type===14?100:e.type===6?35:e.type===4?14:7});score+=e.type===14?500:25;effect(e.type===14?'E021':'F019',e);sound(95,.22)}
 }
 const cool=[3,10,15,7,18]
+function driveAngle(){
+ const x=+!!keys.KeyD-!!keys.KeyA,y=+!!keys.KeyS-!!keys.KeyW
+ return x||y?Math.atan2(y,x):null
+}
+function updateAim(){
+ const target={x:cam.x+mouse.x/2,y:cam.y+mouse.y/2}
+ if(dist(p,target)<5)return
+ aim=angle(p,target)
+ // Keep the torso steady while the reticle crosses the vertical axis.
+ if(Math.abs(Math.cos(aim))>.12)p.lookLeft=target.x<p.x
+}
 function skill(i){
  if(mode!=='play'||p.cd[i]>0)return
  p.cd[i]=cool[i];sound(550,.2)
- if(i===0){p.boost=.17;p.dash=p.moving?p.dir*tau/8:aim}
+ if(i===0){updateAim();p.boost=.17;p.trail=0;p.dash=driveAngle()??aim;p.dir=(Math.round(p.dash*8/tau)+8)%8}
  if(i===1)p.shield=4
  if(i===2){for(let t of towers)if(dist(t,p)<225){t.h=Math.min(t.max,t.h+85);effect('F013',t)}p.h=Math.min(p.max,p.h+50);core.h=Math.min(1000,core.h+100);effect('F013',p)}
  if(i===3)for(let e of mobs.slice().sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,6))shots.push({x:p.x,y:p.y,target:e,life:3})
@@ -82,20 +94,33 @@ function tick(dt){
   cam.y=clamp(cam.y+dt*410*(+!!keys.KeyS-!!keys.KeyW),0,484)
   return
  }
- aim=angle(p,{x:cam.x+mouse.x/2,y:cam.y+mouse.y/2})
+ updateAim()
  if(mode!=='play')return
  time+=dt;salvage(dt)
- let x=+!!keys.KeyD-!!keys.KeyA,y=+!!keys.KeyS-!!keys.KeyW,a=Math.atan2(y,x)
- p.moving=x||y
- if(p.moving)p.dir=(Math.round(a*8/tau)+8)%8
- p.cd=p.cd.map(t=>Math.max(0,t-dt));p.shield-=dt;p.rapid-=dt;p.boost-=dt
- if(p.boost>0){a=p.dash;effect('F009',p)}
- if(p.moving||p.boost>0){
- let v=(p.boost>0?790:p.speed)*dt
- p.x=clamp(p.x+Math.cos(a)*v,140,1396);p.y=clamp(p.y+Math.sin(a)*v,165,865)
- if(dist(p,core)<82){let b=angle(core,p);p.x=core.x+82*Math.cos(b);p.y=core.y+82*Math.sin(b)}
+ const ox=p.x,oy=p.y,boosting=p.boost>0
+ const a=boosting?p.dash:driveAngle()
+ p.cd=p.cd.map(t=>Math.max(0,t-dt));p.shield-=dt;p.rapid-=dt
+ if(a!==null){
+  const v=boosting?790*Math.min(dt,p.boost):p.speed*dt
+  p.x=clamp(p.x+Math.cos(a)*v,140,1396);p.y=clamp(p.y+Math.sin(a)*v,165,865)
+  if(dist(p,core)<82){let b=angle(core,p);p.x=core.x+82*Math.cos(b);p.y=core.y+82*Math.sin(b)}
  }
+ const travel=Math.hypot(p.x-ox,p.y-oy)
+ p.moving=!boosting&&travel>.01
+ if(boosting){
+  p.trail+=travel
+  while(p.trail>=25){
+   p.trail-=25
+   fx.push({id:'F009',x:p.x-(25+p.trail)*Math.cos(a),y:p.y-(25+p.trail)*Math.sin(a),t:0})
+  }
+  p.boost=Math.max(0,p.boost-dt)
+ }else if(p.moving){
+  p.dir=(Math.round(Math.atan2(p.y-oy,p.x-ox)*8/tau)+8)%8
+ }
+ p.stride=p.moving?p.stride+travel:0
+ p.idle=p.moving||boosting?0:p.idle+dt
  cam.x=clamp(p.x-492,0,576);cam.y=clamp(p.y-270,0,484)
+ updateAim()
  if(time-(p.last||0)>4)p.s=Math.min(60,p.s+10*dt)
  support()
  p.fire-=dt;p.heat=Math.max(0,p.heat-dt*(p.lock?85:down?9:40));if(!p.heat)p.lock=false
@@ -116,6 +141,9 @@ function tick(dt){
  else if(!left&&!mobs.length){for(let o of scrap)parts+=o.value;scrap=[];mode=wave===10?'win':'upgrade';down=false;shots=[];marks=[]}
 }
 function rect(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+// NE boost: compensate the short third cel without moving the hitbox.
+// Keep a little lift at peak thrust. Other directions have their own poses.
+const boostNEOffset=[0,2,8,0]
 function sprite(k,x,y,size,rot=0,row=0,frame=Math.floor(time*10)){
  let [w,h,n]=atlas[k],s=size||w
  c.save();c.translate(Math.round(x),Math.round(y));c.rotate(rot);c.drawImage(img[k],frame%n*w,row*h,w,h,-s/2,-s*h/w/2,s,s*h/w);c.restore()
@@ -170,9 +198,18 @@ function world(){
  for(let w of wrecks)sprite('X008',w.x,w.y,68)
  drawSupport()
  drawInvaders()
+ c.save()
+ for(const f of fx)if(f.id==='F009'){
+  c.globalAlpha=.65*(1-f.t/.45)
+  sprite(f.id,f.x,f.y,48,0,0,Math.floor(f.t*atlas[f.id][2]/.45))
+ }
+ c.restore()
  glow(p.x,p.y+22,52,'#000000dd')
- sprite(p.boost>0?'M003':p.moving?'M002':'M001',p.x,p.y+10,69,0,p.dir)
- c.save();c.translate(p.x,p.y-7);if(Math.cos(aim)<0)c.scale(-1,1)
+ const legs=p.boost>0?'M003':p.moving?'M002':'M001'
+ const frame=p.boost>0?Math.min(3,Math.floor((1-p.boost/.17)*4)):Math.floor(p.moving?p.stride/14:p.idle*4)
+ const lift=legs==='M003'&&p.dir===7?boostNEOffset[frame]*69/64:0
+ sprite(legs,p.x,p.y+10+lift,69,0,p.dir,frame)
+ c.save();c.translate(Math.round(p.x),Math.round(p.y)-7);if(p.lookLeft)c.scale(-1,1)
  sprite('M004',0,0,79);sprite('M005',-6,-4,67);sprite('M006',-6,3,67);c.restore()
  let ax=Math.cos(aim),ay=Math.sin(aim)
  sprite('W00'+(p.gun+1),p.x+ax*29,p.y+ay*29,51,aim)
@@ -185,7 +222,7 @@ function world(){
  else{glow(s.x,s.y,16,'#ff8713');line(s.x,s.y,s.x-17*Math.cos(s.a),s.y-17*Math.sin(s.a),s.mod===7?violet:s.mod===6?red:'#ffcf6a',3)}
  }
  beams()
- for(let f of fx)sprite(f.id,f.x,f.y,69,0,0,Math.floor(f.t*atlas[f.id][2]/.45))
+ for(let f of fx)if(f.id!=='F009')sprite(f.id,f.x,f.y,69,0,0,Math.floor(f.t*atlas[f.id][2]/.45))
  c.restore()
 }
 function panel(x,y,w,h){
