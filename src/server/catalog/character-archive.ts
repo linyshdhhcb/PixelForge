@@ -47,5 +47,8 @@ export async function characterArchive(studio:Studio,project:string,id:string){
  const manifest={version:1,revision:id,sha256:source.sha256,identity:recipe.data.identity,direction:recipe.data.direction,
    action:recipe.data.action,pivot:recipe.data.pivot,playback:spec.variant.playback,frames,order:"back-to-front",layers};
  entries.push({path:"manifest.json",bytes:Buffer.from(JSON.stringify(manifest,null,2)),compress:true});
- return Buffer.from(writeZip(entries,new Date("2026-01-01T00:00:00Z")));
+ const archive=Buffer.from(writeZip(entries,new Date("2026-01-01T00:00:00Z")));
+ // Encoding yields to the event loop. The revision may have been superseded.
+ check(approved(studio,project,id).sha256===source.sha256,"Character source changed during export.");
+ return archive;
 }

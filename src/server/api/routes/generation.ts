@@ -70,7 +70,8 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     return reply.header("Cache-Control", "private, no-store").type("image/png").send(Buffer.from(audit.comparison,"base64"));
   });
   app.get<{Params:{projectId:string;revisionId:string}}>(`${base}/motion-sets/:revisionId/layers`,async(req,reply)=>{
-    const bytes=await characterArchive(studio,req.params.projectId,req.params.revisionId);
+    const {projectId,revisionId}=req.params;
+    const bytes=await measure("character.layers_download",()=>characterArchive(studio,projectId,revisionId),"api",{projectId,revisionId});
     return reply.header("content-disposition",'attachment; filename="character-layers.zip"').type("application/zip").send(bytes);
   });
   app.get<ProjectRoute>(`${base}/motion-sets`,async req=>{

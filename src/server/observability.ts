@@ -17,7 +17,7 @@ const names = [
   "api.request", "api.started", "api.stopped", "api.listener_failed", "plan.create", "plan.inventory", "plan.inventory_selected", "plan.inventory_group", "plan.animation_required", "plan.delivery_mismatch", "plan.compile", "plan.recompiled", "model.session", "model.request", "model.acp_prompt", "model.acp_timeout",
   "model.submission_rejected", "model.list", "agent.probe", "agent.reply_write_failed", "job.enqueued", "job.started", "job.finished", "job.failed", "job.cancel_requested", "job.retry_requested", "job.retry_blocked",
   "job.lease_lost", "job.recovered", "job.cancelled", "job.status_write_failed", "worker.started", "worker.stopped", "worker.loop_failed", "worker.shutdown",
-  "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.fallback_recipe_saved", "slot.recipe_reused", "slot.reused", "character.library_read", "slot.turn_repair", "slot.art_inspected", "slot.qa_failed", "slot.published",
+  "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.fallback_recipe_saved", "slot.recipe_reused", "slot.reused", "character.library_read", "character.layers_download", "slot.turn_repair", "slot.art_inspected", "slot.qa_failed", "slot.published",
   "visual.review", "visual.trial", "visual.decision", "slot.correcting", "slot.corrected", "slot.reviewing", "slot.refining", "slot.refined", "slot.review_kept", "slot.review_unavailable", "slot.loop_adjusted",
   "aseprite.probe", "aseprite.cleanup_failed", "aseprite.visual_review", "aseprite.visual_patch",
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "shader.execute", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",

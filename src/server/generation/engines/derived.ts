@@ -1,3 +1,4 @@
+import {DomainFailure} from "../../errors";
 import type {HandlerContext} from "../../jobs/context";
 import type {Studio} from "../../studio";
 import {createAsset,getAsset,getRevision,publishRevision,type PublishFile} from "../../catalog/assets";
@@ -19,7 +20,7 @@ export function approved(s:Studio,project:string,id:string){
   const r=getRevision(s.db,project,id),a=getAsset(s.db,project,r.assetId);
   const file=r.files.find(f=>f.fileKey==="prop"&&f.mime==="image/png")??r.files.find(f=>f.mime==="image/png");
   if(!file||a.archivedAt||a.approvedRevisionId!==id||r.status!=="approved"||hasBlockedMaterialLicense(r.technicalReport))
-    throw Error("Expected licensed current approved PNG");
+    throw new DomainFailure("validation_failed","Expected licensed current approved PNG");
   return file;
 }
 export async function readSource(s:Studio,project:string,id:string){
