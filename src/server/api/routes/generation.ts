@@ -1,3 +1,4 @@
+import {characterArchive} from "../../catalog/character-archive";
 import {characterCards} from "../../catalog/character-cards";
 import { getRevision } from "../../catalog/catalog";
 import {ToolInput,Confirmation,SaveRequest,toolPlan,queueTool,saveTool,toolSources} from "../../generation/execution/tool-plan";
@@ -67,6 +68,10 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
       throw new HttpError(404, "not_found", "No approved comparison for this revision.");
     }
     return reply.header("Cache-Control", "private, no-store").type("image/png").send(Buffer.from(audit.comparison,"base64"));
+  });
+  app.get<{Params:{projectId:string;revisionId:string}}>(`${base}/motion-sets/:revisionId/layers`,async(req,reply)=>{
+    const bytes=await characterArchive(studio,req.params.projectId,req.params.revisionId);
+    return reply.header("content-disposition",'attachment; filename="character-layers.zip"').type("application/zip").send(bytes);
   });
   app.get<ProjectRoute>(`${base}/motion-sets`,async req=>{
     const {projectId}=req.params;

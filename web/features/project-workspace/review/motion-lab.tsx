@@ -46,7 +46,7 @@ function CharacterProfile({card}:{card:CharacterCard}){
     <details><summary>{t("来源修订与下载","Source revisions and downloads")} ({card.sources.length})</summary>
       <p>{t("原始造型","Original design")} · {card.root}</p>
       {card.sources.map(f=><p key={f.revision}><a href={"/api/v1/projects/"+projectId+"/media/"+f.fileId+"/download?format=png"} download>
-        {f.action} · {f.direction} PNG</a> · {f.revision}</p>)}
+        {f.action} · {f.direction} PNG</a> · <a href={"/api/v1/projects/"+projectId+"/generation/motion-sets/"+f.revision+"/layers"} download>{t("分层 ZIP","Layers ZIP")}</a> · {f.revision}</p>)}
     </details>
   </section>
 }

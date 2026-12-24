@@ -171,14 +171,20 @@ export function standingPixels(r:Recipe,spec:AssetSpec,reference:ReturnType<type
   }
   return pixels;
 }
-export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void, reference?: ReturnType<typeof referenceParts>) {
+export type CharacterPlane={part:string;role:string;frames:Uint8Array[]};
+export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: Uint8Array) => void, reference?: ReturnType<typeof referenceParts>, planes?:CharacterPlane[]) {
   const {layers,parts,facing,height,headHeight,names}=standingLayers(r,spec,reference);
+  if(planes){
+    for(const {f} of layers)planes.push({part:f.part,role:f.role,frames:[]});
+    if(r.poses.some(p=>p.accents?.length))planes.push({part:"accents",role:"effect",frames:[]});
+  }
   const {direction,poses}=r;
   const playback = spec.variant.playback!;
   const trace: { ground: number; visible: Record<string, number>; markers: Record<string, number> }[] = [];
   let targetVisible = 0;
   const frames = poses.map((p, t) => {
     const image = new Uint8Array(64 * 64 * 4);
+    for(const plane of planes??[])plane.frames.push(new Uint8Array(image.length));
     const owners = new Int16Array(4096).fill(-1);
     const anchors: Record<string, Point> = { ground: r.pivot };
     const moves = new Map(p.offsets.map((o) => [o.part, o]));
@@ -203,6 +209,7 @@ export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: U
       for (const pt of l.active) {
         const j = pt + x + y * 64;
         image.set(l.image.subarray(pt * 4, pt * 4 + 4), j * 4);
+        planes?.[i]!.frames[t]!.set(l.image.subarray(pt*4,pt*4+4),j*4);
         owners[j] = i;
       }
     }
@@ -216,6 +223,7 @@ export function drawCharacter(r: Recipe, spec: AssetSpec, garmentMask?: (mask: U
         const role = layers[owners[pt]!]?.f.role;
         if (role && ["head", "mark", "gear", "foot"].includes(role)) continue;
         image.set(fx!.subarray(pt * 4, pt * 4 + 4), pt * 4);
+        planes?.[layers.length]!.frames[t]!.set(fx!.subarray(pt*4,pt*4+4),pt*4);
         owners[pt] = -1;
       }
     }

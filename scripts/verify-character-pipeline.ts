@@ -63,5 +63,15 @@ try{
  const other=await ctx.create("Isolation","pixelbolt");
  const empty=(await ctx.app.inject({url:"/api/v1/projects/"+other+"/generation/motion-sets"})).json();
  if(empty.characters?.length!==0||empty.clips.length)throw Error("Project isolation failed");
+ for(const clip of result.clips){
+   const route="/generation/motion-sets/"+clip.revisionId+"/layers";
+   const archive=await ctx.app.inject({url:base+route});
+   if(archive.statusCode!==200)throw Error(archive.body.slice(0,300));
+   const stem=clip.clip.direction.toLowerCase()+"-"+clip.clip.action;
+   await Bun.write(path.join(dir,stem+".zip"),archive.rawPayload);
+   const denied=await ctx.app.inject({url:"/api/v1/projects/"+other+route});
+   const missing=await ctx.app.inject({url:base+route.replace(clip.revisionId,"rev_missing")});
+   for(const response of [denied,missing])if(response.statusCode!==404)throw Error("Expected 404 for unavailable revision: "+response.statusCode);
+ }
  console.log("Verified library and isolation",result.characters[0].sources.length);
 }finally{await ctx.close()}
