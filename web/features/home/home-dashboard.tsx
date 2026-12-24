@@ -1,4 +1,5 @@
 "use client";
+import {ToolShelf,detectMode,modes,type Mode} from "./asset-tools";
 import { online } from "../../shared/demo";
 
 import Link from "next/link";
@@ -83,13 +84,16 @@ export function HomeDashboard() {
   const t = homeCopy[locale];
   const preset = genre === null ? "" : typeof genre === "number" ? t.other[genre]?.prompt ?? "" : t.cards[genre].prompt;
   const prompt = customPrompt ?? preset;
+  const [tool,openTool]=useState<Mode>();
+  const [regular,setRegular]=useState<string>();
   const [planFirst,setPlanFirst]=useState(false);
   const allowTools=localTools&&!draft&&!requestedProject;
+  const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
   const briefBusy = submitting || briefLoading;
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
   const showPixelEngine = localTools && !briefTarget && production !== "image";
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
-  const submitLabel = online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
+  const submitLabel = mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
@@ -296,7 +300,7 @@ export function HomeDashboard() {
                 {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
                 <button type="button" disabled={blocked} className="pf-recipe-btn" onClick={cancelCopy}>{locale==="zh-CN"?"取消草稿":"Discard draft"}</button>
               </div>}
-              <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); void create(prompt, typeof genre === "string" ? genre : undefined); }}>
+              <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                 {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
                 <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
                   onKeyDown={event => {
@@ -315,7 +319,9 @@ export function HomeDashboard() {
                     else if (!requestedProject && !briefTarget) saveNewBrief(value);
                   }} />
                 <div className="pf-brief-actions">
-                  {showPixelEngine && <HomePixelEnginePicker value={pixelEngine} available={asepriteAvailable}
+                  {mode&&<><strong className="pf-match">{submitLabel}</strong>
+                    <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
+                  {!mode&&showPixelEngine && <HomePixelEnginePicker value={pixelEngine} available={asepriteAvailable}
                     onChange={setEngineOverride} disabled={blocked} zh={locale === "zh-CN"} />}
                   {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
                     setCustomPrompt(displaced);
@@ -324,7 +330,7 @@ export function HomeDashboard() {
                     setBriefError("");
                     input.current?.focus();
                   }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
-                  {imageConfigured && <label className="pf-brief-production">
+                  {!mode&&imageConfigured && <label className="pf-brief-production">
                     {locale === "zh-CN" ? "生成方式" : "Production mode"}
                     <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
                       {briefTarget?.previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
@@ -348,12 +354,13 @@ export function HomeDashboard() {
                   </div>
                 </div>
               </form>
-              {allowTools&&<label className="pf-launch-mode">
+              {allowTools&&!mode&&<label className="pf-launch-mode">
                 <input type="checkbox" checked={planFirst} disabled={blocked} onChange={event=>setPlanFirst(event.target.checked)}/>
                 {locale==="zh-CN"?"先确认方案":"Review plan first"}
                 <small>{planFirst?(locale==="zh-CN"?"规划会调用模型，确认后再绘制":"Planning uses the model. Confirm before drawing."):
                   (locale==="zh-CN"?"提交后自动规划、生成并质检":"Submit to plan, generate and check automatically.")}</small>
               </label>}
+              {allowTools&&<ToolShelf prompt={prompt} projects={projects} mode={tool} choose={openTool} suggested={mode} disabled={blocked} zh={locale==="zh-CN"}/>}
               <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
               {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
               {briefError && <p className="pf-brief-status" data-error role="alert">

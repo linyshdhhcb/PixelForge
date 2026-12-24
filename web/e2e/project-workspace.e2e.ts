@@ -537,3 +537,28 @@ test("审核动画修订时可填写五项美术评分并保存", async ({ page 
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await info.attach("发行美术验收", { body: await page.screenshot(), contentType: "image/png" });
 });
+
+import {resolve} from "node:path";
+test("角色测试场只播放已有方向并在关闭时释放画布",async({page,isMobile},info)=>{
+  await mockStudioApi(page);
+  const clip={action:"walk",direction:"S",duration:500,frames:Array.from({length:4},(_,i)=>({
+    x:i*32,y:0,w:32,h:32,ax:16,ay:30,end:125*(i+1)}))};
+  await page.route("**/generation/motion-sets",r=>r.fulfill({json:{clips:[{identity:"仙田 · 剑修",fileId:"fil_down",clip}]}}));
+  await page.route("**/media/fil_down",r=>r.fulfill({path:resolve("../demos/yimu-xiantian/assets/down.png"),contentType:"image/png"}));
+  await page.goto("/studio/projects/"+recentProject.id+"/review");
+  const lab=page.locator("details").filter({hasText:"角色测试场"});
+  const title=lab.locator("summary");
+  await title.click();
+  const canvas=lab.locator("canvas");
+  await canvas.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(lab.locator("output")).toContainText("不镜像");
+  const south=lab.getByRole("button",{name:"S",exact:true});
+  if(isMobile)await south.tap();else await south.click();
+  await expect.poll(()=>canvas.evaluate((c:HTMLCanvasElement)=>c.getContext("2d")!.getImageData(0,0,240,100).data.some(n=>n>0))).toBe(true);
+  await lab.getByRole("slider").press("ArrowRight");
+  await expect(lab.getByRole("slider")).toHaveValue("1");
+  await lab.screenshot({path:info.outputPath("motion.png"),scale:"css"});
+  await title.click();
+  await expect(canvas).toHaveCount(0);
+});

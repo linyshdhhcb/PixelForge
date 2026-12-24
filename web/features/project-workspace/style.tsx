@@ -1,9 +1,11 @@
 "use client";
 
+import {WorkflowEditor} from "./workflow-editor";
 import {StyleReferences} from "./style-references";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import type { StylePayload } from "../../../src/contracts/style";
+import { online } from "../../shared/demo";
+import type { StyleLock, StylePayload } from "../../../src/contracts/style";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
 import { startProjectPlanning } from "../projects/project-planning";
@@ -20,6 +22,60 @@ type Impact = {
   dependencies: { id: string; name: string; label: string; profile: string; unit: string; dependsOn: string[] }[];
   references: { revisionId: string; fileId: string | null; instruction: string; ordinal: number }[];
 };
+
+const lockFields: StyleLock[] = ["palette", "lighting", "outline", "references", "camera", "scale", "transparency", "detailDensity"];
+
+function RuleLocks({ style, labels, editable, onSaved }: {
+  style: Style; labels: Record<keyof StylePayload, string>; editable: boolean; onSaved: (id: string) => void;
+}) {
+  const { base, t } = useProjectWorkspace();
+  const original = style.payload.locks ?? [];
+  const [selected, setSelected] = useState(original);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  const dirty = lockFields.some(field => original.includes(field) !== selected.includes(field));
+
+  async function save() {
+    if (!editable || !dirty || saving) return;
+    setSaving(true);
+    setProblem("");
+    try {
+      const result = await api<{ style: Style }>(base + "/style/locks", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ expectedActiveStyleRevisionId: style.id, locks: selected }),
+      });
+      onSaved(result.style.id);
+    } catch (error) {
+      setProblem(errorCode(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="pw-rule-locks">
+    <fieldset disabled={!editable || saving}>
+      <legend>{labels.locks} <small>{selected.length} / {lockFields.length}</small></legend>
+      <p>{t("锁定的规则需先解锁才能修改。锁定色板后，新计划严格使用项目配色及已批准的例外。", "Unlock a rule before editing it. A locked palette limits new plans to project colors and approved exceptions.")}</p>
+      <div className="pw-lock-options">
+        {lockFields.map(field => <label key={field}>
+          <input type="checkbox" name={"lock-" + field} checked={selected.includes(field)} onChange={() => {
+            setProblem("");
+            setSelected(list => list.includes(field) ? list.filter(key => key !== field) : [...list, field]);
+          }} />
+          {labels[field]}
+        </label>)}
+      </div>
+    </fieldset>
+    {dirty && editable && <div className="pw-actions">
+      <button type="button" className="primary" disabled={saving} onClick={save}>
+        {saving ? t("保存中…", "Saving…") : t("保存锁定规则", "Save locks")}</button>
+      <button type="button" className="outline" disabled={saving} onClick={() => {
+        setSelected(original); setProblem("");
+      }}>{t("取消", "Cancel")}</button>
+    </div>}
+    {problem && <Notice code={problem} />}
+  </div>;
+}
 
 export function StyleWorkspace() {
   const { t, base, summary, projectId, refresh, date } = useProjectWorkspace();
@@ -42,7 +98,7 @@ export function StyleWorkspace() {
   const [before, setBefore] = useState<number | null>(null);
   const [older, setOlder] = useState<Version[]>([]);
   const keys: Record<keyof StylePayload, string> = {
-    camera: t("视角", "Camera"), scale: t("像素尺寸", "Scale"), palette: t("色板", "Palette"), lighting: t("光照", "Lighting"),
+    locks: t("风格锁定", "Style locks"), camera: t("视角", "Camera"), scale: t("像素尺寸", "Scale"), palette: t("色板", "Palette"), lighting: t("光照", "Lighting"),
     outline: t("轮廓", "Outline"), detailDensity: t("细节密度", "Detail density"), transparency: t("透明度", "Transparency"),
     guide:t("风格指导","Style guide"), exceptions: t("例外规则", "Exceptions"), references: t("参考图", "References"),
     approvedExampleRevisionIds: t("资产示例", "Approved examples"), briefLanguage: t("需求语言", "Brief language"),
@@ -147,7 +203,7 @@ export function StyleWorkspace() {
           <div><h3><Icon name="grid" />{keys.palette} <small>（{style.payload.palette.colors.length}）</small></h3>
             <Palette key={chosen} colors={style.payload.palette.colors} /></div>
           <div><h3>{t("色板规则", "Palette policy")}</h3><div className="pw-style-tags">
-            <span><Icon name="palette" />{style.payload.palette.policy === "strict" ? t("严格色板", "Strict palette") : t("指导性色板", "Guided palette")}</span>
+            <span><Icon name="palette" />{style.payload.locks?.includes("palette") || style.payload.palette.policy === "strict" ? t("严格色板", "Strict palette") : t("指导性色板", "Guided palette")}</span>
           </div></div>
           <label className="pw-field">{t("版本", "Version")}<select name="style-version" value={chosen ?? ""} onChange={event => {
             setDraft(null); replace({ styleId: event.target.value });
@@ -156,20 +212,24 @@ export function StyleWorkspace() {
             {versionsList.map(item => <option key={item.id} value={item.id}>v{item.number}</option>)}
           </select></label>
         </div>
+        {!online && <RuleLocks key={`locks-${style.id}`} style={style} labels={keys} editable={style.id === current && !draft}
+          onSaved={id => {
+            setPreviewed(false); replace({ styleId: id }); refresh(); setVersion(value => value + 1);
+          }} />}
         {style.payload.exceptions.length > 0 && <details className="pw-style-exceptions"><summary>{keys.exceptions}</summary><ul>{style.payload.exceptions.map((item, index) =>
           <li key={item.family + item.rule + index}>{item.family} · {item.rule} · {item.notes}</li>)}</ul></details>}
-        <StyleReferences key={style.id} style={style} files={references} editable={style.id===current&&!draft} onSaved={(id)=>{
+        <StyleReferences key={style.id} style={style} files={references} editable={style.id===current&&!draft&&!style.payload.locks?.includes("references")} onSaved={(id)=>{
           setPreviewed(false);replace({styleId:id});refresh();setVersion(value=>value+1);
         }}/>
       </>}
       {draft && <form className="pw-form pw-divider" onSubmit={edit} aria-busy={busy}>
         <div className="pw-filter">
-          <label className="pw-field">{t("色板约束", "Palette policy")}<select name="palette-policy" value={draft.palette.policy}
+          <label className="pw-field">{t("色板约束", "Palette policy")}<select name="palette-policy" disabled={draft.locks?.includes("palette")} value={draft.palette.policy}
             onChange={event => { setPreviewed(false); setDraft({ ...draft, palette: { ...draft.palette, policy: event.target.value as "guided" | "strict" } }); }}>
             <option value="guided">{t("指导性", "Guided")}</option><option value="strict">{t("严格", "Strict")}</option></select></label>
-          <label className="pw-field">{keys.outline}<input name="outline" type="number" min={0} max={4} value={draft.outline.widthPx}
+          <label className="pw-field">{keys.outline}<input name="outline" disabled={draft.locks?.includes("outline")} type="number" min={0} max={4} value={draft.outline.widthPx}
             onChange={event => { setPreviewed(false); setDraft({ ...draft, outline: { ...draft.outline, widthPx: Number(event.target.value) } }); }} /></label>
-          <label className="pw-field pw-fill">{t("光照说明", "Lighting notes")}<input name="lighting-notes" value={draft.lighting.notes} maxLength={500}
+          <label className="pw-field pw-fill">{t("光照说明", "Lighting notes")}<input name="lighting-notes" disabled={draft.locks?.includes("lighting")} value={draft.lighting.notes} maxLength={500}
             onChange={event => { setPreviewed(false); setDraft({ ...draft, lighting: { ...draft.lighting, notes: event.target.value } }); }} /></label>
         </div>
         <div className="pw-actions"><button type="submit" className="primary" disabled={busy}>{previewed ? t("发布风格版本", "Publish style version") : t("预览变更影响", "Preview impact")}</button>
@@ -183,6 +243,7 @@ export function StyleWorkspace() {
           <option value="all">{t("所有领域", "All domains")}</option>
           {[...new Set(slots.map(slot => slot.spec.profile))].map(profile => <option key={profile} value={profile}>{profileLabel(profile, t)}</option>)}
         </select></label>}>
+      {!online && plan && !summary?.wholeProject && <WorkflowEditor key={plan.planId} plan={plan.plan} planId={plan.planId}/>}
       {visibleDependencies.length ? <>
         <div className="pw-graph">
           <strong className="pw-graph-root"><Icon name="palette" />{t("风格合约", "Style contract")}</strong>

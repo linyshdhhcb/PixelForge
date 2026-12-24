@@ -671,3 +671,30 @@
   }
   .pf-project-workspace details[open]:not(.pw-unit) > summary::before { rotate: 0deg; }
 }
+
+.pw-rule-locks { margin-block: 16px; }
+.pw-rule-locks fieldset { min-inline-size: 0; border: 0; padding: 0; margin: 0; }
+.pw-rule-locks legend { padding: 0; color: var(--pw-ink); font-weight: 700; }
+.pw-rule-locks small { margin-inline-start: 6px; color: var(--pw-cyan); font-variant-numeric: tabular-nums; }
+.pw-rule-locks p { color: var(--pw-muted); margin: 4px 0 10px; font-size: .875rem; }
+.pw-lock-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.pw-lock-options label { display: flex; align-items: center; gap: 9px; padding: 6px 10px; min-height: 44px;
+  border: 1px solid var(--pw-line); background: #141c2d; color: var(--pw-ink); border-radius: 7px; cursor: pointer; overflow-wrap: anywhere; }
+.pw-lock-options input[type=checkbox] { flex: none; margin: 0; width: 16px; height: 16px; accent-color: var(--pw-cyan); }
+.pw-lock-options label:has(:checked) { border-color: #458e91; color: var(--pw-cyan); background: #16323e; }
+.pw-lock-options label:has(:focus-visible) { outline: 2px solid var(--pw-cyan); outline-offset: 1px; }
+.pw-lock-options label:has(:disabled) { cursor: default; opacity: .78; }
+.pw-rule-locks .pw-actions { margin-top: 10px; }
+@media (hover:hover) { .pw-lock-options label:has(:enabled):hover { border-color: var(--pw-cyan); } }
+@media (max-width: 760px) { .pw-lock-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.pw-workflow { padding: 12px; border: 1px solid var(--line, #405474); border-radius: 10px; overflow-wrap:anywhere; }
+.pw-workflow summary { cursor:pointer; font-weight:600; }
+.pw-workflow fieldset { border:0; padding:12px 0 0; display:grid; gap:10px; min-width:0; }
+.pw-workflow label {display:flex; align-items:center; gap:10px; min-height:40px}
+.pw-workflow label.pw-field {display:grid;grid-template-columns:auto minmax(0,1fr);white-space:nowrap}
+.pw-workflow select {min-width:0;max-width:100%}
+.pw-workflow fieldset > div:last-child { display:flex; gap:8px;flex-wrap:wrap }
+@media (max-width:600px) { .pw-workflow label.pw-field {grid-template-columns:minmax(0,1fr)} }
+.pw-workflow input {width:18px;height:18px;flex:none}
+.pw-workflow ol {padding-inline-start:24px}

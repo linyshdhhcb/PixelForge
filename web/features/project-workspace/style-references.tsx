@@ -37,7 +37,7 @@ export function StyleReferences({
   const fileRef = useRef<HTMLInputElement>(null);
   const { references, guide, palette } = style.payload;
   const strict = palette.policy === "strict";
-  const locked = strict && (!draft || guide?.paletteRef !== draft);
+  const locked = style.payload.locks?.includes("palette") || (strict && (!draft || guide?.paletteRef !== draft));
   const pending = references.find((r) => r.revisionId === draft);
   const options = new Map<string, string>();
   for (const variant of summary?.variants ?? []) {

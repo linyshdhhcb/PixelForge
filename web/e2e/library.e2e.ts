@@ -303,3 +303,55 @@ test("接入页可以重新检查 API、切换客户端并复制项目配置", a
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("heading", { name: "MCP integration" })).toBeVisible();
 });
+
+test("上游修订按需加载，失败重试后可对比当前版并回退", async ({ page, isMobile }, info) => {
+  const project = recentProject.id;
+  const root = "/api/v1/projects/" + project;
+  let calls = 0;
+  const detail = (id: string, name: string) => ({
+    asset: { id, name, approvedRevisionId: id + "_2" }, lineage: {}, tags: [],
+    revisions: [2,1].map(number => ({ id: id + "_" + number, number, status: "approved", origin: "generation",
+      payload: {}, files: [], technicalReport: null, styleRevisionId: null })),
+  });
+  await page.route("**/api/v1/**", route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/v1/projects") return route.fulfill({json:{projects:[recentProject]}});
+    if (pathname === "/api/v1/assets/search") return route.fulfill({json:{page:1,limit:20,total:0,assets:[]}});
+    if (pathname === root+"/assets/ast_root") return route.fulfill({json:detail("ast_root","村庄地图")});
+    if (pathname === root+"/assets/ast_tree") return route.fulfill({json:detail("ast_tree","松树")});
+    if (pathname === root+"/revisions/ast_root_2/dependencies") {
+      calls++;
+      if (calls === 1) return route.fulfill({status:503,json:{code:"unavailable"}});
+      return route.fulfill({json:{dependencies:[
+        {assetId:"ast_tree",assetName:"松树",revisionId:"ast_tree_1",number:1,direct:true,active:false,activeRevisionId:"ast_tree_2",activeNumber:2},
+        {assetId:"ast_tile",assetName:"苔藓地块",revisionId:"ast_tile_3",number:3,direct:false,active:true,activeRevisionId:"ast_tile_3",activeNumber:3},
+      ]}});
+    }
+    if (pathname.endsWith("/dependencies")) return route.fulfill({json:{dependencies:[]}});
+    return route.fallback();
+  });
+  const url = "/library?project="+project+"&asset=ast_root&revision=ast_root_2&compare=ast_root_1";
+  await page.goto(url);
+  const section = page.locator(".pf-library-upstream");
+  const toggle = section.locator("summary");
+  await expect(toggle).toBeVisible();
+  await page.screenshot({path:info.outputPath("revision-top.png"),scale:"css"});
+  expect(calls).toBe(0);
+  if (isMobile) await toggle.tap();
+  else { await toggle.focus(); await page.keyboard.press("Enter"); }
+  await section.getByRole("button",{name:"重试"}).click();
+  await expect(section.getByText("间接引用")).toBeVisible();
+  await expect(section.getByText("当前批准版")).toBeVisible();
+  await section.screenshot({path:info.outputPath("upstream.png"),scale:"css"});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await section.getByRole("link",{name:/对比当前版/}).click();
+  await expect(page).toHaveURL(/revision=ast_tree_1&compare=ast_tree_2/);
+  await expect(page.getByRole("heading",{name:"松树",exact:true})).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp("compare=ast_root_1"));
+  await page.getByRole("combobox",{name:"查看修订"}).selectOption("ast_root_1");
+  await expect(page).toHaveURL(/revision=ast_root_1/);
+  await toggle.click();
+  await expect(section.getByText("暂无关联修订")).toBeVisible();
+  await expect(section.getByText("松树")).toHaveCount(0);
+});

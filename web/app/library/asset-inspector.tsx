@@ -6,7 +6,7 @@ import {Recipe} from "../../features/starter/recipe";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { AssetPreview as PreviewData } from "../../../src/contracts/asset-plan";
-import type { LibraryDetailView, LibraryEffectSequence } from "../../../src/contracts/library-view";
+import type { LibraryDetailView, LibraryEffectSequence, RevisionDependency } from "../../../src/contracts/library-view";
 import type { StylePayload } from "../../../src/contracts/style";
 import { AssetPreview } from "../../shared/assets/asset-preview";
 import { copy as previewCopy } from "../../shared/copy/prop-copy";
@@ -34,6 +34,40 @@ function useRevisionMedia(prefix: string, revision: Revision | undefined) {
     width: Number(previewFile?.metadata.width ?? 192),
     height: Number(previewFile?.metadata.height ?? 192),
   };
+}
+
+function UpstreamRevisions({ prefix, projectId, revisionId, t }: {
+  prefix: string; projectId: string; revisionId: string; t: Labels;
+}) {
+  const [open, setOpen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const { data, failed } = useLibraryRequest<{ dependencies: RevisionDependency[] }>(
+    open ? prefix + "/revisions/" + encodeURIComponent(revisionId) + "/dependencies" : null, attempt);
+  return <details className="pf-library-disclosure pf-library-dependencies pf-library-upstream"
+    onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary><Icon name="network" />{t.chain}{data && <span>{data.dependencies.length}</span>}</summary>
+    {open && (failed ? <div><p role="alert">{t.failed}</p>
+      <button type="button" className="outline" onClick={() => setAttempt(n => n + 1)}>{t.retry}</button></div>
+      : !data ? <p role="status">{t.loading}</p>
+      : !data.dependencies.length ? <p>{t.noDependencies}</p>
+      : <ul>{data.dependencies.map(item => {
+        const query = new URLSearchParams({ project: projectId, asset: item.assetId, revision: item.revisionId });
+        const url = "/library?" + query;
+        const compare = !item.active && item.activeRevisionId;
+        return <li key={item.revisionId}>
+          <Link href={url} prefetch={false}>
+            <span>{item.assetName} · #{item.number}</span><Icon name="chevron-right" />
+          </Link>
+          <div>
+            <small>{item.direct ? t.directInput : t.indirectInput}</small>
+            {compare ? <Link href={url + "&compare=" + encodeURIComponent(compare)} prefetch={false}
+              aria-label={item.assetName + " #" + item.number + " · " + t.compareInput + " #" + item.activeNumber}>
+              {t.compareInput} #{item.activeNumber}</Link>
+              : <small data-active={item.active}>{item.active ? t.activeInput : t.unapprovedInput}</small>}
+          </div>
+        </li>;
+      })}</ul>)}
+  </details>;
 }
 
 export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
@@ -191,6 +225,8 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
             </li>)}
           </ul> : <p>{t.noDependencies}</p>}
         </details>
+        {!online && <UpstreamRevisions key={selected.id + ":" + refresh} prefix={prefix}
+          projectId={projectId} revisionId={selected.id} t={t} />}
         {!sequence && downloads}
         {selected.styleRevisionId && <details className="pf-library-disclosure" onToggle={event => setShowStyle(event.currentTarget.open)}>
           <summary>{t.style}</summary>

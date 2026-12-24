@@ -16,6 +16,7 @@ import { preferredPreview } from "./preview-selection";
 import { media, useProjectWorkspace } from "../project-shell";
 import { projectLink } from "../../projects/project-workspace-links";
 import type { EditPlan, Revision, Variant } from "../types";
+import {MotionLab} from "./motion-lab";
 import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "../workspace-ui";
 
 const ScenePlayer = dynamic(() => import("./scene/scene-player"), { ssr: false });
@@ -106,6 +107,7 @@ export function ReviewWorkspace() {
         `Art approved for ${inventory.accepted} / ${inventory.expected} assets · Technical QA passed for ${summary?.totals.passed} / ${summary?.totals.planned} variants`)
         : t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
     </PageHeading>
+    <MotionLab/>
     <div className="pw-review-layout" data-has-selection={Boolean(chosen && !single)}>
     {!single && <Panel title={t("产物列表", "Outputs")} icon="layers" className="pw-review-queue"
       aside={filtered.length > 0 && <div className="pw-review-stepper" role="group" aria-label={t("切换产物", "Switch output")}>

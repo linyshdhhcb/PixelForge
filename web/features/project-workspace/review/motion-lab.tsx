@@ -1,0 +1,96 @@
+import {useEffect,useRef,useState} from "react";
+import {facing,movement,sampleMotion,type ApprovedMotion,type Facing} from "../../../../src/domain/production/motion-set";
+import {media,useProjectWorkspace} from "../project-shell";
+import {useRemote} from "../workspace-ui";
+import {online} from "../../../shared/demo";
+
+export function MotionLab(){
+  const {t,base}=useProjectWorkspace();
+  const [open,setOpen]=useState(false);
+  const {data,error}=useRemote<{clips:ApprovedMotion[]}>(open?base+"/generation/motion-sets":null);
+  const [actor,setActor]=useState("");
+  if(online)return null;
+  const names=[...new Set(data?.clips.map(c=>c.identity))];
+  const name=names.includes(actor)?actor:names[0];
+  return <details className="pw-workflow" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>{t("角色测试场","Motion lab")}</summary>
+    {open&&(name&&data?<fieldset>
+      <label className="pw-field">{t("角色","Character")}<select value={name} onChange={e=>setActor(e.target.value)}>
+        {names.map(n=><option key={n}>{n}</option>)}</select></label>
+      <Player key={name} clips={data.clips.filter(c=>c.identity===name)}/>
+    </fieldset>:<p>{error?t("读取失败","Load failed"):data?t("暂无已批准的方向动画","No approved directional clips"):t("读取中…","Loading…")}</p>)}
+  </details>
+}
+
+function Player({clips}:{clips:ApprovedMotion[]}){
+  const {t,projectId}=useProjectWorkspace();
+  const [action,setAction]=useState(clips[0]!.clip.action);
+  const list=clips.filter(c=>c.clip.action===action);
+  const [direction,setDirection]=useState(clips[0]!.clip.direction);
+  const [offset,setOffset]=useState<Record<string,number>>({});
+  const [paused,setPaused]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [failed,setFailed]=useState("");
+  const current=list.find(c=>c.clip.direction===direction);
+  const screen=useRef<HTMLCanvasElement>(null);
+  const pressed=useRef(new Map<string,string>());
+  const count=list.some(c=>c.clip.direction.length===2)?8:4;
+  const y=current?offset[current.fileId]??0:0;
+  useEffect(()=>{
+    const held=pressed.current;
+    const clear=()=>held.clear();
+    window.addEventListener("blur",clear);
+    document.addEventListener("visibilitychange",clear);
+    return ()=>{clear();window.removeEventListener("blur",clear);document.removeEventListener("visibilitychange",clear)};
+  },[]);
+  useEffect(()=>{
+    const canvas=screen.current!;
+    const ctx=canvas.getContext("2d")!;
+    ctx.clearRect(0,0,240,128);
+    if(!current)return;
+    const {clip,fileId}=current;
+    const img=new Image();
+    let frame=0,alive=true;
+    const start=performance.now();
+    function draw(now:number){
+      if(!alive)return;
+      const f=sampleMotion(clip,paused?0:now-start);
+      const scale=Math.min(3,100/Math.max(f.w,f.h));
+      ctx.clearRect(0,0,240,128);
+      ctx.imageSmoothingEnabled=false;
+      ctx.fillStyle="#477679";ctx.fillRect(0,104,240,1);
+      ctx.drawImage(img,f.x,f.y,f.w,f.h,Math.round(120-f.ax*scale),Math.round(104-(f.ay+y)*scale),f.w*scale,f.h*scale);
+      ctx.fillStyle="#aef453";ctx.fillRect(118,103,4,3);
+      if(!paused)frame=requestAnimationFrame(draw);
+    }
+    img.onload=()=>{if(alive){setFailed("");draw(performance.now())}};
+    img.onerror=()=>{if(alive)setFailed(fileId)};
+    img.src=media(projectId,fileId);
+    return ()=>{alive=false;cancelAnimationFrame(frame);img.onload=img.onerror=null};
+  },[current,paused,y,projectId]);
+  function press(id:string,key?:string){
+    const held=pressed.current;
+    if(key)held.set(id,key);else held.delete(id);
+    const {dx,dy}=movement(new Set(held.values()));
+    setDirection(old=>facing(dx,dy,old,count));
+  }
+  const keys:Record<string,string>={ArrowUp:"w",ArrowDown:"s",ArrowLeft:"a",ArrowRight:"d",KeyW:"w",KeyS:"s",KeyA:"a",KeyD:"d"};
+  return <>
+    <label className="pw-field">{t("动作","Action")}<select value={action} onChange={e=>{
+      setAction(e.target.value);setDirection(clips.find(c=>c.clip.action===e.target.value)!.clip.direction);
+    }}>{[...new Set(clips.map(c=>c.clip.action))].map(a=><option key={a}>{a}</option>)}</select></label>
+    <canvas width={240} height={128} tabIndex={0} aria-label={t("聚焦后按方向键或 WASD 转向","Focus and use arrows or WASD")}
+      style={{background:"#0c1728",width:"100%",maxWidth:480,imageRendering:"pixelated"}} ref={screen}
+      onBlur={()=>pressed.current.clear()}
+      onKeyDown={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&keys[e.code]){e.preventDefault();press(e.code,keys[e.code])}}}
+      onKeyUp={e=>press(e.code)}/>
+    <output>{direction} · {!current?t("缺少该方向，不镜像","Missing view, no mirroring"):failed===current.fileId?t("图像不可用","Image unavailable"):current.clip.frames.length+t(" 帧"," frames")}</output>
+    <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+      {(["N","E","S","W","NE","SE","SW","NW"] as Facing[]).slice(0,count).map(d=>
+        <button className="outline" key={d} aria-pressed={direction===d} onClick={()=>setDirection(d)}>{d}</button>)}
+      <button className="outline" onClick={()=>setPaused(!paused)}>{paused?t("播放","Play"):t("暂停","Pause")}</button>
+    </div>
+    {current&&<label>{t("脚底偏移（仅预览）","Foot offset (preview only)")}
+      <input style={{width:100}} type="range" min={-8} max={8} value={y}
+        onChange={e=>setOffset({...offset,[current.fileId]:Number(e.target.value)})}/>{y}px</label>}
+  </>
+}
