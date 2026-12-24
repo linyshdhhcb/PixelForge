@@ -85,11 +85,12 @@ export function setProjectPixelEngine(db: Db, clock: Clock, projectId: string, e
 }
 
 export function listProjects(db: Db) {
-  const rows = db.all<ProjectRow & { activity: string; sample_kind:"demo"|"example"|"recipe"|null; asset_count: number; cover_file_id: string | null }>(
+  const rows = db.all<ProjectRow & { active_jobs:number; activity: string; sample_kind:"demo"|"example"|"recipe"|null; asset_count: number; cover_file_id: string | null }>(
     `WITH ${libraryMembership}, project_asset_counts AS (
        SELECT project_id, COUNT(*) AS asset_count FROM library_members GROUP BY project_id
      )
      SELECT p.*,
+       (SELECT count(*) FROM jobs WHERE project_id=p.id AND state IN ('queued','running')) AS active_jobs,
        CASE WHEN NOT EXISTS(SELECT 1 FROM asset_plans WHERE project_id=p.id) THEN
         CASE WHEN EXISTS(SELECT 1 FROM recipe_imports WHERE project_id=p.id) THEN 'recipe'
         WHEN EXISTS(SELECT 1 FROM asset_revisions r WHERE r.project_id=p.id AND json_extract(r.technical_report_json,'$.example')=1)
@@ -109,7 +110,7 @@ export function listProjects(db: Db) {
      FROM projects p LEFT JOIN project_asset_counts counts ON counts.project_id = p.id
      ORDER BY activity DESC, p.created_at DESC, p.id`, { project: null, ...visibleLibrary },
   );
-  return rows.map(row => ({ ...projectView(row), ...(row.sample_kind && {sample:row.sample_kind}), lastActivityAt: row.activity, assetCount: row.asset_count, coverFileId: row.cover_file_id }));
+  return rows.map(row => ({ ...projectView(row), ...(row.sample_kind && {sample:row.sample_kind}), lastActivityAt: row.activity, ...(row.active_jobs?{activeJobs:row.active_jobs}:{}), assetCount: row.asset_count, coverFileId: row.cover_file_id }));
 }
 
 export function getProject(db: Db, projectId: string): ProjectView {

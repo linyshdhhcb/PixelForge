@@ -23,7 +23,7 @@ import type { ProjectRoute } from "./types";
 
 const ProjectBody = z.strictObject({ name: z.string().trim().min(1).max(120) });
 const ProjectCreateBody = ProjectBody.extend({ pixelEnginePreference: PixelEnginePreference.default("auto") });
-const ProjectLaunchBody = ProjectCreateBody.extend({ brief: ProjectLaunchBrief, autoGenerate: z.boolean().default(false) });
+const ProjectLaunchBody = ProjectCreateBody.extend({ brief: ProjectLaunchBrief, autoGenerate: z.boolean().default(false), planFirst:z.boolean().optional() });
 const ProjectEngineBody = z.strictObject({ preference: PixelEnginePreference, expectedPreference: PixelEnginePreference });
 const SubmissionKey = z.uuid();
 const StyleBody = z.strictObject({ payload: z.unknown(), expectedActiveStyleRevisionId: Id.nullable() });
@@ -38,8 +38,9 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     return reply.code(201).send({ project });
   });
   app.post("/api/v1/projects/launch", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
-    const { name, brief, pixelEnginePreference, autoGenerate } = readJson(req, ProjectLaunchBody);
+    const { name, brief, pixelEnginePreference, autoGenerate, planFirst } = readJson(req, ProjectLaunchBody);
     const inventory = recognizeReleaseInventory(brief);
+    if(inventory&&planFirst)throw new HttpError(400,"validation_failed","Inventory submissions require automatic processing");
     if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];
     const key = inventory || autoGenerate ? SubmissionKey.safeParse(submittedKey).data : undefined;

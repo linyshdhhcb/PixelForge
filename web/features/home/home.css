@@ -326,3 +326,7 @@
 .pf-home-guide p { color: #cdd5ec; line-height: 1.65; padding-block: 9px; }
 .pf-home .pf-home-guide a { display: inline-block; margin-right: 20px; color: var(--pf-cyan); padding-block: 6px; }
 .pf-home-guide a:hover { text-decoration: underline; }
+
+.pf-launch-mode{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:14px;cursor:pointer;min-height:38px;padding:6px 10px;background:#10192be6;border-radius:8px}
+.pf-launch-mode input{accent-color:var(--pf-cyan);width:19px;height:19px}
+.pf-launch-mode small{color:#bbc9df;font-size:13px;margin-left:auto}

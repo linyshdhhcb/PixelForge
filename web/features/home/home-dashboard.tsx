@@ -83,6 +83,8 @@ export function HomeDashboard() {
   const t = homeCopy[locale];
   const preset = genre === null ? "" : typeof genre === "number" ? t.other[genre]?.prompt ?? "" : t.cards[genre].prompt;
   const prompt = customPrompt ?? preset;
+  const [planFirst,setPlanFirst]=useState(false);
+  const allowTools=localTools&&!draft&&!requestedProject;
   const briefBusy = submitting || briefLoading;
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
   const showPixelEngine = localTools && !briefTarget && production !== "image";
@@ -228,11 +230,12 @@ export function HomeDashboard() {
           rememberSubmission(lastSubmission, { projectId: project.id, brief }), controller.signal));
       } else {
         const suggested = theme && t.cards[theme].prompt === draftPrompt ? t.cards[theme].name : undefined;
-        const name = suggested ?? (draftPrompt.trim().split(/[。！？.!?\n]/, 1)[0]?.slice(0, 60) || "PixelForge");
+        const quoted=draftPrompt.match(/[「《“"]([^」》”"\n]{1,36})[」》”"]/u)?.[1]?.trim();
+        const name = suggested ?? (quoted||Array.from(draftPrompt.trim().split(/[，,。！？.!?\n]/,1)[0]??"").slice(0,36).join("").trim()||"PixelForge");
         // Enter can precede the local engine probe. Await that same request, keeping the submitted prompt locked.
         const engine = showPixelEngine ? pixelEngine ?? (await whenReady() ? "aseprite" : "auto") : "auto";
         if (controller.signal.aborted) return;
-        const payload = { name, brief, autoGenerate: true, ...(engine !== "auto" && { pixelEnginePreference: engine }) };
+        const payload = { name, brief, autoGenerate: !(allowTools&&planFirst), ...(allowTools&&planFirst?{planFirst:true}:{}), ...(engine !== "auto" && { pixelEnginePreference: engine }) };
         ({ project, autoProduction, creationId } = await post<{ project: Project; autoProduction?: boolean; creationId?: string }>(
           "/api/v1/projects/launch", payload, rememberSubmission(lastSubmission, payload), controller.signal));
       }
@@ -345,6 +348,12 @@ export function HomeDashboard() {
                   </div>
                 </div>
               </form>
+              {allowTools&&<label className="pf-launch-mode">
+                <input type="checkbox" checked={planFirst} disabled={blocked} onChange={event=>setPlanFirst(event.target.checked)}/>
+                {locale==="zh-CN"?"先确认方案":"Review plan first"}
+                <small>{planFirst?(locale==="zh-CN"?"规划会调用模型，确认后再绘制":"Planning uses the model. Confirm before drawing."):
+                  (locale==="zh-CN"?"提交后自动规划、生成并质检":"Submit to plan, generate and check automatically.")}</small>
+              </label>}
               <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
               {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
               {briefError && <p className="pf-brief-status" data-error role="alert">
