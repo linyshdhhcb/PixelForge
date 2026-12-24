@@ -122,6 +122,7 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   await search.fill("侦察");
   await page.getByRole("combobox", { name: "素材类型" }).selectOption("animated");
   await page.getByRole("combobox", { name: "类别" }).selectOption("character");
+  await page.getByText("更多筛选",{exact:true}).click();
   await page.getByRole("combobox", { name: "产物形态" }).selectOption("clip");
   await page.getByRole("combobox", { name: "状态" }).selectOption("approved");
   if (isMobile) await page.getByRole("button", { name: "检索资产" }).tap();

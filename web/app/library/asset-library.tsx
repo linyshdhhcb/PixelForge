@@ -33,6 +33,8 @@ export function AssetLibrary() {
   const t = copy[locale];
   const router = useRouter();
   const params = useSearchParams();
+  const [last,setLast]=useState("");
+  useEffect(()=>{try{setLast(sessionStorage.getItem("pf:last-project")??"")}catch{}},[]);
   const [refresh, setRefresh] = useState(0);
   const [projectRefresh, setProjectRefresh] = useState(0);
   const [previewsPaused, setPreviewsPaused] = useState(false);
@@ -107,6 +109,9 @@ export function AssetLibrary() {
             </label>
             <button className="outline" type="submit">{t.search}</button>
           </div>
+          {!catalogProject&&availableProjects.some(p=>p.id===last)&&<Link className="pf-last-project" href={libraryHref(new URLSearchParams({project:last}))}>
+            <Icon name="folder"/>{locale==="en"?"Last project":"上次项目"} · {availableProjects.find(p=>p.id===last)?.name}
+          </Link>}
           <div className="pf-library-facets">
             <label>{t.project}<select name="project" defaultValue={catalogProject} disabled={!projects.data}>
               <option value="">{t.allProjects}</option>
@@ -118,13 +123,16 @@ export function AssetLibrary() {
             <label>{t.family}<select name="family" defaultValue={filters.get("family") ?? ""}>
               <option value="">{t.all}</option>{families.map(family => <option key={family} value={family}>{familyLabel(family, locale)}</option>)}
             </select></label>
-            <label>{t.form}<select name="form" defaultValue={filters.get("form") ?? ""}>
-              <option value="">{t.all}</option>{(["still", "clip", "tile", "layout"] as const).map(form => <option key={form} value={form}>{t[form]}</option>)}
-            </select></label>
             <label>{t.status}<select name="status" defaultValue={filters.get("status") ?? ""}>
               <option value="">{t.all}</option>{(["approved", "candidate", "rejected"] as const).map(status => <option key={status} value={status}>{statusLabel(t, status)}</option>)}
             </select></label>
+            <details className="pf-more-filters" open={filters.has("form")||filters.has("tag")||undefined}>
+              <summary>{locale==="en"?"More filters":"更多筛选"}</summary>
+            <label>{t.form}<select name="form" defaultValue={filters.get("form") ?? ""}>
+              <option value="">{t.all}</option>{(["still", "clip", "tile", "layout"] as const).map(form => <option key={form} value={form}>{t[form]}</option>)}
+            </select></label>
             <label>{t.tag}<input name="tag" maxLength={48} defaultValue={filters.get("tag") ?? ""} placeholder={t.all} /></label>
+            </details>
           </div>
         </form>
         <div className="pf-library-panel pf-library-records">

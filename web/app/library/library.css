@@ -214,3 +214,8 @@
   .pf-library-revisions[data-comparing="true"] { grid-template-columns: minmax(0, 1fr); }
   .pf-library-revisions[data-comparing="true"] .pf-library-revision + .pf-library-revision { border-block-start: 1px solid var(--control); padding-block-start: 10px; }
 }
+
+.pf-library-panel .pf-last-project{display:flex;gap:8px;align-items:center;color:var(--pf-cyan);overflow-wrap:anywhere;min-height:44px}
+.pf-more-filters{min-width:0;grid-column:1/-1}
+.pf-more-filters summary{cursor:pointer;padding:11px 0;color:var(--pf-cyan)}
+.pf-more-filters label{margin-bottom:10px}

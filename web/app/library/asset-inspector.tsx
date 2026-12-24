@@ -67,7 +67,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const frame = currentMedia.preview?.kind === "animation" ? currentMedia.preview.frames[0] : undefined;
   const drawWidth = frame?.rect[2] ?? currentMedia.file?.metadata.width;
   const drawHeight = frame?.rect[3] ?? currentMedia.file?.metadata.height;
-  const downloads = selected && <RevisionDownloads prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />;
+  const downloads = selected && <RevisionDownloads title={title} prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />;
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -199,8 +199,10 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         </details>}
         <details className="pf-library-disclosure"><summary>{t.parameters}</summary><pre>{JSON.stringify(selected.payload, null, 2)}</pre></details>
         <details className="pf-library-disclosure"><summary>{t.details}</summary>
+          <p>{title} · v{selected.number} · {Number(drawWidth)||"—"} × {Number(drawHeight)||"—"} px · {statusLabel(t,selected.status)}</p>
+          <details><summary>{locale==="en"?"Raw data":"原始数据"}</summary>
           <pre>{JSON.stringify({ origin: selected.origin, styleRevision: selected.styleRevisionId,
-            digest: selected.payloadDigest, report: selected.technicalReport }, null, 2)}</pre>
+            digest: selected.payloadDigest, report: selected.technicalReport }, null, 2)}</pre></details>
         </details>
       </> : <p className="pf-library-muted">{t.emptyStatus}</p>}
       {!online && <details className="pf-library-disclosure"><summary>{t.tags}</summary>
@@ -228,12 +230,12 @@ function StageInspector({ prefix, stage, title, t }: {
   if (!revision) return <p role="status">{t.loading}</p>;
   return <>
     <RevisionPreview prefix={prefix} revision={revision} media={media} title={title} t={t} />
-    <RevisionDownloads prefix={prefix} revision={revision} media={media} t={t} preferGif />
+    <RevisionDownloads title={title} prefix={prefix} revision={revision} media={media} t={t} preferGif />
   </>;
 }
 
-function RevisionDownloads({ prefix, revision, media, t, preferGif = false }: {
-  prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; t: Labels; preferGif?: boolean;
+function RevisionDownloads({ title, prefix, revision, media, t, preferGif = false }: {
+  title:string; prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; t: Labels; preferGif?: boolean;
 }) {
   const { locale } = useWorkspace();
   if (revision.status !== "approved") return <p className="pf-library-muted">{t.blockedExport}</p>;
@@ -242,7 +244,7 @@ function RevisionDownloads({ prefix, revision, media, t, preferGif = false }: {
   const gif = media.preview?.kind === "animation" && media.preview.frames.length > 1;
   return <div className="pf-library-downloads">
     {media.file && <ImageDownloads key={media.file.id} media={prefix + "/media/" + media.file.id}
-      name={"pixelforge-" + revision.id} t={studioCopy[locale]} segmented
+      filename={title+"-v"+revision.number} name={"pixelforge-" + revision.id} t={studioCopy[locale]} segmented
       atlas={animation} animatedGif={gif} gifAsFormat preferGif={preferGif} />}
     <div className="pf-library-file-links">
       {media.metadata && <a download={online || undefined} href={online ? sampleFile(media.metadata.id,"json") : prefix + "/media/" + media.metadata.id + "/download?format=json&name=" + revision.id}>{t.metadata}</a>}
