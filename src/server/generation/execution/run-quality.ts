@@ -1,3 +1,4 @@
+import { rerunOrder } from "@/domain/production/workflow";
 import { deliveryMismatch, registeredDelivery } from "../delivery-integrity";
 import { PlanSubmission, type SlotOutput } from "@/contracts/asset-plan";
 import type { RepairInput } from "@/contracts/library";
@@ -132,13 +133,9 @@ export async function prepareRepair(studio: Studio, projectId: string, jobId: st
       throw new DomainFailure("validation_failed", "Repair must target an actionable quality finding", { slotId: id });
     }
   }
-  const affected = new Set(input.slotIds);
-  for (const slot of plan.slots) {
-    if (slot.engine && !slot.blockedBy.length && slot.requirement !== "excluded" && slot.dependencies.some(id => affected.has(id))) {
-      affected.add(slot.id);
-    }
-  }
-  const slotIds = [...affected];
+  const slotIds = rerunOrder(plan.slots, input.slotIds,
+    slot => Boolean(slot.engine) && !slot.blockedBy.length && slot.requirement !== "excluded");
+  if (!slotIds) throw new DomainFailure("validation_failed", "Repair needs an unambiguous acyclic set of runnable slots");
   if (slotIds.length > plan.budget.maxVariants) throw new DomainFailure("budget_exceeded", "Repair exceeds the plan variant budget");
   return {
     submission: PlanSubmission.parse({ planId: report.planId, digest: plan.digest, slotIds }),

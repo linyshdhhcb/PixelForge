@@ -256,7 +256,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     let image: Awaited<ReturnType<typeof engine.generate>>;
     let recipe = savedRecipe ?? checkpoint.recipe;
     const renderContext: RenderContext = {
-      workDir, stagingDir: ctx.config.paths.staging, signal, dependencies,
+      workDir, dataDir: ctx.config.paths.dataDir, stagingDir: ctx.config.paths.staging, signal, dependencies,
       ...(previousMetadata && { readPreviousMetadata: previousMetadata }),
       async readDependency(slotId, format) {
         const dependency = dependencies.find(item => item.slotId === slotId);

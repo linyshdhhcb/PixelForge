@@ -1,10 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { removeProject } from "../../catalog/project-removal";
-import { renameProject, setProjectPixelEngine } from "../../catalog/projects";
+import { renameProject, setProjectPixelEngine, setStyleLocks } from "../../catalog/projects";
 import { DomainFailure } from "../../errors";
-import { addObservationFields, observe } from "../../observability";
+import { addObservationFields, measure, observe } from "../../observability";
 import { z } from "zod";
 import { Id } from "@/contracts";
+import { StyleLocks } from "@/contracts/style";
 import { enqueueCreation } from "../../generation/planning/creation-job";
 import { PlanBrief, PixelEnginePreference } from "@/contracts/asset-plan";
 import { MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief } from "@/contracts/release";
@@ -98,6 +99,14 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     return { project: current, style };
   });
   app.post<ProjectRoute>(`${project}/style/references`,req=>changeReference(studio,req.params.projectId,readJson(req,ReferenceInput),req.headers["x-pixelforge-public-proxy"]==="1"));
+  app.put<ProjectRoute>(`${project}/style/locks`, req => {
+    const { expectedActiveStyleRevisionId, locks } = readJson(req, z.strictObject({ expectedActiveStyleRevisionId: Id, locks: StyleLocks }));
+    const { projectId } = req.params;
+    addObservationFields({ projectId });
+    return measure("style.locks", () => ({
+      style: setStyleLocks(studio.db, studio.clock, projectId, expectedActiveStyleRevisionId, locks),
+    }), "api");
+  });
   app.put<ProjectRoute>(`${project}/style`, (req) => {
     const body = readJson(req, StyleBody);
     return { style: publishStyleRevision(studio.db, studio.clock, req.params.projectId, body) };

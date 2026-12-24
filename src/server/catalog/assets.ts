@@ -1,3 +1,4 @@
+import type { RevisionDependency } from "@/contracts/library-view";
 import { tx } from "@/i18n/locales";
 import { type AssetFamily, type FileModality, isKnownKind, type ManifestEntry, parseRevisionPayload } from "@/contracts";
 import { canonicalDigest } from "@/domain/canonical-json";
@@ -381,6 +382,29 @@ export function assetLineage(db: Db, projectId: string, assetId: string) {
   for (const r of rows) (lineage[r.fromId] ??= []).push({ revisionId: r.revisionId, assetId: r.assetId, assetName: r.assetName,
     number: r.number, role: r.role, runtime: r.runtime === 1 });
   return lineage;
+}
+
+/** UNION (not UNION ALL) bounds traversal even when imported metadata contains cycles. */
+export function revisionDependencies(db: Db, projectId: string, revisionId: string) {
+  getRevision(db, projectId, revisionId);
+  return db.all<Omit<RevisionDependency, "direct" | "active"> & { direct: number }>(
+    `WITH RECURSIVE reachable(id) AS (
+       SELECT :root
+       UNION
+       SELECT e.to_revision_id FROM reachable d
+       JOIN revision_edges e ON e.from_revision_id = d.id WHERE e.project_id = :project
+     )
+     SELECT r.id AS revisionId, r.asset_id AS assetId, a.name AS assetName, r.number,
+            current.id AS activeRevisionId, current.number AS activeNumber,
+            EXISTS(SELECT 1 FROM revision_edges e WHERE e.from_revision_id = :root
+              AND e.project_id = :project AND e.to_revision_id = r.id) AS direct
+     FROM reachable d JOIN asset_revisions r ON r.id = d.id
+     JOIN assets a ON a.id = r.asset_id AND a.project_id = :project
+     LEFT JOIN asset_revisions current ON current.id = a.approved_revision_id
+       AND current.asset_id = a.id AND current.project_id = :project
+     WHERE r.project_id = :project AND r.id <> :root ORDER BY a.name, r.asset_id, r.number`,
+    { root: revisionId, project: projectId },
+  ).map(row => ({ ...row, active: row.activeRevisionId === row.revisionId, direct: Boolean(row.direct) }));
 }
 
 export function revisionDependents(db: Db, projectId: string, revisionId: string) {

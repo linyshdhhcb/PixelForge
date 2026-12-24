@@ -146,6 +146,8 @@ test("deterministic role-aware subsets, scoped extensions and full visible pixel
   const picked = selectStyle(payload, "stamp", asset, variant, { policy: "strict", colors }, "project");
   expect(picked.guide.colorIndices.map((i) => colors[i])).toEqual(picked.palette.colors);
   const spec: AssetSpec = { ...effect.spec, palette: picked.palette, styleGuide: picked.guide };
+  const match = inspectStyle({ ...spec, palette: { policy: "strict", colors: ["#0a0c12", "#b4181c"] } }, chart());
+  expect(match).toMatchObject({ distinctColors: 2, paletteCoverage: 1, visible: 100, transparent: 44, partial: 0 });
   expect(() => inspectStyle(spec, chart())).toThrow();
   expect(inspectStyle({ ...spec, palette: { ...spec.palette, policy: "guided" } }, chart())?.outOfPalette).toBe(100);
   expect(() => inspectStyle({ ...spec, palette: { ...spec.palette, policy: "guided" } }, chart(180, 128))).toThrow();

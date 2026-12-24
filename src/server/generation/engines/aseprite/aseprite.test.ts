@@ -509,3 +509,48 @@ test.skipIf(!asepriteExecutable())("home launch mixes a novel subject, authored 
     planner.mockRestore(); active.mockRestore(); await api.close(); studio.cleanup();
   }
 }, 45_000);
+
+test.skipIf(!asepriteExecutable())("manual repair replays an approved native still and retains the editable source",async()=>{
+  const studio=makeTestStudio();
+  const model={id:"native-repair",fingerprint:"c".repeat(64)};
+  const active=spyOn(pi,"activePlannerModel").mockReturnValue(model);
+  const planner=spyOn(pi,"runPlanner").mockImplementation(async input=>{
+    const {pivot,parts,materials}=hingedDrawing;
+    return {value:input.schema.parse({drawing:{pivot,parts,materials}}),model,draftsReviewed:0};
+  });
+  const keys=["PIXELFORGE_VISUAL_REVIEW_ENGINES","PIXELFORGE_VISUAL_REVIEW_CODEX_PATH","PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH"];
+  const previous=keys.map(k=>process.env[k]);
+  for(const k of keys)delete process.env[k];
+  try{
+    const project=createProject(studio.db,studio.clock,{name:"Manual repair",pixelEnginePreference:"aseprite"});
+    const {name,key,description,size,profile}=spec;
+    const {planId,plan}=await createAssetPlan(studio,project.id,PlanBrief.parse({prompt:description,locale:"en"}),
+      {summary:name,assets:[{name,key,description,size,profile}]});
+    const {job}=requestPlanRun(studio,project.id,{planId,digest:plan.digest,slotIds:[plan.slots[0]!.id]},"native-source");
+    await studio.runner().runOnce();
+    const id=readRun(studio,project.id,job.id).slots[0]!.artifact!.revisionId;
+    process.env.PIXELFORGE_VISUAL_REVIEW_ENGINES="aseprite";
+    process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH=process.execPath;
+    const {manualSource,nativePreview}=await import("../review/native-repair");
+    const {saveProof}=await import("../review/repair");
+    const src=manualSource(studio,project.id,id);
+    if(!src.native)throw Error("Expected native geometry");
+    const {queueTool,toolPlan}=await import("../../execution/tool-plan");
+    const {input,digest,budget}=toolPlan(studio,project.id,{tool:"repair",revision:id});
+    queueTool(studio,project.id,{input,digest,budget},"native-review");
+    let calls=0;
+    const preview=await nativePreview({...studio,...studio.queue.claim("native")!,signal:AbortSignal.timeout(12000),
+      workDir:studio.config.paths.staging,checkpoint(){}},src,()=>{calls++},async()=>({
+        findings:[{target:"material:bronze",frame:1,issue:"Warm the lantern light."}],
+        colors:[{name:"bronze",tone:"light",color:"#ffda91"}],timing:[],durationMs:null,poses:[],shapes:[]
+      }));
+    expect(calls).toBe(1);
+    const candidate=await saveProof(studio,project.id,preview.proof,preview.key);
+    expect(candidate.status).toBe("candidate");
+    const source=candidate.files.find(f=>f.fileKey==="aseprite-source")!;
+    expect(readAsepriteHeader(await studio.blobs.read(source.sha256))).toEqual({width:32,height:32,frames:1});
+  }finally{
+    keys.forEach((key,i)=>{if(previous[i]===undefined)delete process.env[key];else process.env[key]=previous[i]});
+    active.mockRestore();planner.mockRestore();studio.cleanup();
+  }
+},30000);

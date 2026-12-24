@@ -163,3 +163,76 @@ test("enforces optional API credentials and shared trial limits without charging
     studio.cleanup();
   }
 });
+
+test("revision dependencies are project-scoped, historical and unique across paths", async () => {
+  const studio = makeTestStudio();
+  const api = buildApi(studio);
+  try {
+    const { db, clock } = studio;
+    const projectId = createProject(db, clock, { name: "Graph" }).id;
+    const other = createProject(db, clock, { name: "Other" }).id;
+    const assetId = createAsset(db, clock, { projectId, family: "item", kind: "consumable", name: "Potion" }).id;
+    const stored = await studio.blobs.putBytes(encodePng(createImage(16, 16)));
+    const publish = (...ids: string[]) => publishRevision(db, clock, {
+      assetId, projectId, origin: "generation", styleRevisionId: null,
+      payload: { itemKey: "potion", representations: [{ role: "world", state: "default", fileId: "image",
+        rect: [0,0,16,16], sourceOffset: [0,0], logicalSize: [16,16], pivot: [8,12] }] },
+      files: [{ fileKey: "image", role: "normalized", idx: 0, blob: { sha256: stored.sha256,
+        bytes: stored.bytes, mime: "image/png", modality: "raster", metadata: { width: 16, height: 16 } } }],
+      edges: ids.map((toRevisionId, ordinal) => ({ toRevisionId, role: "production-input", ordinal, runtime: false })),
+    }).id;
+    const base = publish(), left = publish(base), right = publish(base), root = publish(left, right);
+    publish(root);
+    reviewRevision(db,clock,{ projectId,assetId,revisionId:right,expectedActiveRevisionId:null,decision:"approve",reason:null });
+    const url = (id: string) => `/api/v1/projects/${id}/revisions/${root}/dependencies`;
+    const res = await api.inject(url(projectId));
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().dependencies.map((r: { revisionId: string }) => r.revisionId)).toEqual([base,left,right]);
+    expect(res.json().dependencies).toMatchObject([
+      { assetName:"Potion", direct:false, active:false, activeRevisionId:right, activeNumber:3 },
+      { direct:true, active:false }, { direct:true, active:true },
+    ]);
+    expect((await api.inject(url(other))).statusCode).toBe(404);
+    expect((await api.inject(url(projectId).replace(root,base))).json().dependencies).toEqual([]);
+    expect((await api.inject(url(projectId))).json()).toEqual(res.json());
+  } finally {
+    await api.close();
+    studio.cleanup();
+  }
+});
+
+import {createVector,editable,renderVector,resizePanel} from "./generation/engines/vector";
+import sharp from "sharp";
+test("vector paths reject active content, preserve editable download and match panel raster",async()=>{
+  const s=makeTestStudio(),app=buildApi(s);
+  try{
+    const p=createProject(s.db,s.clock,{name:"Vector"}).id;
+    const path={points:[[8,1],[15,8],[8,15],[1,8]],fill:"#469632",stroke:"#14141c"};
+    const geometry={width:16,height:16,paths:[path]};
+    for(const item of [{svg:"<script/>"},{fill:"url(https://example.org)"},{onload:"alert(1)"},{points:[["<",0],[0,1]]}])
+      expect(()=>createVector(s,p,{...geometry,paths:[{...path,...item}]})).toThrow();
+    expect(()=>editable({geometry,colors:["#14141c"]})).toThrow();
+    const recipe={geometry,colors:["#14141c","#469632"]};
+    const {svg}=editable(recipe);
+    const g=await renderVector(recipe);
+    const rgba=await sharp(g.png).ensureAlpha().raw().toBuffer();
+    expect(rgba[3]).toBe(0);
+    expect(rgba).toEqual(await sharp(svg).ensureAlpha().raw().toBuffer());
+    const icon=await createVector(s,p,geometry);
+    reviewRevision(s.db,s.clock,{projectId:p,assetId:icon.assetId,revisionId:icon.id,decision:"approve",reason:null,expectedActiveRevisionId:null});
+    const url="/api/v1/projects/"+p+"/media/"+icon.files.find(f=>f.fileKey==="prop")!.id+"/download?format=svg";
+    for(let i=0;i<2;i++){
+      const result=await app.inject({method:"GET",url});
+      expect(result.statusCode).toBe(200);
+      expect(result.body).toBe(svg.toString());
+    }
+    const nineSlice={left:4,right:4,top:4,bottom:4};
+    expect(()=>createVector(s,p,{...geometry,width:8,nineSlice})).toThrow();
+    for(const width of [12,64,128]){
+      const resized=resizePanel({width:32,height:24,nineSlice,paths:[{...path,points:[[1,1],[31,1],[31,23],[1,23]]}]},width,24);
+      expect(resized.paths[0]!.points).toEqual([[1,1],[width-1,1],[width-1,23],[1,23]]);
+      const panel=await createVector(s,p,resized);
+      expect(panel.payload).toMatchObject({logicalSize:[width,24],nineSlice});
+    }
+  }finally{await app.close();s.cleanup()}
+});

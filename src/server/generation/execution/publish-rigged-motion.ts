@@ -5,7 +5,7 @@ import { createAsset, getAsset, publishRevision, reviewRevision } from "../../ca
 import type { PublishFile } from "../../catalog/assets";
 import type { HandlerContext } from "../../jobs/context";
 import type { StoredBlob } from "../../storage/blob-store";
-import type { Graphic } from "../engines/pixelbolt/pixelbolt";
+import type { Graphic } from "@/contracts/asset-ir";
 
 export type RiggedMotion = NonNullable<Graphic["riggedMotion"]>;
 

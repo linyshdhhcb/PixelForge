@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type LocalizedText, tx } from "@/i18n/locales";
+import { type LocalizedText, tx } from "../i18n/locales";
 import { checkUnique, DurationMs, Id, Int, NormalizedCoord, Size, Slug } from "./common";
 import { Direction, ProjectionKind } from "./projection";
 

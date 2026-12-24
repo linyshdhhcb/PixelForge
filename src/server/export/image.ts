@@ -100,3 +100,19 @@ export async function encodeImage(path: string, format: "webp" | "jpeg" | "svg",
   }
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${shapes.join("")}</svg>`);
 }
+
+/** Reconstruct only validated numeric paths. Never serve arbitrary stored markup. */
+export async function vectorSource(studio:Studio,project:string,file:string){
+  const row=studio.db.get<{recipe:string;hash:string}>(`
+    SELECT json_extract(r.technical_report_json,'$.recipe') recipe, src.blob_sha256 hash
+    FROM revision_files f JOIN asset_revisions r ON f.revision_id=r.id AND r.project_id=f.project_id
+    JOIN revision_files src ON src.revision_id=r.id AND src.project_id=r.project_id AND src.file_key='svg-source'
+    WHERE f.id=:file AND f.project_id=:project AND f.file_key='prop'
+    AND json_extract(r.technical_report_json,'$.engineVersion')='paths/1'`,{project,file});
+  if(!row)return;
+  const {editable}=await import("../generation/engines/vector");
+  const {svg}=editable(JSON.parse(row.recipe));
+  if(new Bun.CryptoHasher("sha256").update(svg).digest("hex")!==row.hash||!await studio.blobs.verify(row.hash))
+    throw new HttpError(422,"invalid_file_checksum","Invalid vector source");
+  return svg;
+}

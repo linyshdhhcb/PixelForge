@@ -175,3 +175,27 @@ test("runs a confirmed selection with isolated inputs, recovery, budget and trac
     studio.cleanup();
   }
 });
+
+test("workflow API isolates preview source, scopes project and enqueues one selected subgraph",async()=>{
+  const s=makeTestStudio(),app=buildApi(s);
+  try{
+    const p=createProject(s.db,s.clock,{name:"Workflow"});
+    const other=createProject(s.db,s.clock,{name:"Other"});
+    const base="/api/v1/projects/"+p.id+"/generation";
+    const created=await app.inject({method:"POST",url:base+"/asset-plans",payload:{prompt:"Make three bottles",locale:"en",
+      intent:{summary:"Bottles",assets:["gold","blue","cyan"].map(key=>({key,profile:"prop",name:key,description:key+" bottle"}))}}});
+    expect(created.statusCode).toBe(201);
+    const {planId,plan}=created.json();
+    const [a,b]=plan.slots;
+    const run=(id:string)=>app.inject({method:"POST",url:"/api/v1/projects/"+id+"/generation/workflow-runs",
+      payload:{planId,digest:plan.digest,root:a.id,extra:[b.id]}});
+    expect((await run(other.id)).statusCode).toBe(404);
+    const result=await run(p.id);
+    expect(result.statusCode).toBe(200);
+    const {jobId}=result.json();
+    expect((await run(p.id)).json().jobId).toBe(jobId);
+    const {readRun,lookupAssetPlan}=await import("./asset-harness");
+    expect(readRun(s,p.id,jobId).slots).toHaveLength(2);
+    expect(lookupAssetPlan(s.db,p.id,planId).plan.slots[0]?.dependencies).toEqual([]);
+  }finally{await app.close();s.cleanup()}
+});

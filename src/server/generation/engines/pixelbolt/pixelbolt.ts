@@ -3,31 +3,12 @@ import { encodePNG, renderProject } from "pixelbolt";
 import type { Palette } from "@/contracts/style";
 import type { SpritePlan } from "@/contracts/sprite-plan";
 import type { DrawOp } from "@/contracts/pixelbolt-recipe";
-import type { AssetPreview } from "@/contracts/asset-plan";
-import type { AssetFamily } from "@/contracts/common";
-import type { MotionPayload } from "@/contracts/motion";
-import type { BasePayload, RigPayload } from "@/contracts/sprites";
+export type { Graphic } from "@/contracts/asset-ir";
 import { tx } from "@/i18n/locales";
 import { readPngInfo } from "@/lib/media/png";
 import { DomainFailure } from "../../../errors";
 
 export const PIXELBOLT_ENGINE = "pixelbolt/0.23.0";
-
-export type Graphic = ReturnType<typeof rasterImage> & {
-  metadata?: Record<string, unknown>;
-  preview?: AssetPreview;
-  catalog?: { family: AssetFamily; kind: string; payload: unknown };
-  riggedMotion?: {
-    source: string;
-    name: string;
-    base: { payload: BasePayload; png: Uint8Array };
-    rig: Omit<RigPayload, "baseRevisionId">;
-    motion: Omit<MotionPayload, "jointSocketMap">;
-    jointSockets?: Omit<MotionPayload["jointSocketMap"][number], "rigRevisionId">[];
-  };
-  auxiliary?: Array<Pick<ReturnType<typeof rasterImage>, "png" | "width" | "height"> & { key: "atlas" | "layers" }>;
-  sourceFiles?: { format: "aseprite"; bytes: Uint8Array }[];
-};
 
 export function renderPixelFrames(
   size: number, frames: { name: string; ops: DrawOp[] }[],

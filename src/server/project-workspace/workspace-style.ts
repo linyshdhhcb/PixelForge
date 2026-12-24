@@ -1,3 +1,4 @@
+import { lockedChanges } from "@/domain/production/style-locks";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { StylePayload } from "@/contracts/style";
 import { getProject, getRevision, getStyleRevision } from "../catalog/catalog";
@@ -50,7 +51,7 @@ export function styleImpact(db: Db, projectId: string, input: { from: string; to
     FROM affected JOIN asset_revisions r ON r.id = affected.id AND r.project_id = :p
     JOIN assets a ON a.approved_revision_id = r.id AND a.archived_at IS NULL ORDER BY direct DESC, a.name LIMIT 200`,
   { p: projectId, from: before.id });
-  return { changes, assets: changes.length ? linked : [],
+  return { changes, lockedFields: lockedChanges(before.payload, after), assets: changes.length ? linked : [],
     plans: changes.length ? db.all<{ id: string; createdAt: string }>("SELECT id, created_at AS createdAt FROM asset_plans WHERE project_id = :p AND style_revision_id = :from ORDER BY created_at DESC LIMIT 50",
       { p: projectId, from: before.id }) : [],
     planStyleRevisionId: plan?.styleRevisionId ?? null,

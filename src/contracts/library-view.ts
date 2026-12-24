@@ -55,3 +55,15 @@ export interface RepairPlanView {
   budget: ProductionBudget;
   requiresChargeConfirmation: boolean;
 }
+
+/** Frozen upstream revision with the approval pointer resolved at read time. */
+export interface RevisionDependency {
+  revisionId: string;
+  assetId: string;
+  assetName: string;
+  number: number;
+  active: boolean;
+  activeRevisionId: string | null;
+  activeNumber: number | null;
+  direct: boolean;
+}

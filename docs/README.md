@@ -7,6 +7,7 @@
 | 功能开关、平台与实测限制 / Tested scope | [Capabilities](architecture/capabilities.md) |
 | 查看动画与示例工程 / Offline gallery | [Local HTML](media/index.html) |
 | 开发、回归与测试数据 / Development | [Testing](development/testing.md) · [Cases](development/case.md) |
+| 资产平台重构与 Agent 验收 / Asset platform | [八项计划与执行记录](development/asset-platform/README.md) |
 | 维护记录 / Maintenance | [Repository cleanup](development/repository-cleanup.md) · [Changelog](../CHANGELOG.md) |
 
 [English](../README.md) · [简体中文](../README.zh-CN.md) · [Design](../DESIGN.md) · [Licenses](../THIRD_PARTY_NOTICES.md)

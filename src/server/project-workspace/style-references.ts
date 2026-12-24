@@ -146,8 +146,11 @@ function merge(style: StylePayload, input: Input, ref?: { revisionId: string; pr
     (guide.lightRef === drop || (guide.lightRef === ref?.revisionId && !ref?.proof.facts.suggestion))
   ) {
     delete guide.lightRef;
-    next.lighting = defaultStyle().lighting;
-    guide.sources.lighting = "default";
+    if (style.locks?.includes("lighting")) guide.sources.lighting = "explicit";
+    else {
+      next.lighting = defaultStyle().lighting;
+      guide.sources.lighting = "default";
+    }
   }
   if (drop && guide.paletteRef === drop && !input.extract) {
     delete guide.paletteRef;
@@ -179,7 +182,7 @@ function merge(style: StylePayload, input: Input, ref?: { revisionId: string; pr
       guide.sources.palette = "locked";
       guide.paletteRef = ref.revisionId;
     }
-    if (facts.suggestion && ["default", "inferred"].includes(guide.sources.lighting ?? "default")) {
+    if (!style.locks?.includes("lighting") && facts.suggestion && ["default", "inferred"].includes(guide.sources.lighting ?? "default")) {
       next.lighting.lightFrom = facts.suggestion.lightFrom;
       guide.sources.lighting = "inferred";
       guide.lightRef = ref.revisionId;
@@ -210,7 +213,7 @@ function merge(style: StylePayload, input: Input, ref?: { revisionId: string; pr
     };
     guide.sources.camera = "explicit";
   }
-  if (input.lightFrom || guide.sources.lighting === "inferred")
+  if (input.lightFrom || (!style.locks?.includes("lighting") && guide.sources.lighting === "inferred"))
     next.lighting.notes = "Key light: " + next.lighting.lightFrom;
   next.references = refs.map((r, ordinal) => ({ ...r, ordinal }));
   next.guide = guide;
@@ -234,6 +237,15 @@ export async function changeReference(studio: Studio, p: string, input: Input, p
     return { style };
   };
   const src = input.source;
+  const locks = base.payload.locks ?? [];
+  const fields = locks.filter(field =>
+    (field === "references" && src.type !== "rules") ||
+    (field === "palette" && input.extract) ||
+    (field === "lighting" && input.lightFrom !== undefined && input.lightFrom !== base.payload.lighting.lightFrom) ||
+    (field === "camera" && input.angle !== undefined) ||
+    (field === "scale" && input.height !== undefined && input.height !== base.payload.scale.characterHeightPx));
+  if (fields.length) throw new DomainFailure("revision_conflict", "Unlock the affected style rule before processing a reference",
+    { reason: "style_locked", fields });
   if (
     (src.type === "rules" || src.type === "remove") &&
     (input.replace || input.extract || input.askVision || input.strict)

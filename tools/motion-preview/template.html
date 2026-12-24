@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>一亩仙田 · 角色测试场 | PixelForge</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101422;color:#f5f6fc;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,896px);margin:clamp(16px,5vh,60px) auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:18px}
+small{color:#74f4e6;letter-spacing:.1em;font-weight:700}
+h1{font-size:clamp(22px,4vw,30px);margin:4px 0 0}
+p{color:#b6bed1;margin:12px 0}
+canvas{width:100%;height:auto;display:block;image-rendering:pixelated;touch-action:manipulation}
+section{border:1px solid #46516a;border-radius:12px;overflow:hidden;background:#191e30}
+footer{padding:12px 16px;font-variant-numeric:tabular-nums}
+output{color:#c9f184;font-weight:bold}
+nav{gap:6px;justify-content:start}
+button{font:inherit;min-width:48px;min-height:44px;background:#232a3e;color:inherit;border:1px solid #586783;border-radius:7px;padding:6px 12px;cursor:pointer;touch-action:none;user-select:none}
+button:focus-visible{outline:2px solid #74f4e6;outline-offset:3px}
+button:active,button[aria-pressed=true]{background:#74f4e6;color:#101422}
+@media(hover:hover){button:hover{border-color:#74f4e6}}
+@media(max-width:490px){footer{padding:12px}header{gap:6px}nav{width:100%}nav button{flex:1}}
+</style>
+<main>
+<header><div><small>PIXELFORGE ／ 一亩仙田</small><h1>角色动作测试场</h1></div>
+<button id="anchor" aria-pressed="false">显示锚点</button></header>
+<section aria-label="角色移动预览">
+<canvas width="320" height="184" aria-label="仙田中的角色，使用方向键或下方按钮移动"></canvas>
+<footer><output aria-live="off">加载角色…</output>
+<nav aria-label="移动方向"><button data-key="a">左</button><button data-key="w">上</button><button data-key="s">下</button><button data-key="d">右</button></nav>
+</footer></section>
+<p>按住 WASD、方向键或屏幕按钮移动，松开待机。按空格暂停，逐帧检查脚底位置。</p>
+<nav aria-label="播放控制"><button id="pause">暂停</button><button id="step">下一帧</button><button id="reset">回到起点</button></nav>
+</main>
+<script type="application/json" id="assets">/* DATA */</script>
+<script>/* PLAYER */</script>
+</html>

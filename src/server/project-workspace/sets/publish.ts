@@ -2,7 +2,7 @@ import { canonicalDigest } from "@/domain/canonical-json";
 import type { AssetSpec } from "@/contracts/asset-plan";
 import { createAsset, publishRevision, type RevisionView, type PublishFile } from "../../catalog/assets";
 import type { HandlerContext } from "../../jobs/context";
-import type { Graphic } from "../../generation/engines/pixelbolt/pixelbolt";
+import type { Graphic } from "@/contracts/asset-ir";
 import { observe } from "../../observability";
 import { invariant, type Report } from "./graph";
 

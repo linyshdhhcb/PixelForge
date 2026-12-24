@@ -166,7 +166,9 @@ export function selectStyle(
     scale: style.scale,
     outline: style.outline,
     transparency: style.transparency,
-    sources: style.guide?.sources ?? {},
+    ...(style.locks?.length && { locks: [...style.locks], detailDensity: style.detailDensity }),
+    sources: { ...style.guide?.sources,
+      ...Object.fromEntries((style.locks ?? []).filter(k => k !== "references" && k !== "detailDensity").map(k => [k, "locked"])) },
     paletteOrigin: origin,
     colorIndices: colors.map((c) => origins.indexOf(c.toLowerCase())),
     rules: [...(style.guide?.rules ?? []), ...style.references.map((r) => referenceHint(style, r))],
@@ -179,6 +181,7 @@ export function modelStyle(style: StylePayload): StylePayload {
   // Model context contains project rules but no storage IDs, filenames or licensing/consent records.
   return {
     ...style,
+    ...(style.locks?.includes("palette") && { palette: { ...style.palette, policy: "strict" as const } }),
     ...(style.guide && {
       guide: { version: style.guide.version, sources: style.guide.sources, rules: style.guide.rules },
     }),

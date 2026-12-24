@@ -3,10 +3,10 @@ import { z } from "zod";
 import { AssetFamily, Id } from "@/contracts";
 import { CatalogSearch, LibrarySearch } from "@/contracts/library";
 import {
-  createAsset, listAssets, listRevisions, resolveMedia, reviewRevision,
+  createAsset, listAssets, listRevisions, revisionDependencies, resolveMedia, reviewRevision,
 } from "../../catalog/catalog";
 import { assertDeliverableFile, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
-import { downloadMime, encodeImage, exportAnimationGif, MediaDownload } from "../../export/image";
+import { vectorSource, downloadMime, encodeImage, exportAnimationGif, MediaDownload } from "../../export/image";
 import { addObservationFields, measure, observe } from "../../observability";
 import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
@@ -56,6 +56,9 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
   app.get<AssetRoute>(`${asset}/revisions`, ({ params: { projectId, assetId } }) => ({
     revisions: listRevisions(studio.db, projectId, assetId),
   }));
+  app.get<{ Params: { projectId: string; revisionId: string } }>(
+    `${project}/revisions/:revisionId/dependencies`, ({ params: { projectId, revisionId } }) =>
+      measure("revision.dependencies", () => ({ dependencies: revisionDependencies(studio.db, projectId, revisionId) }), "api"));
   app.post<AssetRoute>(`${asset}/reviews`, (req) => {
     const body = readJson(req, ReviewBody);
     return reviewRevision(studio.db, studio.clock, { ...req.params, ...body });
@@ -94,7 +97,7 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     if (!await studio.blobs.verify(media.sha256)) throw new HttpError(422, "invalid_file_checksum", "Run quality checks and repair this file before downloading");
     const data = format === "png" || format === "json" || format === "aseprite" ? studio.blobs.stream(media.sha256)
       : format === "gif" ? await exportAnimationGif(studio, req.params.projectId, req.params.fileId, media.sha256)
-        : await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
+        : (format==="svg"?await vectorSource(studio,req.params.projectId,req.params.fileId):undefined) ?? await encodeImage(studio.blobs.pathFor(media.sha256), format, background);
     observe("asset.download", { fileId: req.params.fileId, format, sha256: media.sha256, outcome: "ok",
       outputBytes: ArrayBuffer.isView(data) ? data.byteLength : media.bytes });
     const extension = format === "json" ? media.sourceExtension ?? "json" : format === "jpeg" ? "jpg" : format;

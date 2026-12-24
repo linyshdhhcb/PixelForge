@@ -4,7 +4,7 @@ import type { GroundInput, Binding } from "@/contracts/revision-sets";
 import { MapObjectPayload, TilemapPayload } from "@/contracts/world";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { digest } from "../../generation/engines/review/evidence";
-import type { Graphic } from "../../generation/engines/pixelbolt/pixelbolt";
+import type { Graphic } from "@/contracts/asset-ir";
 import { rasterImage } from "../../generation/engines/pixelbolt/pixelbolt";
 import type { PrepareContext } from "../../generation/engines/registry";
 import { planAgentMap, renderAgentMap, validateMapInputs } from "../../generation/engines/map/agent-map";

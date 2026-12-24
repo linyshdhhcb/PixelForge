@@ -1,3 +1,4 @@
+import { executeTool } from "./tool-plan";
 import { executeSet } from "../../project-workspace/sets/worker";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../../errors";
@@ -14,6 +15,7 @@ export function legacyGenerationDisabled(): never {
 export const handleGenerationJob: JobHandler = async (ctx) => {
   const input: unknown = JSON.parse(ctx.job.request_json);
   if (input && typeof input === "object" && "type" in input) {
+    if(input.type==="asset-tool/1")return executeTool(ctx);
     if (input.type === "revision-set/1") return executeSet(ctx, input as {type:string,id:string,digest:string});
     if (input.type === "asset-plan/1") return executeAssetPlan(ctx, input);
     if (input.type === "workspace-creation/1") return executeCreation(ctx, input);

@@ -111,6 +111,8 @@ export type PlanBlocker =
   | "planning_incomplete" | "capability_unavailable" | "unsupported_size" | "unsupported_dimensions" | "style_conflict" | "dependency_unavailable";
 export type StyleSnapshot={
   version:"style-guide/1";digest:string;references:string[];
+  locks?: import("./style").StyleLock[];
+  detailDensity?: import("./style").StylePayload["detailDensity"];
   lighting:import("./style").StylePayload["lighting"];camera:import("./style").StylePayload["camera"];
   scale:import("./style").StylePayload["scale"];outline:import("./style").StylePayload["outline"];
   transparency:"binary"|"partial"; rules:string[];materials:string[];

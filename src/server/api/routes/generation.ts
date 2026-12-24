@@ -1,4 +1,10 @@
 import { getRevision } from "../../catalog/catalog";
+import {ToolInput,Confirmation,SaveRequest,toolPlan,queueTool,saveTool,toolSources} from "../../generation/execution/tool-plan";
+import {localSettingsOnly as assertLocalTools} from "../../runtime-settings";
+import {listAssets} from "../../catalog/assets";
+import {compileMotion,type ApprovedMotion} from "@/domain/production/motion-set";
+import {PlanDirection,type AssetSpec} from "@/contracts/asset-plan";
+import type {RasterIR} from "@/contracts/asset-ir";
 import { measure, observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -6,7 +12,7 @@ import { ProjectAssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset
 import { RepairInput } from "@/contracts/library";
 import { tx } from "@/i18n/locales";
 import { legacyGenerationDisabled } from "../../generation/execution/generation-job-handler";
-import { createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/planning/asset-harness";
+import { runWorkflow, createAssetPlan, lookupAssetPlan, readProjectWorkspace, readRun, requestPlanRun } from "../../generation/planning/asset-harness";
 import { engineCapabilities } from "../../generation/engines/registry";
 import { checkAseprite } from "../../generation/engines/aseprite/runtime";
 import { confirmRepair, inspectRun, prepareRepair } from "../../generation/execution/run-quality";
@@ -34,6 +40,22 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     return { aseprite: local ? await checkAseprite(studio.config.paths.staging) : { available: false, reason: "local_workspace_required" } };
   });
   const base = "/api/v1/projects/:projectId/generation";
+  app.get<ProjectRoute>(`${base}/tool-sources`,req=>{
+    assertLocalTools(req.headers["x-pixelforge-public-proxy"]==="1");
+    return toolSources(studio,req.params.projectId);
+  });
+  app.post<ProjectRoute>(`${base}/tool-plans`,req=>{
+    assertLocalTools(req.headers["x-pixelforge-public-proxy"]==="1");
+    return toolPlan(studio,req.params.projectId,readJson(req,ToolInput));
+  });
+  app.post<ProjectRoute>(`${base}/tool-runs`,req=>{
+    assertLocalTools(req.headers["x-pixelforge-public-proxy"]==="1");
+    return queueTool(studio,req.params.projectId,readJson(req,Confirmation),idempotencyKey(req.headers["idempotency-key"]));
+  });
+  app.post<ProjectRoute>(`${base}/tool-save`,req=>{
+    assertLocalTools(req.headers["x-pixelforge-public-proxy"]==="1");
+    return saveTool(studio,req.params.projectId,readJson(req,SaveRequest));
+  });
   app.get<{ Params: ProjectRoute["Params"] & { revisionId: string } }>(`${base}/reviews/:revisionId/comparison.png`, (req,reply) => {
     const revision = getRevision(studio.db, req.params.projectId, req.params.revisionId);
     const audit = (revision.technicalReport as { recipe?: { visualAudit?: {
@@ -44,6 +66,31 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
       throw new HttpError(404, "not_found", "No approved comparison for this revision.");
     }
     return reply.header("Cache-Control", "private, no-store").type("image/png").send(Buffer.from(audit.comparison,"base64"));
+  });
+  app.get<ProjectRoute>(`${base}/motion-sets`,req=>{
+    const {projectId}=req.params;
+    const clips: ApprovedMotion[]=[];
+    const seen=new Set<string>();
+    for(const asset of listAssets(studio.db,projectId)){
+      if(!asset.approvedRevisionId)continue;
+      const rev=getRevision(studio.db,projectId,asset.approvedRevisionId);
+      const report=rev.technicalReport as {spec?:AssetSpec;raster?:RasterIR}|null;
+      const spec=report?.spec,raster=report?.raster;
+      if(rev.status!=="approved"||spec?.profile!=="character"||raster?.version!=="raster/1")continue;
+      const file=rev.files.find(f=>f.fileKey==="prop"&&f.mime==="image/png"&&f.sha256===raster.sha256);
+      const direction=PlanDirection.safeParse(spec.variant.direction);
+      if(!file||!direction.success)continue;
+      const action=spec.variant.action??spec.variant.key;
+      const identity=[spec.character?.namespace??spec.key,spec.character?.costume].filter(Boolean).join(" · ");
+      const key=JSON.stringify([identity,action,direction.data]);
+      if(seen.has(key))continue;
+      try{
+        const clip=compileMotion([{action,direction:direction.data,raster}]).clips[0]!;
+        clips.push({identity,fileId:file.id,clip});
+        seen.add(key);
+      }catch{continue}
+    }
+    return {clips};
   });
   app.get<ProjectRoute>(`${base}/workspace`, req => readProjectWorkspace(studio.db, req.params.projectId));
   app.get(`${base}/capabilities`, async req => ({
@@ -67,6 +114,10 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     return reply.code(201).send(view);
   });
   app.get<PlanRoute>(`${base}/asset-plans/:planId`, req => lookupAssetPlan(studio.db, req.params.projectId, req.params.planId));
+  app.post<ProjectRoute>(`${base}/workflow-runs`, (req) => runWorkflow(studio,req.params.projectId,
+    readJson(req,z.strictObject({planId:z.string().max(128),digest:z.string().length(64),root:z.string().max(128),extra:z.array(z.string().max(128)).max(24)})),
+    req.headers["x-pixelforge-public-proxy"]==="1"));
+
   app.post<ProjectRoute>(`${base}/asset-runs`, (req, reply) => {
     const { projectId } = req.params;
     const key = idempotencyKey(req.headers["idempotency-key"]);

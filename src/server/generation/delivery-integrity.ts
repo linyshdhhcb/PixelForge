@@ -5,7 +5,7 @@ import { readPngInfo } from "@/lib/media/png";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import type { BlobStore } from "../storage/blob-store";
-import type { Graphic } from "./engines/pixelbolt/pixelbolt";
+import type { Graphic } from "@/contracts/asset-ir";
 
 type Delivery = Pick<SlotOutput, "width" | "height" | "preview"> & {
   sourceFiles?: readonly { format: string }[];

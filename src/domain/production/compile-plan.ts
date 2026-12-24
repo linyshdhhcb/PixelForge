@@ -251,8 +251,12 @@ export function compilePlan(input: {
     const size = asset.size ?? (asset.production === "farm-map" || asset.production === "farm-shore" ? 16
       : effect || asset.production === "spritekiln" || asset.production === "openbone" || asset.production === "map-cottage" ? 64 : profile.defaultSize);
     const extensions = style.payload?.exceptions.filter(e=>e.family===styleFamily(asset)&&e.rule==="palette_extension").flatMap(e=>e.colors??[])??[];
-    const inherited=extensions.length?{...style.palette,colors:[...style.palette.colors,...extensions.map((hex,index)=>({hex,index:index+style.palette.colors.length}))]}:style.palette;
-    const { conflict, ...availableColors } = resolvedPalette(inherited, input.palette, asset.palette);
+    const lockedPalette = style.payload?.locks?.includes("palette");
+    const source = lockedPalette && style.payload ? style.payload.palette : style.palette;
+    const inherited = extensions.length ? { ...source, colors: [...source.colors,
+      ...extensions.map((hex, index) => ({ hex, index: index + source.colors.length }))] } : source;
+    const { conflict, ...availableColors } = resolvedPalette(
+      lockedPalette ? { ...inherited, policy: "strict" } : inherited, input.palette, asset.palette);
     const rows: PlanSlot[] = [];
     const compiledVariants = variants(asset, input.locale ?? "en");
     if (new Set(compiledVariants.map(row => row.variant.key)).size !== compiledVariants.length) {
@@ -264,7 +268,7 @@ export function compilePlan(input: {
       const character=links?.get(variant.key);
       const form = variantForm(asset, variant);
       const animation = form === "clip" ? genericAnimation(asset, variant) : undefined;
-      const picked=style.payload&&(extensions.length||style.payload.guide||style.payload.references.length||availableColors.colors.length>12)
+      const picked=style.payload&&(style.payload.locks?.length||extensions.length||style.payload.guide||style.payload.references.length||availableColors.colors.length>12)
         ?selectStyle(style.payload,style.digest,asset,character?{...variant,color:undefined}:variant,availableColors,asset.palette?"asset":input.palette?"pack":"project"):undefined;
       const palette=picked?.palette??availableColors;
       const effectTimeline=singleEffectTimeline(asset);

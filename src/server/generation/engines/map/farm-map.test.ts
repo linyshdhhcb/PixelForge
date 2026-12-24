@@ -106,3 +106,33 @@ test("publishes a real farm map and repairs a bounded shoreline while retaining 
     studio.cleanup();
   }
 });
+
+import {terrain,rotate,createTerrain} from "./terrain";
+import {fixture} from "../derived-fixture";
+test("seeded terrain preserves every shared edge, corner mask and project input",async()=>{
+ const s=makeTestStudio();
+ try{
+  const project=createProject(s.db,s.clock,{name:"Fields"}).id;
+  const map=await Bun.file("demos/yimu-xiantian/assets/map.png").bytes();
+  const id=fixture(s,project,await s.blobs.putBytes(map),640,368);
+  const corners=[[0,1,2],[1,2,0],[0,2,1]];
+  const settings={size:16,seed:87,rotation:0,roughness:.21,textures:[{x:368,y:218},{x:309,y:149},{x:172,y:215}].map(t=>({...t,id})),corners};
+  expect(rotate(rotate(rotate(rotate(corners))))).toEqual(corners);
+  const run=(rotation:number,seed=87)=>terrain({...settings,rotation,seed},[map,map,map]);
+  const g=await run(0);
+  expect(g.metadata.masks[0]).toEqual([1,10,4]);
+  expect((await run(0)).png).toEqual(g.png);
+  expect((await run(0,88)).png).not.toEqual(g.png);
+  for(let i=0;i<4;i++){
+    const {data}=decode((await run(i)).png);
+    const pixel=(x:number,y:number)=>data.slice((y*32+x)*4,(y*32+x+1)*4);
+    for(let n=0;n<32;n++){
+      expect(pixel(n,15)).toEqual(pixel(n,16));
+      expect(pixel(15,n)).toEqual(pixel(16,n));
+    }
+  }
+  const rev=await createTerrain(s,project,settings);
+  expect(rev.status).toBe("candidate");
+  expect(s.db.get("SELECT 1 FROM revision_edges WHERE from_revision_id=:rev AND to_revision_id=:id",{rev:rev.id,id})).toBeTruthy();
+ }finally{s.cleanup()}
+});

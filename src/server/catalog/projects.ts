@@ -1,5 +1,6 @@
 import { tx } from "@/i18n/locales";
-import { StylePayload } from "@/contracts";
+import { StylePayload, StyleLocks, StyleLock } from "@/contracts/style";
+import { lockedChanges } from "@/domain/production/style-locks";
 import type { PixelEnginePreference } from "@/contracts/asset-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { defaultStyle } from "@/domain/style-presets";
@@ -151,22 +152,40 @@ export function getStyleRevision(db: Db, projectId: string, styleRevisionId: str
  * (assets já publicados apontam para elas); a edição concorrente é recusada.
  */
 export function publishStyleRevision(db: Db, clock: Clock, projectId: string, input: { payload: unknown; expectedActiveStyleRevisionId: string | null }, analyzed=false): StyleRevisionView {
+  return saveStyle(db, clock, projectId, input, analyzed, false);
+}
+
+export function setStyleLocks(db: Db, clock: Clock, projectId: string, expected: string, keys: StyleLock[]) {
+  const current = getStyleRevision(db, projectId, expected);
+  const locks = StyleLocks.parse(keys);
+  const payload = structuredClone(current.payload);
+  if (locks.length) payload.locks = StyleLock.options.filter(k => locks.includes(k));
+  else delete payload.locks;
+  return saveStyle(db, clock, projectId, { payload, expectedActiveStyleRevisionId: expected }, false, true);
+}
+
+function saveStyle(db: Db, clock: Clock, projectId: string,
+  input: { payload: unknown; expectedActiveStyleRevisionId: string | null }, analyzed: boolean, updatingLocks: boolean) {
   const style = StylePayload.parse(input.payload);
   return db.transaction(() => {
     const project = getProject(db, projectId);
     if (project.activeStyleRevisionId !== input.expectedActiveStyleRevisionId) {
       throw new DomainFailure("revision_conflict", tx("O guia de estilo mudou em outra aba; recarregue antes de salvar", "The style guide changed in another tab; reload before saving"));
     }
+    const active = project.activeStyleRevisionId ? getStyleRevision(db, projectId, project.activeStyleRevisionId) : null;
+    if (active && !updatingLocks) {
+      const fields = lockedChanges(active.payload, style);
+      if (fields.length) throw new DomainFailure("revision_conflict", "Unlock these style fields before editing",
+        { reason: "style_locked", fields });
+    }
     validateStyleReferences(db, projectId, style);
     if(!analyzed&&style.references.some(r=>r.proof)){
-      const trusted=project.activeStyleRevisionId?getStyleRevision(db,projectId,project.activeStyleRevisionId).payload.references:[];
+      const trusted = active?.payload.references ?? [];
       for(const ref of style.references)if(ref.proof&&!trusted.some(r=>r.revisionId===ref.revisionId&&r.proof&&canonicalDigest(r.proof)===canonicalDigest(ref.proof)))
         throw new DomainFailure("validation_failed","Use the reference route to register or update a reference.");
     }
     const digest = canonicalDigest(style);
-    if (project.activeStyleRevisionId && getStyleRevision(db, projectId, project.activeStyleRevisionId).payloadDigest === digest) {
-      return getStyleRevision(db, projectId, project.activeStyleRevisionId); // nada mudou
-    }
+    if (active?.payloadDigest === digest) return active;
     const number = (db.get<{ n: number }>("SELECT COALESCE(MAX(number), 0) AS n FROM style_revisions WHERE project_id = :p", { p: projectId })?.n ?? 0) + 1;
     const id = newId("sty");
     const now = iso(clock.now());

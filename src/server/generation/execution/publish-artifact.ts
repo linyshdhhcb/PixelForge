@@ -5,7 +5,7 @@ import { DomainFailure } from "../../errors";
 import type { PublishFile } from "../../catalog/assets";
 import type { HandlerContext } from "../../jobs/context";
 import type { StoredBlob } from "../../storage/blob-store";
-import type { Graphic } from "../engines/pixelbolt/pixelbolt";
+import { rasterIR, type Graphic } from "@/contracts/asset-ir";
 import type { SlotOutput } from "@/contracts/asset-plan";
 
 type StoredRaster = Pick<NonNullable<SlotOutput["auxiliary"]>[number], "key" | "width" | "height"> & { stored: StoredBlob };
@@ -44,6 +44,7 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
   const height = image.height ?? size;
   const family = image.catalog?.family ?? "item";
   const kind = image.catalog?.kind ?? input.kind;
+  const layers = auxiliary.find(file => file.key === "layers");
   const prior = input.previous && getAsset(db, projectId, input.previous.assetId);
   const reuse = prior && prior.family === family && prior.kind === kind;
   if (reuse && prior.approvedRevisionId !== input.previous?.revisionId) {
@@ -79,7 +80,10 @@ export function recordGeneratedProp(ctx: HandlerContext, input: GeneratedProp, s
     },
     files,
     edges: input.inputRevisions?.map((toRevisionId, ordinal) => ({ toRevisionId, role: "production-input", ordinal, runtime: false })),
-    technicalReport: { ...input.provenance, foreground: image.foreground, paletteColors: image.paletteColors },
+    technicalReport: { ...input.provenance,
+      raster: rasterIR({ width, height, pivot: image.pivot, preview: image.preview }, stored.sha256,
+        layers && { width: layers.width, height: layers.height, sha256: layers.stored.sha256 }),
+      foreground: image.foreground, paletteColors: image.paletteColors },
   });
   reviewRevision(db, clock, {
     projectId, assetId: asset.id, revisionId: revision.id, decision: "approve", expectedActiveRevisionId: asset.approvedRevisionId, reason: null,

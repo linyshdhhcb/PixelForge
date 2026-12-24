@@ -1,3 +1,4 @@
+import { shadeEngine } from "./plugins/adapter";
 import { reviewingEngine } from "./review/service";
 import { directedEngine } from "./motion/engine";
 import { StillArtVersion } from "@/contracts/asset-plan";
@@ -5,9 +6,7 @@ import { stillEngine } from "./still-art/engine";
 import { planCollection, renderAgentCollection, requestedGlyphs } from "./pixelbolt/agent-collections";
 import { identityEngine } from "./identity/engine";
 import { dedicatedDelivery, spriteCapabilities, validSpriteVariant } from "@/domain/production/sprite-contract";
-import type { DrawingReference } from "@/agent/pixelbolt-references";
-import type { AssetSpec, EffectStage, EngineChoice, PixelEnginePreference, SlotOutput } from "@/contracts/asset-plan";
-import type { PropBrief } from "@/contracts/static-prop";
+import type { AssetSpec, EngineChoice, PixelEnginePreference } from "@/contracts/asset-plan";
 import { MapObjectPayload } from "@/contracts/world";
 import { planAgentAnimation, renderAgentAnimation } from "./animation/agent-animation";
 import { planAgentAutotile, renderAgentAutotile } from "./pixelbolt/agent-autotile";
@@ -15,37 +14,16 @@ import { planAgentMap, renderAgentMap, validateMapInputs } from "./map/agent-map
 import { planAgentRig, renderAgentRig } from "./animation/agent-rig";
 import { planAgentStates, renderAgentState } from "./pixelbolt/agent-states";
 import { drawingIssue, planArt, renderArt } from "./pixelbolt/pixelbolt-art";
-import { PIXELBOLT_ENGINE, type Graphic } from "./pixelbolt/pixelbolt";
+import { PIXELBOLT_ENGINE } from "./pixelbolt/pixelbolt";
 import { assembleEffect } from "./pixelfx/pixelfx";
-import type { AsepriteReviewSettings, Execution } from "../../runtime-settings";
+import type { AsepriteReviewSettings } from "../../runtime-settings";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { imageAssetEngine, legacyImageAssetEngine } from "./image-engine";
 import { asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine, previousGeometryEngines } from "./aseprite/aseprite-engine";
 import { asepriteAvailability } from "./aseprite/runtime";
 
-export type PrepareContext = { artReference?: DrawingReference; execution?: Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal; dependencies: (SlotOutput & { slotId: string })[];
-  saveFallbackRecipe?: (recipe: unknown) => void;
-  readDependencyMetadata?: (slotId: string) => Promise<unknown>; readPreviousMetadata?: () => Promise<unknown> };
-export type RenderContext = { workDir: string; stagingDir?: string; signal: AbortSignal; dependencies: readonly (SlotOutput & { slotId: string })[];
-  readDependency: (slotId: string, format: "png" | "json") => Promise<Uint8Array>;
-  readPreviousMetadata?: () => Promise<Uint8Array> };
-export type Capability = { profile: AssetSpec["profile"]; form: AssetSpec["form"]; sizes: readonly number[]; production?: AssetSpec["production"];
-  archetypes?: readonly string[]; directions?: readonly string[]; actions?: readonly string[];
-  expressions?: readonly string[]; seasons?: readonly string[]; growth?: readonly string[];
-  stages?: readonly EffectStage[]; elements?: readonly string[]; shapes?: readonly string[]; loops?: boolean };
-
-export interface AssetEngine {
-  id: string;
-  version: string;
-  capabilities(): Capability[];
-  supports(spec: AssetSpec): boolean;
-  estimate(spec: AssetSpec): Pick<EngineChoice, "modelRuns" | "outputBytes">;
-  preflight?(context: Pick<PrepareContext, "dataDir" | "signal">): Promise<void>;
-  validateInputs?(spec: AssetSpec, context: Pick<PrepareContext, "dependencies" | "readDependencyMetadata">): Promise<void>;
-  prepare(spec: AssetSpec, context: PrepareContext): Promise<unknown>;
-  generate(recipe: unknown, spec: AssetSpec, context: RenderContext): Graphic | Promise<Graphic>;
-  inspect(output: Graphic): { foreground: number; paletteColors: number };
-}
+import { engineCatalog, type AssetEngine, type Capability } from "./engine-sdk";
+export type { AssetEngine, Capability, PrepareContext, RenderContext } from "./engine-sdk";
 
 const sizes = [16, 32, 64];
 const capabilities: Capability[] = [
@@ -141,12 +119,16 @@ const visualStillEngine: AssetEngine = {
   supports: spec => spec.form === "still" && spec.production !== "button" && spec.production !== "chest" && agentArtEngine.supports(spec),
   prepare: (spec, context) => planArt(spec, context, "visual"),
 };
-const engines = [identityEngine, adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
-  engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine];
+const standard = engineCatalog([identityEngine, adaptiveAnimationEngine, visualStillEngine, ...additionalEngines.map(engine =>
+  engine === originalRigEngine ? { ...engine, version: "0.4.17+agent-rig.2" } : engine), agentArtEngine],
+  [originalRigEngine, ...previousGeometryEngines]);
+const local = engineCatalog([asepriteEngine], [asepriteLegacyEngine, asepriteReviewedEngine]);
+const images = engineCatalog([imageAssetEngine], [legacyImageAssetEngine]);
+const engines = standard.active;
 
 export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true, preference?: PixelEnginePreference) {
-  const selected = production === "image" ? [imageAssetEngine]
-    : includeLocal && asepriteAvailability().available ? [...engines, asepriteEngine] : engines;
+  const selected = production === "image" ? images.active
+    : includeLocal && asepriteAvailability().available ? [...engines, ...local.active] : engines;
   return selected.flatMap(engine => engine.capabilities()
     .filter(capability => production === "image" || !preference ||
       (dedicatedDelivery(capability) ? engine.id !== "aseprite" : engine.id === (preference === "auto" ? "pixelbolt" : preference)))
@@ -166,8 +148,8 @@ export function routeEngine(spec: AssetSpec, preference?: PixelEnginePreference,
     return {id:identityEngine.id,version:identityEngine.version,reason:"agent_authored_geometry",...identityEngine.estimate(spec)};
   }
   const engine = requested === "aseprite"
-    ? asepriteReady && asepriteEngine.supports(spec) ? (reviewer ? asepriteReviewedEngine : asepriteEngine) : undefined
-    : engines.find(engine => (!requested || engine.id === requested) && engine.supports(spec));
+    ? asepriteReady && local.select(spec, requested) ? (reviewer ? asepriteReviewedEngine : asepriteEngine) : undefined
+    : standard.select(spec, requested);
   return engine ? { id: engine.id, version: engine.version, reason: "agent_authored_geometry", ...engine.estimate(spec),
     ...(engine === asepriteReviewedEngine && { configurationHash: canonicalDigest(reviewer) }) } : null;
 }
@@ -187,20 +169,28 @@ export function lockedEngine(choice: EngineChoice, spec: AssetSpec): AssetEngine
     if (!base || base.estimate(spec).modelRuns !== 1 || choice.modelRuns !== 1 + Number(visualCheck.mode === "codex")) return;
     return reviewingEngine(base, choice);
   }
-  const candidates = choice.id === imageAssetEngine.id ? [imageAssetEngine, legacyImageAssetEngine] :
-    [...engines, originalRigEngine, asepriteEngine, asepriteLegacyEngine, asepriteReviewedEngine, ...previousGeometryEngines];
+  const lookup = (version: string) => choice.id === imageAssetEngine.id ? images.lookup(choice.id, version)
+    : standard.lookup(choice.id, version) ?? local.lookup(choice.id, version);
   if (choice.motionArt) {
-    const base = candidates.find(e => e.id === choice.id && e.version === choice.motionArt!.baseVersion);
+    const base = lookup(choice.motionArt.baseVersion);
     if (!base || choice.stillArt || !["pixelbolt","aseprite"].includes(base.id)) return;
     const next = directedEngine(base, choice.motionArt);
     return next.version === choice.version && next.supports(spec) ? next : undefined;
   }
   if (choice.stillArt) {
-    const original = candidates.find(e => e.id === choice.id && e.version === choice.stillArt!.baseVersion);
+    const original = lookup(choice.stillArt.baseVersion);
     if (!original || !["aseprite", "pixelbolt"].includes(original.id) ||
         !StillArtVersion.safeParse(choice.stillArt.version).success) return;
     const next = stillEngine(original, choice.stillArt);
     return next.version === choice.version && next.supports(spec) ? next : undefined;
   }
-  return candidates.find(engine => choice.id === engine.id && choice.version === engine.version && engine.supports(spec));
+  const shader = /^(.+)[+]shader[.]1[.]([a-f0-9]{64})$/.exec(choice.version);
+  if (shader && choice.id === "pixelbolt") {
+    const base = lookup(shader[1]!);
+    if (!base) return;
+    const plugin = shadeEngine(base, shader[2]!);
+    return plugin.supports(spec) ? plugin : undefined;
+  }
+  const match = lookup(choice.version);
+  return match?.supports(spec) ? match : undefined;
 }

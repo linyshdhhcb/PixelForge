@@ -20,11 +20,11 @@ const names = [
   "plan.confirmed", "slot.started", "slot.recipe_saved", "slot.fallback_recipe_saved", "slot.recipe_reused", "slot.reused", "slot.qa_failed", "slot.published",
   "visual.review", "visual.trial", "visual.decision", "slot.correcting", "slot.corrected", "slot.reviewing", "slot.refining", "slot.refined", "slot.review_kept", "slot.review_unavailable", "slot.loop_adjusted",
   "aseprite.probe", "aseprite.cleanup_failed", "aseprite.visual_review", "aseprite.visual_patch",
-  "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
-  "qa.repair_queued", "library.search", "asset.download", "export.download", "export.confirmed",
+  "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "shader.execute", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
+  "qa.repair_queued", "revision.dependencies", "library.search", "asset.download", "export.download", "export.confirmed",
   "starter.open", "starter.download", "recipe.open", "recipe.copy", "recipe.export", "recipe.import",
   "scene.read", "scene.prepared", "set.requested", "set.planned", "set.ready", "set.registered", "set.reused", "set.activated", "set.downloaded",
-  "style.published", "style.inspected", "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
+  "style.locks", "style.published", "style.inspected", "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
 ] as const;
 export type EventName = typeof names[number];
 const allowedNames = new Set<string>(names);
@@ -32,7 +32,7 @@ type Source = Observation["source"];
 type Level = Observation["level"];
 type Attributes = Record<string, unknown>;
 
-const numbers = new Set(["references","version","outOfPalette","operations", "protectedPixels", "changedPixels", "expected", "listed", "draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
+const numbers = new Set(["references","version","partial","visible","outOfPalette","operations", "protectedPixels", "changedPixels", "expected", "listed", "draftsReviewed", "submissionAttempts", "frameIndex", "operationIndex", "httpStatus", "modelRuns", "libraryInitialMatches", "libraryLookupMatches", "outputBytes", "inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens",
   "turns", "attempt", "queueMs", "executionDurationMs", "slots", "group", "frameCount", "affected", "findings", "size", "port", "removed", "completed", "providerStatus", "resultAcceptedMs", "ready", "running", "waiting", "blocked", "failed", "peak"]);
 const flags = new Set(["created", "fallback", "historical", "requeued", "uncertain", "scoped", "enabled", "groupSkills", "artReferences"]);
 const codes = new Set(["started", "ok", "failed", "aborted", "skipped", "passed", "blocked", "cancelled", "unknown", "needs_attention"]);

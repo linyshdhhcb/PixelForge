@@ -73,8 +73,14 @@ export const StyleException = z.strictObject({
   colors:z.array(HexColor).min(1).max(12).optional(),
 });
 
+export const StyleLock = z.enum(["camera", "scale", "palette", "lighting", "outline", "transparency", "detailDensity", "references"]);
+export type StyleLock = z.infer<typeof StyleLock>;
+export const StyleLocks = z.array(StyleLock).max(StyleLock.options.length)
+  .refine(keys => new Set(keys).size === keys.length, "Duplicate style lock");
+
 export const StylePayload = z
   .strictObject({
+    locks: StyleLocks.optional(),
     camera: Camera,
     scale: z.strictObject({
       /** Resolução lógica da cena. */

@@ -1,3 +1,5 @@
+import { activeShader } from "../engines/plugins/shader";
+import { pinShader } from "../engines/plugins/adapter";
 import { pinMotion } from "../engines/motion/engine";
 import { pinStill } from "../engines/still-art/composition";
 import { estimateProduction } from "../production-cache";
@@ -93,6 +95,8 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const asepriteReady = frozen.execution.pixelEnginePreference === "aseprite" && (await checkAseprite(studio.config.paths.staging)).available;
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
+  const shader = production === "agent" && !publicProxy
+    ? await activeShader(studio.config.paths.dataDir, projectId) : null;
   const directed = process.env.PIXELFORGE_DIRECTED_MOTION === "1";
   const structured = process.env.PIXELFORGE_STRUCTURED_STILLS === "1";
   const pinDrawing = (choice: import("@/contracts/asset-plan").EngineChoice | null, spec: import("@/contracts/asset-plan").AssetSpec) =>
@@ -107,7 +111,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       if(!choice||!visual?.engines.includes("pixelbolt")||!visual.reviewer)return null;
       return {...choice,configurationHash:canonicalDigest(visual.reviewer)};
     }
-    const pinned = pinDrawing(choice, spec);
+    const pinned = pinShader(pinDrawing(choice, spec), spec, shader);
     const check = frozen.execution.visualCheck;
     if (!pinned || !check?.engines.includes(pinned.id) || spec.profile !== "prop" ||
         (!pinned.stillArt && !pinned.motionArt)) return pinned;
@@ -334,4 +338,23 @@ export function readRun(studio: Studio, projectId: string, jobId: string, after?
     }),
     digest: canonicalDigest({ plan: plan.digest, selection: request.data.slots }),
   };
+}
+
+import {compileWorkflow} from "@/domain/production/workflow";
+export function runWorkflow(studio:Studio, projectId:string, input:{planId:string;digest:string;root:string;extra:string[]},proxy:boolean){
+  const {db,clock}=studio;
+  return db.transaction(()=>{
+    const {plan}=lookupAssetPlan(db,projectId,input.planId);
+    const graph=compileWorkflow(plan,input.root,input.extra);
+    if(!graph||plan.digest!==input.digest)throw new DomainFailure("validation_failed","Invalid workflow");
+    const digest=canonicalDigest({workflow:1,input});
+    const planId="apn_"+canonicalDigest({projectId,digest}).slice(0,24);
+    const slots=graph.slots.map(s=>graph.affected.includes(s.id)?{...s,digest:canonicalDigest({digest,slot:s.digest})}:s);
+    db.run(`INSERT INTO asset_plans (id,project_id,style_revision_id,previous_id,locale,model_id,model_fingerprint,plan_json,created_at,prompt,execution_id,trace_id)
+      SELECT :id,project_id,style_revision_id,id,locale,model_id,model_fingerprint,:body,:now,prompt,execution_id,trace_id FROM asset_plans
+      WHERE id=:old AND project_id=:p ON CONFLICT(id) DO NOTHING`,
+      {id:planId,p:projectId,old:input.planId,body:JSON.stringify({...plan,digest,slots}),now:iso(clock.now())});
+    const {job}=requestPlanRun(studio,projectId,{planId,digest,slotIds:graph.affected,modelRuns:graph.calls},"workflow:"+planId,proxy);
+    return {planId,jobId:job.id};
+  });
 }

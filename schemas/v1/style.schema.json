@@ -3,6 +3,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "locks": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "enum": ["camera", "scale", "palette", "lighting", "outline", "transparency", "detailDensity", "references"] }
+    },
     "camera": {
       "$ref": "#/$defs/__schema0"
     },

@@ -325,6 +325,34 @@ test.each([true, false])(
       const app = buildApi(studio);
       try {
         const id = done.slots[0]!.artifact!.revisionId;
+        if (!applied) {
+          const {previewRepair}=await import("./repair");
+          await expect(previewRepair(studio, project.id,id,0,ctx.signal,valid)).rejects.toThrow();
+          const preview=await previewRepair(studio,project.id,id,1,ctx.signal,valid);
+          await expect(preview.submit("wrong")).rejects.toThrow();
+          const {executeTool}=await import("../../execution/tool-plan");
+          const base="/api/v1/projects/"+project.id+"/generation/tool-";
+          const input={tool:"repair",revision:id};
+          const planned=await app.inject({method:"POST",url:base+"plans",payload:input});
+          expect(planned.statusCode).toBe(200);
+          const {digest:hash}=planned.json();
+          const submit=(budget:number)=>app.inject({method:"POST",url:base+"runs",headers:{"idempotency-key":"test-repair"},
+            payload:{input,digest:hash,budget}});
+          expect((await submit(0)).statusCode).toBe(422);
+          const {jobId}= (await submit(1)).json();
+          expect((await submit(1)).json().jobId).toBe(jobId);
+          const claimed=studio.queue.claim("review-test")!;
+          expect(claimed.job.id).toBe(jobId);
+          await executeTool({...studio,...claimed,workDir:studio.config.paths.staging,signal:ctx.signal,checkpoint(){}},valid);
+          expect(studio.queue.get(jobId)?.state).toBe("succeeded");
+          expect(studio.queue.parts(jobId)[0]?.submit_count).toBe(1);
+          const save=()=>app.inject({method:"POST",url:base+"save",payload:{jobId,key:preview.key}});
+          const saved=await save();
+          expect(saved.statusCode).toBe(200);
+          expect((await save()).statusCode).toBe(422);
+          expect(saved.json().assetId).toBe(done.slots[0]!.artifact!.assetId);
+          await expect(preview.submit(preview.key)).rejects.toThrow();
+        }
         const url = "/api/v1/projects/" + project.id + "/generation/reviews/" + id + "/comparison.png";
         const diff = await app.inject({ method: "GET", url });
         expect(diff.statusCode).toBe(applied ? 200 : 404);

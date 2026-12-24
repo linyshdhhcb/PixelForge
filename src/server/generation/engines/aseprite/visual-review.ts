@@ -62,7 +62,7 @@ async function reviewSheet(rendered: Rendered, drawing: GeometryDrawing) {
   };
 }
 
-async function askReviewer(options: AsepriteReviewSettings, drawing: GeometryDrawing, rendered: Rendered,
+export async function askReviewer(options: AsepriteReviewSettings, drawing: GeometryDrawing, rendered: Rendered,
   spec: AssetSpec, signal: AbortSignal, dataDir: string, guidance?: string, proof?: Buffer) {
   const executable = Bun.which(options.codexPath);
   if (!executable) throw new DomainFailure("capability_missing", "The configured visual reviewer is unavailable.");
