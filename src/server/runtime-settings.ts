@@ -109,6 +109,13 @@ export function providerView(provider: Provider, source: ProviderView["source"])
     ...(provider.imageInput !== undefined && { imageInput: provider.imageInput }) };
 }
 
+function characterReviewer(){
+  const configured=process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_PATH?.trim() ||
+    process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH?.trim();
+  const codexPath=configured && Bun.which(configured);
+  const model=process.env.PIXELFORGE_VISUAL_REVIEW_CODEX_MODEL?.trim();
+  return codexPath ? {codexPath,...(model && {model})} : undefined;
+}
 export function readSettings(studio: RuntimeStore): RuntimeSettingsView {
   const { revision, value } = current(studio);
   function view(kind: "chat" | "image") {
@@ -116,7 +123,7 @@ export function readSettings(studio: RuntimeStore): RuntimeSettingsView {
     return provider ? providerView(provider, value[kind] ? "saved" : "environment") : null;
   }
   const check = reviewOptions();
-  return { revision, ...(check.engines.length && { visualCheck: { engines: check.engines, reviewer: check.reviewer ? 'codex' as const : 'none' as const, requiresImageProof: true } }), chat: view("chat"), image: view("image"), agent: value.agent };
+  return { revision, characterReviewAvailable:!!characterReviewer(), ...(check.engines.length && { visualCheck: { engines: check.engines, reviewer: check.reviewer ? 'codex' as const : 'none' as const, requiresImageProof: true } }), chat: view("chat"), image: view("image"), agent: value.agent };
 }
 
 function resolveProvider(input: Provider, stored?: Provider, environment?: Provider) {
@@ -152,7 +159,7 @@ export function saveSettings(studio: RuntimeStore, input: RuntimeSettingsInput) 
 }
 
 export function freezeExecution(studio: RuntimeStore, production: Execution["production"] = "agent", publicProxy = false,
-  pixelEnginePreference: PixelEnginePreference = "auto") {
+  pixelEnginePreference: PixelEnginePreference = "auto", joint=false) {
   const { value } = current(studio);
   const agent = value.agent;
   const chat = agent.mode === "builtin" ? value.chat ?? environmentProvider("chat") : undefined;
@@ -162,6 +169,14 @@ export function freezeExecution(studio: RuntimeStore, production: Execution["pro
     ? process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH?.trim() : undefined;
   const model = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_MODEL?.trim();
   const check = reviewOptions();
+  if(joint){
+    localSettingsOnly(publicProxy);
+    const reviewer=characterReviewer();
+    if(!reviewer || production!=="agent" || pixelEnginePreference!=="pixelbolt")
+      throw new DomainFailure("capability_missing","Four-direction idle requires local PixelBolt and a visual reviewer.");
+    check.engines=["pixelbolt"];
+    check.reviewer=reviewer;
+  }
   const allow = production === "agent" && !publicProxy && check.engines.includes(pixelEnginePreference === "auto" ? "pixelbolt" : pixelEnginePreference);
   if (allow && check.reviewer) localSettingsOnly(publicProxy);
   const execution: Execution = { agent, production, ...(allow && { visualCheck: check }), ...(chat && { chat }), ...(image && { image }),

@@ -65,4 +65,4 @@ export function movement(keys: Set<string>) {
   return {dx,dy,length:Math.hypot(dx,dy)};
 }
 
-export type ApprovedMotion = {identity:string;fileId:string;clip:MotionSet["clips"][number]};
+export type ApprovedMotion = {identity:string;displayName?:string;fileId:string;clip:MotionSet["clips"][number]};

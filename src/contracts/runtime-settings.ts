@@ -29,5 +29,6 @@ export const RuntimeSettingsInput = z.strictObject({
 export type RuntimeSettingsInput = z.infer<typeof RuntimeSettingsInput>;
 export type ProviderView = Omit<Provider, "apiKey"> & { hasKey: boolean; source: "environment" | "saved" };
 export type RuntimeSettingsView = {
+  characterReviewAvailable?: boolean;
   visualCheck?: { engines: string[]; reviewer: "codex" | "none"; requiresImageProof: boolean }; revision: string | null; chat: ProviderView | null; image: ProviderView | null; agent: AgentSelection };
 export type AgentCatalogEntry = { id: string; name: string; version?: string; description?: string; supported: boolean; command?: AgentCommand };

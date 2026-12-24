@@ -86,7 +86,7 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
       if(seen.has(key))continue;
       try{
         const clip=compileMotion([{action,direction:direction.data,raster}]).clips[0]!;
-        clips.push({identity,fileId:file.id,clip});
+        clips.push({identity,displayName:spec.name,fileId:file.id,clip});
         seen.add(key);
       }catch{continue}
     }

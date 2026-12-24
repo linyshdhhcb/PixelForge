@@ -40,7 +40,7 @@ export function enqueueCreation(studio: WorkerDeps, projectId: string, brief: Pl
       throw new DomainFailure("validation_failed", "The selected asset is outside the original plan.");
     }
     const production = brief.productionMode ?? (prior?.executionId ? executionById(studio, prior.executionId, publicProxy).production : "agent");
-    const frozen = freezeExecution(studio, production, publicProxy, project.pixelEnginePreference);
+    const frozen = freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset);
     const request = CreationRequest.parse({ type: "workspace-creation/1", brief, activityId: key, publicProxy,
       styleRevisionId: project.activeStyleRevisionId, executionId: frozen.id, ...(targetKey && { targetKey }) });
     // A lost planner lease may have consumed a model call. Do not replay it blindly.

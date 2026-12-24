@@ -10,13 +10,19 @@ export function MotionLab(){
   const {data,error}=useRemote<{clips:ApprovedMotion[]}>(open?base+"/generation/motion-sets":null);
   const [actor,setActor]=useState("");
   if(online)return null;
-  const names=[...new Set(data?.clips.map(c=>c.identity))];
+  const labels=new Map(data?.clips.map(c=>[c.identity,c.displayName||c.identity]));
+  const names=[...labels.keys()];
+  const counts=new Map<string,number>();
+  for(const label of labels.values())counts.set(label,(counts.get(label)??0)+1);
   const name=names.includes(actor)?actor:names[0];
   return <details className="pw-workflow" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{t("角色测试场","Motion lab")}</summary>
     {open&&(name&&data?<fieldset>
       <label className="pw-field">{t("角色","Character")}<select value={name} onChange={e=>setActor(e.target.value)}>
-        {names.map(n=><option key={n}>{n}</option>)}</select></label>
+        {names.map((n,i)=>{
+          const label=labels.get(n)!;
+          return <option key={n} value={n}>{label}{counts.get(label)!>1?" · "+(i+1):""}</option>;
+        })}</select></label>
       <Player key={name} clips={data.clips.filter(c=>c.identity===name)}/>
     </fieldset>:<p>{error?t("读取失败","Load failed"):data?t("暂无已批准的方向动画","No approved directional clips"):t("读取中…","Loading…")}</p>)}
   </details>

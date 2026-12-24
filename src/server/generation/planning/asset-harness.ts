@@ -90,7 +90,18 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
     brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
   const frozen = options
     ? { id: options.executionId, execution: executionById(studio, options.executionId, publicProxy) }
-    : freezeExecution(studio, production, publicProxy, project.pixelEnginePreference);
+    : freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset);
+  if(brief.characterPreset){
+    if(previous || options?.targetKey || options?.inventory || intentInput!==undefined || brief.prompt.length>300 ||
+      production!=="agent" || frozen.execution.pixelEnginePreference!=="pixelbolt" || !frozen.execution.visualCheck?.reviewer)
+      throw new DomainFailure("validation_failed","Expected one new PixelBolt character description (1–300 characters).");
+    intentInput={summary:brief.prompt.slice(0,240),assets:[{
+      key:"hero",name:brief.locale==="zh-CN"?"主角":"Hero",description:brief.prompt,
+      profile:"character",production:"npc",size:64,
+      variants:["S","E","N","W"].map(direction=>({key:direction.toLowerCase()+"-idle",
+        label:direction+" idle",direction,action:"idle",playback:"loop"})),
+    }]};
+  }
   if (production === "image") imageIdentity(frozen.execution);
   const asepriteReady = frozen.execution.pixelEnginePreference === "aseprite" && (await checkAseprite(studio.config.paths.staging)).available;
   const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
@@ -123,7 +134,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       modelRuns: plain.modelRuns + Number(!!check.reviewer) };
   };
   const compile = (intent: AssetIntent, projectScope?: PlanIR["projectScope"], unresolvedAssets?: ReadonlySet<string>) => compilePlan({
-    characterIdentity: production==="agent" && process.env.PIXELFORGE_CHARACTER_IDENTITY==="1"&& frozen.execution.pixelEnginePreference!=="aseprite"&& !!frozen.execution.visualCheck?.reviewer && frozen.execution.visualCheck.engines.includes("pixelbolt"),
+    characterIdentity: production==="agent" && (!!brief.characterPreset || process.env.PIXELFORGE_CHARACTER_IDENTITY==="1")&& frozen.execution.pixelEnginePreference!=="aseprite"&& !!frozen.execution.visualCheck?.reviewer && frozen.execution.visualCheck.engines.includes("pixelbolt"),
     intent, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette,payload:style.payload },
     palette: brief.palette, locale: brief.locale, budget: brief.budget,
     route: production === "image" ? imageRoute : spec => pin(routeEngine(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview), spec),

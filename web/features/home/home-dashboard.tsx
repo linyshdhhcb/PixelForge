@@ -86,6 +86,8 @@ export function HomeDashboard() {
   const prompt = customPrompt ?? preset;
   const [tool,openTool]=useState<Mode>();
   const [regular,setRegular]=useState<string>();
+  const [reviewReady,setReviewReady]=useState(false);
+  const [joint,setJoint]=useState(false);
   const [planFirst,setPlanFirst]=useState(false);
   const allowTools=localTools&&!draft&&!requestedProject;
   const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
@@ -93,7 +95,9 @@ export function HomeDashboard() {
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
   const showPixelEngine = localTools && !briefTarget && production !== "image";
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
-  const submitLabel = mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
+  const offerJoint=allowTools&&!mode&&showPixelEngine&&!planFirst;
+  const useJoint=offerJoint&&joint&&reviewReady;
+  const submitLabel = useJoint?(locale==="zh-CN"?"生成四向待机":"Generate four idle views"):mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
@@ -153,6 +157,7 @@ export function HomeDashboard() {
     const controller = new AbortController();
     void api<RuntimeSettingsView>("/api/v1/settings", { signal: controller.signal }).then(settings => {
       if (!controller.signal.aborted) {
+        setReviewReady(settings.characterReviewAvailable===true);
         setImageConfigured(Boolean(settings.image?.modelId));
         configured(settings.agent?.mode==="local"||Boolean(settings.chat?.modelId));
       }
@@ -214,6 +219,10 @@ export function HomeDashboard() {
     if(draft&&!modelReady&&!(production==="image"&&imageConfigured)){
       router.push("/settings?from="+draft.projectId+"&draft="+draft.draftId);return;
     }
+    if(useJoint && draftPrompt.trim().length>300){
+      setBriefError("character_length");
+      return;
+    }
     if (!draftPrompt.trim()) {
       input.current?.focus();
       return;
@@ -223,7 +232,7 @@ export function HomeDashboard() {
     setSubmitting(true);
     setBriefError("");
     setCounts(undefined);
-    const brief = { prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
+    const brief = { ...(useJoint?{characterPreset:"idle-four" as const}:{}),prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
     try {
       let project = briefTarget;
       let autoProduction: boolean | undefined;
@@ -237,7 +246,7 @@ export function HomeDashboard() {
         const quoted=draftPrompt.match(/[「《“"]([^」》”"\n]{1,36})[」》”"]/u)?.[1]?.trim();
         const name = suggested ?? (quoted||Array.from(draftPrompt.trim().split(/[，,。！？.!?\n]/,1)[0]??"").slice(0,36).join("").trim()||"PixelForge");
         // Enter can precede the local engine probe. Await that same request, keeping the submitted prompt locked.
-        const engine = showPixelEngine ? pixelEngine ?? (await whenReady() ? "aseprite" : "auto") : "auto";
+        const engine = useJoint?"pixelbolt":showPixelEngine ? pixelEngine ?? (await whenReady() ? "aseprite" : "auto") : "auto";
         if (controller.signal.aborted) return;
         const payload = { name, brief, autoGenerate: !(allowTools&&planFirst), ...(allowTools&&planFirst?{planFirst:true}:{}), ...(engine !== "auto" && { pixelEnginePreference: engine }) };
         ({ project, autoProduction, creationId } = await post<{ project: Project; autoProduction?: boolean; creationId?: string }>(
@@ -261,7 +270,7 @@ export function HomeDashboard() {
     }
   }
 
-  const submitError = briefError === "coverage_incomplete" || briefError === "validation_failed"
+  const submitError = briefError==="character_length" ? (locale==="zh-CN"?"请将角色描述缩短至 300 字以内":"Keep the description under 300 characters.") : briefError === "coverage_incomplete" || briefError === "validation_failed"
     ? (locale === "zh-CN" ? "请核对清单数量、编号和每行的名称与规格。" : "Check the list count, numbering, and each item's name and brief.")
     : briefError === "revision_conflict"
       ? (locale === "zh-CN" ? "此项目已有发布清单。请在项目中查看进度，或新建项目提交另一份清单。" :
@@ -321,8 +330,8 @@ export function HomeDashboard() {
                 <div className="pf-brief-actions">
                   {mode&&<><strong className="pf-match">{submitLabel}</strong>
                     <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
-                  {!mode&&showPixelEngine && <HomePixelEnginePicker value={pixelEngine} available={asepriteAvailable}
-                    onChange={setEngineOverride} disabled={blocked} zh={locale === "zh-CN"} />}
+                  {!mode&&showPixelEngine && <HomePixelEnginePicker value={useJoint?"pixelbolt":pixelEngine} available={asepriteAvailable}
+                    onChange={setEngineOverride} disabled={blocked||useJoint} zh={locale === "zh-CN"} />}
                   {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
                     setCustomPrompt(displaced);
                     setGenre(null);
@@ -354,8 +363,14 @@ export function HomeDashboard() {
                   </div>
                 </div>
               </form>
+              {offerJoint&&<label className="pf-launch-mode">
+                <input type="checkbox" checked={useJoint} disabled={blocked||!reviewReady} onChange={event=>setJoint(event.target.checked)}/>
+                {locale==="zh-CN"?"四向待机":"Four idle views"}
+                <small>{reviewReady?(locale==="zh-CN"?"单个角色 · PixelBolt 64×64 · 含两次视觉复核，预计 6 次模型调用":"One 64×64 PixelBolt character · 6 model calls including 2 visual checks"):
+                  (locale==="zh-CN"?"请先配置本地 Codex 视觉复核":"Configure local Codex visual review first")}</small>
+              </label>}
               {allowTools&&!mode&&<label className="pf-launch-mode">
-                <input type="checkbox" checked={planFirst} disabled={blocked} onChange={event=>setPlanFirst(event.target.checked)}/>
+                <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
                 {locale==="zh-CN"?"先确认方案":"Review plan first"}
                 <small>{planFirst?(locale==="zh-CN"?"规划会调用模型，确认后再绘制":"Planning uses the model. Confirm before drawing."):
                   (locale==="zh-CN"?"提交后自动规划、生成并质检":"Submit to plan, generate and check automatically.")}</small>

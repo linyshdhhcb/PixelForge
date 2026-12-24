@@ -40,7 +40,10 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
   });
   app.post("/api/v1/projects/launch", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
     const { name, brief, pixelEnginePreference, autoGenerate, planFirst } = readJson(req, ProjectLaunchBody);
-    const inventory = recognizeReleaseInventory(brief);
+    if(brief.characterPreset && (!autoGenerate||planFirst||brief.previousPlanId||brief.prompt.length>300||
+       pixelEnginePreference!=="pixelbolt"||brief.productionMode==="image"))
+      throw new HttpError(400,"validation_failed","Expected an automatic PixelBolt character request.");
+    const inventory = brief.characterPreset ? undefined : recognizeReleaseInventory(brief);
     if(inventory&&planFirst)throw new HttpError(400,"validation_failed","Inventory submissions require automatic processing");
     if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];
@@ -50,7 +53,7 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     }
     const digest = key ? canonicalDigest({ name, ...(inventory ? { inventory } : { brief }), ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
     const schedule = (id: string) => autoGenerate && !inventory && key
-      ? enqueueCreation(studio, id, PlanBrief.parse(brief), key, req.headers["x-pixelforge-public-proxy"] === "1") : undefined;
+      ? enqueueCreation(studio, id, PlanBrief.parse(brief.characterPreset ? {...brief,budget:{maxModelRuns:6,maxOutputBytes:4*1024*1024}} : brief), key, req.headers["x-pixelforge-public-proxy"] === "1") : undefined;
     const { project, created, creationId } = studio.db.transaction(() => {
       const existing = key && studio.db.get<{ project_id: string; request_digest: string }>(
         "SELECT project_id,request_digest FROM project_release_submissions WHERE id=:key", { key });
