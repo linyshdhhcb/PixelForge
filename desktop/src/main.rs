@@ -64,7 +64,7 @@ fn main(){
   });
   Ok(())
  }).build(tauri::generate_context!()).expect("Windows runtime unavailable").run(|app,event|{
-  if let tauri::RunEvent::Exit=event{app.state::<runtime::Services>().stop();}
+  if let tauri::RunEvent::Exit=event{app.state::<runtime::Services>().finish(app);}
  });
 }
 #[cfg(test)]

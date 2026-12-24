@@ -2,7 +2,7 @@ use std::{io::{BufRead,BufReader},os::windows::process::CommandExt,path::PathBuf
 use tauri::{AppHandle,Manager,Url};
 
 #[derive(Default)]
-pub struct Services{child:Mutex<Option<Child>>}
+pub struct Services{pub operation:Mutex<String>,child:Mutex<Option<Child>>}
 pub fn home(app:&AppHandle)->PathBuf{
  #[cfg(debug_assertions)]
  if let Some(p)=std::env::var_os("PF_TEST_DIR"){return PathBuf::from(p)}
@@ -14,6 +14,7 @@ fn root(_: &AppHandle)->Result<PathBuf,String>{
  let path=std::fs::read_to_string(dir.join("bundle/current")).map_err(|_|"Runtime missing")?;
  let root=PathBuf::from(path.trim());
  std::fs::copy(dir.join("runtime/host.mjs"),root.join("host.mjs")).map_err(|_|"Host missing")?;
+ std::fs::copy(dir.join("runtime/data.mjs"),root.join("data.mjs")).map_err(|_|"Data helper missing")?;
  Ok(root)
 }
 #[cfg(not(debug_assertions))]
@@ -45,6 +46,13 @@ impl Services{
   Err("Local startup failed".into())
  }
  pub fn running(&self)->bool{self.child.lock().unwrap().as_mut().is_some_and(|c|matches!(c.try_wait(),Ok(None)))}
+ pub fn finish(&self,app:&AppHandle){
+ self.stop();
+ let op=self.operation.lock().unwrap();
+ if op.is_empty(){return}
+ let ok=root(app).is_ok_and(|dir|Command::new(dir.join("node.exe")).current_dir(dir).args(["--no-warnings","data.mjs"]).arg(home(app)).arg(&*op).env_remove("NODE_OPTIONS").creation_flags(0x08000000).status().is_ok_and(|s|s.success()));
+ crate::menu::message(if ok{"操作完成，请重新打开 PixelForge。"}else{"操作失败，请检查数据目录、可用空间、备份完整性与数据库版本。"},0);
+ }
  pub fn stop(&self){
   if let Some(mut child)=self.child.lock().unwrap().take(){
     drop(child.stdin.take());
