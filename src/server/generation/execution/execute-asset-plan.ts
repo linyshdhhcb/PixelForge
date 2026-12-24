@@ -302,7 +302,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     const inspection = await withObservationFields({ slotId: slot.id }, () =>
       measure("slot.inspect", () => engine.inspect(image), "worker", { engine: loggedEngine }));
     const assessment=inspectStyle(slot.spec,image.png);
-    if(assessment)image.metadata={...image.metadata,style:assessment};
+    if(assessment)image.metadata={...image.metadata,style:{...assessment,revisionId:plan.styleRevisionId}};
     const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
       size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,

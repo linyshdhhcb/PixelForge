@@ -268,7 +268,7 @@ export function compilePlan(input: {
       const character=links?.get(variant.key);
       const form = variantForm(asset, variant);
       const animation = form === "clip" ? genericAnimation(asset, variant) : undefined;
-      const picked=style.payload&&(style.payload.locks?.length||extensions.length||style.payload.guide||style.payload.references.length||availableColors.colors.length>12)
+      const picked=style.payload
         ?selectStyle(style.payload,style.digest,asset,character?{...variant,color:undefined}:variant,availableColors,asset.palette?"asset":input.palette?"pack":"project"):undefined;
       const palette=picked?.palette??availableColors;
       const effectTimeline=singleEffectTimeline(asset);
