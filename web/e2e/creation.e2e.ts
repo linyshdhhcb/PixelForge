@@ -32,7 +32,7 @@ test("首页一次提交，规划时刷新不重复生产，自动预览、下�
   await info.attach("画布交付", { body: await page.screenshot(), contentType: "image/png" });
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "下载图片" }).click()]);
   expect(await file.failure()).toBeNull();
-  expect(file.suggestedFilename()).toBe("ast_closed.png");
+  expect(file.suggestedFilename()).toMatch(/^铜边宝箱.*-v_closed\.png$/);
   expect(calls).toEqual(["launch"]);
   await expect(page.getByRole("navigation", { name: "项目导航" })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);

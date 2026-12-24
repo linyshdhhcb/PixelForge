@@ -61,6 +61,8 @@ export function useBatchHistory(base: string, summary: WorkspaceSummary | null, 
   const current = history?.key === key ? history : undefined;
   const variants = summary?.variants ?? [];
   const seen = new Set(variants.map(item => item.artifact?.assetId));
+  const versions = new Map<string,typeof variants>();
+  const revisionIds = new Set<string>();
   const snapshot = (id: string) => live.get(id) ?? current?.snapshots.get(id);
   // Newest first. A later successful replacement supersedes a rejected
   // specification, never another published asset with the same slot name.
@@ -72,8 +74,15 @@ export function useBatchHistory(base: string, summary: WorkspaceSummary | null, 
     return data.variants.flatMap(item => {
       const id = item.artifact?.assetId;
       if (!id) {
-        if (!selected || (item.status === "blocked" && published.has(item.slot.id))) return [];
-        return [item];
+        if ((!selected && !(batch.id===batches[0]?.id && data.running)) || (item.status === "blocked" && published.has(item.slot.id))) return [];
+        return [selected?item:{...item,batchId:batch.id}];
+      }
+      const revision=item.artifact!.revisionId;
+      if (!revisionIds.has(revision)) {
+        const entries=versions.get(id)??[];
+        entries.push(selected?item:{...item,batchId:batch.id});
+        versions.set(id,entries);
+        revisionIds.add(revision);
       }
       published.add(item.slot.id);
       if (selected) return [item];
@@ -82,5 +91,5 @@ export function useBatchHistory(base: string, summary: WorkspaceSummary | null, 
       return [{ ...item, batchId: batch.id }];
     });
   });
-  return { batches, outputs, snapshot, prompts: current?.prompts, failed: current?.failed, retry: () => retry(n => n + 1) };
+  return { batches, outputs, versions, snapshot, prompts: current?.prompts, failed: current?.failed, retry: () => retry(n => n + 1) };
 }

@@ -106,7 +106,7 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   const response = page.waitForResponse(item => item.url().includes(base + "/media/" + publishedFile + "/download?format=png"));
   const [file] = await Promise.all([page.waitForEvent("download"), preview.getByRole("button", { name: "下载图片" }).click()]);
   expect((await response).status()).toBe(200);
-  expect(file.suggestedFilename()).toBe("ast_closed.png");
+  expect(file.suggestedFilename()).toMatch(/^铜边宝箱.*-v_closed\.png$/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(writes).toBe(0);
   expect(subscriptions).toBeGreaterThan(1);
@@ -118,7 +118,7 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await preview.getByRole("button", { name: "仅修改配色" }).click();
   await page.getByRole("textbox", { name: "工作台提示词" }).fill("把宝箱的铜边改成银色");
   const createDraft = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/assets/ast_closed/revision-plans"));
-  await page.getByRole("button", { name: "发送", exact: true }).click();
+  await page.getByRole("button", { name: "发送配色修改", exact: true }).click();
   expect((await createDraft).postDataJSON()).toEqual({ sourceRevisionId: "rev_closed", instruction: "把宝箱的铜边改成银色", autoGenerate: true });
   await expect(page.getByRole("link", { name: "查看修订结果" })).toHaveAttribute("href", /\/review\?.*editId=edit_closed/);
   expect(writes).toBe(1);
@@ -235,7 +235,7 @@ test("连续修订按资产隔离草稿，锁定部件只提交给选中候选�
   expect(writes).toBe(1);
 });
 
-test("追加后保留旧批次的产物和需求，同名槽位仍能回到各自批次", async ({ page }) => {
+for(const sameAsset of [true,false])test(sameAsset?"同一素材跨批次保留版本，支持后退与对照":"追加后保留旧批次的产物和需求，同名槽位仍能回到各自批次", async ({ page }) => {
   await mockStudioApi(page);
   const project = { ...recentProject, id: createdProjectId };
   const base = "**/api/v1/projects/" + project.id + "/generation/";
@@ -253,7 +253,7 @@ test("追加后保留旧批次的产物和需求，同名槽位仍能回到各�
       batches, batch: { ...ref, traceId: id, error: null, chunkCount: 1, reservedBytes: 1024, reservedModelRuns: 1 },
       plan: { planId, plan, locale: "zh-CN" },
       variants: [{ id: "same-slot", slot, planId, status: "passed", automatic: false, runId: "job_" + id,
-        artifact: { assetId: "ast_" + id, revisionId: "rev_" + id, fileId: "fil_" + id,
+        artifact: { assetId: sameAsset?"ast_shared":"ast_" + id, revisionId: "rev_" + id, fileId: "fil_" + id,
           title: name, width: 16, height: 16, bytes: 100, sha256: "a".repeat(64) },
         originalRevisionId: "rev_" + id, hasCandidate: false, error: null },
         ...(id === "bat_old" ? [{ id: "blocked", slot, planId, status: "blocked", automatic: false,
@@ -272,6 +272,31 @@ test("追加后保留旧批次的产物和需求，同名槽位仍能回到各�
     await route.fulfill({ contentType: "text/event-stream", body: "data: " + JSON.stringify(snapshot(route.request().url())) + "\n\n" });
   });
   await page.goto("/studio/projects/" + project.id + "/production?batchId=bat_new&view=canvas");
+  if(sameAsset){
+    release();
+    await expect(page.locator(".aw-versions button")).toHaveCount(2);
+    await expect(page.locator(".aw-asset")).toHaveCount(1);
+    await page.locator(".aw-compare summary").click();
+    await expect(page.locator(".aw-compare img")).toHaveCount(2);
+    await page.getByRole("button",{name:"v1",exact:true}).click();
+    await expect(page).toHaveURL(/batchId=bat_old/);
+    await page.goBack();
+    await expect(page.locator(".aw-versions button[aria-pressed=true]")).toContainText("v2");
+    await page.evaluate(key=>sessionStorage.setItem(key,"fil_bat_old"),"pf:source:"+project.id+":bat_new");
+    await page.route(base+"workspace-activity**",async route=>{
+      const data=snapshot(route.request().url());
+      if(route.request().url().includes("bat_new")){
+        data.running=true;
+        data.variants[0]!.status="running";
+        data.variants[0]!.artifact=null;
+      }
+      await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify(data)+"\n\n"});
+    });
+    await page.goto("/studio/projects/"+project.id+"/production?batchId=bat_new&view=canvas&targetKey="+plan.slots[0].spec.key);
+    await expect(page.getByRole("button",{name:"查看原版"})).toBeVisible();
+    await expect(page.locator(".aw-asset")).toHaveCount(1);
+    return;
+  }
   await expect(page.getByText("2 / 2 通过")).toBeVisible();
   await page.reload();
   await page.getByText(/项目批次记录/).click();

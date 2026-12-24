@@ -6,9 +6,9 @@ import { downloadFile } from "./download-file";
 const formats = { png: "PNG", webp: "WebP", jpeg: "JPEG", svg: "SVG" } as const;
 type Format = keyof typeof formats | "gif";
 
-export function ImageDownloads({ media, name, t, segmented = false, atlas = false, animatedGif = false, gifAsFormat = false,
+export function ImageDownloads({ media, name, filename, t, segmented = false, atlas = false, animatedGif = false, gifAsFormat = false,
     preferGif = false }: {
-  media: string; name: string; t: StudioCopy; segmented?: boolean; atlas?: boolean; animatedGif?: boolean; gifAsFormat?: boolean;
+  media: string; name: string; filename?:string; t: StudioCopy; segmented?: boolean; atlas?: boolean; animatedGif?: boolean; gifAsFormat?: boolean;
   preferGif?: boolean;
 }) {
   const [format, setFormat] = useState<Format>();
@@ -30,7 +30,8 @@ export function ImageDownloads({ media, name, t, segmented = false, atlas = fals
     setFailed(false);
     try {
       const params = new URLSearchParams({ format: downloadFormat, name, background: background.slice(1) });
-      await downloadFile(`${media}/download?${params}`, `${name}.${downloadFormat === "jpeg" ? "jpg" : downloadFormat}`);
+      const safeName=filename&&downloadFormat==="png"?filename.replace(/[\\/:*?"<>|]/g,"-").slice(0,110):name;
+      await downloadFile(`${media}/download?${params}`, `${safeName}.${downloadFormat === "jpeg" ? "jpg" : downloadFormat}`);
     } catch {
       setFailed(true);
     } finally {

@@ -60,7 +60,8 @@ export function AgentWorkbench() {
     else url.searchParams.delete("slotId");
     url.searchParams.delete("assetId");
     url.searchParams.delete("targetKey");
-    window.history.replaceState(null, "", url);
+    if(batchId) window.history.pushState(null,"",url);
+    else window.history.replaceState(null, "", url);
   }
   const [target, setTarget] = useState<Variant | null>(null);
   const [filter, setFilter] = useState<"all" | "passed">("all");
@@ -96,7 +97,21 @@ export function AgentWorkbench() {
     (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined) ?? focused ?? latest ?? preferredPreview(visible);
   const thread=useEditThread(preview);
   const ambiguous=visible.filter(item=>item.artifact).length>1&&!selected&&!selectedAsset&&!focused;
-  const listed = filter === "all" ? outputs : passed;
+  const [source,setSource]=useState<{batch:string;file:string}>();
+  const activeBatch=summary?.batch?.id;
+  useEffect(()=>{
+    try{
+      const file=activeBatch&&sessionStorage.getItem("pf:source:"+projectId+":"+activeBatch);
+      setSource(file&&activeBatch?{batch:activeBatch,file}:undefined);
+    }catch{setSource(undefined)}
+  },[projectId,activeBatch]);
+  const original=source&&source.batch===activeBatch?source.file:"";
+  // Only group a running edit with its exact source. Names and slot keys can repeat.
+  const pendingEdit=original&&summary?.running&&targetKey?variants.find(item=>
+    !item.artifact&&item.slot.spec.key===targetKey&&["queued","running"].includes(item.status)):undefined;
+  const prior=pendingEdit?outputs.find(item=>item.artifact?.fileId===original):undefined;
+  const grouped=prior?outputs.filter(item=>item!==prior):outputs;
+  const listed = filter === "all" ? grouped : passed;
   const [page, setPage] = useState<number>();
   const pageCount = Math.max(1, Math.ceil(listed.length / 12));
   const listPage = Math.min(pageCount - 1, page ?? Math.floor(Math.max(0, listed.findIndex(item => item === preview)) / 12));
@@ -137,6 +152,7 @@ export function AgentWorkbench() {
   const interrupted = !summary?.running && (!!summary?.totals.failed || !!inventory?.blocked ||
     ["failed", "blocked", "cancelled", "needs_attention"].includes(status ?? ""));
   const projectOutputs = history.batches.length > 1;
+  const versions=history.versions.get(preview?.artifact?.assetId??"")??[];
   const review = projectOutputs ? new URLSearchParams() : scopeQuery(summary);
   if (preview?.artifact) {
     if (!projectOutputs) review.set("slotId", preview.id);
@@ -149,6 +165,8 @@ export function AgentWorkbench() {
       <header className="aw-header">
         <div className="aw-heading"><Icon name="sparkles" /><h1 id="aw-title">{t("Agent 工作台", "Agent Workbench")}</h1></div>
         {status && <State value={status} />}
+        {history.batches[0]&&history.batches[0].id!==summary?.batch?.id&&
+          <Link className="aw-latest" href={projectLink(projectId,"production",new URLSearchParams({view:"canvas",batchId:history.batches[0].id}))}>{t("返回最新批次","Latest batch")}</Link>}
         <a className="aw-mobile-assets outline" href="#aw-outputs"><Icon name="layers" />{t("产物", "Outputs")}</a>
       </header>
       <section className="aw-preview" ref={previewRef} tabIndex={-1} aria-labelledby="aw-preview-title">
@@ -166,6 +184,15 @@ export function AgentWorkbench() {
               ? t(`已生成 ${inventory.generated} / ${inventory.expected} 项，等待下一组`, `${inventory.generated} / ${inventory.expected} generated · waiting for the next group`)
             : !plan ? t("写下你想制作的素材", "Describe what you want to create")
             : t("尚未生成此素材", "No output for this variant yet")} />}
+        {summary?.running&&original&&targetKey&&<div className="aw-original">
+          <img src={media(projectId,original)} alt={t("修改前","Before")}/><p>{prompt}</p></div>}
+        {versions.length>1&&<details className="aw-compare" key={preview?.artifact?.revisionId}>
+          <summary>{t("对比版本","Compare versions")} · {versions.length}</summary>
+          <div>{versions.map((v,i)=><figure key={v.artifact!.revisionId}>
+            <img loading="lazy" src={media(projectId,v.artifact!.fileId)} alt={title(v)}/>
+            <figcaption>v{versions.length-i} {v.artifact!.revisionId===preview?.artifact?.revisionId?t(" · 正在查看"," · Viewing"):""}</figcaption>
+          </figure>)}</div>
+        </details>}
         <ReviewNote artifact={preview?.artifact} />
         <div className="cr-links">
           {interrupted && <Link className="cr-recover" href={projectLink(projectId, "production", scopeQuery(summary))}>
@@ -250,7 +277,7 @@ export function AgentWorkbench() {
       <header className="aw-header">
         <div className="aw-heading"><Icon name="layers" /><h2 id="aw-output-title">{t("产物", "Outputs")}</h2>
           {!!outputs.length && <span className="aw-output-count">
-            {formatNumber.format(passed.length)} / {formatNumber.format(outputs.length)} {t("通过", "passed")}
+            {prior?t("正在修改","Revising"):formatNumber.format(passed.length)+" / "+formatNumber.format(outputs.length)+" "+t("通过","passed")}
           </span>}
         </div>
         <div className="aw-filter" role="group" aria-label={t("筛选产物", "Filter outputs")}>
@@ -263,9 +290,10 @@ export function AgentWorkbench() {
       {listed.length ? <ul className="aw-assets">
         {listed.slice(listPage * 12, (listPage + 1) * 12).map(item => {
           const spec = item.slot.spec;
+          const versions=history.versions.get(item.artifact?.assetId??"")??[];
           const last = item.status === "running" ? latestFor(item) : undefined;
           const status = item.status === "running" && !last ? "queued" : item.status;
-          return <li key={item.artifact?.assetId ?? item.id}>
+          return <li key={item.artifact?.assetId ?? (item.batchId??"")+item.id}>
             <button type="button" className="aw-asset" aria-pressed={preview === item}
               onClick={() => choose(item)}>
               {item.artifact?.preview?.kind === "animation" ? <FrameStrip artifact={item.artifact} count={1} />
@@ -275,6 +303,16 @@ export function AgentWorkbench() {
               </small></span>
               <State value={status} /><Icon name="chevron-right" className="aw-asset-arrow" />
             </button>
+            {item===pendingEdit&&prior&&<div className="aw-versions">
+              <button type="button" aria-pressed="true" onClick={()=>choose(item)}>{t("修改中","Revising")}</button>
+              <button type="button" onClick={()=>choose(prior)}>{t("查看原版","View original")}</button>
+            </div>}
+            {versions.length>1&&<div className="aw-versions" role="group" aria-label={title(item)+t(" 版本"," versions")}>
+              {versions.map((v,i)=><button type="button" key={v.artifact!.revisionId}
+                aria-pressed={preview?.artifact?.revisionId===v.artifact!.revisionId} onClick={()=>choose(v)}>
+                {i===0?t("最新 · ","Latest · "):""}v{versions.length-i}
+              </button>)}
+            </div>}
           </li>;
         })}
       </ul> : <Empty message={filter === "passed" ? t("暂无通过质检的产物。", "No outputs have passed quality checks yet.")
@@ -298,7 +336,8 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
     item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
   const strings = studioCopy[locale];
   const actions = <div className="aw-preview-actions">
-      <ImageDownloads key={output.revisionId} media={url} name={output.assetId} t={strings} gifAsFormat preferGif
+      <strong className="aw-spec">{t("素材属性","Properties")} · {source.width} × {source.height} px</strong>
+      <ImageDownloads key={output.revisionId} media={url} filename={title(item)+"-"+output.revisionId.slice(-8)} name={output.assetId} t={strings} gifAsFormat preferGif
         atlas={output.preview?.kind === "animation"} animatedGif={output.preview?.kind === "animation" && output.preview.frames.length > 1} />
       {output.sourceFiles?.map(file => <SourceDownload key={file.fileId}
         media={media(projectId, file.fileId)} revisionId={output.revisionId} t={strings}
@@ -380,7 +419,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
       if (!target?.artifact) {
         await create({ prompt: instruction, locale, ...(current && {
           previousPlanId: current.planId, targetKey: current.slot.spec.key,
-        }) });
+        }) },current?.artifact?.fileId);
         write("");
         return;
       }
@@ -452,7 +491,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
       <div className="aw-compose-footer">
         <span className="aw-key-hint"><kbd>Enter</kbd> {t("发送", "Send")}<span aria-hidden="true">·</span><kbd>Shift + Enter</kbd> {t("换行", "New line")}</span>
         <button type="submit" className="aw-send" disabled={!canSend || (local&&ambiguous) || draft.trim().length < (target || local ? 3 : 1)}>
-        {waiting ? t("发送中…", "Sending…") : rule?t("保存规则","Save rule"):t("发送", "Send")}<Icon name="arrow" />
+        {waiting ? t("发送中…", "Sending…") : rule?t("保存规则","Save rule"):target?t("发送配色修改","Send color edit"):current?t("发送修改","Send changes"):t("发送新增需求","Send new request")}<Icon name="arrow" />
         </button>
       </div>
     </div>

@@ -58,6 +58,11 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     search.has("creationId") || search.get("view") === "canvas" ||
     (!plan && !batch && !run && !summary?.wholeProject && !summary?.projectInventory?.expected && (Boolean(planning) || Boolean(summary?.latest && !summary.batch))));
   const creation = planningCanvas || inventoryCanvas || agentView || productionCanvas;
+  useEffect(()=>{
+    if(summary)try{sessionStorage.setItem("pf:last-project",projectId)}catch{}
+    if(!creation||!section||(!summary&&!planning))return;
+    try{sessionStorage.setItem("pf:resume:"+projectId,location.pathname+location.search)}catch{}
+  },[creation,section,search,projectId,!!summary,!!planning]);
   const [problem, setProblem] = useState("");
   const [locationSlot, setLocationSlot] = useState<HTMLElement | null>(null);
   const [version, setVersion] = useState(0);

@@ -1,7 +1,7 @@
 "use client";
 import { sampleFile } from "../../shared/demo";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ProjectManagementDialog, type ProjectChange } from "./project-management";
 import Link from "next/link";
 import { legacyProjectLink } from "./project-workspace-links";
@@ -19,12 +19,19 @@ export function ProjectCard({ project, locale, section, changed }: { project: Pr
   const { count, openProject } = homeCopy[locale];
   const id = encodeURIComponent(project.id);
   const updated = new Date(project.lastActivityAt);
+  const [resume,setResume]=useState("");
+  useEffect(()=>{
+    try{
+      const path=sessionStorage.getItem("pf:resume:"+project.id);
+      if(path?.startsWith("/studio/projects/"+id+"/")&&!project.sample&&!section)setResume(path);
+    }catch{}
+  },[id,project.id,project.sample,section]);
   const href = project.sample === "demo" ? "/starter" : project.sample ? "/library?project=" + id : legacyProjectLink(project.id, section ?? "");
 
   const [mode, setMode] = useState<"edit" | "delete" | null>(null);
   const edit = locale === "en" ? "Edit project" : "编辑项目";
   const remove = locale === "en" ? "Delete project" : "删除项目";
-  return <div className="pf-project-tile"><Link className="pf-card pf-recent-card" href={href}>
+  return <div className="pf-project-tile"><Link className="pf-card pf-recent-card" href={resume||href}>
     <span className="pf-card-art">
       {project.coverFileId
         ? <img className="pf-project-cover" alt="" width={320} height={126} loading="lazy" decoding="async"
@@ -34,10 +41,10 @@ export function ProjectCard({ project, locale, section, changed }: { project: Pr
     <span className="pf-card-body">
       <strong title={project.name}>{project.name}</strong>
       <span className="pf-meta">
-        <span><Icon name="layers" />{project.assetCount} {count}</span>
+        {project.activeJobs?<span><Icon name="clock"/>{locale==="en"?"In progress":"任务进行中"} · {project.activeJobs}</span>:<span><Icon name="layers" />{project.assetCount} {count}</span>}
         {!Number.isNaN(updated.getTime()) && <span><Icon name="calendar" /><time dateTime={project.lastActivityAt}>{dates[locale].format(updated)}</time></span>}
       </span>
-      <span className="pf-card-action">{openProject}<Icon name="arrow" /></span>
+      <span className="pf-card-action">{resume?(locale==="en"?"Resume task":"继续任务"):openProject}<Icon name="arrow" /></span>
     </span>
   </Link>
     {changed && <div className="pf-project-tools">

@@ -25,10 +25,13 @@ export function creationLink(projectId: string, { creationId, autoProduction }: 
 export function useAutomaticCreation(projectId: string) {
   const submission = useRef<Submission | null>(null);
   const router = useRouter();
-  return async (brief: FollowUp) => {
+  return async (brief: FollowUp, sourceFile?:string) => {
     const receipt = await post<Receipt>(`/api/v1/projects/${projectId}/release/intake`, { ...brief, autoGenerate: true },
       rememberSubmission(submission, { projectId, brief }));
     if (!receipt.creationId && !receipt.autoProduction) throw new Error("capability_missing");
+    if(sourceFile&&receipt.creationId){
+      try{sessionStorage.setItem("pf:source:"+projectId+":"+receipt.creationId,sourceFile)}catch{}
+    }
     router.push(creationLink(projectId, receipt));
   };
 }
