@@ -12,3 +12,5 @@
 
 ## 记录
 
+
+2026-12-24 · bun test src/lib/media/frame-quality.test.ts 通过 2 项，覆盖隐藏颜色、空白、裁切、连续重复、单帧及跳变。bun run typecheck 通过。
