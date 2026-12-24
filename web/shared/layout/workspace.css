@@ -196,3 +196,33 @@
   .pf-toolbar-end, .pf-languages { gap: 1px; }
   .pf-languages button { padding: 4px 5px; }
 }
+
+/* Shared action hierarchy for authoring and delivery surfaces. */
+.pf-shell {
+  --pf-action-size:42px;
+  --pf-action-radius:9px;
+  --pf-action-gap:8px;
+  --pf-focus:2px solid var(--pf-cyan);
+}
+.pf-shell :is(.primary,.outline,.aw-send,.pf-tool-launch button,.aw-versions button) {
+  border-radius:var(--pf-action-radius);
+  min-height:var(--pf-action-size);
+  gap:var(--pf-action-gap);
+  overflow-wrap:anywhere;
+}
+.pf-shell :is(button.primary,a.primary,.aw-send,.pf-tools button.primary) {
+  background:var(--pf-lime);
+  color:#162117;
+  font-weight:700;
+}
+.pf-shell :is(.primary,.outline,.aw-send,.pf-tool-launch button,.aw-versions button,summary):focus-visible{
+  outline:var(--pf-focus);
+  outline-offset:2px;
+}
+.pf-shell button:disabled{cursor:not-allowed;opacity:.55}
+.pf-shell :is(.primary,.outline,.aw-send) .pf-icon{flex:none;align-self:center}
+@media(max-width:760px),(pointer:coarse){.pf-shell{--pf-action-size:44px}}
+@media(hover:hover){.pf-shell :is(button.primary:enabled,a.primary,.aw-send:enabled):hover{background:#dafea2}}
+@media(prefers-reduced-motion:reduce){
+  .pf-shell :is(.primary,.outline,.aw-send,.pf-tool-launch button,.aw-versions button){transition:none;animation:none}
+}
