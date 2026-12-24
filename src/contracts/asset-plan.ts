@@ -111,6 +111,7 @@ export type ProductionBudget = PlanBrief["budget"];
 export type PlanBlocker =
   | "planning_incomplete" | "capability_unavailable" | "unsupported_size" | "unsupported_dimensions" | "style_conflict" | "dependency_unavailable";
 export type StyleSnapshot={
+  advisoryAlpha?:boolean;
   version:"style-guide/1";digest:string;references:string[];
   locks?: import("./style").StyleLock[];
   detailDensity?: import("./style").StylePayload["detailDensity"];

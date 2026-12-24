@@ -67,7 +67,7 @@ test("terrain worker freezes all inputs and rejects invalid crops before enqueue
     expect((await w.plan({tool:"terrain",settings:{...settings,corners:[[0,3],[1,0]]}})).statusCode).toBe(422);
     expect((await w.plan({tool:"terrain",settings:{...settings,textures:[...settings.textures,{id,x:639,y:0}]}})).statusCode).toBe(422);
     const rev=await w.finish(await w.enqueue({tool:"terrain",settings}));
-    expect(rev.technicalReport).toMatchObject({engineVersion:"corners/2",metadata:{rows:2,cols:2,seams:{pairs:64}}});
+    expect(rev.technicalReport).toMatchObject({engineVersion:"corners/3",metadata:{rows:2,cols:2,seams:{pairs:64}}});
     expect(readPngInfo(await w.s.blobs.read(rev.files[0]!.sha256))).toMatchObject({width:32,height:32});
   }finally{await w.close()}
 });

@@ -7,6 +7,7 @@ import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 
 const suites:Record<string,object[]>={
+ terrain:["草地","泥土"].map((name,i)=>({key:i?"dirt":"grass",name,profile:"tile",production:"terrain-texture",size:32,description:name+"，俯视满铺无缝像素纹理，边缘纯底色，内部簇状细节，"+(i?"棕褐土和碎石":"绿色草叶和小花")})),
  style:["青铜药锄","青铜镰刀"].map((name,i)=>({key:i?"sickle":"hoe",name,profile:"prop",production:"equipment",size:32,description:name+"，仙田工具，木柄，深色描边，西北光，透明像素图"})),
 };
 const suite=Bun.argv[2]!;
@@ -70,6 +71,31 @@ try{
    assert.equal(updated.statusCode,200);
    assert.notEqual(updated.json().style.id,plan.styleRevisionId);
    for(const s of run.slots)assert.equal(JSON.parse((await download(s.artifact!.metadataFileId!,"json")).toString()).style.revisionId,plan.styleRevisionId);
+ }
+ const derive=async(payload:object)=>{
+   const {input,digest,budget}=await ctx.post<{input:object;digest:string;budget:number}>(base+"/generation/tool-plans",payload);
+   const {jobId}=await ctx.post<{jobId:string}>(base+"/generation/tool-runs",{input,digest,budget},digest);
+   await runner.runOnce();
+   const job=ctx.studio.queue.getForProject(project,jobId);
+   assert.equal(job.state,"succeeded");
+   console.log("derived",jobId);
+   return JSON.parse(job.result_json!).candidate;
+ };
+ if(suite==="terrain"){
+   const settings={size:32,seed:39,roughness:.2,rotation:0,textures:run.slots.map(s=>({id:s.artifact!.revisionId,x:0,y:0})),
+     corners:Array.from({length:9},(_,y)=>Array.from({length:13},(_,x)=>Number(Math.abs(x-6-2*Math.sin(y*.7))<1.6)))};
+   const result=await derive({tool:"terrain",settings});
+   const preview=(await ctx.app.inject({url:base+"/media/"+result.fileId})).rawPayload;
+   await Bun.write(dir+"/map.png",preview);
+   const {terrain}=await import("@/server/generation/engines/map/terrain");
+   const patches=await Promise.all(run.slots.map(s=>download(s.artifact!.fileId,"png")));
+   const same=await terrain(settings,patches),other=await terrain({...settings,seed:40},patches);
+   assert(preview.equals(same.png)&&!preview.equals(other.png));
+   assert.equal(same.metadata.seams.pairs,5504);
+   assert(same.metadata.masks.some(m=>m.every(v=>v>0)));
+   await ctx.post(base+"/assets/"+result.assetId+"/reviews",{revisionId:result.revisionId,decision:"approve",expectedActiveRevisionId:null});
+   assert((await download(result.fileId,"png")).equals(preview));
+   await Bun.write(dir+"/settings.json",JSON.stringify(settings));
  }
  console.log("verified",ctx.used());
 }finally{await ctx.close()}

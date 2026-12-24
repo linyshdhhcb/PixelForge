@@ -58,20 +58,24 @@ export async function terrain(input:Terrain,images:Uint8Array[]){
       for(let k=0;k<textures.length;k++){
         let sum=0;
         for(let q=0;q<4;q++)if(ids[q]===k)sum+=weights[q]!;
-        const score=sum*(1+roughness*(2*noise(gx+k*103,gy)-1));
+        // Broad shoulders with small clusters of scattered soil on the transition.
+        const cluster=noise(Math.floor(gx/3)+k*103,Math.floor(gy/3));
+        const score=sum*(1+roughness*(2*(.72*cluster+.28*noise(gx+k*103,gy))-1));
         if(score>best){best=score;material=k}
       }
-      const tx=(gx+warp(gx,gy,47))%size;
-      const ty=(gy+warp(gx,gy,98))%size;
+      const fade=16*u*(1-u)*v*(1-v);
+      const shift=(salt:number)=>Math.round(fade*size*roughness*(noise(i+salt,j)-.5));
+      const tx=(gx+warp(gx,gy,47)+shift(17)+size)%size;
+      const ty=(gy+warp(gx,gy,98)+shift(31)+size)%size;
       const p=(ty*size+tx)*4;
       patches[material]!.copy(data,((j*size+y)*width+i*size+x)*4,p,p+4);
     }
   }
   const seams=checkSharedEdges(data,width,height,size);
   const graphic=await inspectRaster(await sharp(data,{raw:{width,height,channels:4}}).png().toBuffer());
-  return {...graphic,metadata:{cols,rows,size,masks,seams,order:["NW","NE","SE","SW"]}};
+  return {...graphic,metadata:{sampler:"corners/3",seed,roughness,rotation,textures,corners,cols,rows,size,masks,seams,order:["NW","NE","SE","SW"]}};
 }
-const engine:AssetEngine={id:"terrain",version:"corners/2",capabilities:()=>[],supports:()=>false,inspect,
+const engine:AssetEngine={id:"terrain",version:"corners/3",capabilities:()=>[],supports:()=>false,inspect,
   estimate:()=>({modelRuns:0,outputBytes:18000000}),
   async prepare(){throw Error("Expected agent terrain parameters")},
   async generate(value,_,ctx){

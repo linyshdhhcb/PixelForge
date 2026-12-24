@@ -270,6 +270,9 @@ export function compilePlan(input: {
       const animation = form === "clip" ? genericAnimation(asset, variant) : undefined;
       const picked=style.payload
         ?selectStyle(style.payload,style.digest,asset,character?{...variant,color:undefined}:variant,availableColors,asset.palette?"asset":input.palette?"pack":"project"):undefined;
+      // Default guides previously carried no alpha gate. Keep explicit rules strict.
+      if(picked && style.payload && !(style.payload.locks?.length||extensions.length||style.payload.guide||style.payload.references.length||availableColors.colors.length>12))
+        picked.guide.advisoryAlpha=true;
       const palette=picked?.palette??availableColors;
       const effectTimeline=singleEffectTimeline(asset);
       const spec = { ...(character&&{character}), ...(effectTimeline&&{effectTimeline}), ...(picked&&{styleGuide:picked.guide}), key, name: asset.name, profile: asset.profile, production: asset.production, form,

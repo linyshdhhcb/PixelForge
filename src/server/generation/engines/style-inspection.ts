@@ -38,11 +38,12 @@ export function inspectStyle(spec: AssetSpec, image: Uint8Array) {
     ...(shading.lightAgreement!==null && shading.lightAgreement<.35?["lighting_direction"]:[]),
     ...(guide.outline.policy==="dark"&&!guide.exceptionRules.includes("outline_override")&&
       shading.darkEdgeRatio!==null&&shading.darkEdgeRatio<.5?["outline_contrast"]:[]),
+    ...(guide.transparency==="binary"&&partial&&!guide.exceptionRules.includes("partial_alpha")?["partial_alpha"]:[]),
     ...(outOfPalette?["palette"]:[]),
   ];
   const paletteConflict = spec.palette.policy === "strict" && outOfPalette > 0;
   const invalid = paletteConflict ||
-    (guide.transparency === "binary" && partial > 0 && !guide.exceptionRules.includes("partial_alpha"));
+    (!guide.advisoryAlpha && guide.transparency === "binary" && partial > 0 && !guide.exceptionRules.includes("partial_alpha"));
   observe("style.inspected", {
     sha256: guide.digest,
     references: guide.references.length,
