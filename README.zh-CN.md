@@ -12,7 +12,7 @@
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.2.0/PixelForge_0.2.0_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="desktop/README.md">桌面版指南</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
 </p>
 
 <p align="center">

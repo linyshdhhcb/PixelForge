@@ -12,7 +12,7 @@
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
+  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.2.0/PixelForge_0.2.0_x64-setup.exe">Download for Windows x64</a> · <a href="desktop/README.md">Desktop guide (Chinese)</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
 </p>
 
 <p align="center">

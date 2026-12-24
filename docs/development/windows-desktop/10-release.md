@@ -11,3 +11,6 @@
 
 ## 失败与回退
 失败时停留在本阶段修复重测。停止本次启动的测试服务，保留用户数据，按当前阶段提交回退代码。验收通过后才进入下一阶段。
+
+## 验收记录
+Windows 11 Pro x64 实机重装，桌面首页使用本地 Codex ACP 提交冰霜短剑。Aseprite 路由生成 32×32 透明 PNG，质检 1/1，实际下载 PNG 和源文件，验证透明通道与 Aseprite 文件头。类型与文档检查通过。Chromium 和 WebKit 118/118，后端独立复跑 271/271（并行执行时出现 ACP 超时）。GitHub 草稿四个附件大小、摘要与签名一致，发布后运行 node desktop/tests/release.mjs 复核。未覆盖 Windows 10、ARM64、无 WebView2 的干净系统或跨版本实际升级。

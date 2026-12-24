@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/linyshdhhcb/PixelForge/releases/tag/v0.2.0) • 2026-12-24
+
+- Added the Windows x64 desktop application with WebView2, a local workspace, bundled runtimes and background generation.
+- Added tray controls, local file export, tool discovery, offline snapshots, restore and migration from a stopped local workspace.
+- Added signed update verification. The installer has no Windows Authenticode certificate. See the [desktop guide](desktop/README.md) for setup and backup instructions.
+
+
 ## [0.1.0](https://github.com/linyshdhhcb/PixelForge/releases/tag/v0.1.0) • 2026-12-24
 
 First stable source release. Local generation and the hosted browser edition have different capabilities.
