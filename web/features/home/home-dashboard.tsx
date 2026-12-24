@@ -373,8 +373,8 @@ export function HomeDashboard() {
                   <option value="combat-four">{locale==="zh-CN"?"四向待机、步行、攻击":"Four views · idle, walk, attack"}</option>
                 </select>
                 <small>{!reviewReady?(locale==="zh-CN"?"请先配置本地 Codex 视觉复核":"Configure local Codex visual review first"):
-                  joint?(locale==="zh-CN"?"单角色 · 64×64 · 含复核，预计 "+characterBudget(joint).maxModelRuns+" 次调用":
-                  "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls including review"):
+                  joint?(locale==="zh-CN"?"单角色 · 64×64 · 含一次返修与复核，最多 "+characterBudget(joint).maxModelRuns+" 次调用":
+                  "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls maximum including one repair and review"):
                   (locale==="zh-CN"?"选定动作集后将使用 PixelBolt":"Action sets use PixelBolt")}</small>
               </label>}
               {allowTools&&!mode&&<label className="pf-launch-mode">

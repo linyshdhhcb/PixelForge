@@ -46,7 +46,7 @@ test("a sparse wardrobe is a single child of the original action in a 13-slot gr
   const branch = slots.find((s) => s.id === "one:light")!;
   expect(branch.dependencies).toEqual(["one:e-walk"]);
   expect(branch.engine?.modelRuns).toBe(0);
-  expect(slots.reduce((n, s) => n + s.engine!.modelRuns, 0)).toBe(14);
+  expect(slots.reduce((n, s) => n + s.engine!.modelRuns, 0)).toBe(16);
   for (const s of slots) {
     expect(lockedEngine(s.engine!, s.spec)?.id).toBe("pixelbolt");
     expect(routeEngine(s.spec, "aseprite", true)).toBeNull();

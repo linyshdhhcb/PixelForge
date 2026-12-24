@@ -10,3 +10,23 @@ test("review requires every ordered facing and exact visual challenge",()=>{
  expect(()=>verifyViews(reply,reply.code,["E","W"])).toThrow();
  expect(()=>verifyViews(reply,reply.code,["W"])).toThrow();
 });
+import {replaceRejected,reviewOnceWithRepair} from "./engine";
+
+test("east blade rejection cannot rewrite an approved facing",async()=>{
+ const original=[{direction:"E",blade:false},{direction:"N",blade:true}];
+ const fix={direction:"E",blade:true};
+ const corrected=replaceRejected(original,["E"],[fix]);
+ expect(corrected[1]).toBe(original[1]!);
+ expect(original[0]!.blade).toBe(false);
+ for(const patch of [[],[original[1]!],[fix,fix]])expect(()=>replaceRejected(original,["E"],patch)).toThrow();
+ const rejected={accepted:false,views:[{direction:"E",face:true,costume:true,weapon:false,facing:true,note:"blade occluded"}]};
+ let count=0;
+ const repair=async()=>{count++};
+ await expect(reviewOnceWithRepair(async()=>rejected,repair)).rejects.toThrow("blade occluded");
+ expect(count).toBe(1);
+ await expect(reviewOnceWithRepair(async()=>{throw Error("interrupted")},repair)).rejects.toThrow("interrupted");
+ expect(count).toBe(1);
+ const result=await reviewOnceWithRepair(async()=>count===1?rejected:{...rejected,accepted:true},repair);
+ expect(result.accepted).toBe(true);
+ expect(count).toBe(2);
+});

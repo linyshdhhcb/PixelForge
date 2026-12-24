@@ -13,5 +13,5 @@ export function characterVariants(key:CharacterPreset){
 }
 export function characterBudget(key:CharacterPreset){
  const count=characterVariants(key).length;
- return {maxVariants:count,maxModelRuns:count+2,maxOutputBytes:count*1024*1024};
+ return {maxVariants:count,maxModelRuns:count+4,maxOutputBytes:count*1024*1024};
 }

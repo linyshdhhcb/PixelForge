@@ -59,6 +59,7 @@ export const Capture = z.strictObject({
 const Hash = z.string().regex(/^[0-9a-f]{64}$/);
 export const Recipe = Primary.extend({
   turns: Joint.shape.turns.optional(),
+  repair:z.strictObject({previousSheet:Hash,directions:z.array(View).min(1).max(7)}).optional(),
   jointProof: z.strictObject({bank:Hash,sheet:Hash,code:z.string(),views:z.array(z.strictObject({
     direction:View,face:z.boolean(),costume:z.boolean(),weapon:z.boolean(),facing:z.boolean(),note:z.string(),
   }))}).optional(),
