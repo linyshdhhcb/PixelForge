@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {facing,movement,sampleMotion,type ApprovedMotion,type Facing} from "../../../../src/domain/production/motion-set";
+import {facing,movement,sampleMotion,type ApprovedMotion,type CharacterCard,type Facing} from "../../../../src/domain/production/motion-set";
 import {media,useProjectWorkspace} from "../project-shell";
 import {useRemote} from "../workspace-ui";
 import {online} from "../../../shared/demo";
@@ -7,7 +7,7 @@ import {online} from "../../../shared/demo";
 export function MotionLab(){
   const {t,base}=useProjectWorkspace();
   const [open,setOpen]=useState(false);
-  const {data,error}=useRemote<{clips:ApprovedMotion[]}>(open?base+"/generation/motion-sets":null);
+  const {data,error}=useRemote<{clips:ApprovedMotion[];characters?:CharacterCard[]}>(open?base+"/generation/motion-sets":null);
   const [actor,setActor]=useState("");
   if(online)return null;
   const labels=new Map(data?.clips.map(c=>[c.identity,c.displayName||c.identity]));
@@ -15,6 +15,7 @@ export function MotionLab(){
   const counts=new Map<string,number>();
   for(const label of labels.values())counts.set(label,(counts.get(label)??0)+1);
   const name=names.includes(actor)?actor:names[0];
+  const card=data?.characters?.find(c=>c.identity===name);
   return <details className="pw-workflow" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{t("角色测试场","Motion lab")}</summary>
     {open&&(name&&data?<fieldset>
@@ -23,9 +24,31 @@ export function MotionLab(){
           const label=labels.get(n)!;
           return <option key={n} value={n}>{label}{counts.get(label)!>1?" · "+(i+1):""}</option>;
         })}</select></label>
+      {card&&<CharacterProfile card={card}/>}
       <Player key={name} clips={data.clips.filter(c=>c.identity===name)}/>
     </fieldset>:<p>{error?t("读取失败","Load failed"):data?t("暂无已批准的方向动画","No approved directional clips"):t("读取中…","Loading…")}</p>)}
   </details>
+}
+
+function CharacterProfile({card}:{card:CharacterCard}){
+  const {t,projectId}=useProjectWorkspace();
+  const equipment=card.features.filter(f=>f.role==="gear");
+  const clothes=card.features.filter(f=>f.role!=="gear");
+  const side=(key:string)=>key==="left"?t("左","Left"):key==="right"?t("右","Right"):key==="both"?t("双手","Both"):t("居中","Center");
+  return <section className="pw-character-card" aria-label={t("角色造型库","Character library")}>
+    <strong>{card.name} · {card.height} px</strong>
+    <span>{t("惯用手","Hand")} · {side(card.hand)}</span>
+    {card.costume&&<span>{t("服装颜色","Costume")} · {card.costume}</span>}
+    <dl>
+      <dt>{t("服饰与标记","Costume and marks")}</dt><dd>{clothes.map(f=>f.description).join(" · ")||"—"}</dd>
+      <dt>{t("装备","Equipment")}</dt><dd>{equipment.map(f=>side(f.side)+" · "+f.description).join(" / ")||"—"}</dd>
+    </dl>
+    <details><summary>{t("来源修订与下载","Source revisions and downloads")} ({card.sources.length})</summary>
+      <p>{t("原始造型","Original design")} · {card.root}</p>
+      {card.sources.map(f=><p key={f.revision}><a href={"/api/v1/projects/"+projectId+"/media/"+f.fileId+"/download?format=png"} download>
+        {f.action} · {f.direction} PNG</a> · {f.revision}</p>)}
+    </details>
+  </section>
 }
 
 function Player({clips}:{clips:ApprovedMotion[]}){

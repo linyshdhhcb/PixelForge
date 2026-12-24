@@ -55,4 +55,12 @@ try{
    if(meta.statusCode!==200)throw Error("Metadata download failed");
    await Bun.write(stem+".json",meta.rawPayload);
  }
+ const library=await ctx.app.inject({url:base+"/generation/motion-sets"});
+ const result=library.json();
+ await Bun.write(path.join(dir,"characters.json"),library.rawPayload);
+ if(result.characters?.length!==1||result.characters[0].sources.length!==run.slots.length)throw Error("Missing character card");
+ const other=await ctx.create("Isolation","pixelbolt");
+ const empty=(await ctx.app.inject({url:"/api/v1/projects/"+other+"/generation/motion-sets"})).json();
+ if(empty.characters?.length!==0||empty.clips.length)throw Error("Project isolation failed");
+ console.log("Verified library and isolation",result.characters[0].sources.length);
 }finally{await ctx.close()}

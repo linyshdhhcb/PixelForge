@@ -140,3 +140,12 @@
   .pw-tabs { position: static; }
   .pf-project-workspace:not([data-creation]) { --pw-nav-offset: var(--pf-top-offset); }
 }
+
+.pw-character-card {padding:14px; border:1px solid #344b68; border-radius:10px; background:#121f33; overflow-wrap:anywhere;}
+.pw-character-card strong,.pw-character-card a {color:var(--pf-cyan,#80ece0)}
+.pw-character-card span {margin-inline-start:16px}
+.pw-character-card dl {display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:12px 0}
+.pw-character-card dt {color:#b7cbe3}
+.pw-character-card dd {margin:0}
+.pw-character-card summary {cursor:pointer;min-height:32px}
+.pw-character-card a {display:inline-block;padding-block:6px;text-decoration:underline}

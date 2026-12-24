@@ -1,3 +1,4 @@
+import {characterCards} from "../../catalog/character-cards";
 import { getRevision } from "../../catalog/catalog";
 import {ToolInput,Confirmation,SaveRequest,toolPlan,queueTool,saveTool,toolSources} from "../../generation/execution/tool-plan";
 import {localSettingsOnly as assertLocalTools} from "../../runtime-settings";
@@ -67,7 +68,7 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     }
     return reply.header("Cache-Control", "private, no-store").type("image/png").send(Buffer.from(audit.comparison,"base64"));
   });
-  app.get<ProjectRoute>(`${base}/motion-sets`,req=>{
+  app.get<ProjectRoute>(`${base}/motion-sets`,async req=>{
     const {projectId}=req.params;
     const clips: ApprovedMotion[]=[];
     const seen=new Set<string>();
@@ -86,11 +87,13 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
       if(seen.has(key))continue;
       try{
         const clip=compileMotion([{action,direction:direction.data,raster}]).clips[0]!;
-        clips.push({identity,displayName:spec.name,fileId:file.id,clip});
+        clips.push({identity,revisionId:rev.id,displayName:spec.name,fileId:file.id,clip});
         seen.add(key);
       }catch{continue}
     }
-    return {clips};
+    const characters=await characterCards(studio,projectId,clips);
+    observe("character.library_read",{affected:characters.length});
+    return {clips,characters};
   });
   app.get<ProjectRoute>(`${base}/workspace`, req => readProjectWorkspace(studio.db, req.params.projectId));
   app.get(`${base}/capabilities`, async req => ({

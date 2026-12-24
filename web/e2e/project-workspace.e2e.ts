@@ -543,12 +543,18 @@ test("角色测试场只播放已有方向并在关闭时释放画布",async({pa
   await mockStudioApi(page);
   const clip={action:"walk",direction:"S",duration:500,frames:Array.from({length:4},(_,i)=>({
     x:i*32,y:0,w:32,h:32,ax:16,ay:30,end:125*(i+1)}))};
-  await page.route("**/generation/motion-sets",r=>r.fulfill({json:{clips:[{identity:"仙田 · 剑修",fileId:"fil_down",clip}]}}));
+  await page.route("**/generation/motion-sets",r=>r.fulfill({json:{clips:[{identity:"仙田 · 剑修",fileId:"fil_down",clip}],characters:[
+    {identity:"仙田 · 剑修",name:"剑修",root:"rev_base",height:47,hand:"right",
+      features:[{role:"gear",description:"银剑",side:"right"}],sources:[{action:"walk",direction:"S",revision:"rev_s",fileId:"fil_down"}]}
+  ]}}));
   await page.route("**/media/fil_down",r=>r.fulfill({path:resolve("../demos/yimu-xiantian/assets/down.png"),contentType:"image/png"}));
   await page.goto("/studio/projects/"+recentProject.id+"/review");
   const lab=page.locator("details").filter({hasText:"角色测试场"});
-  const title=lab.locator("summary");
+  const title=lab.locator(":scope > summary");
   await title.click();
+  await expect(lab.locator(".pw-character-card")).toContainText("银剑");
+  await lab.locator(".pw-character-card summary").click();
+  await expect(lab.getByRole("link",{name:"walk · S PNG"})).toHaveAttribute("href",/fil_down.*format=png/);
   const canvas=lab.locator("canvas");
   await canvas.focus();
   await page.keyboard.press("ArrowLeft");
