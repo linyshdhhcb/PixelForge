@@ -117,6 +117,10 @@ impl Services {
                 cmd.env_remove(k);
             }
         }
+        // Forward only the local opt-in, never arbitrary parent runtime configuration.
+        if std::env::var("PIXELFORGE_VOXEL").as_deref() == Ok("1") {
+            cmd.env("PIXELFORGE_VOXEL", "1");
+        }
         crate::tools::configure(&mut cmd);
         let mut child = cmd.spawn().map_err(|_| "Runtime launch failed")?;
         let out = child.stdout.take().unwrap();

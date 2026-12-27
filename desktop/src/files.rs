@@ -22,7 +22,7 @@ pub fn reserve(dir: &Path, file: &Path) -> Option<PathBuf> {
     }
     let ext = file.extension()?.to_str()?;
     if ![
-        "png", "webp", "jpg", "jpeg", "gif", "zip", "json", "glb", "gltf", "ase", "aseprite",
+        "png", "webp", "jpg", "jpeg", "gif", "zip", "json", "glb", "gltf", "vox", "ase", "aseprite",
         "txt", "csv", "svg", "webm", "mp4", "atlas", "tmx", "tsx", "tres", "res", "psd", "xml",
     ]
     .contains(&ext.to_lowercase().as_str())
@@ -50,7 +50,7 @@ pub fn reserve(dir: &Path, file: &Path) -> Option<PathBuf> {
 #[test]
 fn boundary() {
     let dir = std::env::temp_dir().join(format!("pf-test-{}", std::process::id()));
-    for s in ["a.exe", "asset:evil.png", "x.png."] {
+    for s in ["a.exe", "asset:evil.png", "x.png.", "prop.vox.exe", "asset:evil.vox"] {
         assert!(reserve(&dir, Path::new(s)).is_none())
     }
     for expected in ["a.png", "a (1).png"] {
@@ -60,5 +60,10 @@ fn boundary() {
         )
     }
 
+    for expected in ["prop.vox", "prop (1).vox", "prop.glb", "prop (1).glb"] {
+        let ext = Path::new(expected).extension().unwrap();
+        let file = Path::new("prop").with_extension(ext);
+        assert_eq!(reserve(&dir, &file).unwrap(), dir.join(expected));
+    }
     std::fs::remove_dir(dir).unwrap();
 }
