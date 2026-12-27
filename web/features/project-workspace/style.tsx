@@ -9,6 +9,7 @@ import type { StyleLock, StylePayload } from "../../../src/contracts/style";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
 import { startProjectPlanning } from "../projects/project-planning";
+import { voxelFromSpec } from "../projects/voxel-options";
 import { api, post } from "../../shared/api-client";
 import { useProjectWorkspace, media } from "./project-shell";
 import type { Style } from "./types";
@@ -162,7 +163,8 @@ export function StyleWorkspace() {
 
   function replan() {
     const latest = summary?.latest;
-    if (latest?.prompt) startProjectPlanning(projectId, { prompt: latest.prompt, locale, previousPlanId: latest.planId });
+    if (latest?.prompt) startProjectPlanning(projectId, { prompt: latest.prompt, locale, previousPlanId: latest.planId,
+      voxel: voxelFromSpec(latest.plan.slots[0]?.spec) });
   }
 
   return <>

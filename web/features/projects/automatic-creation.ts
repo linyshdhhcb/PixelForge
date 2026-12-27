@@ -7,7 +7,7 @@ import { projectLink } from "./project-workspace-links";
 
 type Submission = { payload: string; key: string };
 type Receipt = { creationId?: string; autoProduction?: boolean };
-type FollowUp = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "productionMode"> & { targetKey?: string };
+type FollowUp = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "productionMode" | "voxel"> & { targetKey?: string };
 
 // A network error can arrive after the server committed the request. Reuse the key until the input changes.
 export function rememberSubmission(ref: { current: Submission | null }, input: object) {

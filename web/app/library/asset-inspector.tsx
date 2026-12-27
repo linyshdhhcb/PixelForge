@@ -13,6 +13,7 @@ import { copy as previewCopy } from "../../shared/copy/prop-copy";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
 import { SourceDownload } from "../../shared/assets/source-download";
+import { isVoxelRevision, VoxelDelivery } from "../../shared/assets/voxel-delivery";
 import { post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -23,7 +24,7 @@ type Revision = LibraryDetailView["revisions"][number];
 function useRevisionMedia(prefix: string, revision: Revision | undefined) {
   const file = revision?.files.find(item => item.mime === "image/png" && item.role === "normalized")
     ?? revision?.files.find(item => item.mime === "image/png");
-  const metadata = revision?.files.find(item => item.mime === "application/json" && item.role === "metadata");
+  const metadata = isVoxelRevision(revision) ? undefined : revision?.files.find(item => item.mime === "application/json" && item.role === "metadata");
   const { data, failed } = useLibraryRequest<{ preview?: PreviewData }>(metadata ? prefix + "/media/" + metadata.id : null, 0, "default");
   const preview = data?.preview;
   const layers = preview?.kind === "layers" ? revision?.files.find(item => item.role === "layers") : undefined;
@@ -101,7 +102,9 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const frame = currentMedia.preview?.kind === "animation" ? currentMedia.preview.frames[0] : undefined;
   const drawWidth = frame?.rect[2] ?? currentMedia.file?.metadata.width;
   const drawHeight = frame?.rect[3] ?? currentMedia.file?.metadata.height;
-  const downloads = selected && <RevisionDownloads title={title} prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />;
+  const downloads = selected && (isVoxelRevision(selected) ?
+    <VoxelDelivery mode="downloads" projectId={projectId} revision={selected} /> :
+    <RevisionDownloads title={title} prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />);
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -180,9 +183,9 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
       {stage ? <StageInspector key={stage.revisionId} prefix={prefix} stage={stage} title={title + " · " + phases[stage.stage]} t={t} />
         : selected ? <>
         <div className="pf-library-revisions" data-comparing={Boolean(compared)}>
-          <RevisionPreview key={selected.id} prefix={prefix} revision={selected} media={currentMedia} title={title} t={t}
+          <RevisionPreview key={selected.id} projectId={projectId} prefix={prefix} revision={selected} media={currentMedia} title={title} t={t}
             labelled={Boolean(compared)} autoPlay={Boolean(sequence && !compared)} stagePicker={!sequence} />
-          {compared && <RevisionPreview key={compared.id} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
+          {compared && <RevisionPreview key={compared.id} projectId={projectId} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
             labelled stagePicker={!sequence} />}
         </div>
         {(online || localTools) && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
@@ -207,6 +210,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         </div>
         {typeof drawWidth === "number" && typeof drawHeight === "number" &&
           <p className="pf-library-spec"><Icon name="image" />{drawWidth} × {drawHeight} px</p>}
+        {!sequence && isVoxelRevision(selected) && downloads}
         {!online && selected.status === "candidate" && <div className="pf-library-actions">
           <button type="button" className="outline" disabled={saving} onClick={() => void review("approve")}>{t.approve}</button>
           <button type="button" className="outline" disabled={saving} onClick={() => void review("reject")}>{t.reject}</button>
@@ -227,7 +231,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         </details>
         {!online && <UpstreamRevisions key={selected.id + ":" + refresh} prefix={prefix}
           projectId={projectId} revisionId={selected.id} t={t} />}
-        {!sequence && downloads}
+        {!sequence && !isVoxelRevision(selected) && downloads}
         {selected.styleRevisionId && <details className="pf-library-disclosure" onToggle={event => setShowStyle(event.currentTarget.open)}>
           <summary>{t.style}</summary>
           {style.failed ? <p role="alert">{t.failed}</p>
@@ -295,8 +299,8 @@ function RevisionDownloads({ title, prefix, revision, media, t, preferGif = fals
   </div>;
 }
 
-function RevisionPreview({ prefix, revision, media, title, t, labelled = false, autoPlay = false, stagePicker = true }: {
-  prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; title: string; t: Labels;
+function RevisionPreview({ projectId, prefix, revision, media, title, t, labelled = false, autoPlay = false, stagePicker = true }: {
+  projectId?: string; prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; title: string; t: Labels;
   labelled?: boolean; autoPlay?: boolean; stagePicker?: boolean;
 }) {
   const { locale } = useWorkspace();
@@ -304,7 +308,8 @@ function RevisionPreview({ prefix, revision, media, title, t, labelled = false, 
   const caption = t.revision + " #" + revision.number + " · " + statusLabel(t, revision.status);
   return <section className="pf-library-revision">
     {labelled && <h3>{caption}</h3>}
-    {media.loading ? <p className="pf-library-preview-empty" role="status">{t.loading}</p>
+    {projectId && isVoxelRevision(revision) ? <VoxelDelivery mode="preview" projectId={projectId} revision={revision} />
+      : media.loading ? <p className="pf-library-preview-empty" role="status">{t.loading}</p>
       : media.previewFile && !unavailable ? <AssetPreview
         key={media.previewFile.id} image={{ title: labelled ? title + " · " + caption : title, width: media.width, height: media.height }}
         src={sampleFile(prefix + "/media/" + media.previewFile.id)} preview={media.preview} t={previewCopy[locale]}

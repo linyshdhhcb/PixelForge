@@ -8,6 +8,7 @@ import { AssetCheckbox } from "./scope/asset-plan-panel";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
 import { SourceDownload } from "../../shared/assets/source-download";
+import { VoxelCoverWarning, VoxelDelivery } from "../../shared/assets/voxel-delivery";
 import { post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { preferredPreview } from "./review/preview-selection";
@@ -15,6 +16,7 @@ import { media, useProjectWorkspace } from "./project-shell";
 import { Empty, errorCode, FrameStrip, NextAction, Notice, PageHeading, Panel, profileIcon, profileLabel, scopeQuery, State, Thumb, useProjectQuery, useRemote } from "./workspace-ui";
 
 type ExportView = {
+  report?: { warnings?: string[] } | null;
   id: string; profile?: string; sceneSet?: string; state: string; createdAt: string; fileName: string | null; bytes: number | null; zipSha256: string | null;
   revisionIds: string[]; jobId: string | null; error: unknown; downloadAvailable?: boolean;
 };
@@ -47,7 +49,7 @@ function VerifiedArchive({archive,url}:{archive:ExportView;url:string}) {
 type DeliveryPreview = {
   revisionIds: string[]; digest: string | null;
   problems: { code: string; revisionId: string; requiredBy: string | null }[];
-  partitions: { revisionIds: string[]; dependencies: string[]; contentBytes: number;
+  partitions: { revisionIds: string[]; dependencies: string[]; contentBytes: number; warnings?: string[];
     files: { path: string; bytes: number }[]; manifest: { entries: { revisionId: string; name: string }[] } }[];
 };
 
@@ -93,6 +95,7 @@ export function Delivery() {
   const selected = unique.find(item => item.artifact.revisionId === entry) ?? preferredPreview(chosen);
   const queryScope = scopeQuery(summary);
   const selectedAnimation = selected?.artifact.preview?.kind === "animation" ? selected.artifact.preview : null;
+  const includesVoxel = chosen.some(item => item.slot.spec.production === "voxel-static" || item.artifact.modelFiles);
   const previewQuery = selected ? new URLSearchParams([...queryScope,
     ["assetId", selected.artifact.assetId], ["revisionId", selected.artifact.revisionId]]) : undefined;
   const pending = summary?.variants.filter(item => item.status === "pending" || item.hasCandidate) ?? [];
@@ -211,9 +214,11 @@ export function Delivery() {
           void run(async () => setPreflight(await post<DeliveryPreview>(base + "/exports/preview", { revisionIds })));
         }}>
           <div className="pw-export-selection" aria-live="polite"><Icon name="package" /><strong>{revisionIds.length}</strong><span>{t("个修订已选", "revisions selected")}</span><small>portable-v1 ZIP</small></div>
+          {includesVoxel && <VoxelCoverWarning />}
           <button type="button" className="primary" disabled={busy||!revisionIds.length} onClick={()=>void run(async()=>{
             const plan=await post<DeliveryPreview>(base+"/exports/preview",{revisionIds});
-            if(plan.digest&&!plan.problems.length&&plan.partitions.length===1)await build(plan,0);
+            if(plan.digest&&!plan.problems.length&&plan.partitions.length===1&&
+              (includesVoxel || !plan.partitions[0]?.warnings?.includes("voxel_cover_only")))await build(plan,0);
             else setPreflight(plan);
           })}><Icon name="package"/>{t("预检并打包 ZIP","Check and build ZIP")}</button>
           <button className="outline" type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
@@ -233,6 +238,10 @@ export function Delivery() {
           {selectedAnimation && <NextAction section="review" query={previewQuery} primary={false}>
             <Icon name="play" />{t("打开播放预览", "Open animation preview")}
           </NextAction>}
+          {selected.artifact.modelFiles || selected.slot.spec.production === "voxel-static" ? <>
+            <VoxelDelivery mode="downloads" projectId={projectId} artifact={selected.artifact} />
+            <VoxelDelivery mode="preview" projectId={projectId} artifact={selected.artifact} />
+          </> : <>
           <ImageDownloads filename={selected.slot.spec.name+"-"+selected.artifact.revisionId.slice(-8)} media={media(projectId, selected.artifact.fileId)} name={"pixelforge-" + selected.artifact.revisionId}
             t={studioCopy[locale]} atlas={Boolean(selected.artifact.preview)} animatedGif={(selectedAnimation?.frames.length ?? 0) > 1} segmented />
           {selected.artifact.metadataFileId && <a className="outline" href={media(projectId, selected.artifact.metadataFileId) + "/download?format=json"} download>
@@ -242,6 +251,7 @@ export function Delivery() {
             label={t("下载 Aseprite 源文件", "Download Aseprite source")} />)}
           {selected.artifact.auxiliary?.map(file => <a className="outline" key={file.fileId} href={media(projectId, file.fileId) + "/download?format=png"} download>
             {file.key === "atlas" ? t("下载图集 PNG", "Download PNG atlas") : t("下载图层 PNG", "Download PNG layers")}</a>)}
+          </>}
         </div>}
       </Panel>}
     </div>
@@ -250,6 +260,7 @@ export function Delivery() {
       {preflight && preflight.problems.length > 0 && <ul className="pw-rows">{preflight.problems.map((item, index) => <li className="pw-row" key={item.revisionId + index}>
         <code className="pw-fill">{item.revisionId}</code><Notice code={item.code} /></li>)}</ul>}
       {preflight?.partitions.map((part, index) => <section className="pw-divider" key={part.revisionIds[0]}>
+        {part.warnings?.includes("voxel_cover_only") && <VoxelCoverWarning />}
         <div className="pw-row"><div className="pw-fill"><strong>{part.revisionIds.length} {t("个修订", "revisions")} · {part.files.length} {t("个文件", "files")}</strong>
           <p>{t("自动依赖", "Dependencies")} {part.dependencies.length} · {t("未压缩", "Uncompressed")} {fmt(part.contentBytes)}</p></div>
           <button type="button" className="primary" disabled={busy} onClick={() => void run(()=>build(preflight,index))}>
@@ -273,6 +284,7 @@ export function Delivery() {
         <div className="pw-row"><strong className="pw-fill">{result.fileName ?? [result.profile,result.id].filter(Boolean).join(" · ")}</strong><State value={unavailable ? "unavailable" : result.state} /></div>
         {unavailable && <p role="status">{t("资源包文件在存储中不可用，可以继续下载单素材。", "The package file is unavailable. Individual downloads are still available.")}</p>}
         {result.state === "ready" && !unavailable && <div className="pw-form">
+          {result.report?.warnings?.includes("voxel_cover_only") && <VoxelCoverWarning />}
           <p>{result.bytes !== null ? fmt(result.bytes) : ""} · SHA-256 <code>{result.zipSha256}</code></p>
           <VerifiedArchive key={result.id} archive={result} url={base + "/exports/" + result.id + "/download"}/>
         </div>}

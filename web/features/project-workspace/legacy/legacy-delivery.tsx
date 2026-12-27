@@ -4,6 +4,7 @@ import { CharacterMotionPicker } from "./character-motion-picker";
 import type { copy } from "../../../shared/copy/prop-copy";
 import type { StudioCopy } from "../../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../../shared/assets/image-downloads";
+import { VoxelDelivery } from "../../../shared/assets/voxel-delivery";
 import { legacyArtifact } from "./legacy-run-panel";
 import type { Job, Slot } from "../production/run-types";
 import { AssetThumb, DetailPanel, profileIcons, type Inspection } from "../asset-detail";
@@ -64,8 +65,9 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
     </DetailPanel>
     <DetailPanel title={t.preview} icon="image" id="preview-title">
       {result ? <>
-        <AssetPreview key={result.fileId} image={layers ? { ...layers, title: result.title } : result}
-          src={`${mediaBase}/${layers?.fileId ?? result.fileId}`} preview={selected?.preview} t={t} studio={ui} />
+        {selected?.modelFiles ? <VoxelDelivery mode="preview" artifact={selected} projectId={projectId} />
+          : <AssetPreview key={result.fileId} image={layers ? { ...layers, title: result.title } : result}
+            src={`${mediaBase}/${layers?.fileId ?? result.fileId}`} preview={selected?.preview} t={t} studio={ui} />}
         {selected?.motion && <CharacterMotionPicker slots={slots.filter(slot => !blocked.has(slot.id))}
           motion={selected.motion} select={select} t={t} />}
       </> : <div className="pf-detail-empty-preview" role={loading ? "status" : undefined}>
@@ -101,6 +103,7 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
           </p>
         </div>
         <div className="pf-detail-divider" id="download">
+          {selected?.modelFiles ? <VoxelDelivery mode="downloads" artifact={selected} projectId={projectId} /> : <>
           <ImageDownloads key={result.fileId} media={`${mediaBase}/${result.fileId}`} name={fileName} t={ui} segmented
             atlas={Boolean(animation)} animatedGif={frames.length > 1 && Boolean(selected?.metadataFileId)} />
           <div className="downloads">
@@ -110,6 +113,7 @@ export function StudioDelivery({ projectId, job, slots, previewId, select, hasRu
             {selected?.auxiliary?.map(file => <a key={file.fileId} className="outline"
               href={`${mediaBase}/${file.fileId}/download?format=png&name=${fileName}-${file.key}`}>{file.key === "atlas" ? t.mapAtlas : t.mapLayers}</a>)}
           </div>
+          </>}
         </div>
       </> : <p className="pf-detail-muted" id="download">{ui.noQuality}</p>}
     </DetailPanel>

@@ -7,7 +7,7 @@ import Link from "next/link";
 import {StarterEntry} from "../starter/entry";
 import type {DraftView} from "../../../src/contracts/recipe-pack";
 import type { RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
-import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
+import type { PixelEnginePreference, PlanIR, VoxelRequest } from "../../../src/contracts/asset-plan";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, themes, type Theme } from "./home-copy";
@@ -16,6 +16,7 @@ import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
 import { useAsepriteAvailability } from "../projects/pixel-engine-select";
 import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
+import { useVoxelAvailability, voxelCopy, voxelFromSpec, VoxelOptions } from "../projects/voxel-options";
 import { creationLink, rememberSubmission } from "../projects/automatic-creation";
 import { startProjectPlanning } from "../projects/project-planning";
 import { copy as propCopy } from "../../shared/copy/prop-copy";
@@ -42,7 +43,7 @@ function saveNewBrief(value: string) {
   } catch { /* The editor remains usable with browser storage disabled. */ }
 }
 
-type BriefTarget = Project & { previousPlanId?: string };
+type BriefTarget = Project & { previousPlanId?: string; voxel?: VoxelRequest };
 type Production = "agent" | "image";
 
 const cards = ["sprout", "castle", "swords", "leaf"] as const;
@@ -74,6 +75,10 @@ export function HomeDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
+  const [voxelChoice, setVoxelChoice] = useState<VoxelRequest>();
+  const offerVoxel = useVoxelAvailability(localTools && !draft);
+  const voxel = offerVoxel ? voxelChoice : undefined;
+  const previousPlanId = Boolean(briefTarget?.voxel) === Boolean(voxel) ? briefTarget?.previousPlanId : undefined;
   const [engineOverride, setEngineOverride] = useState<PixelEnginePreference>();
   const { available: asepriteAvailable, whenReady } = useAsepriteAvailability(localTools);
   const [briefError, setBriefError] = useState("");
@@ -90,11 +95,12 @@ export function HomeDashboard() {
   const [reviewReady,setReviewReady]=useState(false);
   const [joint,setJoint]=useState<CharacterPreset|"">("");
   const [planFirst,setPlanFirst]=useState(false);
-  const allowTools=localTools&&!draft&&!requestedProject;
+  const allowTools=localTools&&!draft&&!requestedProject&&!voxel;
   const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
   const briefBusy = submitting || briefLoading;
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
-  const showPixelEngine = localTools && !briefTarget && production !== "image";
+  const showPixelEngine = localTools && !briefTarget && !voxel && production !== "image";
+  const canReview = (allowTools || !!voxel) && !mode;
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
   const offerJoint=allowTools&&!mode&&showPixelEngine&&!planFirst;
   const useJoint=offerJoint&&!!joint&&reviewReady;
@@ -129,13 +135,15 @@ export function HomeDashboard() {
     }else if (id && projectIdPattern.test(id)) {
       setRequestedProject(id);
       setBriefLoading(true);
-      void api<{ project: Project; plan: { planId: string; prompt: string | null; plan: { intent: { summary: string } } } | null }>(
+      void api<{ project: Project; plan: { planId: string; prompt: string | null; plan: PlanIR } | null }>(
         `/api/v1/projects/${id}/generation/workspace`, { signal: controller.signal },
       ).then(({ project, plan }) => {
         if (controller.signal.aborted) return;
         let pending: string | null = null;
         try { pending = sessionStorage.getItem(projectDraftKey(id)); } catch {}
-        setBriefTarget({ ...project, previousPlanId: plan?.planId });
+        const priorVoxel = voxelFromSpec(plan?.plan.slots?.[0]?.spec);
+        setBriefTarget({ ...project, previousPlanId: plan?.planId, voxel: priorVoxel });
+        setVoxelChoice(priorVoxel);
         setCustomPrompt(pending ?? plan?.prompt ?? plan?.plan.intent.summary ?? "");
         input.current?.focus({ preventScroll: true });
       }).catch(() => {
@@ -193,6 +201,8 @@ export function HomeDashboard() {
     setBriefError("");
     setGenre(null);
     setProduction(undefined);
+    setVoxelChoice(undefined);
+    setPlanFirst(false);
     setDisplaced(null);
     setCustomPrompt(readNewBrief());
     window.history.replaceState(null, "", "/#create");
@@ -233,13 +243,15 @@ export function HomeDashboard() {
     setSubmitting(true);
     setBriefError("");
     setCounts(undefined);
-    const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}),prompt: draftPrompt, locale, previousPlanId: briefTarget?.previousPlanId, productionMode: production };
+    const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}), prompt: draftPrompt, locale, previousPlanId,
+      ...(voxel ? { voxel, productionMode: "agent" as const } : { productionMode: production }) };
+    const manual = canReview && planFirst;
     try {
       let project = briefTarget;
       let autoProduction: boolean | undefined;
       let creationId: string | undefined;
       if (project) {
-        ({ autoProduction, creationId } = await post<{ autoProduction?: boolean; creationId?: string }>(
+        if (!manual) ({ autoProduction, creationId } = await post<{ autoProduction?: boolean; creationId?: string }>(
           `/api/v1/projects/${project.id}/release/intake`, { ...brief, autoGenerate: true },
           rememberSubmission(lastSubmission, { projectId: project.id, brief }), controller.signal));
       } else {
@@ -249,7 +261,7 @@ export function HomeDashboard() {
         // Enter can precede the local engine probe. Await that same request, keeping the submitted prompt locked.
         const engine = useJoint?"pixelbolt":showPixelEngine ? pixelEngine ?? (await whenReady() ? "aseprite" : "auto") : "auto";
         if (controller.signal.aborted) return;
-        const payload = { name, brief, autoGenerate: !(allowTools&&planFirst), ...(allowTools&&planFirst?{planFirst:true}:{}), ...(engine !== "auto" && { pixelEnginePreference: engine }) };
+        const payload = { name, brief, autoGenerate: !manual, ...(manual && { planFirst: true }), ...(engine !== "auto" && { pixelEnginePreference: engine }) };
         ({ project, autoProduction, creationId } = await post<{ project: Project; autoProduction?: boolean; creationId?: string }>(
           "/api/v1/projects/launch", payload, rememberSubmission(lastSubmission, payload), controller.signal));
       }
@@ -271,7 +283,8 @@ export function HomeDashboard() {
     }
   }
 
-  const submitError = briefError==="character_length" ? (locale==="zh-CN"?"请将角色描述缩短至 300 字以内":"Keep the description under 300 characters.") : briefError === "coverage_incomplete" || briefError === "validation_failed"
+  const submitError = voxel && briefError === "validation_failed" ? voxelCopy[locale].error :
+    briefError==="character_length" ? (locale==="zh-CN"?"请将角色描述缩短至 300 字以内":"Keep the description under 300 characters.") : briefError === "coverage_incomplete" || briefError === "validation_failed"
     ? (locale === "zh-CN" ? "请核对清单数量、编号和每行的名称与规格。" : "Check the list count, numbering, and each item's name and brief.")
     : briefError === "revision_conflict"
       ? (locale === "zh-CN" ? "此项目已有发布清单。请在项目中查看进度，或新建项目提交另一份清单。" :
@@ -312,7 +325,16 @@ export function HomeDashboard() {
               </div>}
               <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                 {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
-                <textarea ref={input} aria-label={t.brief} placeholder={t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
+                {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={value => {
+                  setVoxelChoice(value);
+                  setBriefError("");
+                  if (value) {
+                    setJoint("");
+                    setProduction(undefined);
+                    setGenre(null);
+                  }
+                }} />}
+                <textarea ref={input} aria-label={t.brief} placeholder={voxel ? voxelCopy[locale].placeholder : t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
                   onKeyDown={event => {
                     if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
                     // Some browsers report the final IME keydown with keyCode 229 after composition ends.
@@ -340,11 +362,11 @@ export function HomeDashboard() {
                     setBriefError("");
                     input.current?.focus();
                   }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
-                  {!mode&&imageConfigured && <label className="pf-brief-production">
+                  {!mode&&!voxel&&imageConfigured && <label className="pf-brief-production">
                     {locale === "zh-CN" ? "生成方式" : "Production mode"}
                     <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
-                      {briefTarget?.previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
-                      <option value={briefTarget?.previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>
+                      {previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
+                      <option value={previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>
                       <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
                     </select>
                   </label>}
@@ -377,7 +399,7 @@ export function HomeDashboard() {
                   "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls maximum including one repair and review"):
                   (locale==="zh-CN"?"选定动作集后将使用 PixelBolt":"Action sets use PixelBolt")}</small>
               </label>}
-              {allowTools&&!mode&&<label className="pf-launch-mode">
+              {canReview&&<label className="pf-launch-mode">
                 <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
                 {locale==="zh-CN"?"先确认方案":"Review plan first"}
                 <small>{planFirst?(locale==="zh-CN"?"规划会调用模型，确认后再绘制":"Planning uses the model. Confirm before drawing."):
@@ -392,7 +414,7 @@ export function HomeDashboard() {
                     "Requested " + counts.expected + " items, found " + counts.listed + ". ")}
                 {submitError}
               </p>}
-              <div className="pf-genres" role="group" aria-label={t.genres}>
+              {!voxel && <div className="pf-genres" role="group" aria-label={t.genres}>
                 {themes.map((theme, i) => (
                   <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={event => selectGenre(theme, event.detail > 0)}>
                     <Icon name={cards[i]!} />{t.cards[theme].title.replace(/ 模板$|模板$| template$/i, "")}
@@ -403,7 +425,7 @@ export function HomeDashboard() {
                     <Icon name={i ? "car" : "gamepad"} />{name}
                   </button>
                 ))}
-              </div>
+              </div>}
             </section>
 
             {(online || localTools)&&loaded&&!requestedProject&&!draft&&<StarterEntry demo={projects.some(p=>p.sample==="demo")}/>}

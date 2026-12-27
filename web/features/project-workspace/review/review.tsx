@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { SlotOutput } from "../../../../src/contracts/asset-plan";
 import type { QualityReport } from "../../../../src/contracts/library-view";
 import { AssetPreview } from "../../../shared/assets/asset-preview";
+import { isVoxelRevision, VoxelDelivery } from "../../../shared/assets/voxel-delivery";
 import { copy } from "../../../shared/copy/prop-copy";
 import { RunQualityDetail } from "./run-quality-panel";
 import { studioCopy } from "../../../shared/copy/studio-copy";
@@ -221,6 +222,7 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
   const candidate = state?.candidate ?? revisions.data?.revisions.find(revision => revision.status === "candidate" && revision.predecessorId === output?.revisionId);
   const original = candidate ? revisions.data?.revisions.find(revision => revision.id === candidate.predecessorId) : null;
   const selected = revisions.data?.revisions.find(revision => revision.id === query.get("revisionId") && revision.status === "approved");
+  const voxel = selected ? isVoxelRevision(selected) : Boolean(output?.modelFiles || item.slot.spec.production === "voxel-static");
   const visibleFile = primaryRaster(selected)?.id ?? output?.fileId;
   const preview = output?.preview;
   const source = preview?.kind === "layers" ? output?.auxiliary?.find(entry => entry.key === "layers") ?? output : output;
@@ -229,10 +231,10 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
   const width = preview?.kind === "animation" ? preview.frames[0]?.rect[2] : output?.width;
   const height = preview?.kind === "animation" ? preview.frames[0]?.rect[3] : output?.height;
   const layers=output && structured;
-  const localEdit = !layers && output && item.slot.spec.form !== "tile" && item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
+  const localEdit = !voxel && !layers && output && item.slot.spec.form !== "tile" && item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
   const deliver = scopeQuery(summary);
   const scene = summary?.variants.find(variant => variant.artifact && variant.slot.spec.form === "layout")?.artifact?.fileId ?? summary?.coverFileId;
-  if (output) { deliver.set("assetId", output.assetId); deliver.set("revisionId", output.revisionId); }
+  if (output) { deliver.set("assetId", output.assetId); deliver.set("revisionId", voxel && selected ? selected.id : output.revisionId); }
   const sceneTime = Number(query.get("sceneMs"));
   const fromScene = view === "asset" && query.has("sceneAction") && Number.isSafeInteger(sceneTime) &&
     sceneTime >= 0 && output && output.assetId === query.get("assetId") &&
@@ -341,7 +343,9 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
           </a>
         </div>}
         {view === "scene" && scene ? <ScenePlayer fallback={<figure className="pw-review-scene"><img src={media(projectId, scene)} alt={t("项目场景产物", "Project scene output")}
-          width={768} height={432} /></figure>}/> : source && fileId ? <div className="pw-review-media"><AssetPreview key={fileId}
+          width={768} height={432} /></figure>}/> : voxel && selected ? <VoxelDelivery mode="preview" projectId={projectId} revision={selected} />
+          : voxel && output ? <VoxelDelivery mode="preview" projectId={projectId} artifact={output} />
+          : source && fileId ? <div className="pw-review-media"><AssetPreview key={fileId}
           image={{ ...source, title: output!.title }} src={media(projectId, fileId)}
           preview={preview} t={copy[locale]} studio={studioCopy[locale]} reviewControls /></div>
           : <Empty message={t("这项变体还没有登记的产物。", "This variant has no registered output.")} />}
@@ -362,13 +366,15 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
         {localTools && output && item.status === "passed" && (!selected || selected.id === output.revisionId) &&
           <ReleaseArtReview key={output.revisionId} revisionId={output.revisionId}
             animated={item.slot.spec.form === "clip" || preview?.kind === "animation"} />}
-        {output && item.status === "passed" && !item.hasCandidate && <NextAction section="delivery" query={deliver}>
+        {output && item.status === "passed" && !item.hasCandidate && (voxel && selected && selected.id !== output.revisionId
+          ? <VoxelDelivery mode="downloads" projectId={projectId} revision={selected} />
+          : <NextAction section="delivery" query={deliver}>
           {t("进入交付", "Go to delivery")}
-        </NextAction>}
+        </NextAction>)}
         {item.hasCandidate && candidate?.status === "candidate" && <a className="primary" href="#revision-comparison">
           {t("对比候选并确认", "Compare and confirm candidate")}<Icon name="arrow" />
         </a>}
-        {(layers || fromScene) && <Link className="outline" href={projectLink(projectId,"agent",editTarget)}><Icon name="edit"/>{t("在工作台继续修改与对比","Continue editing in Workbench")}</Link>}
+        {!voxel && (layers || fromScene) && <Link className="outline" href={projectLink(projectId,"agent",editTarget)}><Icon name="edit"/>{t("在工作台继续修改与对比","Continue editing in Workbench")}</Link>}
         {!localEdit && !layers && output && <p>{t("这类资产需要专用修改引擎。可在范围页调整需求并重新生成。", "This asset needs a specialized edit engine. Adjust the scope to regenerate it.")}</p>}
         {localEdit && <section className="pw-review-editor">
           <h3><Icon name="edit" />{t("修订素材", "Revise asset")}</h3>
@@ -448,7 +454,8 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
         </div>
       </div>
     </Panel>}
-    {output && <Link className="pw-inline-link" href={"/library?" + new URLSearchParams({ project: projectId, asset: output.assetId, revision: output.revisionId })}>{t("在资产库查看记录", "View in asset library")}</Link>}
+    {output && <Link className="pw-inline-link" href={"/library?" + new URLSearchParams({ project: projectId, asset: output.assetId,
+      revision: voxel && selected ? selected.id : output.revisionId })}>{t("在资产库查看记录", "View in asset library")}</Link>}
   </>;
 }
 

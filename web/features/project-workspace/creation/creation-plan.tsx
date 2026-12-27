@@ -7,6 +7,7 @@ import { copy } from "../../../shared/copy/prop-copy";
 import { studioCopy } from "../../../shared/copy/studio-copy";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { pixelEngineName } from "../../projects/pixel-engine-select";
+import { voxelFromSpec, voxelCopy } from "../../projects/voxel-options";
 import { startProjectPlanning, useProjectPlanning } from "../../projects/project-planning";
 import { projectLink } from "../../projects/project-workspace-links";
 import { useAutomaticCreation } from "../../projects/automatic-creation";
@@ -87,11 +88,12 @@ export function CreationPlan({ plan, planId, brief, selected, toggle, preflight,
   async function replan() {
     if (!allowed || pending || loadingDraft || !draft.trim()) return;
     const request = failed ? { ...planning.brief, prompt: draft.trim() }
-      : { prompt: draft.trim(), locale, ...(planId && { previousPlanId: planId }) };
+      : { prompt: draft.trim(), locale, ...(planId && { previousPlanId: planId }),
+          ...(spec?.voxel && { voxel: voxelFromSpec(spec), productionMode: "agent" as const }) };
     if (!planning || blocked.length) {
       setSending(true);
       setSendError("");
-      try { await submit({ ...request, targetKey }); }
+      try { await submit({ ...request, targetKey: request.voxel ? undefined : targetKey }); }
       catch (error) {
         setSendError(errorCode(error));
         setSending(false);
@@ -114,10 +116,12 @@ export function CreationPlan({ plan, planId, brief, selected, toggle, preflight,
             <span>{spec.size} px</span>
             <span>{spec.form === "clip" ? t("动画", "Animation") : spec.form === "layout" ? t("地图", "Map")
               : spec.form === "tile" ? t("瓦片", "Tiles") : t("静态", "Still")}</span>
-            {(current.engine || current.requestedPixelEngine) && <span>{pixelEngineName(current.engine?.id ?? current.requestedPixelEngine!)}</span>}
+            {spec.voxel ? <span>{voxelCopy[locale].model} · {spec.voxel.grid}³</span>
+              : (current.engine || current.requestedPixelEngine) && <span>{pixelEngineName(current.engine?.id ?? current.requestedPixelEngine!)}</span>}
           </div>
           <h1>{spec.name}</h1>
           <p>{spec.description}</p>
+          {spec.voxel && <p>{voxelCopy[locale].hint}</p>}
           {spec.palette.colors.length > 0 && <div className="cr-palette">
             <Icon name="palette" />{t("计划用色", "Planned palette")}
             <div>{spec.palette.colors.map((color, index) => <span key={index} title={color} aria-label={color} role="img" style={{ backgroundColor: color }} />)}</div>

@@ -77,10 +77,11 @@ export function useBatchHistory(base: string, summary: WorkspaceSummary | null, 
         if ((!selected && !(batch.id===batches[0]?.id && data.running)) || (item.status === "blocked" && published.has(item.slot.id))) return [];
         return [selected?item:{...item,batchId:batch.id}];
       }
-      const revision=item.artifact!.revisionId;
+      const version = item.originalVoxel ? { ...item, artifact: item.originalVoxel } : item;
+      const revision=version.artifact!.revisionId;
       if (!revisionIds.has(revision)) {
         const entries=versions.get(id)??[];
-        entries.push(selected?item:{...item,batchId:batch.id});
+        entries.push(selected ? version : { ...version, batchId: batch.id });
         versions.set(id,entries);
         revisionIds.add(revision);
       }

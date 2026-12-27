@@ -5,7 +5,7 @@ import type { PlanBrief } from "../../../src/contracts/asset-plan";
 import { projectDraftKey } from "./project-session";
 import { api } from "../../shared/api-client";
 
-type BriefInput = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "productionMode">;
+type BriefInput = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "productionMode" | "voxel">;
 type PlanningError = "requestError" | "modelMissing" | "modelFailed" | "unsupported";
 type Planning = { activityId: string } & (
   | { state: "pending" }

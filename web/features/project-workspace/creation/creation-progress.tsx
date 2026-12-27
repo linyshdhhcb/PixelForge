@@ -67,9 +67,9 @@ export function CreationProgress({ id }: { id: string }) {
     if (!job || !failed || sending || !prompt.trim()) return;
     setSending(true);
     setProblem("");
-    const { locale, previousPlanId, productionMode } = job.request.brief;
+    const { locale, previousPlanId, productionMode, voxel } = job.request.brief;
     try {
-      await submit({ prompt: prompt.trim(), locale, previousPlanId, productionMode, targetKey: job.request.targetKey });
+      await submit({ prompt: prompt.trim(), locale, previousPlanId, productionMode, voxel, targetKey: voxel ? undefined : job.request.targetKey });
     } catch (error) {
       setProblem(errorCode(error));
       setSending(false);

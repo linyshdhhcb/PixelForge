@@ -1,0 +1,104 @@
+.pf-voxel-preview {
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+  overflow: clip;
+  border: 1px solid var(--control, var(--pf-border));
+  border-radius: 9px;
+  color: var(--text, var(--pf-ink));
+  background: var(--surface, var(--pf-panel));
+  font-size: var(--pf-type-small, 13px);
+}
+.pf-voxel-bar, .pf-voxel-nav, .pf-voxel-modes {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.pf-voxel-bar { flex-wrap: wrap; padding: 5px; }
+.pf-voxel-modes { margin-inline-end: auto; background: var(--ground, var(--pf-bg)); border-radius: 7px; }
+.pf-voxel-preview button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted, var(--pf-muted));
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pf-voxel-preview button .pf-icon { width: 17px; height: 17px; }
+.pf-voxel-preview button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent, var(--pf-cyan)) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent, var(--pf-cyan)) 52%, transparent);
+  color: var(--accent, var(--pf-cyan));
+}
+.pf-voxel-preview button:disabled { opacity: .55; cursor: wait; }
+.pf-voxel-preview :is(button, canvas):focus-visible { outline: 2px solid var(--accent, var(--pf-cyan)); outline-offset: -2px; }
+.pf-voxel-swatch { width: 18px; height: 18px; border: 1px solid var(--muted, var(--pf-muted)); border-radius: 4px; }
+.pf-voxel-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  aspect-ratio: 1;
+  width: 100%;
+  user-select: none;
+}
+.pf-voxel-preview [data-bg="0"] { background: #171e2c url("/icons/studio-checker.svg"); }
+.pf-voxel-preview .pf-voxel-swatch[data-bg="0"] { background: repeating-conic-gradient(#96a4ba 0 25%, #34405a 0 50%) 0 / 10px 10px; }
+.pf-voxel-preview [data-bg="1"] { background: #f4f6fc; }
+.pf-voxel-preview [data-bg="2"] { background: #090d16; }
+.pf-voxel-preview .pf-voxel-frame {
+  position: absolute;
+  inset: 4%;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+}
+.pf-voxel-preview .pf-voxel-frame img {
+  position: absolute;
+  top: 0;
+  width: 800%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.pf-voxel-stage canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+}
+.pf-voxel-preview[data-mode="loading"] canvas,
+.pf-voxel-preview[data-mode="model"] .pf-voxel-frame { visibility: hidden; }
+.pf-voxel-stage :is(canvas, .pf-voxel-frame):active { cursor: grabbing; }
+.pf-voxel-nav { justify-content: space-between; padding: 3px 6px; font-variant-numeric: tabular-nums; text-align: center; }
+.pf-voxel-nav button:first-child .pf-icon { transform: rotate(180deg); }
+.pf-voxel-preview[data-mode="model"] .pf-voxel-nav span { text-wrap: balance; color: var(--muted, var(--pf-muted)); }
+.pf-voxel-preview p[role="status"] { padding: 0 12px 10px; text-align: center; color: var(--muted, var(--pf-muted)); }
+@media (hover: hover) and (pointer: fine) {
+  .pf-voxel-preview button:not(:disabled):hover { color: var(--accent, var(--pf-cyan)); border-color: currentColor; }
+}
+@media (pointer: coarse) {
+  .pf-voxel-preview button { min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-voxel-preview button:active:not(:disabled) { transform: scale(.97); }
+}
+@container (max-width: 310px) {
+  .pf-voxel-modes .pf-icon { display: none; }
+  .pf-voxel-preview .pf-voxel-modes button { padding-inline: 6px; }
+}

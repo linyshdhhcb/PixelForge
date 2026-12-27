@@ -392,5 +392,7 @@
 }
 
 .aw-versions{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
-.aw-versions button{background:#19283e;border:1px solid #415575;border-radius:8px;min-height:42px;color:inherit;padding:6px 12px;cursor:pointer}
+.aw-versions :is(button,a){background:#19283e;border:1px solid #415575;border-radius:8px;min-height:42px;color:inherit;padding:6px 12px;cursor:pointer}
+.aw-versions a{display:inline-flex;align-items:center}
+.aw-versions a:is(:focus-visible,:hover){color:var(--pf-cyan);border-color:currentColor}
 .aw-versions button[aria-pressed=true]{color:var(--pf-cyan);border-color:currentColor}

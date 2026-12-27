@@ -7,12 +7,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { AssetPreview } from "../../../shared/assets/asset-preview";
 import { useAutomaticCreation } from "../../projects/automatic-creation";
+import type { VoxelRequest } from "../../../../src/contracts/asset-plan";
+import { useVoxelAvailability, voxelCopy, VoxelOptions } from "../../projects/voxel-options";
 import { useProjectPlanning } from "../../projects/project-planning";
 import { projectLink } from "../../projects/project-workspace-links";
 import { copy } from "../../../shared/copy/prop-copy";
 import { studioCopy } from "../../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../../shared/assets/image-downloads";
 import { SourceDownload } from "../../../shared/assets/source-download";
+import { VoxelDelivery } from "../../../shared/assets/voxel-delivery";
 import { post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "../project-shell";
@@ -157,6 +160,7 @@ export function AgentWorkbench() {
   if (preview?.artifact) {
     if (!projectOutputs) review.set("slotId", preview.id);
     review.set("assetId", preview.artifact.assetId);
+    if (preview.artifact.modelFiles) review.set("revisionId", preview.artifact.revisionId);
   }
 
   if(sets.open&&sets.available)return <RevisionSetView panel={sets}/>;
@@ -308,7 +312,11 @@ export function AgentWorkbench() {
               <button type="button" onClick={()=>choose(prior)}>{t("查看原版","View original")}</button>
             </div>}
             {versions.length>1&&<div className="aw-versions" role="group" aria-label={title(item)+t(" 版本"," versions")}>
-              {versions.map((v,i)=><button type="button" key={v.artifact!.revisionId}
+              {versions.map((v,i)=>v.artifact?.modelFiles && v.artifact.revisionId !== item.artifact?.revisionId
+                ? <Link key={v.artifact.revisionId} prefetch={false} href={"/library?" + new URLSearchParams({
+                    project: projectId, asset: v.artifact.assetId, revision: v.artifact.revisionId,
+                  })}>{i===0?t("最新 · ","Latest · "):""}v{versions.length-i} · {t("资产库","Library")}</Link>
+                : <button type="button" key={v.artifact!.revisionId}
                 aria-pressed={preview?.artifact?.revisionId===v.artifact!.revisionId} onClick={()=>choose(v)}>
                 {i===0?t("最新 · ","Latest · "):""}v{versions.length-i}
               </button>)}
@@ -330,6 +338,12 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
   const { projectId, t, locale } = useProjectWorkspace();
   const [failedFile, setFailedFile] = useState<string>();
   const output = item.artifact!;
+  if (output.modelFiles || item.slot.spec.production === "voxel-static") return <>
+    <VoxelDelivery mode="preview" projectId={projectId} artifact={output} />
+    {item.status === "passed" && <div className="aw-preview-actions">
+      <VoxelDelivery mode="downloads" projectId={projectId} artifact={output} />
+    </div>}
+  </>;
   const url = media(projectId, output.fileId);
   const source = output.preview?.kind === "layers" ? output.auxiliary?.find(file => file.key === "layers") ?? output : output;
   const editable = item.status === "passed" && !item.editing && item.slot.spec.form !== "tile" &&
@@ -356,14 +370,18 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
 }
 
 function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguous }: { sets:ReturnType<typeof useRevisionSet>;thread:Thread;ambiguous:boolean; preview?: Variant; target: Variant | null; clearTarget: () => void }) {
-  const { base, projectId, summary, t, locale,refresh } = useProjectWorkspace();
+  const { base, projectId, summary, t, locale, refresh, localTools } = useProjectWorkspace();
   const [styleMode,setStyleMode]=useState(false);
   const [published,setPublished]=useState<number>();
   const rule=styleMode&&!target;
   const field = useRef<HTMLTextAreaElement>(null);
   const create = useAutomaticCreation(projectId);
   const [adding, setAdding] = useState(false);
-  const current = !target && !adding && !rule ? preview : undefined;
+  const editablePreview = preview?.slot.spec.voxel ? undefined : preview;
+  const current = !target && !adding && !rule ? editablePreview : undefined;
+  const offerVoxel = useVoxelAvailability(localTools && !target && !current && !rule);
+  const [voxelChoice, setVoxelChoice] = useState<VoxelRequest>();
+  const voxel = offerVoxel ? voxelChoice : undefined;
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -417,7 +435,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
         return;
       }
       if (!target?.artifact) {
-        await create({ prompt: instruction, locale, ...(current && {
+        await create({ prompt: instruction, locale, ...(voxel && { voxel, productionMode: "agent" }), ...(current && {
           previousPlanId: current.planId, targetKey: current.slot.spec.key,
         }) },current?.artifact?.fileId);
         write("");
@@ -454,7 +472,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
       </div>
       <div className="aw-context-actions">
       {sets.available&&<button type="button" className="outline" disabled={busy} onClick={()=>sets.setOpen(true)}><Icon name="layers"/>{t("整套修改","Edit set")}</button>}
-      {preview&&!rule&&<button type="button" className="outline" disabled={busy} onClick={() => {
+      {editablePreview&&!rule&&<button type="button" className="outline" disabled={busy} onClick={() => {
         setAdding(value => !value);
         field.current?.focus();
       }}><Icon name={current ? "package" : "edit"} />{current ? t("新增素材", "Add assets") : t("修改当前素材", "Edit current asset")}</button>}
@@ -475,11 +493,12 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
       <Icon name="edit" />{t("查看修订结果", "View revision result")}
     </Link>}
     <div className="aw-compose-field">
+      {offerVoxel && <VoxelOptions locale={locale} value={voxel} onChange={setVoxelChoice} disabled={busy || !summary} />}
       <textarea ref={field} name="instruction" rows={2} autoComplete="off" value={draft} disabled={!summary || busy} maxLength={rule?400:target || local ? 1000 : undefined}
         aria-label={t("工作台提示词", "Workbench prompt")}
         placeholder={rule?t("例如，所有金属边缘保留一道窄高光…","For example, use a thin highlight on metal edges…"):target ? t("描述想替换的颜色…", "Describe the colors to replace…")
           : local ? t("描述要修改的部件、动作或发光时机…","Describe a layer, motion or timing change…") : current ? t("描述这个素材需要如何修改…", "Describe how this asset should change…")
-          : t("补充素材需求…", "Describe additional assets…")}
+          : voxel ? voxelCopy[locale].placeholder : t("补充素材需求…", "Describe additional assets…")}
         onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {

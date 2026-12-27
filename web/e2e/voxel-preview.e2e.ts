@@ -1,0 +1,97 @@
+import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { recentProject } from "./studio-fixture";
+
+type Fixture = { id:string; fileKey:string; mime:string; sha256:string; data:string };
+let files: Fixture[];
+test.beforeAll(() => {
+  files = JSON.parse(execFileSync("bun", ["--no-env-file", "tests/benchmarks/voxel/browser-fixture.ts"],
+    { cwd:resolve(__dirname,"../.."), windowsHide:true, encoding:"utf8" }));
+});
+
+async function openVoxel(page: Page) {
+  const asset = {id:"ast_chest", name:"黄铜宝箱", family:"item", kind:"misc", form:"still", motion:"static",
+    coverFileId:"fil_cover", status:"approved", projectId:recentProject.id, projectName:recentProject.name,
+    createdAt:"2026-12-05T09:30:00.000Z",approvedRevisionId:"rev_voxel"};
+  const revision = {id:asset.approvedRevisionId, number:1, status:"approved", origin:"generation", styleRevisionId:null,
+    payload:{}, payloadDigest:"a".repeat(64), files:files.map(({data,...file})=>file),
+    technicalReport:{spec:{profile:"prop",production:"voxel-static",voxel:{grid:32},size:64},engineVersion:"1.0.0",
+      voxelDigests:Object.fromEntries(files.map(f=>[f.fileKey,f.sha256]))}};
+  const formats: string[] = [];
+  await page.route("**/api/v1/**", route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    if (path === "/api/v1/projects") return route.fulfill({json:{projects:[recentProject]}});
+    if (path === "/api/v1/assets/search") return route.fulfill({json:{total:1,page:1,limit:20,assets:[asset]}});
+    if (path.endsWith("/assets/" + asset.id)) return route.fulfill({json:{asset,revisions:[revision],tags:[],lineage:{}}});
+    if (path.endsWith("/capabilities")) return route.fulfill({json:{voxel:false,engines:[]}});
+    const file = files.find(f => path.endsWith("/media/" + f.id) || path.endsWith("/media/" + f.id + "/download"));
+    if (!file) return route.fallback();
+    const format = url.searchParams.get("format");
+    if (format) formats.push(format);
+    return route.fulfill({body:Buffer.from(file.data, "base64"),contentType:file.mime});
+  });
+  await page.goto(`/library?project=`+recentProject.id+"&asset="+asset.id+"&revision="+revision.id);
+  const preview = page.locator(".pf-voxel-preview");
+  await expect(preview).toHaveAttribute("data-mode", "atlas");
+  await preview.scrollIntoViewIfNeeded();
+  return { preview, formats, model: preview.getByRole("button",{name:/3D 模型/}) };
+}
+
+test("已批准体素按需加载同一修订的 GLB，支持复位与八向切换", async ({page, isMobile}, info) => {
+  test.slow();
+  const {preview,formats,model} = await openVoxel(page);
+  expect(formats).not.toContain("glb");
+  await page.screenshot({path:info.outputPath("voxel-atlas.png")});
+  const next = preview.getByRole("button",{name:"下一个方向"});
+  await next.focus();
+  await next.press("Enter");
+  await expect(preview).toContainText("90°");
+  await preview.getByRole("button",{name:"浅色背景"}).click();
+  await page.screenshot({path:info.outputPath("voxel-light.png"),scale:"css"});
+  await preview.getByRole("button",{name:"深色背景"}).click();
+  await page.screenshot({path:info.outputPath("voxel-dark.png"),scale:"css"});
+  await preview.getByRole("button",{name:"棋盘格背景"}).click();
+  await expect(page.locator(".pf-voxel-downloads [data-file=glb]")).toBeVisible();
+  await expect(page.locator(".pf-voxel-downloads [data-file=vox]")).toBeVisible();
+  await expect(page.locator(".pf-voxel-downloads")).toContainText("ZIP");
+  const webgl = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
+  if (isMobile) await model.tap();
+  else await model.click();
+  if (webgl) {
+    await expect(preview).toHaveAttribute("data-mode", "model", {timeout:15000});
+    await expect(preview.locator("canvas")).toBeVisible();
+    expect(formats).toContain("glb");
+    await preview.locator("canvas").press("ArrowLeft");
+    await preview.getByRole("button", {name:"重置视角"}).click();
+    await page.screenshot({path:info.outputPath("voxel-model.png")});
+    await preview.getByRole("button", {name:"八向图"}).click();
+    await expect(preview.locator("canvas")).toHaveCount(0);
+  } else await expect(preview.getByRole("status")).toBeVisible();
+  expect(await page.evaluate(()=> document.documentElement.scrollWidth <= innerWidth+1)).toBeTruthy();
+  await page.screenshot({path:info.outputPath("voxel-detail.png"), fullPage:true});
+  const waiting = page.waitForEvent("download");
+  await page.locator(".pf-voxel-downloads [data-file=vox]").click();
+  const download = await waiting;
+  expect(download.suggestedFilename()).toBe("rev_voxel-model.vox");
+  expect(formats).toContain("vox");
+  expect(await download.failure()).toBeNull();
+});
+
+test("没有 WebGL 的设备仍能查看八向图和下载模型", async ({page},info) => {
+  await page.addInitScript(() => {
+    const context = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype,"getContext",{ value:function(kind:string, ...args:unknown[]) {
+      return kind.includes("webgl") ? null : Reflect.apply(context,this,[kind,...args]);
+    } });
+  });
+  await page.emulateMedia({colorScheme:"light", reducedMotion:"reduce"});
+  const {preview,model} = await openVoxel(page);
+  await model.click();
+  await expect(preview.getByRole("status")).toBeVisible();
+  await expect(preview).toHaveAttribute("data-mode","atlas");
+  await expect(preview.locator("canvas")).toHaveCount(0);
+  await expect(page.locator(".pf-voxel-downloads [data-file=atlas]")).toBeVisible();
+  await page.screenshot({path:info.outputPath("voxel-fallback.png")});
+});

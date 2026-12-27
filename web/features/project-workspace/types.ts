@@ -14,7 +14,7 @@ export type Batch = { execution?: ExecutionTiming; retryableJobIds?: string[]; c
 export type Variant = {
   id: string; planId: string; slot: PlanSlot; status: string; artifact: SlotOutput | null;
   stage?: string | null; waitingFor?: string | null; batchId?: string;
-  originalRevisionId: string | null; hasCandidate: boolean; editing?: boolean; automatic: boolean; runId: string | null; error: unknown;
+  originalRevisionId: string | null; originalVoxel?: SlotOutput; hasCandidate: boolean; editing?: boolean; automatic: boolean; runId: string | null; error: unknown;
 };
 export type WorkspaceSummary = {
   project: { id: string; name: string; activeStyleRevisionId: string | null; pixelEnginePreference?: PixelEnginePreference;

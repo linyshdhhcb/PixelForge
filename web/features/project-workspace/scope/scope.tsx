@@ -186,7 +186,8 @@ function PlanScope() {
     });
   }
 
-  const engineControls = localTools && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine || !summary}>
+  const isVoxel = !!main?.plan.slots.some(slot => slot.spec.voxel);
+  const engineControls = localTools && !isVoxel && <form className="pw-engine-settings" onSubmit={saveEngine} aria-busy={savingEngine || !summary}>
       <PixelEngineSelect className="pw-field" value={summary ? engineDraft ?? enginePreference : undefined} disabled={savingEngine || !summary}
         onChange={value => { setEngineDraft(value); setEngineStatus(undefined); }} />
       <button className="outline" type="submit" disabled={!summary || savingEngine || engineDraft === undefined || engineDraft === enginePreference}>
@@ -195,7 +196,7 @@ function PlanScope() {
       {engineStatus === "failed" && <span role="alert">{t("保存失败，请核对当前选择后重试。", "Save failed. Check the current choice and retry.")}</span>}
       {summary && !creation && !releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
         onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "agent",
-          ...(summary.latest?.planId && { previousPlanId: summary.latest.planId }) })}>
+          ...(summary.latest?.planId && !summary.latest.plan.slots.some(slot => slot.spec.voxel) && { previousPlanId: summary.latest.planId }) })}>
         {t("用新引擎重新规划", "Replan with saved engine")}</button>}
     </form>;
   if (creation && !releaseScope) {
@@ -358,7 +359,7 @@ function PlanScope() {
               </>}
             </form>
             {problem && <Notice code={problem} />}
-            {localTools && brief && <details className="pw-secondary-disclosure"><summary>{t("其他规划方式", "Other planning modes")}</summary><label className="pw-check"><input type="checkbox" checked={imageMode}
+            {localTools && !isVoxel && brief && <details className="pw-secondary-disclosure"><summary>{t("其他规划方式", "Other planning modes")}</summary><label className="pw-check"><input type="checkbox" checked={imageMode}
               onChange={event => setImageMode(event.target.checked)} />{t("使用图像模型重新规划", "Replan with the Image model")}</label>
               {imageMode && <><p>{t("仅适用于受支持尺寸的静态道具、界面和环境位图。", "Available for supported static prop, UI, and environment sizes.")}</p>
                 <button type="button" className="outline" onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "image" })}>
