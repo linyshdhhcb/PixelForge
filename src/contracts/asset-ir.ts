@@ -4,6 +4,7 @@ import type { MotionPayload } from "./motion";
 import type { BasePayload, RigPayload } from "./sprites";
 
 export type Graphic = RasterOutput & {
+  modelFiles?: Array<{ format: import("./voxel").VoxelModelFormat; bytes: Uint8Array }>;
   metadata?: Record<string, unknown>;
   preview?: AssetPreview;
   catalog?: { family: AssetFamily; kind: string; payload: unknown };

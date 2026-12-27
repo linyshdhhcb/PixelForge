@@ -15,6 +15,7 @@ import {
   createProject, getProject, getStyleRevision, listProjects, publishStyleRevision,
 } from "../../catalog/catalog";
 import { HttpError, readJson } from "../../http";
+import { requireLocalVoxel } from "../../voxel-access";
 import { recognizeReleaseInventory } from "../../release/release-intake";
 import { saveReleaseInventory } from "../../release/release-service";
 import {ReferenceInput, changeReference} from "../../project-workspace/style-references";
@@ -44,7 +45,13 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     if(brief.characterPreset && (!autoGenerate||planFirst||brief.previousPlanId||brief.prompt.length>300||
        pixelEnginePreference!=="pixelbolt"||brief.productionMode==="image"))
       throw new HttpError(400,"validation_failed","Expected an automatic PixelBolt character request.");
-    const inventory = brief.characterPreset ? undefined : recognizeReleaseInventory(brief);
+    if (brief.voxel) {
+      requireLocalVoxel(req);
+      if (brief.characterPreset || brief.productionMode === "image" || recognizeReleaseInventory(brief)) {
+        throw new HttpError(400, "validation_failed", "Choose one static voxel asset without a character preset or inventory.");
+      }
+    }
+    const inventory = brief.voxel || brief.characterPreset ? undefined : recognizeReleaseInventory(brief);
     if(inventory&&planFirst)throw new HttpError(400,"validation_failed","Inventory submissions require automatic processing");
     if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];

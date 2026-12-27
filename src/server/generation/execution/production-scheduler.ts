@@ -1,4 +1,4 @@
-import { getCachedOutput, getSharedRecipe, precedingSlotOutput, productionKeys } from "../production-cache";
+import { getCachedOutput, getSharedRecipe, precedingSlotOutput, productionKeys, restoreVoxelCheckpoint } from "../production-cache";
 import { deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
 import { tryAcpLease } from "@/agent/acp-gate";
 import type { PlanIR, PlanSlot, SlotOutput } from "@/contracts/asset-plan";
@@ -71,7 +71,20 @@ export async function runProductionSlots(ctx: HandlerContext, input: AssetRunReq
           // is still approved, registered and readable after downtime.
           const artifact = saved.output;
           const issue = deliveryMismatch(slot, artifact);
-          if (issue || !await verifyDeliveryFiles(ctx.blobs, artifact) || !registeredDelivery(ctx.db, projectId, artifact)) {
+          if (issue || !registeredDelivery(ctx.db, projectId, artifact, slot) || !await verifyDeliveryFiles(ctx.blobs, artifact)) {
+            if (slot.spec.production === "voxel-static") {
+              try {
+                const checkpoint = restoreVoxelCheckpoint(ctx.db, projectId, slot, artifact);
+                // Keep the original submission count. The rebuilt delivery will be charged to the byte ledger exactly once.
+                parts.set(id, ctx.queue.updatePart(ctx.attempt, id, { processed_json: JSON.stringify(checkpoint),
+                  accounted_bytes: null, execution_state: "ready", error_json: null, wait_for: null }));
+              } catch (error) {
+                failSlot(slot, error);
+                pending.delete(id);
+              }
+              progress = true;
+              continue;
+            }
             failSlot(slot, new DomainFailure("coverage_incomplete", "The saved delivery must be restored before resuming.",
               { reason: issue ?? "invalid_stored_delivery" }));
           } else {

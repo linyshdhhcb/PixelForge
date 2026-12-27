@@ -6,7 +6,8 @@ import { z } from "zod";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import type { Studio } from "../studio";
-import { assetLineage, getAsset, getRevision, listRevisions } from "./assets";
+import { assetLineage, getAsset, getRevision, listRevisions, type RevisionView } from "./assets";
+import { VOXEL_FILES, VOXEL_MODEL_FORMATS } from "@/contracts/voxel";
 import { libraryMembership } from "./library-membership";
 import { getProject } from "./projects";
 
@@ -126,7 +127,7 @@ export function libraryAsset(studio: Studio, projectId: string, assetId: string)
       "SELECT tag FROM asset_tags WHERE project_id = :project AND asset_id = :asset ORDER BY tag",
       { project: projectId, asset: assetId },
     ).map(item => item.tag);
-    return { asset, revisions, lineage, tags, ...(Object.keys(effectSequences).length ? { effectSequences } : {}) };
+    return { asset, revisions: revisions.map(displayRevision), lineage, tags, ...(Object.keys(effectSequences).length ? { effectSequences } : {}) };
   });
 }
 
@@ -153,6 +154,18 @@ export function setAssetTag(studio: Studio, projectId: string, assetId: string, 
   });
 }
 
+export function isVoxelRevision(revision: RevisionView) {
+  return (revision.technicalReport as { spec?: { production?: string } } | null)?.spec?.production === "voxel-static" ||
+    revision.files.some(file => VOXEL_MODEL_FORMATS.some(kind => file.fileKey === VOXEL_FILES[kind].key));
+}
+
+/** The recipe is a separate gated file, not public library metadata. */
+export function displayRevision(revision: RevisionView) {
+  if (!isVoxelRevision(revision)) return revision;
+  const { recipe: _recipe, ...technicalReport } = (revision.technicalReport ?? {}) as Record<string, unknown>;
+  return { ...revision, technicalReport };
+}
+
 export function assertDeliverableFile(db: Db, projectId: string, fileId: string, candidateId?: string) {
   const row = db.get<{ revision_id: string; status: string }>(`SELECT r.id AS revision_id, r.status
     FROM revision_files f JOIN asset_revisions r ON r.id = f.revision_id AND r.project_id = f.project_id
@@ -163,8 +176,13 @@ export function assertDeliverableFile(db: Db, projectId: string, fileId: string,
     (getRevision(db,projectId,row.revision_id).technicalReport as {workspaceEdit?:{machinePassed?:boolean}}|null)?.workspaceEdit?.machinePassed;
   if (!verifiedCandidate && row.status !== "approved") throw new DomainFailure("validation_failed", "Only approved revisions may be delivered");
   const revision = getRevision(db, projectId, Id.parse(row.revision_id));
+  if (isVoxelRevision(revision)) {
+    if (getAsset(db, projectId, revision.assetId).archivedAt) throw new DomainFailure("not_found", "Asset unavailable.");
+    if (candidateId || row.status !== "approved") throw new DomainFailure("validation_failed", "Only approved voxel files may be delivered.");
+  }
   if ((revision.technicalReport as {referenceOnly?:boolean}|null)?.referenceOnly)throw new DomainFailure("validation_failed","Style references cannot be delivered.");
   if (hasBlockedMaterialLicense(revision.technicalReport)) {
     throw new DomainFailure("validation_failed", "The revision requires a cleared material license", { revisionId: revision.id });
   }
+  return revision;
 }

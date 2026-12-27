@@ -1,9 +1,10 @@
 import { organizeCharacter,wardrobeIssue } from "./character-identity";
 import { dedicatedDelivery, isSpriteProfile } from "./sprite-contract";
 import { ASSETS_PER_PLANNING_CALL, EffectStage, GrowthStage, ProductionState, PROJECT_VARIANT_LIMIT, Season, type AssetIntent, type AssetRequest, type AssetSpec, type EngineChoice, type PlanBlocker,
-  type PlanIR, type PlanSlot, type ProductionBudget } from "@/contracts/asset-plan";
+  type PlanIR, type PlanSlot, type ProductionBudget, VoxelRequest } from "@/contracts/asset-plan";
+import { VOXEL_SLOT_BYTES } from "@/contracts/voxel";
 import {selectStyle,styleFamily} from "./style-guide";
-import type { Palette } from "@/contracts/style";
+import type { Palette, StylePayload } from "@/contracts/style";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { assetProfiles, PROFILE_VERSION } from "./asset-profiles";
 import { clipPlayback } from "./animation-playback";
@@ -14,7 +15,8 @@ type Route = (spec: AssetSpec) => EngineChoice | null;
 type Locale = "zh-CN" | "en";
 
 export class PlanProblem extends Error {
-  constructor(readonly reason: "duplicate_asset" | "duplicate_variant" | "unknown_dependency" | "dependency_cycle" | "too_many_slots", readonly key?: string) {
+  constructor(readonly reason: "duplicate_asset" | "duplicate_variant" | "unknown_dependency" | "dependency_cycle" | "too_many_slots" |
+    "voxel_opt_in" | "voxel_delivery" | "voxel_style" | "voxel_budget", readonly key?: string) {
     super(reason);
   }
 }
@@ -208,8 +210,39 @@ function resolvedPalette(project: Palette, pack?: string[], asset?: string[]) {
   return { policy, colors, conflict: Boolean(conflict) || (policy === "strict" && colors.length < 2) } as const;
 }
 
+/** The fixed camera and lighting cannot promise a project's locked sprite rendering rules. */
+export function voxelStyleConflict(style: StylePayload, pack?: string[], asset?: string[]) {
+  const locks = new Set(style.locks);
+  for (const [field, source] of Object.entries(style.guide?.sources ?? {})) {
+    if (source === "locked") locks.add(field as import("@/contracts/style").StyleLock);
+  }
+  if (locks.has("camera") || locks.has("scale") || locks.has("lighting") || locks.has("detailDensity") ||
+      (locks.has("outline") && style.outline.widthPx && style.outline.policy !== "none") ||
+      (locks.has("transparency") && style.transparency !== "binary") ||
+      (locks.has("references") && style.references.length)) return true;
+  const source = locks.has("palette") ? { ...style.palette, policy: "strict" as const } : style.palette;
+  const resolved = resolvedPalette(source, pack, asset);
+  return resolved.conflict || resolved.colors.length < 2;
+}
+
+function voxelIntent(intent: AssetIntent, voxel: VoxelRequest): AssetIntent {
+  const asset = intent.assets[0];
+  if (!VoxelRequest.safeParse(voxel).success || !asset || intent.assets.length !== 1 ||
+      asset.production !== "voxel-static" || (asset.profile !== "prop" && asset.profile !== "environment") ||
+      (asset.size !== undefined && asset.size !== voxel.cellPx) || asset.actions.length || asset.directions.length ||
+      asset.dependsOn.length || asset.animation || asset.frameCount || asset.glyphs || asset.layout || asset.effect ||
+      asset.color || asset.seed !== undefined || asset.archetype || asset.unit || asset.variants.length > 1 ||
+      asset.variants.some(v => v.key !== "default" || v.requirement !== "required" ||
+        Object.keys(v).some(key => !["key", "label", "requirement"].includes(key)))) {
+    throw new PlanProblem("voxel_delivery");
+  }
+  return { ...intent, assets: [{ ...asset, size: voxel.cellPx,
+    variants: [{ key: "default", label: asset.variants[0]?.label ?? asset.name.slice(0, 60), requirement: "required" }] }] };
+}
+
 export function compilePlan(input: {
   intent: AssetIntent;
+  voxel?: VoxelRequest;
   style: { id: string; digest: string; palette: Palette; payload?:import("@/contracts/style").StylePayload };
   characterIdentity?: boolean;
   planningSkills?: PlanIR["planningSkills"];
@@ -223,7 +256,14 @@ export function compilePlan(input: {
   unresolvedAssets?: ReadonlySet<string>;
 }): PlanIR {
   const { style, budget, route } = input;
-  const intent = expandMapIntent(input.intent);
+  const { voxel } = input;
+  if (!voxel && input.intent.assets.some(asset => asset.production === "voxel-static")) throw new PlanProblem("voxel_opt_in");
+  if (voxel && budget.maxOutputBytes < VOXEL_SLOT_BYTES) throw new PlanProblem("voxel_budget");
+  if (voxel && (input.projectScope || input.characterIdentity)) throw new PlanProblem("voxel_delivery");
+  const intent = voxel ? voxelIntent(input.intent, voxel) : expandMapIntent(input.intent);
+  if (voxel && style.payload && voxelStyleConflict(style.payload, input.palette, intent.assets[0]!.palette)) {
+    throw new PlanProblem("voxel_style");
+  }
   const byKey = new Map(intent.assets.map(asset => [asset.key, asset]));
   if (byKey.size !== intent.assets.length) throw new PlanProblem("duplicate_asset");
   const completed = new Map<string, PlanSlot[]>();
@@ -273,9 +313,14 @@ export function compilePlan(input: {
       // Default guides previously carried no alpha gate. Keep explicit rules strict.
       if(picked && style.payload && !(style.payload.locks?.length||extensions.length||style.payload.guide||style.payload.references.length||availableColors.colors.length>12))
         picked.guide.advisoryAlpha=true;
-      const palette=picked?.palette??availableColors;
+      const selectedPalette = picked?.palette ?? availableColors;
+      if (voxel && (conflict || selectedPalette.colors.length < 2 || selectedPalette.colors.length > 12)) {
+        throw new PlanProblem("voxel_style");
+      }
+      const palette = voxel ? { policy: "strict" as const, colors: selectedPalette.colors } : selectedPalette;
       const effectTimeline=singleEffectTimeline(asset);
       const spec = { ...(character&&{character}), ...(effectTimeline&&{effectTimeline}), ...(picked&&{styleGuide:picked.guide}), key, name: asset.name, profile: asset.profile, production: asset.production, form,
+        ...(voxel && { voxel: { grid: voxel.grid, camera: "voxel-camera/1", cellsPerMeter: 16, recipe: "voxel-recipe/1", mesh: "voxel-mesh/1" } as const }),
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
         ...(animation && { animation }),
         ...(asset.frameCount && form === "clip" && variant.effectStage !== "sequence" && { frameCount: asset.frameCount }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
@@ -283,7 +328,7 @@ export function compilePlan(input: {
         ...(asset.production === "farm-map" && { layout: asset.layout }) };
       const blockedBy: PlanBlocker[] = [];
       if (input.unresolvedAssets?.has(key) || (asset.profile === "other" && /^unplanned-\d+$/.test(variant.key))) blockedBy.push("planning_incomplete");
-      else if (!profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
+      else if (!voxel && !profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
       if (requirement !== "excluded" && check(variant, form)) blockedBy.push("unsupported_dimensions");
       if (character&&(!palette.colors.length||palette.colors.length>12))blockedBy.push("style_conflict");
       if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {

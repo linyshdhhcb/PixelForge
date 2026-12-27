@@ -11,6 +11,7 @@ import type { WorkerDeps } from "../../jobs/context";
 import type { JobRow } from "../../jobs/queue";
 import { assertRetryBudget, remainingRetryBudget } from "../../jobs/retry-budget";
 import { currentObservation, newTraceId, observe } from "../../observability";
+import { assertVoxelAccess } from "../../voxel-access";
 import { executionById } from "../../runtime-settings";
 import { iso, newId, parseJson } from "../../util";
 import { AssetRunRequest, lookupAssetPlan, requestPlanRun, resolvePlanSelection, type SlotCheckpoint } from "../planning/asset-harness";
@@ -175,6 +176,7 @@ export function createBatch(studio: WorkerDeps, projectId: string, input: z.infe
     styleRevisionId = plan.styleRevisionId;
     executionId = view.executionId;
     if (executionId) executionById(studio, executionId, publicProxy);
+    if (slots.some(slot => slot.spec.voxel)) assertVoxelAccess(publicProxy, !("attempt" in studio));
 
     const requiredSlots = input.entireProject ? plan.slots.filter(slot => slot.requirement === "required") : [];
     const byId = new Map(plan.slots.map(slot => [slot.id, slot]));
@@ -271,6 +273,7 @@ export function confirmBatch(studio: WorkerDeps, projectId: string, batchId: str
     if (row.digest !== digest || row.state === "cancelled") throw new DomainFailure("revision_conflict", "Preview the current batch before confirming.");
     if (row.state === "confirmed") return;
     const snapshot = JSON.parse(row.snapshot_json) as Snapshot;
+    if (snapshot.logical.some(item => item.slot.spec.voxel)) assertVoxelAccess(publicProxy, !("attempt" in studio));
     if (snapshot.entireProject) {
       for (const selection of snapshot.selections) {
         const { plan } = lookupAssetPlan(studio.db, projectId, selection.planId);

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { target, type ScenePrepare, type Prepared, type Commit } from "@/contracts/godot-scene";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { getAsset, getRevision } from "../../../catalog/assets";
+import { isVoxelRevision } from "../../../catalog/library";
 import { DomainFailure } from "../../../errors";
 import type { WorkerDeps } from "../../../jobs/context";
 import { sceneSnapshot } from "../../../project-workspace/scene/snapshot";
@@ -33,6 +34,8 @@ export async function prepareScene(ctx: WorkerDeps, p: string, query: z.infer<ty
   for (const e of m.entries) {
     const rev = getRevision(ctx.db, p, e.id),
       asset = getAsset(ctx.db, p, rev.assetId);
+    if (isVoxelRevision(rev)) throw new DomainFailure("coverage_incomplete", "Download the voxel ZIP separately for 3D models.",
+      { reason: "voxel_target_unsupported", revisionId: e.id });
     checkKind(asset.family, asset.kind, e.id);
     if (rev.status !== "approved")
       throw new DomainFailure("coverage_incomplete", "Revision is not approved.", { revisionId: e.id });

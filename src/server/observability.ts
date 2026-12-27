@@ -53,11 +53,15 @@ const enumFields: Record<string, Set<string>> = {
   state: new Set(JobState.options),
   stage: new Set(JobStage.options),
   provider: new Set(["deepseek", "openai", "compatible", "local", "acp"]),
-  executor: new Set(["pi", "acp", "image", "structured", "builtin", "local"]),
-  format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip", "aseprite"]),
+  executor: new Set(["pi", "acp", "image", "structured", "builtin", "local", "voxel"]),
+  format: new Set(["png", "webp", "jpeg", "svg", "json", "gif", "zip", "aseprite", "glb", "vox", "voxel-zip"]),
   preference: new Set(["auto", "pixelbolt", "aseprite"]),
   reason: new Set(["edit_invalid","edit_conflict","edit_boundary_drift","edit_locked_part","edit_no_local_change","edit_layer_drift","edit_peak_unverified","stale_attempt", "heartbeat", "loop", "migration", "shutdown", "forced", "lease_expired", "dependency", "capacity", "rate_limit", "idle", "deadline", "numbered_list", "checklist", "outline", "release_inventory", "model_run_budget_exhausted",
     "planning_incomplete", "capability_unavailable", "unsupported_size", "unsupported_dimensions", "style_conflict", "dependency_unavailable",
+    "voxel_delivery", "voxel_multiple", "voxel_animated", "voxel_unsupported", "voxel_budget", "voxel_style", "voxel_opt_in",
+    "voxel_vox_mismatch", "voxel_glb_mismatch", "voxel_recipe_mismatch", "voxel_detached", "voxel_quad_limit", "voxel_file_size",
+    "voxel_view_budget", "voxel_view_empty", "voxel_view_metadata", "voxel_view_color", "voxel_view_alpha", "voxel_view_clipped",
+    "invalid_voxel_models", "invalid_voxel_views", "missing_voxel_metadata", "unexpected_voxel_models", "voxel_target_unsupported",
     "missing_animation", "unexpected_animation", "incorrect_animation_frame_count", "incorrect_playback", "invalid_frame_time", "loop_seam_jump",
     "frame_outside_canvas", "invalid_frame_size", "invalid_raster_size", "invalid_editable_source", "missing_editable_source", "invalid_stored_delivery",
     "animation_requirement_mismatch", "incompatible_delivery", "aseprite_executable_missing", "aseprite_unavailable", "aseprite_timeout", "aseprite_process_exited",
@@ -77,7 +81,7 @@ function sanitize(input: Attributes): Observation["attributes"] {
       else if (key === "code") output[key] = "unknown";
       else if (key === "route" && /^\/api\/v1(?:\/[a-zA-Z0-9_:-]+)*$/.test(value) && value.length <= 128) output[key] = value;
       else if (["modelFingerprint", "sha256"].includes(key) && /^[0-9a-f]{64}$/.test(value)) output[key] = value;
-      else if (key === "engine" && /^(?:pixelbolt|tilemap|openbone|image-provider)\/[0-9][0-9.]+(?:\+[a-z.-]+\d+)?$|^(?:agent-layout|image-provider)\/\d+$|^aseprite\/pebbly-[\d.]+\+agent-art\.\d+$/.test(value)) output[key] = value;
+      else if (key === "engine" && /^(?:pixelbolt|tilemap|openbone|image-provider|voxel)\/[0-9][0-9.]+(?:\+[a-z.-]+\d+)?$|^(?:agent-layout|image-provider)\/\d+$|^aseprite\/pebbly-[\d.]+\+agent-art\.\d+$/.test(value)) output[key] = value;
       else if (["revisionId", "parentRevisionId", "fileId", "assetId", "exportId", "batchId"].includes(key) && /^[a-z]{2,4}_[A-Za-z0-9]{1,64}$/.test(value)) output[key] = value;
     }
   }

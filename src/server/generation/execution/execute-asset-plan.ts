@@ -1,5 +1,6 @@
 import { reviewSummary } from "../engines/review/service";
-import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys } from "../production-cache";
+import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys, restoreVoxelCheckpoint,
+  voxelCheckpoint, type VoxelCheckpoint } from "../production-cache";
 import { inspectActorFrames, assertRenderedDelivery, deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
 import { runProductionSlots } from "./production-scheduler";
 import path from "node:path";
@@ -8,7 +9,7 @@ import {inspectStyle} from "../engines/style-inspection";
 import { drawingReference } from "@/agent/pixelbolt-references";
 import { activePlannerModel } from "@/agent/pi-session";
 import type { PlanSlot, SlotOutput } from "@/contracts/asset-plan";
-import { canonicalDigest } from "@/domain/canonical-json";
+import { canonicalDigest, canonicalJson } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "../../errors";
 import type { HandlerContext } from "../../jobs/context";
@@ -93,7 +94,15 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     assertBoundInputs(ctx, input, byId, dependencies, part.dependency_json);
     ctx.queue.updatePart(ctx.attempt, part.part_key, { dependency_json: JSON.stringify(dependencies), execution_state: "running", execution_stage: "prepare", wait_for: null });
     await verifyInputFiles(ctx, dependencies);
-    let checkpoint = parseJson<SlotCheckpoint>(part.processed_json);
+    let checkpoint = parseJson<VoxelCheckpoint>(part.processed_json);
+    const voxel = plannedSlot.spec.production === "voxel-static";
+    if (voxel && checkpoint?.recipe) {
+      if (checkpoint.recipeDigest !== canonicalDigest(checkpoint.recipe) || checkpoint.slotDigest !== plannedSlot.digest ||
+          !checkpoint.engine || canonicalDigest(checkpoint.engine) !== canonicalDigest(plannedSlot.engine))
+        throw new DomainFailure("revision_conflict", "Voxel checkpoint no longer matches the frozen plan.",
+          { slotId: plannedSlot.id, reason: "voxel_checkpoint_mismatch" });
+      checkpoint = voxelCheckpoint(plannedSlot, checkpoint.recipe);
+    }
     const planned = plannedSlot.engine;
     const primaryAvailable = planned && lockedEngine(planned, plannedSlot.spec);
     const fallback = !checkpoint?.recipe && !primaryAvailable && planned
@@ -143,12 +152,13 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       return bytes;
     } : undefined;
     const cached = getCachedOutput(ctx.db, projectId, cacheKey);
-    if (cached && !deliveryMismatch(slot, cached) && registeredDelivery(ctx.db, projectId, cached) &&
+    if (cached && !deliveryMismatch(slot, cached) && registeredDelivery(ctx.db, projectId, cached, slot) &&
         await verifyDeliveryFiles(ctx.blobs, cached)) {
       ctx.checkpoint();
       ctx.queue.fenced(ctx.attempt, () => {
         assertBoundInputs(ctx, input, byId, dependencies, part.dependency_json);
-        if (getCachedOutput(ctx.db, projectId, cacheKey)?.revisionId !== cached.revisionId || !registeredDelivery(ctx.db, projectId, cached)) throw new DomainFailure("revision_conflict", "Cached revision changed.");
+        if (canonicalDigest(getCachedOutput(ctx.db, projectId, cacheKey)) !== canonicalDigest(cached) ||
+            !registeredDelivery(ctx.db, projectId, cached, slot)) throw new DomainFailure("revision_conflict", "Cached revision changed.");
         canFit(cached);
         change(part, { processed_json: JSON.stringify({ output: cached }), accounted_bytes: artifactBytes(cached), remote_state: "completed", execution_state: "published", execution_stage: "publish", error_json: null },
           "slot.reused", { revisionId: cached.revisionId, sha256: cached.sha256 });
@@ -158,7 +168,11 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
 
     // A hit was budgeted at zero model calls. Repair missing blobs from the
     // frozen recipe or stop, never substitute an unreserved provider call.
-    if (cached && !checkpoint?.recipe) {
+    if (cached && voxel) {
+      checkpoint = restoreVoxelCheckpoint(ctx.db, projectId, slot, cached);
+      part = change(part, { remote_state: "completed", processed_json: JSON.stringify(checkpoint) }, "slot.recipe_reused",
+        { reason: "invalid_stored_delivery" });
+    } else if (cached && !checkpoint?.recipe) {
       const stored = ctx.db.get<{ report: string }>(`SELECT technical_report_json AS report FROM asset_revisions
         WHERE project_id=:project AND id=:revision`, { project: projectId, revision: cached.revisionId });
       const prior = parseJson<{ recipe?: unknown; engineVersion: string; slotDigest: string }>(stored?.report);
@@ -217,7 +231,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
           ...(previousMetadata && { readPreviousMetadata: async () => JSON.parse(new TextDecoder().decode(await previousMetadata())) }),
           readDependencyMetadata,
         }), "worker", { engine: loggedEngine, modelRuns }));
-        const prepared = { recipe, ...(choice && { engine: choice }) };
+        const prepared = voxel ? voxelCheckpoint(slot, recipe) : { recipe, ...(choice && { engine: choice }) };
         part = change(part, { remote_state: "completed", processed_json: JSON.stringify(prepared) }, "slot.recipe_saved");
         checkpoint = prepared;
       } catch (error) {
@@ -293,7 +307,8 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         const retryNative = engine.id === "aseprite" && typeof reason === "string" &&
           ["aseprite_executable_missing", "aseprite_timeout", "aseprite_unavailable", "aseprite_process_exited", "aseprite_version_mismatch",
             "aseprite_operation_failed"].includes(reason);
-        change(part, { ...(!retryNative && { processed_json: null }), error_json: JSON.stringify(error.toJSON()) },
+        const retryVoxel = voxel && reason !== "voxel_quad_limit" && reason !== "voxel_view_budget" && reason !== "voxel_view_empty";
+        change(part, { ...(!retryNative && !retryVoxel && { processed_json: null }), error_json: JSON.stringify(error.toJSON()) },
           "slot.qa_failed", { code: error.code, reason });
       }
       throw error;
@@ -302,8 +317,9 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     const inspection = await withObservationFields({ slotId: slot.id }, () =>
       measure("slot.inspect", () => engine.inspect(image), "worker", { engine: loggedEngine }));
     const assessment=inspectStyle(slot.spec,image.png);
-    if(assessment)image.metadata={...image.metadata,style:{...assessment,revisionId:plan.styleRevisionId}};
-    const metadataBytes = image.metadata && new TextEncoder().encode(JSON.stringify({
+    const atlasStyle = voxel ? inspectStyle(slot.spec, image.auxiliary![0]!.png) : undefined;
+    if(assessment && !voxel)image.metadata={...image.metadata,style:{...assessment,revisionId:plan.styleRevisionId}};
+    const metadataBytes = image.metadata && new TextEncoder().encode(voxel ? canonicalJson(image.metadata) : JSON.stringify({
       version: 1, asset: slot.spec.key, type: slot.spec.production, variant: slot.spec.variant.key,
       size: [image.width, image.height], engine: engine.version, imageFile: `pixelforge-${slot.id.replaceAll(":", "-")}.png`,
       ...(image.auxiliary?.some(extra => extra.key === "layers") && { layersFile: `pixelforge-${slot.id.replaceAll(":", "-")}-layers.png` }),
@@ -313,8 +329,13 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       ...(image.preview ? { preview: image.preview } : { pivot: image.pivot }), ...image.metadata,
     }));
     const extraBytes = (image.auxiliary?.reduce((total, raster) => total + raster.png.byteLength, 0) ?? 0) +
+      (image.modelFiles?.reduce((total, file) => total + file.bytes.byteLength, 0) ?? 0) +
       (image.sourceFiles?.reduce((total, file) => total + file.bytes.byteLength, 0) ?? 0);
     const baseBytes = image.riggedMotion?.base.png.byteLength ?? 0;
+    if (voxel) {
+      signal.throwIfAborted();
+      ctx.queue.assertCurrent(ctx.attempt);
+    }
     if (publishedBytes() + image.png.byteLength + extraBytes + baseBytes + (metadataBytes?.byteLength ?? 0) > input.outputBytes) {
       throw new DomainFailure("budget_exceeded", tx("Limite de arquivos excedido", "Output byte budget exceeded"), { slotId: slot.id });
     }
@@ -327,6 +348,13 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
     const sources = await Promise.all((image.sourceFiles ?? []).map(async ({ format, bytes }) => ({
       format, stored: await ctx.blobs.putBytes(bytes),
     })));
+    const models = await Promise.all((image.modelFiles ?? []).map(async ({ format, bytes }) => ({
+      format, stored: await ctx.blobs.putBytes(bytes),
+    })));
+    if (voxel && models.find(file => file.format === "voxel-recipe")?.stored.sha256 !== checkpoint.recipeDigest)
+      throw new DomainFailure("validation_failed", "The rendered voxel recipe differs from the saved checkpoint.");
+    signal.throwIfAborted();
+    ctx.checkpoint();
     await verifyInputFiles(ctx, dependencies);
     ctx.queue.setStage(ctx.attempt, "publish");
     ctx.queue.updatePart(ctx.attempt, slot.id, { execution_stage: "publish" });
@@ -340,11 +368,14 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
       // Matching PNG bytes alone cannot authorize reuse of stale animation or file metadata.
       const existing = candidate?.sha256 === blob.sha256 && candidate.metadataSha256 === metadata?.sha256 &&
         candidate.width === image.width && candidate.height === image.height &&
-        !deliveryMismatch(slot, candidate) && registeredDelivery(ctx.db, projectId, candidate) &&
+        !deliveryMismatch(slot, candidate) && registeredDelivery(ctx.db, projectId, candidate, slot) &&
         (candidate.auxiliary?.length ?? 0) === auxiliary.length &&
         auxiliary.every(file => candidate.auxiliary?.some(saved => saved.key === file.key && saved.sha256 === file.stored.sha256)) &&
         (candidate.sourceFiles?.length ?? 0) === sources.length &&
-        sources.every(file => candidate.sourceFiles?.some(saved => saved.format === file.format && saved.sha256 === file.stored.sha256)) ? candidate : null;
+        sources.every(file => candidate.sourceFiles?.some(saved => saved.format === file.format && saved.sha256 === file.stored.sha256)) &&
+        (candidate.modelFiles?.length ?? 0) === models.length &&
+        models.every(file => candidate.modelFiles?.some(saved => saved.format === file.format &&
+          saved.sha256 === file.stored.sha256 && saved.bytes === file.stored.bytes)) ? candidate : null;
       if (candidate && !existing && candidate.revisionId !== cached?.revisionId) {
         throw new DomainFailure("revision_conflict", "Another revision was published while rendering.");
       }
@@ -360,9 +391,12 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         inputRevisions: dependencies.map(item => item.revisionId),
         provenance: { planId: input.planId, slotId: slot.id, slotDigest: slot.digest, model: input.planner.id,
           engineVersion: engine.version, spec: slot.spec, recipe, recipeKey,
-          dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata, ...(frameQuality && {frameQuality}) } },
+          dependencies: dependencies.map(item => item.revisionId), qa: { ...inspection, ...image.metadata, ...(frameQuality && {frameQuality}),
+            ...(voxel && assessment && { style: { ...assessment, revisionId: plan.styleRevisionId }, atlasStyle }) } },
         result: choice?.visualCheck ? { visualReview: reviewSummary(recipe) } : {},
-      }, blob, metadata, auxiliary, sources);
+      }, blob, metadata, auxiliary, sources, models);
+      if (voxel && !registeredDelivery(ctx.db, projectId, result, slot))
+        throw new DomainFailure("validation_failed", "Incomplete voxel revision.", { reason: "invalid_stored_delivery" });
       canFit(result);
       ctx.db.run(`INSERT INTO asset_plan_outputs (project_id, digest, revision_id, output_json)
         VALUES (:project, :digest, :revision, :output) ON CONFLICT(project_id, digest) DO UPDATE
@@ -374,6 +408,7 @@ async function runAssetPlan(ctx: HandlerContext, input: AssetRunRequest) {
         existing ? "slot.reused" : "slot.published", { revisionId: result.revisionId, sha256: result.sha256,
           ...(result.preview?.kind === "animation" && { frameCount: result.preview.frames.length }) });
       if (uncertain) event("slot.needs_attention", slot.id, { code: "submission_uncertain", reason: "visual_review" });
+      if (voxel) ctx.queue.assertCurrent(ctx.attempt);
       return result;
     }), "worker", { engine: loggedEngine }));
     return artifact;

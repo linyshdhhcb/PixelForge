@@ -9,6 +9,7 @@ import { DomainFailure } from "../errors";
 import { parseJson } from "../util";
 import { AssetRunRequest, lookupAssetPlan, readProjectWorkspace, type RunEvent, type SlotCheckpoint } from "../generation/planning/asset-harness";
 import { listBatches, readBatch } from "../generation/execution/workspace-batches";
+import { voxelRevision } from "../generation/delivery-integrity";
 import { releaseProgress } from "../release/release-service";
 import { remainingRetryBudget } from "../jobs/retry-budget";
 import type { JobRow } from "../jobs/queue";
@@ -170,7 +171,14 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
       if (revision.status === "candidate" && (revision.activeBase??revision.predecessor_id) === revision.active_id) hasCandidate = true;
       queue.push(...(children.get(revision.id) ?? []));
     }
-    const artifact = original && first?.file_id ? applyRevision(original, approved?.file_id ? approved : first) : null;
+    const artifact = original && first?.file_id
+      ? slot.spec.production === "voxel-static"
+        ? voxelRevision(db, projectId, original.assetId, first.active_id ?? first.id, original.title)
+        : applyRevision(original, approved?.file_id ? approved : first)
+      : null;
+    // The active pointer drives delivery. The batch history still needs the exact approved version it produced.
+    const originalVoxel = artifact?.modelFiles && original && original.revisionId !== artifact.revisionId
+      ? voxelRevision(db, projectId, original.assetId, original.revisionId, original.title, slot) : null;
     const waitingFor = part?.wait_for ?? slot.dependencies.find(dep =>
       blocked.has(scopeKey(originPlan, dep)) || (batch || batchId || job) && !outputsBySlot.has(scopeKey(originPlan, dep)));
     const status = artifact ? approved ? "passed" : "pending"
@@ -191,7 +199,8 @@ function readSummary(db: Db, projectId: string, query: z.infer<typeof WorkspaceQ
       if (status === "failed" || status === "blocked" || status === "needs_attention") count.failed++;
     }
     if (artifact && group.fileIds.length < 4 && !group.fileIds.includes(artifact.fileId)) group.fileIds.push(artifact.fileId);
-    return { id, planId: originPlan, slot, status, artifact, originalRevisionId: original?.revisionId ?? null, hasCandidate, editing: Boolean(artifact && editing.has(artifact.assetId)), automatic,
+    return { id, planId: originPlan, slot, status, artifact, originalRevisionId: original?.revisionId ?? null,
+      ...(originalVoxel && { originalVoxel }), hasCandidate, editing: Boolean(artifact && editing.has(artifact.assetId)), automatic,
       stage: part?.execution_stage ?? null, waitingFor: waitingFor ?? null, runId: job?.id ?? null, ...(batchId && { batchId }),
       error: original && !artifact ? { code: "coverage_incomplete", message: "The published asset is archived or its revision is unavailable." }
         : parseJson(part?.error_json) };

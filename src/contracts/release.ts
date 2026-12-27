@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { PlanBrief } from "./asset-plan";
+import { PlanBriefFields } from "./asset-plan";
 
 export const MAX_RELEASE_ITEMS = 3000;
 export const MAX_RELEASE_REQUEST_BYTES = 3 * 1024 * 1024;
 export const RELEASE_GROUP_SIZE = 12;
 
-export const ProjectLaunchBrief = PlanBrief.pick({ characterPreset:true, prompt: true, locale: true, productionMode: true, previousPlanId: true });
+export const ProjectLaunchBrief = PlanBriefFields.pick({ characterPreset:true, voxel: true, prompt: true, locale: true, productionMode: true, previousPlanId: true });
 
 export const ReleaseInventoryInput = z.strictObject({
   expectedCount: z.int().min(1).max(MAX_RELEASE_ITEMS),

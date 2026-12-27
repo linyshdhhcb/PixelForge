@@ -5,8 +5,9 @@ import { CatalogSearch, LibrarySearch } from "@/contracts/library";
 import {
   createAsset, listAssets, listRevisions, revisionDependencies, resolveMedia, reviewRevision,
 } from "../../catalog/catalog";
-import { assertDeliverableFile, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
+import { assertDeliverableFile, displayRevision, libraryAsset, RevisionTag, searchLibrary, setAssetTag } from "../../catalog/library";
 import { vectorSource, downloadMime, encodeImage, exportAnimationGif, MediaDownload } from "../../export/image";
+import { sendVoxelFile } from "../../export/voxel-package";
 import { addObservationFields, measure, observe } from "../../observability";
 import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
@@ -54,20 +55,23 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     return setAssetTag(studio, req.params.projectId, req.params.assetId, tag, enabled);
   });
   app.get<AssetRoute>(`${asset}/revisions`, ({ params: { projectId, assetId } }) => ({
-    revisions: listRevisions(studio.db, projectId, assetId),
+    revisions: listRevisions(studio.db, projectId, assetId).map(displayRevision),
   }));
   app.get<{ Params: { projectId: string; revisionId: string } }>(
     `${project}/revisions/:revisionId/dependencies`, ({ params: { projectId, revisionId } }) =>
       measure("revision.dependencies", () => ({ dependencies: revisionDependencies(studio.db, projectId, revisionId) }), "api"));
   app.post<AssetRoute>(`${asset}/reviews`, (req) => {
     const body = readJson(req, ReviewBody);
-    return reviewRevision(studio.db, studio.clock, { ...req.params, ...body });
+    const review = reviewRevision(studio.db, studio.clock, { ...req.params, ...body });
+    return { ...review, revision: displayRevision(review.revision) };
   });
 
   app.get<MediaRoute>(`${project}/media/:fileId`, (req, reply) => {
     const variant = req.query.variant === "original" ? "original" : "default";
     const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, variant);
-    if (media.sourceExtension === "aseprite") {
+    if (media.voxelRevisionId)
+      return sendVoxelFile(studio, req, reply, req.params.projectId, req.params.fileId, media.voxelRevisionId);
+    if (media.sourceExtension === "aseprite" || media.mime === downloadMime.glb) {
       throw new HttpError(415, "unsupported_media", "Use the editable source file download endpoint.");
     }
     const etag = `"${media.sha256}"`;
@@ -87,6 +91,10 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     if (!query.success) throw new HttpError(400, "invalid_image_format", "Invalid image export options");
     const { format, name, background } = query.data;
     const media = resolveMedia(studio.db, req.params.projectId, req.params.fileId, "default");
+    if (media.voxelRevisionId)
+      return sendVoxelFile(studio, req, reply, req.params.projectId, req.params.fileId, media.voxelRevisionId, query.data);
+    if (format === "glb" || format === "vox" || format === "voxel-zip")
+      throw new HttpError(415, "unsupported_media", "A registered voxel file is required.");
     assertDeliverableFile(studio.db, req.params.projectId, req.params.fileId, query.data.candidate);
     const expected = format === "aseprite" ? downloadMime.aseprite : format === "json" ? downloadMime.json : downloadMime.png;
     if (media.mime !== expected || (format === "aseprite" && media.sourceExtension !== "aseprite")) {

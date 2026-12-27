@@ -9,12 +9,13 @@ import { ProjectAssetIntent, type AssetIntent, type EngineChoice, type PlanBrief
 import { Id } from "@/contracts/common";
 import { PROP_LOCALES } from "@/contracts/static-prop";
 import { planProjectInventory, type AssetInventory } from "@/agent/project-inventory";
+import { directVoxelPlan } from "@/agent/asset-director";
 import { assetPlanningSkillVersions } from "@/agent/asset-planning-skills";
 import {modelStyle} from "@/domain/production/style-guide";
 import { selectedReferencePack } from "@/agent/pixelbolt-references";
 import { previousReferencePack, validatedReferencePack, curatedReferencePack, isCatalogEdition, type CatalogEdition } from "@/agent/reference-edition";
 import { activePlannerModel } from "@/agent/pi-session";
-import { changedSlots, compilePlan, PlanProblem } from "@/domain/production/compile-plan";
+import { changedSlots, compilePlan, PlanProblem, voxelStyleConflict } from "@/domain/production/compile-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { getProject, getStyleRevision } from "../../catalog/catalog";
@@ -29,6 +30,8 @@ import { checkAseprite } from "../engines/aseprite/runtime";
 import { executionById, freezeExecution } from "../../runtime-settings";
 import { imageIdentity, imageRoute } from "../engines/image-engine";
 import { withAgentReplyScope } from "../agent-replies";
+import { assertVoxelAccess } from "../../voxel-access";
+import { assertVoxelBrief } from "./voxel-brief";
 
 export const AssetRunRequest = z.strictObject({
   type: z.literal("asset-plan/1"), planId: Id, digest: z.string().length(64), slots: z.array(Id).min(1).max(24),
@@ -89,9 +92,17 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   const previous = preceding?.plan;
   const production = options ? executionById(studio, options.executionId, publicProxy).production :
     brief.productionMode ?? (preceding?.executionId ? executionById(studio, preceding.executionId, publicProxy).production : "agent");
+  assertVoxelBrief(brief, publicProxy, !options, production, !!(options?.targetKey || options?.inventory || options?.replanKeys));
+  if (previous && Boolean(brief.voxel) !== previous.slots.some(slot => !!slot.spec.voxel)) {
+    throw new DomainFailure("validation_failed", "Keep the previous delivery mode or start a new plan.", { reason: "voxel_delivery" });
+  }
+  if (brief.voxel && intentInput === undefined && voxelStyleConflict(style.payload, brief.palette)) {
+    throw new DomainFailure("validation_failed", "Voxel delivery needs at least two available colours and compatible style locks.",
+      { reason: "voxel_style" });
+  }
   const frozen = options
     ? { id: options.executionId, execution: executionById(studio, options.executionId, publicProxy) }
-    : freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset);
+    : freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset, !!brief.voxel);
   if(brief.characterPreset){
     if(previous || options?.targetKey || options?.inventory || intentInput!==undefined || brief.prompt.length>300 ||
       production!=="agent" || frozen.execution.pixelEnginePreference!=="pixelbolt" || !frozen.execution.visualCheck?.reviewer)
@@ -103,10 +114,10 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
     }]};
   }
   if (production === "image") imageIdentity(frozen.execution);
-  const asepriteReady = frozen.execution.pixelEnginePreference === "aseprite" && (await checkAseprite(studio.config.paths.staging)).available;
-  const keepSnapshot = intentInput === undefined || frozen.execution.agent.mode === "local" ||
+  const asepriteReady = !brief.voxel && frozen.execution.pixelEnginePreference === "aseprite" && (await checkAseprite(studio.config.paths.staging)).available;
+  const keepSnapshot = !!brief.voxel || intentInput === undefined || frozen.execution.agent.mode === "local" ||
     Boolean(frozen.execution.chat?.modelId) || production === "image";
-  const shader = production === "agent" && !publicProxy
+  const shader = !brief.voxel && production === "agent" && !publicProxy
     ? await activeShader(studio.config.paths.dataDir, projectId) : null;
   const directed = process.env.PIXELFORGE_DIRECTED_MOTION === "1";
   const structured = process.env.PIXELFORGE_STRUCTURED_STILLS === "1";
@@ -117,6 +128,7 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       referencePack: selectedReferencePack(frozen.execution),
     }) : choice;
   const pin = (choice: EngineChoice | null, spec: import("@/contracts/asset-plan").AssetSpec): EngineChoice | null => {
+    if (spec.voxel) return choice;
     if(spec.character?.role==="identity"){
       const visual=frozen.execution.visualCheck;
       if(!choice||!visual?.engines.includes("pixelbolt")||!visual.reviewer)return null;
@@ -134,14 +146,15 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
       modelRuns: plain.modelRuns + Number(!!check.reviewer) };
   };
   const compile = (intent: AssetIntent, projectScope?: PlanIR["projectScope"], unresolvedAssets?: ReadonlySet<string>) => compilePlan({
-    characterIdentity: production==="agent" && (!!brief.characterPreset || process.env.PIXELFORGE_CHARACTER_IDENTITY==="1")&& frozen.execution.pixelEnginePreference!=="aseprite"&& !!frozen.execution.visualCheck?.reviewer && frozen.execution.visualCheck.engines.includes("pixelbolt"),
+    voxel: brief.voxel,
+    characterIdentity: !brief.voxel && production==="agent" && (!!brief.characterPreset || process.env.PIXELFORGE_CHARACTER_IDENTITY==="1")&& frozen.execution.pixelEnginePreference!=="aseprite"&& !!frozen.execution.visualCheck?.reviewer && frozen.execution.visualCheck.engines.includes("pixelbolt"),
     intent, style: { id: style.id, digest: style.payloadDigest, palette: style.payload.palette,payload:style.payload },
     palette: brief.palette, locale: brief.locale, budget: brief.budget,
     route: production === "image" ? imageRoute : spec => pin(routeEngine(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview), spec),
     candidates: production === "image" ? undefined : spec => engineCandidates(spec, frozen.execution.pixelEnginePreference, asepriteReady, frozen.execution.asepriteReview).map(e => pin(e, spec)!),
     requestedPixelEngine: production === "image" ? undefined : spec => requestedPixelEngine(spec, frozen.execution.pixelEnginePreference),
     projectScope, unresolvedAssets,
-    planningSkills: intentInput === undefined ? assetPlanningSkillVersions : undefined,
+    planningSkills: intentInput === undefined ? brief.voxel ? [{ id: "voxel-intent", version: 1 }] : assetPlanningSkillVersions : undefined,
   });
   let replanKeys = options?.replanKeys;
   if (previous && replanKeys?.size) {
@@ -193,6 +206,9 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   if (reusable) observe("plan.recompiled", { affected: required?.length, outcome: "ok" });
   const planned = reusable
     ? { value: recovered.intent, projectScope: recovered.projectScope, unresolvedAssets: undefined, model: preceding?.planner }
+    : intentInput === undefined && brief.voxel
+    ? await measure("plan.inventory", () => directVoxelPlan(brief, modelStyle(style.payload), studio.config.paths.dataDir,
+      frozen.execution, previous?.intent), "agent", { executor: "voxel" })
     : intentInput === undefined
     ? await measure("plan.inventory", () => planProjectInventory(brief, modelStyle(style.payload), studio.config.paths.dataDir,
       frozen.execution, previous?.intent, inventory, replanKeys), "agent")
@@ -212,6 +228,8 @@ async function persistAssetPlan(studio: Studio, project: ReturnType<typeof getPr
   } catch (error) {
     if (!(error instanceof PlanProblem)) throw error;
     if (error.reason === "too_many_slots") throw new DomainFailure("budget_exceeded", "The project exceeds the project variant limit.");
+    if (error.reason.startsWith("voxel_")) throw new DomainFailure("validation_failed",
+      "Select voxel mode for one static prop or scenery object with a compatible size, palette and style.", { reason: error.reason });
     throw new DomainFailure("validation_failed", tx("O plano tem dependências ou variantes inválidas", "Plan contains invalid dependencies or variants"),
       { reason: error.reason, key: error.key });
   }
@@ -279,6 +297,7 @@ export function resolvePlanSelection(db: Db, projectId: string, input: PlanSubmi
 export function requestPlanRun(studio: Studio, projectId: string, input: PlanSubmission, idempotencyKey: string, publicProxy = false,
     options?: { batchId?: string; upstreamOrdinals?: Record<string, number>; upstreamJobs: Record<string, string>; outputBytes: number; traceId: string }) {
   const { view, slots } = resolvePlanSelection(studio.db, projectId, input, { ...options?.upstreamOrdinals, ...options?.upstreamJobs });
+  if (slots.some(slot => slot.spec.voxel || slot.spec.production === "voxel-static")) assertVoxelAccess(publicProxy, !options?.batchId);
   const { plan } = view;
   const traceId = options?.traceId ?? view.traceId;
   addObservationFields({ projectId, planId: input.planId, ...(traceId && { traceId }) });

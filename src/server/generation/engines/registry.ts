@@ -1,3 +1,4 @@
+import { voxelEngine } from "./voxel/engine";
 import { shadeEngine } from "./plugins/adapter";
 import { reviewingEngine } from "./review/service";
 import { directedEngine } from "./motion/engine";
@@ -126,10 +127,11 @@ const local = engineCatalog([asepriteEngine], [asepriteLegacyEngine, asepriteRev
 const images = engineCatalog([imageAssetEngine], [legacyImageAssetEngine]);
 const engines = standard.active;
 
-export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true, preference?: PixelEnginePreference) {
+export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true, preference?: PixelEnginePreference, includeVoxel = false) {
   const selected = production === "image" ? images.active
     : includeLocal && asepriteAvailability().available ? [...engines, ...local.active] : engines;
-  return selected.flatMap(engine => engine.capabilities()
+  const advertised = includeVoxel && production === "agent" ? [...selected, voxelEngine] : selected;
+  return advertised.flatMap(engine => engine.capabilities()
     .filter(capability => production === "image" || !preference ||
       (dedicatedDelivery(capability) ? engine.id !== "aseprite" : engine.id === (preference === "auto" ? "pixelbolt" : preference)))
     .filter(capability => engine !== agentArtEngine || (capability.form !== "clip" &&
@@ -142,6 +144,10 @@ export function requestedPixelEngine(spec: AssetSpec, preference: PixelEnginePre
 }
 
 export function routeEngine(spec: AssetSpec, preference?: PixelEnginePreference, asepriteReady = false, reviewer?: AsepriteReviewSettings): EngineChoice | null {
+  if (spec.voxel || spec.production === "voxel-static") {
+    return voxelEngine.supports(spec) ? { id: voxelEngine.id, version: voxelEngine.version,
+      reason: "agent_authored_geometry", ...voxelEngine.estimate(spec) } : null;
+  }
   const requested = requestedPixelEngine(spec, preference);
   if(spec.character){
     if(requested==="aseprite"||!identityEngine.supports(spec))return null;
@@ -160,6 +166,11 @@ export function engineCandidates(spec: AssetSpec, preference?: PixelEnginePrefer
 }
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec): AssetEngine | undefined {
+  if (choice.id === voxelEngine.id || spec.voxel || spec.production === "voxel-static") {
+    const expected = routeEngine(spec);
+    if (!expected || expected.id !== voxelEngine.id || canonicalDigest(expected) !== canonicalDigest(choice)) return;
+    return voxelEngine;
+  }
   if(spec.character)return choice.id===identityEngine.id&&choice.version===identityEngine.version&&identityEngine.supports(spec)&&choice.modelRuns===identityEngine.estimate(spec).modelRuns?identityEngine:undefined;
   if (choice.visualCheck) {
     const { visualCheck, ...snapshot } = choice;

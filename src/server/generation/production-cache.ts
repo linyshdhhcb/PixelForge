@@ -1,18 +1,49 @@
 import type { PlanIR, PlanSlot, SlotOutput } from "@/contracts/asset-plan";
 import { canonicalDigest } from "@/domain/canonical-json";
 import type { Db } from "../db/connection";
+import { DomainFailure } from "../errors";
+import { hasBlockedMaterialLicense } from "../catalog/library";
 import { parseJson } from "../util";
-import type { AssetRunRequest } from "./planning/asset-harness";
+import type { AssetRunRequest, SlotCheckpoint } from "./planning/asset-harness";
+import { checkedRecipe } from "./engines/voxel/render";
+import { compileVoxels } from "./engines/voxel/grid";
 
 export function getCachedOutput(db: Db, projectId: string, digest: string): SlotOutput | null {
   const row = db.get<{ output_json: string }>(`SELECT o.output_json FROM asset_plan_outputs o
     JOIN asset_revisions r ON r.id = o.revision_id AND r.project_id = o.project_id
     JOIN assets a ON a.id = r.asset_id AND a.project_id = o.project_id
-    JOIN revision_files f ON f.revision_id=r.id AND f.id=json_extract(o.output_json,'$.fileId') AND f.blob_sha256=json_extract(o.output_json,'$.sha256')
+    LEFT JOIN revision_files f ON f.revision_id=r.id AND f.id=json_extract(o.output_json,'$.fileId') AND f.blob_sha256=json_extract(o.output_json,'$.sha256')
     WHERE r.id=json_extract(o.output_json,'$.revisionId') AND r.asset_id=json_extract(o.output_json,'$.assetId')
+      AND (f.id IS NOT NULL OR json_extract(r.technical_report_json,'$.spec.production')='voxel-static')
       AND o.project_id = :project AND o.digest = :digest AND r.status = 'approved' AND a.archived_at IS NULL`,
     { project: projectId, digest });
   return parseJson<SlotOutput>(row?.output_json);
+}
+
+export type VoxelCheckpoint = SlotCheckpoint & { recipeDigest?: string; slotDigest?: string };
+
+/** Bind recovery to the paid slot and the canonical recipe file, including when that blob was lost. */
+export function voxelCheckpoint(slot: PlanSlot, value: unknown): VoxelCheckpoint {
+  if (!slot.spec.voxel || slot.engine?.id !== "voxel") throw new DomainFailure("revision_conflict", "Invalid voxel engine.");
+  const recipe = checkedRecipe(value, slot.spec.voxel.grid, slot.spec.palette.colors);
+  if (compileVoxels(recipe).components !== 1)
+    throw new DomainFailure("validation_failed", "Disconnected voxel parts.", { reason: "voxel_detached" });
+  return { recipe, recipeDigest: canonicalDigest(recipe), engine: slot.engine, slotDigest: slot.digest };
+}
+
+export function restoreVoxelCheckpoint(db: Db, project: string, slot: PlanSlot, output: SlotOutput) {
+  const stored = db.get<{ report: string }>(`SELECT r.technical_report_json AS report FROM asset_revisions r
+    JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
+    WHERE r.project_id=:project AND r.id=:revision AND r.asset_id=:asset AND r.status='approved' AND a.archived_at IS NULL`,
+    { project, revision: output.revisionId, asset: output.assetId });
+  const prior = parseJson<{ recipe?: unknown; spec?: { production?: string }; engineVersion?: string; slotDigest?: string;
+    referenceOnly?: boolean; voxelDigests?: Record<string, string> }>(stored?.report);
+  if (!prior?.recipe || prior.spec?.production !== "voxel-static" || prior.engineVersion !== slot.engine?.version ||
+      prior.slotDigest !== slot.digest || prior.referenceOnly || hasBlockedMaterialLicense(prior) ||
+      prior.voxelDigests?.["voxel-recipe"] !== canonicalDigest(prior.recipe))
+    throw new DomainFailure("coverage_incomplete", "The cached voxel recipe cannot be verified.",
+      { slotId: slot.id, reason: "invalid_stored_delivery" });
+  return voxelCheckpoint(slot, prior.recipe);
 }
 
 export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, linkedRevisions?: readonly string[]) {
@@ -43,7 +74,8 @@ export function getSharedRecipe(db: Db, projectId: string, digest: string | null
 
 export function artifactBytes(artifact: SlotOutput) {
   return artifact.bytes + (artifact.metadataBytes ?? 0) + (artifact.auxiliary?.reduce((total, file) => total + file.bytes, 0) ?? 0) +
-    (artifact.sourceFiles?.reduce((total, file) => total + file.bytes, 0) ?? 0);
+    (artifact.sourceFiles?.reduce((total, file) => total + file.bytes, 0) ?? 0) +
+    (artifact.modelFiles?.reduce((total, file) => total + file.bytes, 0) ?? 0);
 }
 
 export function precedingSlotOutput(db: Db, projectId: string, previousPlan: string | null, slotId: string): SlotOutput | null {

@@ -10,7 +10,8 @@ import type {RasterIR} from "@/contracts/asset-ir";
 import { measure, observe } from "../../observability";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { ProjectAssetIntent, PlanBrief, PlanSubmission } from "@/contracts/asset-plan";
+import { requireLocalVoxel, voxelAvailable } from "../../voxel-access";
+import { AssetPlanInput, PlanSubmission } from "@/contracts/asset-plan";
 import { RepairInput } from "@/contracts/library";
 import { tx } from "@/i18n/locales";
 import { legacyGenerationDisabled } from "../../generation/execution/generation-job-handler";
@@ -30,7 +31,7 @@ function idempotencyKey(value: string | string[] | undefined): string {
   return value;
 }
 
-const AssetPlanInput = PlanBrief.extend({ intent: ProjectAssetIntent.optional() });
+
 const PlanningActivity = z.uuid();
 const Cursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };
@@ -102,11 +103,18 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     return {clips,characters};
   });
   app.get<ProjectRoute>(`${base}/workspace`, req => readProjectWorkspace(studio.db, req.params.projectId));
+  // The home composer needs a local capability before a project ID exists.
+  app.get("/api/v1/generation/capabilities", (req, reply) => {
+    reply.header("cache-control", "private, no-store");
+    return { voxel: voxelAvailable(req) };
+  });
   app.get(`${base}/capabilities`, async req => ({
-    engines: engineCapabilities("agent", req.headers["x-pixelforge-public-proxy"] !== "1" && (await checkAseprite(studio.config.paths.staging)).available),
+    engines: engineCapabilities("agent", req.headers["x-pixelforge-public-proxy"] !== "1" && (await checkAseprite(studio.config.paths.staging)).available,
+      undefined, voxelAvailable(req)),
   }));
   app.post<ProjectRoute>(`${base}/asset-plans`, async (req, reply) => {
     const { intent, ...brief } = readJson(req, AssetPlanInput);
+    if (brief.voxel) requireLocalVoxel(req);
     const projectId = req.params.projectId;
     const publicProxy = req.headers["x-pixelforge-public-proxy"] === "1";
     const activity = PlanningActivity.safeParse(req.headers["x-pixelforge-planning-activity"]).data;

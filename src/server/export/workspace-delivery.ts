@@ -40,7 +40,7 @@ export async function previewDelivery(studio: Studio, projectId: string, input: 
     snapshots.push({ revisionIds: selection, dependencies: report.addedDependencies, files: files.map(file => ({ path: file.path, bytes: file.bytes.length })),
       manifest: { projectId, profile: manifest.profile, schemaVersion: manifest.schemaVersion,
         entries: manifest.entries.map(entry => ({ revisionId: entry.revisionId, assetId: entry.assetId, name: entry.name })), files: manifest.files },
-      contentBytes: report.totalBytes });
+      contentBytes: report.totalBytes, ...(report.warnings && { warnings: report.warnings }) });
   }
   const digest = canonicalDigest({ projectId, snapshots });
   return { revisionIds, digest, partitions: snapshots, problems };

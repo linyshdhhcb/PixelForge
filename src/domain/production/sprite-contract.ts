@@ -34,7 +34,7 @@ export function spriteCapabilities(sizes: readonly number[]) {
 
 export function dedicatedDelivery(spec: SpriteKind) {
   return !isSpriteProfile(spec.profile) || spec.form === "layout" || spec.form === "tile" ||
-    spec.production === "openbone" || spec.production === "map-object" || spec.production === "glyphs" ||
+    spec.production === "voxel-static" || spec.production === "openbone" || spec.production === "map-object" || spec.production === "glyphs" ||
     spec.production === "background" || (spec.form === "still" && (spec.production === "chest" || spec.production === "button"));
 }
 

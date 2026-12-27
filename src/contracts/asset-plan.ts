@@ -2,12 +2,13 @@ import { z } from "zod";
 import { HexColor, Id, Sha256Hex, Slug } from "./common";
 import { PROP_LOCALES } from "./static-prop";
 import { FarmLayout } from "./farm-layout";
+import { VOXEL_SLOT_BYTES } from "./voxel";
 
 export const AssetProfileId = z.enum(["prop", "character", "environment", "tile", "effect", "ui", "map", "other"]);
 // Retain the historical SpriteKiln production value for existing asset plans.
 export const ProductionType = z.enum(["chest", "equipment", "vehicle-part", "icon", "decal", "button", "glyphs", "autotile", "fence", "background", "water-loop",
   "npc", "creature", "portrait", "tree", "crop", "building", "interior", "furniture", "terrain-texture", "spritekiln", "openbone",
-  "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree", "map-object"]);
+  "skill-effect", "hit-effect", "particle-effect", "weather-effect", "farm-map", "farm-shore", "map-cottage", "map-tree", "map-object", "voxel-static"]);
 export type ProductionType = z.infer<typeof ProductionType>;
 export const ProductionState = z.enum(["open", "closed", "normal", "hover", "disabled"]);
 export const Season = z.enum(["spring", "summer", "autumn", "winter"]);
@@ -78,24 +79,41 @@ export const AssetIntent = z.strictObject({
   assets: z.array(AssetRequest).min(1).max(ASSETS_PER_PLANNING_CALL),
   questions: z.array(z.string().trim().min(1).max(200)).max(5).default([]),
 });
+// The ordinary director cannot select the opt-in 3D delivery from its tool schema.
+const ordinaryAsset = AssetRequest.extend({ production: ProductionType.exclude(["voxel-static"]).optional() });
+export const OrdinaryAssetIntent = AssetIntent.extend({ assets: z.array(ordinaryAsset).min(1).max(ASSETS_PER_PLANNING_CALL) });
 export const PROJECT_VARIANT_LIMIT = 384;
 export const PROJECT_ASSET_LIMIT = 192;
 export const ProjectAssetIntent = AssetIntent.extend({ assets: z.array(AssetRequest).min(1).max(PROJECT_ASSET_LIMIT) });
 const Budget = z.strictObject({
   maxModelRuns: z.number().int().min(0).max(24).default(8),
   maxVariants: z.number().int().min(1).max(24).default(16),
-  maxOutputBytes: z.number().int().min(1024).max(16 * 1024 * 1024).default(1024 * 1024),
+  maxOutputBytes: z.number().int().min(1024).max(16 * 1024 * 1024).optional(),
 });
+export const VoxelRequest = z.strictObject({
+  grid: z.union([z.literal(32), z.literal(48)]),
+  cellPx: z.union([z.literal(64), z.literal(128)]),
+});
+export type VoxelRequest = z.infer<typeof VoxelRequest>;
 export const PixelEnginePreference = z.enum(["auto", "pixelbolt", "aseprite"]);
 export type PixelEnginePreference = z.infer<typeof PixelEnginePreference>;
-export const PlanBrief = z.strictObject({
+export const PlanBriefFields = z.strictObject({
   characterPreset: z.enum(["idle-four","combat-four","idle-eight"]).optional(),
+  voxel: VoxelRequest.optional(),
   prompt: z.string().trim().min(1), locale: z.enum(PROP_LOCALES),
-  budget: Budget.default({ maxModelRuns: 8, maxVariants: 16, maxOutputBytes: 1024 * 1024 }),
+  budget: Budget.default({ maxModelRuns: 8, maxVariants: 16 }),
   palette: Subset.optional(),
   previousPlanId: Id.optional(),
   productionMode: z.enum(["agent", "image"]).optional(),
 });
+// Keep an explicit low limit distinguishable from an omitted one, including partial budgets.
+function withOutputBudget<T extends z.infer<typeof PlanBriefFields>>(brief: T) {
+  const maxOutputBytes = brief.budget.maxOutputBytes ?? (brief.voxel ? VOXEL_SLOT_BYTES : 1024 * 1024);
+  return { ...brief, budget: { ...brief.budget, maxOutputBytes } };
+}
+export const PlanBrief = PlanBriefFields.transform(withOutputBudget);
+export const AssetPlanFields = PlanBriefFields.extend({ intent: ProjectAssetIntent.optional() });
+export const AssetPlanInput = AssetPlanFields.transform(withOutputBudget);
 export const PlanSubmission = z.strictObject({
   planId: Id, digest: Sha256Hex, slotIds: z.array(Id).min(1).max(24),
   modelRuns: z.number().int().min(0).max(24).optional(),
@@ -132,6 +150,7 @@ export interface CharacterLink {
   dye?: "garment/2";
 }
 export interface AssetSpec {
+  voxel?: { grid: 32 | 48; camera: "voxel-camera/1"; cellsPerMeter: 16; recipe: "voxel-recipe/1"; mesh: "voxel-mesh/1" };
   character?: CharacterLink;
   styleGuide?:StyleSnapshot;
   effectTimeline?:{version:"one-shot/1";end:"dissolve"|"hold"|"free"};
@@ -207,6 +226,7 @@ export type ReviewSummary = {
   defect?: string; frame?: number; endFrame?: number; part?: string;
 };
 export interface SlotOutput {
+  modelFiles?: Array<{ format: import("./voxel").VoxelModelFormat; fileId: string; sha256: string; bytes: number }>;
   visualReview?: ReviewSummary;
   assetId: string;
   revisionId: string;

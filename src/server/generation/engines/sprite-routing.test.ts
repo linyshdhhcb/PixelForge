@@ -18,7 +18,7 @@ function compile(asset: object, preference: PixelEnginePreference = "aseprite") 
 }
 
 const profileByType = {
-  chest: "prop", equipment: "prop", "vehicle-part": "prop", icon: "ui", decal: "environment", button: "ui", glyphs: "ui",
+  "voxel-static": "prop", chest: "prop", equipment: "prop", "vehicle-part": "prop", icon: "ui", decal: "environment", button: "ui", glyphs: "ui",
   autotile: "tile", fence: "tile", background: "environment", "water-loop": "environment", npc: "character", creature: "character",
   portrait: "character", tree: "environment", crop: "environment", building: "environment", interior: "environment",
   furniture: "environment", "terrain-texture": "tile", spritekiln: "character", openbone: "character",
@@ -29,6 +29,11 @@ const profileByType = {
 test("all production conventions compile to a worker, including legacy map aliases, except retired SpriteKiln", () => {
   for (const production of ProductionType.options) {
     const asset = { profile: profileByType[production], production, ...(production === "glyphs" && { glyphs: "月☽" }) };
+    if (production === "voxel-static") {
+      // A sprite-only brief cannot implicitly opt in to a local 3D delivery.
+      expect(() => compile(asset)).toThrow();
+      continue;
+    }
     for (const preference of ["auto", "pixelbolt", "aseprite"] as const) {
       const slots = compile(asset, preference).slots.filter(slot => slot.requirement === "required");
       expect(slots.length).toBeGreaterThan(0);

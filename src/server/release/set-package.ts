@@ -1,5 +1,6 @@
 import { writeZip, type ZipInput } from "@/lib/zip";
 import { getRevision } from "../catalog/assets";
+import { isVoxelRevision } from "../catalog/library";
 import { manifest, row } from "../project-workspace/sets/store";
 import { read } from "../project-workspace/sets/world";
 import { invariant, inventory } from "../project-workspace/sets/graph";
@@ -29,6 +30,7 @@ export async function downloadSet(studio: Studio, p: string, id: string) {
   );
   for (const e of m.entries) {
     const rev = getRevision(db, p, e.id);
+    invariant(!isVoxelRevision(rev), "voxel_target_unsupported");
     invariant(rev.status === "approved", "unapproved_entry");
     payloads[e.id] = rev.payload;
     for (const f of e.files)

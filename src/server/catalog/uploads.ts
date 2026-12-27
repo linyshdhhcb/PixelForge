@@ -106,9 +106,15 @@ export function markUploadRejected(db: Db, uploadId: string, error: { code: stri
 }
 
 /** Arquivo servível por `GET /media/{fileId}`: vínculo de revisão ou upload do projeto. */
-export function resolveMedia(db: Db, projectId: string, fileId: string, variant: "default" | "original"): { sha256: string; mime: string; bytes: number; sourceExtension?: "obone" | "aseprite" | null } {
-  const file = db.get<{ sha256: string; mime: string; bytes: number; sourceExtension: "obone" | "aseprite" | null }>(
+export function resolveMedia(db: Db, projectId: string, fileId: string, variant: "default" | "original"): {
+  sha256: string; mime: string; bytes: number; sourceExtension?: "obone" | "aseprite" | null; voxelRevisionId?: string | null;
+} {
+  const file = db.get<{ sha256: string; mime: string; bytes: number; sourceExtension: "obone" | "aseprite" | null; voxelRevisionId: string | null }>(
     `SELECT f.blob_sha256 AS sha256, b.mime, b.bytes,
+      CASE WHEN json_extract(r.technical_report_json, '$.spec.production') = 'voxel-static'
+        OR EXISTS (SELECT 1 FROM revision_files v WHERE v.revision_id=r.id AND v.project_id=r.project_id
+          AND v.file_key IN ('glb-model','vox-source','voxel-recipe'))
+        THEN r.id END AS voxelRevisionId,
       CASE WHEN f.file_key = 'aseprite-source' AND f.role = 'editable-source' AND b.mime = 'application/octet-stream' THEN 'aseprite'
       WHEN f.file_key = 'metadata' AND json_extract(r.technical_report_json, '$.qa.format') = 'openbone' THEN 'obone'
       END AS sourceExtension
@@ -125,7 +131,9 @@ export function resolveMedia(db: Db, projectId: string, fileId: string, variant:
   if (upload) {
     const sha = variant === "default" && upload.normalized_sha256 ? upload.normalized_sha256 : upload.blob_sha256;
     const blob = getBlob(db, sha);
-    if (blob) return { sha256: sha, mime: blob.mime, bytes: blob.bytes };
+    // A model or its source belongs to an approved revision. An upload ID cannot stand in for it.
+    if (blob && !["model/gltf-binary", "application/octet-stream", "application/json"].includes(blob.mime))
+      return { sha256: sha, mime: blob.mime, bytes: blob.bytes };
   }
   throw new DomainFailure("not_found", tx("Arquivo não encontrado neste projeto", "File not found in this project"));
 }

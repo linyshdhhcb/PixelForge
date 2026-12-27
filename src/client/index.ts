@@ -2,7 +2,7 @@ import {RecipeSelection,RecipeImport,type DraftView,type RecipeInfo,type ImportR
 import { ScenePrepare,SceneCommit,type Prepared } from "@/contracts/godot-scene";
 import { z } from "zod";
 import {LocalStyleChange} from "../contracts/style-reference";
-import { ProjectAssetIntent, PlanBrief, PlanSubmission } from "../contracts/asset-plan";
+import { AssetPlanFields, AssetPlanInput, PlanSubmission } from "../contracts/asset-plan";
 import { Id } from "../contracts/common";
 import { LibrarySearch, RepairInput } from "../contracts/library";
 import { RigBakeInput, RigSourceInput, type RigSourceView } from "../contracts/rig-import";
@@ -26,7 +26,7 @@ const runPath = (id: string) => `/generation/asset-runs/${encodeURIComponent(id)
 const jobPath = (id: string) => `/jobs/${encodeURIComponent(id)}`;
 const qa = ({ jobId }: { jobId: string }) => ({ path: `${runPath(jobId)}/qa` });
 export const DownloadInput = z.strictObject({
-  fileId: Id, format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite"]).default("png"),
+  fileId: Id, format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite", "glb", "vox", "voxel-zip"]).default("png"),
 });
 
 import { SceneRequest,type SceneSnapshot } from "@/contracts/scene-preview";
@@ -47,8 +47,8 @@ export const commands = {
   "project.describe": tool(blank, "Describe the configured project and its style", () => ({ path: "" })),
   "project.style": tool(LocalStyleChange, "Append style rules or use an approved project revision as a local-only reference for future plans",body=>({path:"/style/references",body})),
   "capabilities.list": tool(blank, "List runtime-verified capabilities", () => ({ path: "/generation/capabilities" })),
-  "asset.plan": tool(PlanBrief.extend({ intent: ProjectAssetIntent.optional() }),
-    "Create a plan for confirmation without generating assets", body => ({ path: "/generation/asset-plans", body })),
+  "asset.plan": tool(AssetPlanFields,
+    "Create a plan for confirmation without generating assets", input => ({ path: "/generation/asset-plans", body: AssetPlanInput.parse(input) })),
   "asset.generate": tool(PlanSubmission.extend({ idempotencyKey }), "Queue confirmed asset variants",
     ({ idempotencyKey, ...body }) => ({ path: "/generation/asset-runs", body, idempotencyKey })),
   "asset.repair-plan": tool(repair, "Review the affected variants and repair budget",
@@ -72,7 +72,7 @@ export const commands = {
     ({assetId,revisionId})=>({path:`/assets/${encodeURIComponent(assetId)}/edit-history`+(revisionId?"?revisionId="+encodeURIComponent(revisionId):"")})),
   "asset.coverage": tool(job, "Check plan coverage for an execution", qa),
   "asset.validate": tool(job, "Revalidate run outputs and checksums", qa),
-  "asset.download": tool(DownloadInput, "Get an approved image, animated GIF, editable Aseprite source or JSON download by file ID and format",
+  "asset.download": tool(DownloadInput, "Download an approved image, GIF, Aseprite, JSON, VOX or GLB by file ID. Use voxel-zip with the GLB file ID for all six files.",
     ({ fileId, format }) => ({ path: `/media/${encodeURIComponent(fileId)}/download?format=${format}` })),
   "rig.sources": tool(blank, "List rigged models already imported in the current project", () => ({ path: "/rig-sources" })),
   "rig.inspect": tool(z.strictObject({ sourceId: Id }), "Read the joints, animations, and license of an imported rig source",

@@ -1,0 +1,150 @@
+import { lstat } from "node:fs/promises";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import type { z } from "zod";
+import { VOXEL_FILES, VOXEL_SLOT_BYTES, VoxelRecipe, type VoxelFileKind } from "@/contracts/voxel";
+import { canonicalDigest } from "@/domain/canonical-json";
+import { sha256Hex } from "@/domain/manifest/verify-files";
+import { readPngInfo } from "@/lib/media/png";
+import { readZip, writeZip } from "@/lib/zip";
+import type { RevisionView } from "../catalog/assets";
+import { assertDeliverableFile } from "../catalog/library";
+import { HttpError } from "../http";
+import { observe } from "../observability";
+import type { Studio } from "../studio";
+import { requireLocalVoxel } from "../voxel-access";
+import { downloadMime, encodeImage, type MediaDownload } from "./image";
+
+const kinds = Object.keys(VOXEL_FILES) as VoxelFileKind[];
+const archiveFormat = "voxel-zip";
+let activeArchives = 0;
+
+function invalid(): never {
+  throw new HttpError(422, "invalid_file_checksum", "The voxel delivery does not match its approved revision.");
+}
+
+function unsupported(): never {
+  throw new HttpError(415, "unsupported_media", "This download format does not match the voxel file.");
+}
+
+/** The publishing step records the six digests after checking the actual model and image formats. */
+export function voxelInventory(revision: RevisionView) {
+  const report = revision.technicalReport as {
+    engineVersion?: string; recipe?: unknown; voxelDigests?: Record<string, string>;
+    spec?: { production?: string; size?: number; voxel?: { grid?: number }; palette?: { colors?: string[] } };
+  } | null;
+  if (report?.spec?.production !== "voxel-static" || report.engineVersion !== "1.0.0" ||
+      revision.origin !== "generation" || revision.files.length !== kinds.length ||
+      Object.keys(report.voxelDigests ?? {}).length !== kinds.length) invalid();
+  const size = report.spec.size;
+  const recipe = VoxelRecipe.safeParse(report.recipe);
+  if ((size !== 64 && size !== 128) || !recipe.success || recipe.data.grid !== report.spec.voxel?.grid ||
+      JSON.stringify(recipe.data.palette) !== JSON.stringify(report.spec.palette?.colors) ||
+      canonicalDigest(recipe.data) !== report.voxelDigests?.[VOXEL_FILES["voxel-recipe"].key]) invalid();
+  return kinds.map(kind => {
+    const spec = VOXEL_FILES[kind];
+    const file = revision.files.find(f => f.fileKey === spec.key);
+    if (!file || file.role !== spec.role || file.idx !== 0 || file.mime !== spec.mime ||
+        !Number.isSafeInteger(file.bytes) || file.bytes <= 0 || file.bytes > spec.maxBytes ||
+        !/^[0-9a-f]{64}$/.test(file.sha256) || report.voxelDigests?.[spec.key] !== file.sha256) invalid();
+    return { kind, path: spec.name, file, size };
+  });
+}
+
+type Entry = ReturnType<typeof voxelInventory>[number];
+
+async function readVerified(studio: Studio, { file, kind, size }: Entry) {
+  const path = studio.blobs.pathFor(file.sha256);
+  const stat = await lstat(path).catch(() => null);
+  if (!stat) throw new HttpError(404, "not_found", "Missing voxel file.");
+  if (!stat.isFile() || stat.size !== file.bytes) invalid();
+  const bytes = await studio.blobs.read(file.sha256).catch(invalid);
+  if (bytes.byteLength !== file.bytes || sha256Hex(bytes) !== file.sha256) invalid();
+  // Bind the approved digest to the requested container type before serving it.
+  const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (kind === "glb") {
+    if (data.length < 20 || data.toString("utf8", 0, 4) !== "glTF" || data.readUInt32LE(4) !== 2 ||
+        data.readUInt32LE(8) !== data.length || data.toString("utf8", 16, 20) !== "JSON") invalid();
+  } else if (kind === "vox") {
+    if (data.length < 20 || data.toString("utf8", 0, 4) !== "VOX " || data.readUInt32LE(4) !== 150 ||
+        data.toString("utf8", 8, 12) !== "MAIN" || data.readUInt32LE(16) !== data.length - 20) invalid();
+  } else if (kind === "cover" || kind === "atlas") {
+    const info = readPngInfo(data);
+    if (!info || info.height !== size || info.width !== size * (kind === "atlas" ? 8 : 1)) invalid();
+  } else if (kind === "metadata") {
+    let views;
+    try { views = JSON.parse(data.toString("utf8")); } catch { invalid(); }
+    if (views?.version !== "voxel-views/1" || views.size !== size || views.columns !== 8 || views.rows !== 1) invalid();
+  }
+  return bytes;
+}
+
+async function pack(studio: Studio, entries: Entry[]) {
+  if (activeArchives >= 2) throw new HttpError(429, "rate_limited", "Retry the voxel download shortly.");
+  activeArchives++;
+  try {
+    const files = entries.map(({ path, kind, file }) => ({
+      path, purpose: kind, role: file.role, mime: file.mime, bytes: file.bytes, sha256: file.sha256,
+    }));
+    const manifest = Buffer.from(JSON.stringify({ version: "voxel-package/1", engine: "voxel@1.0.0", files }));
+    const contents = [];
+    for (const entry of entries) {
+      contents.push({ path: entry.path, bytes: await readVerified(studio, entry), compress: entry.file.mime === "application/json" });
+    }
+    const zip = writeZip([{ path: "manifest.json", bytes: manifest, compress: true }, ...contents]);
+    if (zip.length > VOXEL_SLOT_BYTES) invalid();
+    const check = readZip(zip, { maxEntries: 7, maxEntryBytes: VOXEL_FILES.glb.maxBytes, maxTotalBytes: VOXEL_SLOT_BYTES });
+    if (check.paths.length !== 7 || !manifest.equals(check.read("manifest.json"))) invalid();
+    for (const file of files) {
+      const bytes = check.read(file.path);
+      if (bytes.length !== file.bytes || sha256Hex(bytes) !== file.sha256) invalid();
+    }
+    return zip;
+  } finally {
+    activeArchives--;
+  }
+}
+
+export async function sendVoxelFile(
+  studio: Studio, req: FastifyRequest, reply: FastifyReply, projectId: string, fileId: string, revisionId: string,
+  query?: z.output<typeof MediaDownload>,
+) {
+  requireLocalVoxel(req, false);
+  const authorize = () => {
+    const revision = assertDeliverableFile(studio.db, projectId, fileId, query?.candidate);
+    if (!revision || revision.id !== revisionId) invalid();
+    return voxelInventory(revision);
+  };
+  const entries = authorize();
+  const entry = entries.find(item => item.file.id === fileId);
+  if (!entry) invalid();
+  const { kind, path, file } = entry;
+  const raw = !query;
+  const format = query?.format;
+  const convert = format === "webp" || format === "jpeg" || format === "svg";
+  if (raw) {
+    if (kind !== "cover" && kind !== "atlas" && kind !== "metadata") unsupported();
+  } else if (format === archiveFormat) {
+    if (kind !== "glb") unsupported();
+  } else if (convert) {
+    if (kind !== "cover" && kind !== "atlas") unsupported();
+  } else if (format !== path.split(".").at(-1)) unsupported();
+
+  const data = format === archiveFormat ? await pack(studio, entries) : await readVerified(studio, entry);
+  const bytes = convert && query ? await encodeImage(Buffer.from(data), format, query.background) : data;
+  // Re-check approval and archive status after all asynchronous reads and conversions.
+  authorize();
+  const digest = format === archiveFormat || convert ? sha256Hex(bytes) : file.sha256;
+  reply.headers({
+    "content-type": format ? downloadMime[format] : file.mime,
+    "content-length": bytes.byteLength,
+    "content-security-policy": "default-src 'none'",
+    "x-content-type-options": "nosniff",
+    "cache-control": "private, no-store",
+  });
+  if (query) {
+    const filename = format === archiveFormat ? "voxel.zip" : convert ? path.replace(/\.png$/, format === "jpeg" ? ".jpg" : "." + format) : path;
+    reply.header("content-disposition", `attachment; filename="${filename}"`);
+    observe("asset.download", { fileId, format, sha256: digest, outcome: "ok", outputBytes: bytes.byteLength });
+  }
+  return reply.send(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+}

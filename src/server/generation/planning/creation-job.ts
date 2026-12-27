@@ -9,6 +9,7 @@ import { observe } from "../../observability";
 import { executionById, freezeExecution } from "../../runtime-settings";
 import { confirmBatch, createBatch } from "../execution/workspace-batches";
 import { createAssetPlan, lookupAssetPlan } from "./asset-harness";
+import { assertVoxelBrief } from "./voxel-brief";
 
 const CreationRequest = z.strictObject({
   type: z.literal("workspace-creation/1"),
@@ -40,7 +41,8 @@ export function enqueueCreation(studio: WorkerDeps, projectId: string, brief: Pl
       throw new DomainFailure("validation_failed", "The selected asset is outside the original plan.");
     }
     const production = brief.productionMode ?? (prior?.executionId ? executionById(studio, prior.executionId, publicProxy).production : "agent");
-    const frozen = freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset);
+    assertVoxelBrief(brief, publicProxy, true, production, !!targetKey);
+    const frozen = freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset, !!brief.voxel);
     const request = CreationRequest.parse({ type: "workspace-creation/1", brief, activityId: key, publicProxy,
       styleRevisionId: project.activeStyleRevisionId, executionId: frozen.id, ...(targetKey && { targetKey }) });
     // A lost planner lease may have consumed a model call. Do not replay it blindly.

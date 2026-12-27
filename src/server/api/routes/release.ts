@@ -4,6 +4,7 @@ import { PlanBrief } from "@/contracts/asset-plan";
 import { enqueueCreation } from "../../generation/planning/creation-job";
 import { ArtReviewInput, MAX_RELEASE_REQUEST_BYTES, ProjectLaunchBrief, ReleaseInventoryInput } from "@/contracts/release";
 import { lookupAssetPlan } from "../../generation/planning/asset-harness";
+import { requireLocalVoxel } from "../../voxel-access";
 import { recognizeReleaseInventory } from "../../release/release-intake";
 import { exportReleaseGroup, proposeReleaseInventory, readArtReview, releaseManifest, releaseOverview, retryReleasePlanning, saveArtReview, saveReleaseInventory, startReleaseProduction } from "../../release/release-service";
 import { HttpError, readJson } from "../../http";
@@ -41,7 +42,13 @@ export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
     const { autoGenerate, targetKey, ...brief } = readJson(req, ProjectLaunchBrief.extend({
       autoGenerate: z.boolean().default(false), targetKey: z.string().min(1).optional(),
     }));
-    const inventory = targetKey ? null : recognizeReleaseInventory(brief);
+    if (brief.voxel) {
+      requireLocalVoxel(req);
+      if (brief.characterPreset || brief.productionMode === "image" || recognizeReleaseInventory(brief)) {
+        throw new HttpError(400, "validation_failed", "Choose one static voxel asset without a character preset or inventory.");
+      }
+    }
+    const inventory = brief.voxel || targetKey ? null : recognizeReleaseInventory(brief);
     if (!inventory) {
       if (!autoGenerate) return { autoProduction: false };
       const key = z.uuid().safeParse(req.headers["idempotency-key"]);

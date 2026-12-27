@@ -9,13 +9,14 @@ import type { Studio } from "../studio";
 
 export const MediaDownload = z.object({
   candidate: Id.optional(),
-  format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite"]),
+  format: z.enum(["png", "webp", "jpeg", "svg", "json", "gif", "aseprite", "glb", "vox", "voxel-zip"]),
   name: z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/).default("pixelforge-asset"),
   background: z.string().regex(/^[0-9a-fA-F]{6}$/).default("ffffff"),
 });
 
 export const downloadMime = { png: "image/png", webp: "image/webp", jpeg: "image/jpeg", svg: "image/svg+xml",
-  json: "application/json", gif: "image/gif", aseprite: "application/octet-stream" };
+  json: "application/json", gif: "image/gif", aseprite: "application/octet-stream",
+  glb: "model/gltf-binary", vox: "application/octet-stream", "voxel-zip": "application/zip" };
 const pixelLimit = ANIMATION_PIXEL_BUDGET;
 const svgShapeLimit = 131_072;
 const animationPreview = z.object({
@@ -74,7 +75,7 @@ export async function exportAnimationGif(studio: Studio, projectId: string, file
     .toBuffer();
 }
 
-export async function encodeImage(path: string, format: "webp" | "jpeg" | "svg", background: string): Promise<Buffer> {
+export async function encodeImage(path: string | Buffer, format: "webp" | "jpeg" | "svg", background: string): Promise<Buffer> {
   const image = sharp(path, { limitInputPixels: false });
   const { width, height } = await image.metadata();
   if (!width || !height || width * height > pixelLimit) throw tooLarge();

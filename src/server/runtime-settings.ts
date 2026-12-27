@@ -18,7 +18,7 @@ export function reviewOptions(): ReviewOptions {
   const executable = codexPath && engines.length ? Bun.which(codexPath) : null;
   return { engines, ...(executable && { reviewer: { codexPath: executable, ...(model && { model }) } }) };
 }
-export type Execution = Settings & { production: "agent" | "image"; pixelEnginePreference?: PixelEnginePreference;
+export type Execution = Settings & { voxel?: true; production: "agent" | "image"; pixelEnginePreference?: PixelEnginePreference;
   asepriteReview?: AsepriteReviewSettings; visualCheck?: ReviewOptions };
 type RuntimeStore = Pick<Studio, "db" | "config">;
 const builtin = { mode: "builtin" } as const;
@@ -159,12 +159,18 @@ export function saveSettings(studio: RuntimeStore, input: RuntimeSettingsInput) 
 }
 
 export function freezeExecution(studio: RuntimeStore, production: Execution["production"] = "agent", publicProxy = false,
-  pixelEnginePreference: PixelEnginePreference = "auto", joint=false) {
+  pixelEnginePreference: PixelEnginePreference = "auto", joint=false, voxel=false) {
   const { value } = current(studio);
   const agent = value.agent;
   const chat = agent.mode === "builtin" ? value.chat ?? environmentProvider("chat") : undefined;
   const image = production === "image" ? value.image ?? environmentProvider("image") : undefined;
   if (agent.mode === "local" || production === "image" || pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
+  if (voxel) {
+    localSettingsOnly(publicProxy);
+    if (production !== "agent" || joint) throw new DomainFailure("validation_failed", "Voxels require a static Agent request.");
+    const execution: Execution = { agent, production, voxel: true, ...(chat && { chat }) };
+    return { execution, id: persist(studio, execution) };
+  }
   const codexPath = production === "agent" && pixelEnginePreference === "aseprite"
     ? process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_PATH?.trim() : undefined;
   const model = process.env.PIXELFORGE_ASEPRITE_REVIEW_CODEX_MODEL?.trim();
@@ -187,7 +193,7 @@ export function freezeExecution(studio: RuntimeStore, production: Execution["pro
 
 export function executionById(studio: RuntimeStore, id: string, publicProxy = false) {
   const execution = restore<Execution>(studio, id);
-  if (execution.agent.mode === "local" || execution.visualCheck?.reviewer || execution.production === "image" || execution.pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
+  if (execution.voxel || execution.agent.mode === "local" || execution.visualCheck?.reviewer || execution.production === "image" || execution.pixelEnginePreference === "aseprite") localSettingsOnly(publicProxy);
   return execution;
 }
 

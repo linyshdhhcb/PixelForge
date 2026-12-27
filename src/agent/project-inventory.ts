@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ASSETS_PER_PLANNING_CALL, AssetIntent, PROJECT_ASSET_LIMIT, PROJECT_VARIANT_LIMIT, type AssetRequest, type PlanBrief } from "@/contracts/asset-plan";
+import { ASSETS_PER_PLANNING_CALL, AssetIntent, OrdinaryAssetIntent, PROJECT_ASSET_LIMIT, PROJECT_VARIANT_LIMIT, type AssetRequest, type PlanBrief } from "@/contracts/asset-plan";
 import type { StylePayload } from "@/contracts/style";
 import { requiredVariantCount } from "@/domain/production/compile-plan";
 import { DomainFailure } from "@/server/errors";
@@ -143,7 +143,7 @@ function partition(entries: Entry[]) {
 
 function coverageSchema(group: Entry[], inventory: Map<string, Entry>, brief: PlanBrief, style: StylePayload) {
   const expected = new Map(group.map(entry => [entry.key, entry]));
-  return AssetIntent.superRefine((intent, ctx) => {
+  return OrdinaryAssetIntent.superRefine((intent, ctx) => {
     const keys = new Set(intent.assets.map(asset => asset.key));
     const missing = [...expected.keys()].filter(key => !keys.has(key));
     const extras = [...keys].filter(key => !expected.has(key));
@@ -222,7 +222,7 @@ export async function planProjectInventory(brief: PlanBrief, style: StylePayload
   }
   if (!inventory) {
     const options = expected === undefined ? undefined : {
-      schema: AssetIntent.refine(intent => intent.assets.length === expected, {
+      schema: OrdinaryAssetIntent.refine(intent => intent.assets.length === expected, {
         path: ["assets"], message: "Return exactly " + expected + " requested assets.",
       }).refine(intent => intent.assets.every(asset => requiredVariantCount(asset, brief.locale) > 0), {
         path: ["assets"], message: "Keep at least one required deliverable per requested asset.",

@@ -2,15 +2,17 @@ import { type LocalizedText, type TextValue, tx } from "@/i18n/locales";
 import { type AssetFamily, type Manifest, type ManifestEntry, type ManifestFile, parseRevisionPayload } from "@/contracts";
 import { entryRefs } from "@/domain/manifest/refs";
 import { validateManifest } from "@/domain/manifest/validate";
+import { sha256Hex } from "@/domain/manifest/verify-files";
 import { readPngInfo } from "@/lib/media/png";
 import { getAsset, getRevision } from "../catalog/catalog";
-import { hasBlockedMaterialLicense } from "../catalog/library";
+import { hasBlockedMaterialLicense, isVoxelRevision } from "../catalog/library";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import { inspectAudio, inspectFont, sniff } from "../media/inspect";
 import type { BlobStore } from "../storage/blob-store";
 import { parseJson, slugify } from "../util";
 import { EXPORT_PROFILES } from "./profiles";
+import { voxelInventory } from "./voxel-package";
 
 /**
  * Montagem do pacote portátil v1 a partir de revisões aprovadas (02a §formato
@@ -111,6 +113,7 @@ export interface ExportReport {
   /** Bilíngue; relatórios gravados antes guardam strings. */
   supports: TextValue[];
   limitations: TextValue[];
+  warnings?: "voxel_cover_only"[];
 }
 
 const FAMILY_DIRS: Record<AssetFamily, string> = {
@@ -185,6 +188,7 @@ export async function buildPortablePackage(db: Db, blobs: BlobStore, projectId: 
   const usedFileIds = new Set<string>();
   const entries: ManifestEntry[] = [];
   const families: Partial<Record<AssetFamily, number>> = {};
+  let voxelCoverOnly = false;
 
   for (const revisionId of closure.revisionIds) {
     const rev = getRevision(db, projectId, revisionId);
@@ -193,7 +197,17 @@ export async function buildPortablePackage(db: Db, blobs: BlobStore, projectId: 
     if (!parsed.success) throw new DomainFailure("internal", tx(`Payload de ${rev.id} não passa mais no schema`, `Payload of ${rev.id} no longer passes the schema`), { issues: parsed.issues });
 
     const fileMap = new Map<string, string>();
-    for (const ref of entryRefs(parsed.entry).files) {
+    const refs = entryRefs(parsed.entry).files;
+    const voxel = isVoxelRevision(rev);
+    if (voxel) {
+      const cover = voxelInventory(rev).find(entry => entry.kind === "cover")!;
+      if (asset.archivedAt || (rev.technicalReport as { referenceOnly?: boolean })?.referenceOnly ||
+          !refs.length || refs.some(ref => ref.fileId !== cover.file.fileKey)) {
+        throw new DomainFailure("coverage_incomplete", "Only an approved voxel cover may be included in portable-v1.");
+      }
+      voxelCoverOnly = true;
+    }
+    for (const ref of refs) {
       if (fileMap.has(ref.fileId)) continue;
       const link = rev.files.find((f) => f.fileKey === ref.fileId);
       if (!link) throw new DomainFailure("internal", tx(`Revisão ${rev.id} cita ${ref.fileId} sem arquivo vinculado`, `Revision ${rev.id} cites ${ref.fileId} without a linked file`));
@@ -203,6 +217,8 @@ export async function buildPortablePackage(db: Db, blobs: BlobStore, projectId: 
         continue;
       }
       const bytes = await blobs.read(link.sha256);
+      if (voxel && (bytes.byteLength !== link.bytes || sha256Hex(bytes) !== link.sha256))
+        throw new DomainFailure("validation_failed", "Voxel cover does not match its approved revision.");
       const base = `${slugify(asset.name).replaceAll("_", "-")}-r${rev.number}-${slugify(link.fileKey).replaceAll("_", "-")}`;
       const measured = await measure(bytes, base);
       let fileId = base;
@@ -259,7 +275,10 @@ export async function buildPortablePackage(db: Db, blobs: BlobStore, projectId: 
     totalBytes: contents.reduce((n, c) => n + c.bytes.length, 0) + manifestBytes.length,
     families,
     supports: profile.supports,
-    limitations: profile.limitations,
+    limitations: voxelCoverOnly ? [...profile.limitations,
+      tx("Somente a capa 2D dos voxels está incluída. Baixe o ZIP de voxel para obter os modelos.",
+        "Only the 2D cover of each voxel asset is included. Download the voxel ZIP separately for the models.")] : profile.limitations,
+    ...(voxelCoverOnly && { warnings: ["voxel_cover_only"] }),
   };
   return {
     manifest,

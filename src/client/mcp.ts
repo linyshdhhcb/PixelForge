@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { PlanBrief } from "../contracts/asset-plan";
+import { PlanBriefFields } from "../contracts/asset-plan";
 import { commands, PixelForgeClient, PixelForgeClientError, type PixelForgeCommand } from "./index";
 
 const projectId = process.env.PIXELFORGE_MCP_PROJECT_ID;
@@ -12,7 +12,7 @@ const server = new McpServer({ name: "pixelforge", version: "0.3.0" });
 
 for (const name of Object.keys(commands) as PixelForgeCommand[]) {
   const { description } = commands[name];
-  const schema = name === "asset.plan" ? PlanBrief : commands[name].schema;
+  const schema = name === "asset.plan" ? PlanBriefFields : commands[name].schema;
   server.registerTool(name, { description, inputSchema: z.strictObject(schema.shape as z.ZodRawShape) }, async (input, extra): Promise<CallToolResult> => {
     try {
       const result = await client.invokeCommand(name, input, extra.signal);

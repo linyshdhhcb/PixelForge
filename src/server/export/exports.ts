@@ -8,6 +8,7 @@ import { validateManifest } from "@/domain/manifest/validate";
 import { sha256Hex, verifyManifestFiles } from "@/domain/manifest/verify-files";
 import { readZip, writeZip } from "@/lib/zip";
 import { getAsset, getProject, getRevision } from "../catalog/catalog";
+import { isVoxelRevision } from "../catalog/library";
 import type { Db } from "../db/connection";
 import { DomainFailure } from "../errors";
 import type { HandlerContext } from "../jobs/context";
@@ -117,6 +118,9 @@ export function requestExport(
   if (closure.problems.length > 0) {
     throw new DomainFailure("coverage_incomplete", tx("A seleção tem revisões que não podem ser exportadas", "The selection has revisions that cannot be exported"), { problems: closure.problems });
   }
+  if (input.profile !== "portable-v1" && closure.revisionIds.some(id => isVoxelRevision(getRevision(deps.db, projectId, id)))) {
+    throw new DomainFailure("coverage_incomplete", "Download the voxel ZIP separately for 3D models.", { reason: "voxel_target_unsupported" });
+  }
   if (input.profile === "godot-v1") {
     const profile = EXPORT_PROFILES[input.profile];
     const target = TARGETS[input.profile];
@@ -182,6 +186,8 @@ export async function exportHandler(ctx: HandlerContext): Promise<void> {
   const scene=request.profile===sceneProfile?await confirmScene(ctx,project.id,SceneCommit.parse(request.scene),true):null;
   if(scene&&scene.prepared.revisionIds.join()!==request.selection.join())throw new DomainFailure("revision_conflict","Incomplete scene export.");
   const pkg = await buildPortablePackage(ctx.db, ctx.blobs, ctx.job.project_id, request.selection);
+  if (request.profile !== "portable-v1" && pkg.report.warnings?.includes("voxel_cover_only"))
+    throw new DomainFailure("coverage_incomplete", "Download the voxel ZIP separately for 3D models.", { reason: "voxel_target_unsupported" });
   ctx.checkpoint();
 
   ctx.queue.setStage(ctx.attempt, "process");
