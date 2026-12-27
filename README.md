@@ -76,6 +76,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Asset library | Search samples, preview animations and download assets | Also manage generated assets and inspect revisions |
 | Models | Bring your own OpenAI-compatible Chat API key | Chat, Coding, optional Image model and local ACP agents |
 | PixelBolt generation | 1–4 static PNGs per batch, from 16 × 16 to 64 × 64 | Sprites, animation frames and autotiles |
+| 3D voxels (experimental) | Available in the local workspace | Create static props, preview in 3D and export GLB, VOX and sprite views |
 | Projects | Create projects, append assets and delete batches | Plan batches, check quality, retry tasks and compare revisions |
 | Advanced tools | Preview existing animations and effects | Aseprite layers, skeletal animation, effects and tilemaps |
 | Export and reuse | Save generated PNGs, download sample recipes and the Godot demo | Import recipes, package approved revisions and export eligible scenes to Godot |
@@ -115,6 +116,21 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 
 3. Watch the agent plan, render and check results in the workbench. Try “Add verdigris to the base, preserve the handle.” Compare revisions before adopting a candidate.
 4. Inspect results in Review. Download the accepted revision from Delivery as a single file or package. For eligible scenes check placement before exporting to Godot.
+
+## Experimental 3D voxels
+
+The local workspace can generate one static voxel prop or environment object at a time. Configure a Chat/Coding model or local ACP agent first. The feature is disabled by default and uses model calls that may incur charges.
+
+After setup, enable it in PowerShell and restart the local services in the same window:
+
+```powershell
+$env:PIXELFORGE_VOXEL = "1"
+node scripts/pixelforge.mjs restart
+```
+
+Choose 3D voxels on Home or in the project workbench. Inspect the result in the library, then download GLB, VOX or the full package with eight-direction views. Review holes and details from several sides. Voxel animation, characters, batch generation and one-click 3D scene export are not supported.
+
+The latest technical review reached the planned preliminary threshold. Release still requires two-person visual acceptance and native installation validation. See the [voxel guide and acceptance records](docs/development/voxel/README.md) for desktop startup, limitations and results.
 
 ## Technical highlights
 
