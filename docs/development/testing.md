@@ -7,6 +7,7 @@
 | 后端与类型 / Server and types | `bun run check` |
 | 浏览器 / Browsers | `bun run --cwd web playwright install chromium webkit` |
 | 桌面和移动 / Desktop and mobile | `bun run --cwd web test:e2e` |
+| [本地体素实验 / Static voxels](voxel/README.md) | `bun run --cwd web test:e2e voxel- --workers=2` |
 | 热更新 / Hot reload | `bun run --cwd web test:hmr` |
 | 初始化和配方 / Starter and recipes | `bun test tests/integration/starter/starter.test.ts` |
 
