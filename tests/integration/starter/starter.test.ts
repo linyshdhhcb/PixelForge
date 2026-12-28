@@ -1,3 +1,6 @@
+import { buildApi } from "@/server/api";
+import { commands } from "@/client";
+import { VOXEL_FILES } from "@/contracts/voxel";
 import { test, expect } from "bun:test";
 import { mkdtemp, readFile, copyFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,9 +44,9 @@ test("official pair rejects corruption or insufficient space, interrupted boot r
       loadStarterData(db, data);
     });
     expect(db.all("pragma foreign_key_check")).toEqual([]);
-    expect(data.m.counts).toMatchObject({ projects: 7, assets: 976, cards: 908, animated: 510 });
-    expect(db.all("SELECT id FROM projects")).toHaveLength(7);
-    expect(db.all("SELECT id FROM assets WHERE approved_revision_id IS NOT NULL")).toHaveLength(976);
+    expect(data.m.counts).toMatchObject({ projects: 8, assets: 979, cards: 911, animated: 510 });
+    expect(db.all("SELECT id FROM projects")).toHaveLength(8);
+    expect(db.all("SELECT id FROM assets WHERE approved_revision_id IS NOT NULL")).toHaveLength(979);
     expect(db.all("SELECT * FROM jobs")).toHaveLength(0);
     expect(db.all("SELECT * FROM runtime_preferences")).toHaveLength(0);
     const id = createProject(db, clock, { name: "keep-me" }).id;
@@ -147,5 +150,38 @@ test("approved static, timed animation and graph round-trip to independent IDs w
   } finally {
     src.db.close();
     dest.db.close();
+  }
+}, 30000);
+
+test("the three approved voxel samples expose complete and project-scoped downloads", async () => {
+  const studio = await workspace();
+  const data = await stageStarterData(studio.config);
+  const { db } = studio;
+  db.transaction(() => {
+    migrate(db);
+    loadStarterData(db, data);
+  });
+  const api = buildApi(studio);
+  try {
+    const models = db.all<{ project: string; id: string; hash: string }>(
+      `SELECT a.project_id project, f.id, f.blob_sha256 hash FROM assets a
+       JOIN revision_files f ON f.revision_id=a.approved_revision_id
+       WHERE f.file_key='glb-model'`,
+    );
+    expect(models).toHaveLength(3);
+    expect(new Set(models.map(m => m.hash)).size).toBe(3);
+    for (const model of models) {
+      const path = commands["asset.download"].parse({ fileId: model.id, format: "voxel-zip" }).path;
+      const url = (id: string) => "/api/v1/projects/" + id + path;
+      const response = await api.inject(url(model.project));
+      expect(response.statusCode).toBe(200);
+      const files = readZip(response.rawPayload);
+      expect([...files.paths].sort()).toEqual(["manifest.json", "slices.png", ...Object.values(VOXEL_FILES).map(f => f.name)].sort());
+      expect(new Bun.CryptoHasher("sha256").update(files.read(VOXEL_FILES.glb.name)).digest("hex")).toBe(model.hash);
+      expect((await api.inject(url(data.m.projectId))).statusCode).toBe(404);
+    }
+  } finally {
+    await api.close();
+    db.close();
   }
 }, 30000);

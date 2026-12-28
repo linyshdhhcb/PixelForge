@@ -4,21 +4,21 @@
   "license": "MIT",
   "projectId": "prj_79928bcbbe3e74a6a68de532fb0f78ad",
   "counts": {
-    "projects": 7,
-    "cards": 908,
-    "assets": 976,
+    "projects": 8,
+    "cards": 911,
+    "assets": 979,
     "animated": 510,
-    "files": 1951,
+    "files": 1969,
     "stages": 68
   },
   "files": {
     "initialize.sql": {
-      "sha256": "c1e36e77df55dee8e9237b973c658906de4ea62e2079334c74bb4f3109e4ab3d",
-      "size": 2911168
+      "sha256": "842c5105bff223326e7ecb52a900e4962f43bc23bbba93173df73f97f48d6b84",
+      "size": 3016406
     },
     "media.zip": {
-      "sha256": "cdf7d65a99a0398ca271aecd3f858b4fe2c15f1ff863ce1dce039ff0f3edbc00",
-      "size": 2353342
+      "sha256": "5dfb7961f57e96d84181b45b214f0e7a6485f0f37a4b517f358592e0fe6fc0a4",
+      "size": 2484144
     },
     "scene.json": {
       "sha256": "a002408281aa494295d8a4aa79dca966ea1d613e6f989c53925ec2674ea4f751",
@@ -41,6 +41,13 @@
         "prj_89a9b0205aaa5146cb113128fcbd58ec",
         "prj_3f76ab5fb9859ac7dde5ceaaa96ca6bb",
         "prj_79928bcbbe3e74a6a68de532fb0f78ad"
+      ]
+    },
+    {
+      "source": "PixelForge voxel showcase",
+      "license": "MIT",
+      "projects": [
+        "prj_de075dd2086a0e4da967b2a78e0d9fc0"
       ]
     }
   ],
@@ -7851,6 +7858,42 @@
       "files": [
         "06b4074ddc3e01ac05e0fd2033e9028253c70ff53c06a228176542860ec93db2",
         "11b75c4844abbd8c22d32704d7907f490dd4db2765802b3fba4931126ba761d7"
+      ]
+    },
+    {
+      "project": "prj_de075dd2086a0e4da967b2a78e0d9fc0",
+      "id": "rev_ec31d0731c8c780f05327858864854f5",
+      "files": [
+        "dac675224036618dea923c3ae4f55f1207050a8811cf4f2dfb7da605219045e6",
+        "177beb2488bdb05e47c43193278c3f50733233dec7f9e0cdea54a5e9e1ff7b9c",
+        "9ac71c0b4f085ffdab8031a056496f0789cd23dbe0e7bc25776144328bcf6117",
+        "a3b27ef7a3720c75951ecc906aeb7423aa5b0423bfb03943f88f10e257e6c498",
+        "ac68bfabdde68cd17b74302f4e71afc9c9b83c00fcd75aa7ba91827c3f11c2a4",
+        "2b0cf944f8722454c379463a2e41c1e8c2080858adc508e649c88ed64146a79a"
+      ]
+    },
+    {
+      "project": "prj_de075dd2086a0e4da967b2a78e0d9fc0",
+      "id": "rev_804c3507cf0df468211db4412154713e",
+      "files": [
+        "50391cc044932344daa3ff9401a5460146c1e224aa4ae0765d0144cc374f0ee5",
+        "65d916267c746375e74c86420cf670e6667a2bca22f78e492bdd8d2e76f2abc5",
+        "e8582a01bb17307afa6695cd5d138e906a41d00f9d139467b6ce127637e01e30",
+        "433a90d3b4e92f665afb297426feade693fc0d651c1c644fe4eccfa9f3213d66",
+        "b55129eab54566e2fd1ffb809bdd6db9930e39d721051cff1d904057e761ec21",
+        "5dac97eff545e2046a6c6a570be916d4957cb74f9bfff7c8a8056292c6c4a31d"
+      ]
+    },
+    {
+      "project": "prj_de075dd2086a0e4da967b2a78e0d9fc0",
+      "id": "rev_d55b43b87ef51231dacadab0a23dda6c",
+      "files": [
+        "edb9dee0ff635db705266bcead78381c1bace01b8b3e952191d1036ca2f57a58",
+        "325bcf42a5711080d594a18c9bf249137b6ebb126746c7c3281eb7675e64389b",
+        "5aab6073b3345c83df5655f9c54b29601d4aa88531a19aab14ad8ad76b95a533",
+        "bdf2fdf9e8c780a16e2024d412fcff40463e87c6ec72a4cc80010d373c26e8d2",
+        "3ba69f4a1da429d9bcc79f70fba844dc61c79ab1da1515dc324604a6f99c236b",
+        "515be9696e28609b819a21f6311482e471698f4060896c8a74d4d621d1438d5f"
       ]
     }
   ]
