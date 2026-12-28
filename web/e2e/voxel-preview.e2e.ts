@@ -10,7 +10,7 @@ test.beforeAll(() => {
     { cwd:resolve(__dirname,"../.."), windowsHide:true, encoding:"utf8" }));
 });
 
-async function openVoxel(page: Page, source=files, withHistory=false) {
+async function openVoxel(page: Page, source=files, withHistory=false, slowHistory=false) {
   const asset = {id:"ast_chest", name:"黄铜宝箱", family:"item", kind:"misc", form:"still", motion:"static",
     coverFileId:"fil_cover", status:"approved", projectId:recentProject.id, projectName:recentProject.name,
     createdAt:"2026-12-05T09:30:00.000Z",approvedRevisionId:"rev_voxel"};
@@ -20,7 +20,8 @@ async function openVoxel(page: Page, source=files, withHistory=false) {
       voxelDigests:Object.fromEntries(source.map(f=>[f.fileKey,f.sha256]))}};
   const revisions = withHistory ? [revision,
     {...revision,id:"rev_older",number:2},
-    {...revision,id:"rev_missing",number:3,files:revision.files.slice(1)}] : [revision];
+    {...revision,id:"rev_missing",number:3,files:revision.files.slice(1)},
+    ...(slowHistory?[{...revision,id:"rev_late",number:4,files:revision.files.map(f=>f.fileKey==="atlas"?{...f,id:"fil_late"}:f)}]:[])] : [revision];
   const formats: string[] = [];
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url());
@@ -169,4 +170,42 @@ test("切换体素修订会取消旧下载，断线与拒绝均不保存封面",
   await expect(panel).toHaveCount(0);
   await expect(page.getByText(/此修订的体素文件不可用/).first()).toBeVisible();
   expect(downloads).toEqual(["rev_older-model.vox"]);
+});
+
+test.describe("U05 voxel",()=>{
+  test("八向联动只读，对照缺件时退出",async({page})=>{
+    test.slow();
+    const writes:string[]=[];
+    page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});
+    await openVoxel(page,files,true,true);
+    const gate=Promise.withResolvers<void>();
+    const started=Promise.withResolvers<void>();
+    await page.route("**/media/fil_late",async route=>{
+      started.resolve();
+      await gate.promise;
+      await route.fulfill({body:Buffer.from(files.find(f=>f.fileKey==="atlas")!.data,"base64"),contentType:"image/png"});
+    });
+    const compare=page.getByRole("combobox",{name:"对照修订"});
+    try{
+      await compare.selectOption("rev_late");
+      await started.promise;
+      await compare.selectOption("rev_older");
+      await expect(page).toHaveURL(/compare=rev_older/);
+    }finally{gate.resolve();}
+    const sync=page.getByRole("button",{name:"同步对照"});
+    await sync.click();
+    const range=page.getByRole("slider",{name:/同步方向/});
+    await range.press("ArrowRight");
+    await expect(range).toHaveValue("1");
+    await expect(page.locator(".pf-pair")).not.toContainText("#4");
+    await expect(page.locator(".pf-pair canvas")).toHaveCount(2);
+    await expect.poll(()=>page.locator(".pf-pair canvas").first().getAttribute("width")).toBe("64");
+    await compare.selectOption("rev_missing");
+    await expect(page.locator(".pf-pair")).toHaveCount(0);
+    await expect(sync).toHaveCount(0);
+    await page.goBack();
+    await expect(compare).toHaveValue("rev_older");
+    await expect(sync).toBeVisible();
+    expect(writes).toEqual([]);
+  });
 });

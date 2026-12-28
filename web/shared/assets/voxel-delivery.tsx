@@ -69,6 +69,12 @@ function delivery(source: Source): Delivery | undefined {
   if (order.every(kind => files[kind])) return { files, size: artifact.width, revisionId: artifact.revisionId };
 }
 
+export function approvedAtlas(revision: Revision) {
+  const current = delivery({revision});
+  if(current && new Set(Object.values(current.files)).size===order.length)
+    return {id:current.files.atlas,size:current.size};
+}
+
 export function VoxelDelivery(props: Source & { projectId: string; mode: "preview" | "downloads" }) {
   const { localTools, locale } = useWorkspace();
   if (online || !localTools) return props.mode === "preview" ? <p role="status">{labels[locale].local}</p> : null;

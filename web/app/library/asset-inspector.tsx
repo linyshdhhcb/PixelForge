@@ -13,7 +13,8 @@ import { copy as previewCopy } from "../../shared/copy/prop-copy";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
 import { SourceDownload } from "../../shared/assets/source-download";
-import { isVoxelRevision, VoxelDelivery } from "../../shared/assets/voxel-delivery";
+import { RevisionPair, type Track } from "./revision-pair";
+import { approvedAtlas, isVoxelRevision, VoxelDelivery } from "../../shared/assets/voxel-delivery";
 import { post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
@@ -85,16 +86,36 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const [showStyle, setShowStyle] = useState(false);
   const url = prefix + "/assets/" + encodeURIComponent(id);
   const { data, failed } = useLibraryRequest<LibraryDetailView>(url, refresh);
-  const selected = data?.revisions.find(revision => revision.id === params.get("revision"))
-    ?? data?.revisions.find(revision => revision.id === data.asset.approvedRevisionId) ?? data?.revisions[0];
+  const selected = params.get("revision") ? data?.revisions.find(revision => revision.id === params.get("revision"))
+    : data?.revisions.find(revision => revision.id === data.asset.approvedRevisionId) ?? data?.revisions[0];
   const recipeReport=selected?.technicalReport as {example?:boolean;recipeImport?:string}|null;
-  const compared = data?.revisions.find(revision => revision.id === params.get("compare") && revision.id !== selected?.id);
+  const compared = selected && data?.revisions.find(revision => revision.id === params.get("compare") && revision.id !== selected?.id);
   const sequence = selected && data?.effectSequences?.[selected.id];
   const stage = sequence?.stages.find(item => item.stage === params.get("stage"));
   const title = sequence?.name ?? data?.asset.name ?? "";
   const phases = previewCopy[locale].phases;
   const currentMedia = useRevisionMedia(prefix, selected);
   const comparedMedia = useRevisionMedia(prefix, stage ? undefined : compared);
+  function track(revision:Revision|undefined,media:ReturnType<typeof useRevisionMedia>):Track|undefined {
+    if(!revision||stage||media.loading||media.failed||revision.status==="rejected")return;
+    const label=(revision.id===data?.asset.approvedRevisionId?t.activeInput:t.revision)+" #"+revision.number;
+    const url=(key:string)=>sampleFile(prefix+"/media/"+encodeURIComponent(key));
+    if(isVoxelRevision(revision)){
+      const atlas=localTools&&!online&&approvedAtlas(revision);
+      if(!atlas)return;
+      const n=atlas.size;
+      return {label,src:url(atlas.id),kind:"voxel",frames:Array.from({length:8},(_,i)=>({rect:[i*n,0,n,n]}))};
+    }
+    if(!media.file||media.previewFile!==media.file)return;
+    const src=url(media.file.id);
+    if(media.preview?.kind==="animation"){
+      const frames=media.preview.frames;
+      if(!frames.length||frames.length>512||frames.some(f=>!Array.isArray(f.rect)||f.rect.length!==4))return;
+      return {label,src,kind:"animation",frames};
+    }
+    if(media.preview)return;
+    return {label,src,kind:"still",frames:[{rect:[0,0,media.width,media.height]}]};
+  }
   const style = useLibraryRequest<{ style: { payload: StylePayload } }>(
     showStyle && selected?.styleRevisionId ? prefix + "/style/" + selected.styleRevisionId : null);
   const dependencies = selected ? (data?.lineage[selected.id] ?? []).filter(
@@ -118,7 +139,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
     if (value) next.set(key, value);
     else next.delete(key);
     if (key === "revision" && next.get("compare") === value) next.delete("compare");
-    router.replace("/library?" + next, { scroll: false });
+    router.push("/library?" + next, { scroll: false });
   }
 
   function stageHref(value?: LibraryEffectSequence["stages"][number]["stage"]) {
@@ -173,6 +194,8 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           {statusLabel(t, selected.status)}
         </span>}
       </header>
+      {params.get("revision") && !selected && <p role="alert">{locale==="zh-CN"?"此修订不可用。":"Revision unavailable."}
+        <button type="button" className="outline" onClick={()=>changeRevision("revision","")}>{t.activeInput}</button></p>}
       {sequence && <nav className="pf-library-stages" aria-label={t.stages}>
         <Link href={stageHref()} scroll={false} aria-current={!stage || undefined}>{phases.sequence}</Link>
         {sequence.stages.map(item => <Link key={item.stage} href={stageHref(item.stage)} scroll={false}
@@ -182,12 +205,16 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
       </nav>}
       {stage ? <StageInspector key={stage.revisionId} prefix={prefix} stage={stage} title={title + " · " + phases[stage.stage]} t={t} />
         : selected ? <>
+        {compared && <p className="pf-library-spec">{locale==="zh-CN"?"正在查看":"Viewing"} #{selected.number} · {data.asset.approvedRevisionId?
+          t.activeInput+" #"+(data.revisions.find(r=>r.id===data.asset.approvedRevisionId)?.number??"—"):t.unapprovedInput}</p>}
+        <RevisionPair key={JSON.stringify([prefix,id,selected.id,compared?.id,refresh])} left={track(selected,currentMedia)} right={track(compared,comparedMedia)}>
         <div className="pf-library-revisions" data-comparing={Boolean(compared)}>
           <RevisionPreview key={selected.id} projectId={projectId} prefix={prefix} revision={selected} media={currentMedia} title={title} t={t}
             labelled={Boolean(compared)} autoPlay={Boolean(sequence && !compared)} stagePicker={!sequence} />
           {compared && <RevisionPreview key={compared.id} projectId={projectId} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
             labelled stagePicker={!sequence} />}
         </div>
+        </RevisionPair>
         {(online || localTools) && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
           <Recipe key={"recipe-"+selected.id} id={selected.id} project={projectId}/>}
         {sequence && downloads}

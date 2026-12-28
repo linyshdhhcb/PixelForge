@@ -227,3 +227,12 @@
 .pf-more-filters{min-width:0;grid-column:1/-1}
 .pf-more-filters summary{cursor:pointer;padding:11px 0;color:var(--pf-cyan)}
 .pf-more-filters label{margin-bottom:10px}
+
+.pf-pair { display:grid; min-width:0; gap:12px; }
+.pf-pair-tools, .pf-pair-images { display:flex; gap:8px; flex-wrap:wrap; }
+.pf-pair label { display:grid; gap:4px; min-width:0; }
+.pf-pair input { width:100%; accent-color:var(--accent); }
+.pf-pair figure { flex:1 1 120px; margin:0; min-width:0; }
+.pf-pair figcaption { color:var(--muted); font-size:var(--pf-type-small); }
+.pf-pair figure div { display:grid; align-items:center; overflow:auto; min-height:160px; border:1px solid var(--control); border-radius:8px; }
+.pf-pair canvas { image-rendering:pixelated; margin:auto; max-width:none; }
