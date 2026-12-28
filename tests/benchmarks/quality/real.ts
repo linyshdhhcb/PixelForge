@@ -3,11 +3,13 @@ import { strict as assert } from "node:assert";
 import { randomUUID, createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { open, openDigest, baseline } from "./suite";
+import { withDraftEvidence, type DraftTrace } from "@/agent/draft-evidence";
 import sharp from "sharp";
 
 const [flag, id] = process.argv.slice(2);
 const item = open.find(x => x.id === id);
-assert(item && flag === "--real");
+const shadow = flag === "--shadow-real";
+assert(item && (flag === "--real" || shadow));
 const root = "artifacts/qa/quality-v1";
 for (const dir of ["artifacts","artifacts/qa",root]) assert(lstatSync(dir).isDirectory());
 const hash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
@@ -15,18 +17,23 @@ const seal = root+"/holdout.json";
 assert(lstatSync(seal).isFile() && lstatSync(seal).size < 65536);
 assert.equal(hash(readFileSync(seal)), "066d988f3ca550529c432b88ee8f87d17209b471e5130819c034fe0257f2b335");
 assert.equal(openDigest,"7ba8447d3521981a348b69e7e64ce9d4692d29c455dc8650c85306613beacbdf");
-assert.equal(Bun.spawnSync(["git","rev-parse","HEAD"]).stdout.toString().trim(),baseline);
-assert.equal(Bun.spawnSync(["git","diff","--quiet","HEAD","--","src","starter"]).exitCode,0);
+const head = Bun.spawnSync(["git","rev-parse","HEAD"]).stdout.toString().trim();
+assert(/^[0-9a-f]{40}$/.test(head));
+if (!shadow) {
+  assert.equal(head,baseline);
+  assert.equal(Bun.spawnSync(["git","diff","--quiet","HEAD","--","src","starter"]).exitCode,0);
+}
 assert.equal(process.env.OPENAI_MODEL,"deepseek-flash");
 assert(process.env.OPENAI_API_KEY);
 process.env.PIXELFORGE_VOXEL = "1";
-const folder = root+"/"+item.id;
+const folder = root+"/"+(shadow ? "shadow-" : "")+item.id;
+const traces: DraftTrace[] = [];
 mkdirSync(folder);
 const start = Date.now();
 const rec: Record<string, unknown> = {id, baseline, openDigest, stage:"launch", amount:null};
 let calls = 0;
 const save = (result:string) => writeFileSync(folder+"/metrics.json", JSON.stringify({
-  ...rec,result,calls,ms:Date.now()-start
+  ...rec,head,...(shadow && {traces}),result,calls,ms:Date.now()-start
 },null,2), {flag:"wx"});
 const timer = setTimeout(() => {save("timeout");process.exit(1)},600000);
 const send = globalThis.fetch;
@@ -69,7 +76,8 @@ try {
   assert.equal(submitted.statusCode,202);
   planEnd = studio.db.get<{last:number}>("SELECT COALESCE(MAX(id),0) AS last FROM observability_events")!.last;
   rec.stage = "produce";
-  await studio.runner().runOnce();
+  const produce = () => studio.runner().runOnce();
+  await (shadow ? withDraftEvidence(traces,produce) : produce());
   const run = readRun(studio,project,submitted.json().jobId);
   rec.state = run.job.state;
   rec.errors = run.slots.map(s => (s.error as {code?:string} | undefined)?.code);

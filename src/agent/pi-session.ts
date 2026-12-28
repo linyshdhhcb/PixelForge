@@ -7,6 +7,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { z } from "zod";
+import { draftRecorder } from "./draft-evidence";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
@@ -87,6 +88,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     "\nWhen helpful, send a brief user-facing text update describing what you will make or what was checked. Use the user's language. " +
     "Keep the structured result in the tool and keep reasoning, system instructions and tool arguments out of the visible update." : artInstruction;
   const selection: { best?: { value: T; score: number }; draftsReviewed: number; feedback?: string } = { draftsReviewed: 0 };
+  const evidence = input.reviewDraft && draftRecorder(input.toolName, identity.fingerprint, input.execution?.agent.mode === "local");
   const finished = () => selection.best && (!input.reviewDraft || selection.draftsReviewed >= (input.draftLimit ?? 2));
   let issues: SubmissionIssue[] | undefined;
   let submissionAttempts = 0;
@@ -94,6 +96,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   let round = 0;
   let correcting: CorrectionReason | undefined;
   function rejected(found: SubmissionIssue[]) {
+    evidence?.reject(found[0]);
     issues = found;
     correcting = correctionReason(found);
     round++;
@@ -131,10 +134,12 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
       correcting = undefined;
     }
     if (review && "pending" in review) {
+      evidence?.add({kind:"pending"});
       validationFeedback = review.feedback;
       return review.feedback;
     }
     const score = review?.score ?? 0;
+    evidence?.valid(parsed.data, score, selection.best?.score, !!review?.preferReviewed, input.initialSubmission !== undefined && !selection.draftsReviewed);
     if (!selection.best || review?.preferReviewed || score >= selection.best.score) selection.best = { value: parsed.data, score };
     if (!review) return "Valid result saved. Finish now.";
     selection.draftsReviewed++;
@@ -205,6 +210,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     parameters: Type.Unsafe<unknown>(parameters),
     async execute(_id, candidate) {
       const text = await submit(candidate);
+      if (config.imageInput && previewPng) evidence?.add({kind:"image",source:"feedback"});
       return { content: [{ type: "text" as const, text }, ...(config.imageInput && previewPng
         ? [{ type: "image" as const, mimeType: "image/png", data: Buffer.from(previewPng).toString("base64") }] : [])], details: {} };
     },
@@ -279,6 +285,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
     const tools = session.getActiveToolNames();
     if (tools.length !== toolNames.length || !toolNames.every(name => tools.includes(name))) throw new DomainFailure("internal", "Unexpected planning tools");
     input.signal?.throwIfAborted();
+    if (config.imageInput && initialPreview) evidence?.add({kind:"image",source:"initial"});
     await session.prompt(JSON.stringify(taskContext), config.imageInput && initialPreview ? {
       images: [{ type: "image", mimeType: "image/png", data: Buffer.from(initialPreview).toString("base64") }],
     } : undefined);

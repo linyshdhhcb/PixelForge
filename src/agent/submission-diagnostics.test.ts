@@ -1,3 +1,4 @@
+import { withDraftEvidence, type DraftTrace } from "./draft-evidence";
 import { expect, test } from "bun:test";
 import path from "node:path";
 import type { AssetSpec } from "@/contracts/asset-plan";
@@ -62,7 +63,17 @@ for (const transport of ["chat", "acp"] as const) for (const [imageInput, seeded
           ? { mode: "builtin" } : { mode: "local", command: { name: "fixture", command: process.execPath,
             args: ["--no-env-file", path.resolve("src/agent/fixtures/acp-probe.ts"), "--review-fixture", fixture, ...(imageInput ? ["--image-input"] : [])] } },
           chat: { provider: "local", baseUrl: service.url.href + "v1", modelId: "unbranded", imageInput } } };
-      const recipe = seeded ? await planArt(spec, context, "visual", first) : await lockedEngine(choice, spec)!.prepare(spec, context);
+      const traces: DraftTrace[] = [];
+      const recipe = await withDraftEvidence(traces, async () => seeded
+        ? await planArt(spec, context, "visual", first)
+        : await lockedEngine(choice, spec)!.prepare(spec, context));
+      expect(traces).toHaveLength(1);
+      const events = traces[0]!.events;
+      const drafts = events.filter(e=>e.kind==="valid");
+      expect(drafts).toHaveLength(2);
+      expect(drafts[0]!.source).toBe(seeded?"seed":"model");
+      expect(events.some(e=>e.kind==="image")).toBe(transport==="chat" && imageInput);
+      expect(JSON.stringify(events)).not.toContain(png);
       if (transport === "chat") expect(sawReview).toBe(true);
       expect(recipe).toMatchObject({ originalDrawing: first, draftsReviewed: 2,
         drawing: seeded ? first : { ...first, ops: first.ops.map((op, i) => i ? op : { ...op, color: "#566070" }) } });
