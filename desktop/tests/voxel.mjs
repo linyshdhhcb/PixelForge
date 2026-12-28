@@ -32,9 +32,9 @@ try {
     await page.waitForURL(launch.origin+"/");
     await page.getByRole("radio",{name:"3D 体素"}).waitFor({state:"attached"});
     await page.goto(launch.origin+"/library?"+new URLSearchParams({project,asset:artifact.assetId,revision:artifact.revisionId}));
-    await page.locator(".pf-slice-stack summary").click();
+    await page.locator(".pf-slice-stack > summary").click();
     await page.locator(".pf-slice-stack canvas").waitFor();
-    await page.locator(".pf-slice-stack summary").click();
+    await page.locator(".pf-slice-stack > summary").click();
     await page.getByRole("button",{name:"3D 模型"}).click();
     await page.locator('.pf-voxel-preview[data-mode="model"] canvas').waitFor();
     await page.screenshot({path:output+"/packaged-model.png"});
