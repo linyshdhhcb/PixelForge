@@ -12,7 +12,7 @@
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.0/PixelForge_0.3.0_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="desktop/README.md">桌面版指南</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.1/PixelForge_0.3.1_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="desktop/README.md">桌面版指南</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
 </p>
 
 <p align="center">
@@ -119,9 +119,9 @@ node scripts/pixelforge.mjs setup
 
 ## 实验性 3D 体素
 
-本地版每次生成一件静态道具、武器、植物、建筑或角色。Windows 桌面版已内置 Python，用 `PixelForge.exe --voxel` 启用 3D。源码运行时需在 PATH 中提供 Python 3.10 或更新版本。请配置 Chat/Coding 模型或本地 ACP Agent。无需 Image 模型或 GPU 推理。功能默认关闭，模型调用和重试可能产生费用。
+本地版每次生成一件静态道具、武器、植物、建筑或角色。Windows 桌面版已内置 Python，双击启动即可选择 3D 体素。源码运行时需在 PATH 中提供 Python 3.10 或更新版本。请配置 Chat/Coding 模型或本地 ACP Agent。无需 Image 模型或 GPU 推理。模型调用和重试可能产生费用。
 
-完成本地安装后，在同一个 PowerShell 窗口中运行以下命令。
+仅源码运行需要手动启用。在同一个 PowerShell 窗口中运行以下命令。
 
 ```powershell
 $env:PIXELFORGE_VOXEL = "1"

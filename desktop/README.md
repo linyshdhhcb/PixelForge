@@ -4,11 +4,7 @@ Windows x64 当前用户安装包。推荐 Windows 11，需要系统 tar.exe 和
 
 ## 3D 体素
 
-0.3.0 内置 Python 3.14.4 x64 和受限切片解释器，无需另装 Python。在完全退出桌面程序后，用快捷方式参数 `--voxel` 启动，或者在 PowerShell 执行以下命令。环境开关 `PIXELFORGE_VOXEL=1` 也继续有效。
-
-```powershell
-& "$env:LOCALAPPDATA\PixelForge Desktop\PixelForge.exe" --voxel
-```
+从 v0.3.1 起，双击启动程序或快捷方式即可使用「3D 体素」，无需启动参数。桌面版已内置 Python 3.14.4 x64 和受限切片解释器。
 
 在「模型与 Agent」配置 Chat/Coding 或 ACP 后，选择「3D 体素」。安装包将启动程序和 runtime 一并部署。单独复制 PixelForge.exe 无法启动。构建时 prepare.mjs 从 Python 官方站点获取嵌入包并检查 SHA-256，离线构建可提前把对应压缩包放到 desktop/bundle。
 
