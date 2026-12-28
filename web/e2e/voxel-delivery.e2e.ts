@@ -69,6 +69,11 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
   const [download] = await Promise.all([page.waitForEvent("download"), isMobile ? glb.tap() : glb.click()]);
   expect((await response).headers()["content-type"]).toContain("model/gltf-binary");
   expect(download.suggestedFilename()).toBe(output.revisionId + "-model.glb");
+  const vox = downloads.locator("[data-file=vox]");
+  const [source] = await Promise.all([page.waitForEvent("download"), isMobile ? vox.tap() : vox.press("Enter")]);
+  expect(source.suggestedFilename()).toBe(output.revisionId + "-model.vox");
+  expect(await source.failure()).toBeNull();
+  await page.screenshot({ path: info.outputPath("ux-05-vox.png"), scale: "css" });
   await page.screenshot({ path: info.outputPath("voxel-workbench.png"), fullPage: true });
   await downloads.locator("[data-file=voxel-zip]").click();
   await expect(downloads.getByRole("alert")).toBeVisible();

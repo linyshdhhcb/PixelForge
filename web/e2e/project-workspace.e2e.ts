@@ -1,3 +1,4 @@
+import { encode } from "fast-png";
 import { expect, test } from "@playwright/test";
 import { defaultStyle } from "../../src/domain/style-presets";
 import type { EditPlan, Revision, Variant } from "../features/project-workspace/types";
@@ -120,13 +121,24 @@ test("验收台预览帧、提交修改计划并采用对比中的修订", async
     edit = { ...edit!, candidate: adopted };
     return route.fulfill({ json: { revision: adopted, affectedDependents: [] } });
   });
-  await page.route("**" + api + "/media/fil_*", route => route.fulfill({
-    contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
-  }));
+  // The second pose is two pixels above the first. Keep the source grid 1:1.
+  const pixels = new Uint8Array(32 * 16 * 4);
+  for (const frameIndex of [0, 1]) {
+    for (let y = 4; y < 15; y++) {
+      for (let x = 5; x < 11; x++) {
+        if (y > 11 && (x === 7 || x === 8)) continue;
+        const offset = ((y - frameIndex * 2) * 32 + frameIndex * 16 + x) * 4;
+        pixels.set(y > 12 ? [250, 182, 72, 255] : [92, 210, 247, 255], offset);
+      }
+    }
+  }
+  const strip = Buffer.from(encode({ width: 32, height: 16, channels: 4, data: pixels }));
+  await page.route("**" + api + "/media/fil_*", route => route.fulfill({ contentType: "image/png", body: strip }));
   await page.goto(root + "/review");
   const frame = page.getByRole("button", { name: "帧 2", exact: true });
   await frame.click();
   await expect(frame).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: test.info().outputPath("ux-03-frame.png"), scale: "css" });
   await expect(page.getByRole("slider", { name: "帧", exact: true })).toHaveAttribute("aria-valuetext", "2 / 2");
   await expect.poll(() => editPlanReads).toBe(1);
   expect(summaryReads).toBe(1);
@@ -373,6 +385,7 @@ test("整项目受阻时区分未入队的规划和可恢复的生产批次", as
   const retry = page.getByRole("button", { name: "重试规划", exact: true });
   await expect(retry).toBeVisible();
   await expect(page.getByRole("button", { name: "恢复生产", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("ux-04-recover.png"), scale: "css" });
   await retry.click();
   await expect(page.getByText("未完成规划已重新排队。")).toBeVisible();
   await expect(retry).toHaveCount(0);

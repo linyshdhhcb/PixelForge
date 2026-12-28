@@ -16,6 +16,7 @@ test("首页一次提交，规划时刷新不重复生产，自动预览、下�
   await page.goto("/");
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(brief);
   await expect(page.getByRole("textbox", { name: "描述你的游戏素材需求" })).toHaveValue(brief);
+  await page.screenshot({ path: test.info().outputPath("ux-01-create.png"), scale: "css" });
   await page.getByRole("button", { name: "创建项目" }).click();
   await expect(page.getByText("正在为你制作素材")).toBeVisible();
   await expect(page.getByRole("button", { name: /预检范围|确认范围并生成/ })).toHaveCount(0);

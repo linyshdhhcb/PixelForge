@@ -153,6 +153,7 @@ test("资产库跨项目分页、筛选、预览动画、对比修订并下载",
   if (isMobile) await gifFormat.tap();
   else await gifFormat.check();
   await expect(gifFormat).toBeChecked();
+  await page.screenshot({ path: test.info().outputPath("ux-06-reuse.png"), scale: "css" });
   const fileRequest = page.waitForResponse(response => response.url().includes("/media/fil_rev_old/download?"));
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "下载 GIF 动画", exact: true }).click();

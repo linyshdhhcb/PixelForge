@@ -228,6 +228,7 @@ test("连续修订按资产隔离草稿，锁定部件只提交给选中候选�
   const candidate=page.locator('.aw-version[data-revision="rev_next"]');
   await expect(candidate).toBeVisible();
   await expect(candidate.locator('[data-format="png"]')).toHaveAttribute("href",/candidate=rev_next/);
+  await page.screenshot({ path: test.info().outputPath("ux-02-edit.png"), scale: "css" });
   await page.getByRole("button",{name:"撤销本轮"}).click();
   await expect(candidate).toHaveCount(0);
   await page.getByRole("button",{name:"重做"}).click();
