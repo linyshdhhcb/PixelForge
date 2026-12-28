@@ -12,7 +12,7 @@
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.2/PixelForge_0.3.2_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="desktop/README.md">桌面版指南</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="desktop/README.md">桌面版指南</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,14 @@
 </p>
 
 **8 个项目，979 项可下载素材，含 510 项动态和 469 项静态。** 技能分阶段素材合并展示，资产库共 911 张卡片。素材总数包含 68 项阶段素材，包内共有 1969 个不同的媒体对象。
+
+## 从输入需求到比对版本
+
+- **生成前** · 确认素材类型、预计费用和 3D 可用状态，再提交任务。
+- **任务中断时** · 只重试未完成的任务，保留已经生成的结果。
+- **导出前** · 在素材库对照两个版本，高亮变化的像素，按原始分辨率检查局部。需要 3D 模型时，下载包含 VOX 和 GLB 的模型包。
+
+在线演示使用示例数据。使用自己的模型生成素材，请安装桌面版或在本地运行。
 
 ## 3D 体素作品
 

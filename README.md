@@ -12,7 +12,7 @@
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.2/PixelForge_0.3.2_x64-setup.exe">Download for Windows x64</a> · <a href="desktop/README.md">Desktop guide (Chinese)</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
+  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">Download for Windows x64</a> · <a href="desktop/README.md">Desktop guide (Chinese)</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,14 @@
 </p>
 
 **8 projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups skill stages into 911 cards. The asset total includes 68 stage assets. The pack contains 1969 distinct media objects.
+
+## From a brief to a revision
+
+- **Before generating** · Check the asset type, expected cost and 3D availability before confirming a run.
+- **When a run stops** · Retry unfinished tasks and keep the results you already have.
+- **Before exporting** · Compare two revisions in the library, highlight changed pixels and inspect a region at native resolution. For 3D assets, download the model package to get VOX and GLB files.
+
+The online demo uses sample data. Use the desktop app or run locally to generate with your own model.
 
 ## 3D voxel showcase
 
