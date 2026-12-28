@@ -8,7 +8,7 @@ import { DomainFailure } from "../../errors";
 import { workspaceSummary } from "../../project-workspace/workspace-summary";
 import { makeTestStudio } from "../../testing";
 import { deliveryMismatch, registeredDelivery, verifyDeliveryFiles } from "../delivery-integrity";
-import { voxelEngine } from "../engines/voxel/engine";
+import { voxelSectionEngine } from "../engines/voxel/engine";
 import { inspectViews } from "../engines/voxel/bake";
 import { createAssetPlan, readRun, requestPlanRun } from "../planning/asset-harness";
 import { artifactBytes } from "../production-cache";
@@ -27,10 +27,12 @@ async function fixture() {
     PlanBrief.parse({ prompt: "Brass bell", locale: "en", voxel: { grid: 32, cellPx: 64 } }),
     { summary: "Bell", assets: [{ key: "bell", profile: "prop", production: "voxel-static", name: "Bell", description: "Brass bell" }] });
   const slot = plan.slots[0]!;
-  const recipe: VoxelRecipe = { version: "voxel-recipe/1", grid: 32, palette: slot.spec.palette.colors,
-    parts: [{ id: "bell", ops: [{ op: "box", min: [10, 0, 10], max: [22, 8, 22], c: 1 },
-      { op: "box", min: [14, 9, 14], max: [18, 12, 18], c: 2 }] }] };
-  const prepare = spyOn(voxelEngine, "prepare").mockResolvedValue(recipe);
+  const pixels = Buffer.alloc(32 * 32);
+  for (let y=8; y<32; y++) for (let x=8; x<24; x++) pixels[y*32+x] = y<16 ? 2 : 1;
+  const slices = Buffer.concat(Array(16).fill(pixels)).toString("base64");
+  const recipe: VoxelRecipe = { version: "voxel-recipe/3", grid: 32, palette: slot.spec.palette.colors,
+    parts: [], slices };
+  const prepare = spyOn(voxelSectionEngine, "prepare").mockResolvedValue(recipe);
   const submit = (key: string, modelRuns = 1) => requestPlanRun(studio, project, {
     planId, digest: plan.digest, slotIds: [slot.id], modelRuns,
   }, key).job.id;
@@ -101,7 +103,7 @@ test("a failed local write preserves the paid checkpoint and rejects a changed r
     expect(JSON.parse(saved.processed_json!)).toMatchObject({ recipe, recipeDigest: canonicalDigest(recipe) });
     expect(studio.db.all("SELECT * FROM asset_plan_outputs")).toHaveLength(0);
     const checkpoint = JSON.parse(saved.processed_json!);
-    checkpoint.recipe.parts[0].ops[0].c = 2;
+    checkpoint.recipe.slices = "";
     const update = (value: string) => studio.db.run("UPDATE job_parts SET processed_json=:value WHERE job_id=:id", { value, id });
     update(JSON.stringify(checkpoint));
     // A transient storage error schedules an automatic retry under a new lease.

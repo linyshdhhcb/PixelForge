@@ -104,7 +104,8 @@ export function voxelRevision(db: Db, project: string, asset: string, revision: 
       AND r.status='approved' AND a.archived_at IS NULL`, scope);
   if (!row?.report) return null;
   const report = JSON.parse(row.report);
-  if (report?.spec?.production !== "voxel-static" || report.engineVersion !== (expectedSlot?.engine?.version ?? "1.0.0") ||
+  if (report?.spec?.production !== "voxel-static" || !["1.0.0", "2.0.0","3.0.0"].includes(report.engineVersion) ||
+      expectedSlot && report.engineVersion !== expectedSlot.engine?.version ||
       expectedSlot && report.slotDigest !== expectedSlot.digest ||
       report.referenceOnly || hasBlockedMaterialLicense(report)) return null;
   const size = report.spec.size;

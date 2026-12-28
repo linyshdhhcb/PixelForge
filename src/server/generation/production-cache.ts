@@ -25,7 +25,10 @@ export type VoxelCheckpoint = SlotCheckpoint & { recipeDigest?: string; slotDige
 /** Bind recovery to the paid slot and the canonical recipe file, including when that blob was lost. */
 export function voxelCheckpoint(slot: PlanSlot, value: unknown): VoxelCheckpoint {
   if (!slot.spec.voxel || slot.engine?.id !== "voxel") throw new DomainFailure("revision_conflict", "Invalid voxel engine.");
-  const recipe = checkedRecipe(value, slot.spec.voxel.grid, slot.spec.palette.colors);
+  const recipe = checkedRecipe(value, slot.spec.voxel.grid, slot.spec.palette.colors, slot.spec.voxel.recipe);
+  const viewRecipe = recipe.parts.some(part => part.ops.some(op => op.op === "views"));
+  if ((slot.engine.version==="2.0.0") !== viewRecipe || (slot.engine.version==="3.0.0")!==Boolean(recipe.slices))
+    throw new DomainFailure("validation_failed", "Voxel recipe does not match the frozen engine.", {reason:"voxel_recipe_mismatch"});
   if (compileVoxels(recipe).components !== 1)
     throw new DomainFailure("validation_failed", "Disconnected voxel parts.", { reason: "voxel_detached" });
   return { recipe, recipeDigest: canonicalDigest(recipe), engine: slot.engine, slotDigest: slot.digest };
@@ -46,8 +49,8 @@ export function restoreVoxelCheckpoint(db: Db, project: string, slot: PlanSlot, 
   return voxelCheckpoint(slot, prior.recipe);
 }
 
-export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, linkedRevisions?: readonly string[]) {
-  return canonicalDigest({ slot: slot.digest, ...(slot.spec?.profile==="character" && slot.spec.form==="clip" && {framePolicy:"actor/1"}), ...(slot.spec?.character && { artPolicy:"material/1", character: slot.spec.character, reviewer: slot.engine?.configurationHash }), ...(slot.engine?.visualCheck && { reviewer: slot.engine.configurationHash }), ...(slot.engine?.stillArt && { stillArt: slot.engine.stillArt }), planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
+export function slotCacheKey(slot: PlanSlot, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences" | "executionId">, linkedRevisions?: readonly string[]) {
+  return canonicalDigest({ slot: slot.digest, ...(slot.engine?.id === "voxel" && ["2.0.0","3.0.0"].includes(slot.engine.version) && { finish:"material/4", viewExecution:execution.executionId ?? "missing" }), ...(slot.spec?.profile==="character" && slot.spec.form==="clip" && {framePolicy:"actor/1"}), ...(slot.spec?.character && { artPolicy:"material/1", character: slot.spec.character, reviewer: slot.engine?.configurationHash }), ...(slot.engine?.visualCheck && { reviewer: slot.engine.configurationHash }), ...(slot.engine?.stillArt && { stillArt: slot.engine.stillArt }), planner: execution.planner.fingerprint, artReferences: execution.artReferences, locale: execution.locale, linkedRevisions });
 }
 
 export function sharedRecipeKey(slot: PlanSlot, plan: Pick<PlanIR, "styleDigest" | "compilerVersion">, execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">, revisions?: readonly string[]) {
@@ -100,7 +103,7 @@ export function precedingSlotOutput(db: Db, projectId: string, previousPlan: str
 // Budgeting, cross-worker permits and rendering must agree on the full set
 // of inputs, including the exact baseline revision for a map repair.
 export function productionKeys(slot: PlanSlot, plan: Pick<PlanIR, "styleDigest" | "compilerVersion">,
-    execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences">,
+    execution: Pick<AssetRunRequest, "planner" | "locale" | "artReferences" | "executionId">,
     dependencyRevisions: readonly string[], previous?: SlotOutput | null) {
   const base = slot.spec.production === "farm-map" && slot.spec.layout?.repair ? previous : undefined;
   const revisions = base ? [...dependencyRevisions, base.revisionId] : dependencyRevisions;

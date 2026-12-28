@@ -1,4 +1,4 @@
-import { voxelEngine } from "./voxel/engine";
+import { voxelEngine, voxelFourViewEngine, voxelSectionEngine } from "./voxel/engine";
 import { shadeEngine } from "./plugins/adapter";
 import { reviewingEngine } from "./review/service";
 import { directedEngine } from "./motion/engine";
@@ -130,7 +130,7 @@ const engines = standard.active;
 export function engineCapabilities(production: "agent" | "image" = "agent", includeLocal = true, preference?: PixelEnginePreference, includeVoxel = false) {
   const selected = production === "image" ? images.active
     : includeLocal && asepriteAvailability().available ? [...engines, ...local.active] : engines;
-  const advertised = includeVoxel && production === "agent" ? [...selected, voxelEngine] : selected;
+  const advertised = includeVoxel && production === "agent" ? [...selected, voxelSectionEngine] : selected;
   return advertised.flatMap(engine => engine.capabilities()
     .filter(capability => production === "image" || !preference ||
       (dedicatedDelivery(capability) ? engine.id !== "aseprite" : engine.id === (preference === "auto" ? "pixelbolt" : preference)))
@@ -145,8 +145,9 @@ export function requestedPixelEngine(spec: AssetSpec, preference: PixelEnginePre
 
 export function routeEngine(spec: AssetSpec, preference?: PixelEnginePreference, asepriteReady = false, reviewer?: AsepriteReviewSettings): EngineChoice | null {
   if (spec.voxel || spec.production === "voxel-static") {
-    return voxelEngine.supports(spec) ? { id: voxelEngine.id, version: voxelEngine.version,
-      reason: "agent_authored_geometry", ...voxelEngine.estimate(spec) } : null;
+    if(voxelSectionEngine.supports(spec)) return {id:"voxel",version:voxelSectionEngine.version,reason:"agent_authored_geometry",...voxelSectionEngine.estimate(spec)};
+    return voxelFourViewEngine.supports(spec) ? { id: voxelFourViewEngine.id, version: voxelFourViewEngine.version,
+      reason: "four_view_ply2d", ...voxelFourViewEngine.estimate(spec) } : null;
   }
   const requested = requestedPixelEngine(spec, preference);
   if(spec.character){
@@ -167,9 +168,13 @@ export function engineCandidates(spec: AssetSpec, preference?: PixelEnginePrefer
 
 export function lockedEngine(choice: EngineChoice, spec: AssetSpec): AssetEngine | undefined {
   if (choice.id === voxelEngine.id || spec.voxel || spec.production === "voxel-static") {
-    const expected = routeEngine(spec);
-    if (!expected || expected.id !== voxelEngine.id || canonicalDigest(expected) !== canonicalDigest(choice)) return;
-    return voxelEngine;
+    const engine = choice.version === voxelEngine.version ? voxelEngine :
+      choice.version === voxelFourViewEngine.version ? voxelFourViewEngine : choice.version === voxelSectionEngine.version ? voxelSectionEngine : undefined;
+    if (!engine || !engine.supports(spec)) return;
+    const expected = { id:engine.id, version:engine.version,
+      reason:engine !== voxelFourViewEngine ? "agent_authored_geometry" : "four_view_ply2d", ...engine.estimate(spec) };
+    if (canonicalDigest(expected) !== canonicalDigest(choice)) return;
+    return engine;
   }
   if(spec.character)return choice.id===identityEngine.id&&choice.version===identityEngine.version&&identityEngine.supports(spec)&&choice.modelRuns===identityEngine.estimate(spec).modelRuns?identityEngine:undefined;
   if (choice.visualCheck) {

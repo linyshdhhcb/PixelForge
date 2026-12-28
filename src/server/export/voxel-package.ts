@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { lstat } from "node:fs/promises";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { z } from "zod";
@@ -32,21 +33,24 @@ export function voxelInventory(revision: RevisionView) {
     engineVersion?: string; recipe?: unknown; voxelDigests?: Record<string, string>;
     spec?: { production?: string; size?: number; voxel?: { grid?: number }; palette?: { colors?: string[] } };
   } | null;
-  if (report?.spec?.production !== "voxel-static" || report.engineVersion !== "1.0.0" ||
+  if (report?.spec?.production !== "voxel-static" || (report.engineVersion !== "1.0.0" && report.engineVersion !== "2.0.0" && report.engineVersion !== "3.0.0") ||
       revision.origin !== "generation" || revision.files.length !== kinds.length ||
       Object.keys(report.voxelDigests ?? {}).length !== kinds.length) invalid();
   const size = report.spec.size;
   const recipe = VoxelRecipe.safeParse(report.recipe);
   if ((size !== 64 && size !== 128) || !recipe.success || recipe.data.grid !== report.spec.voxel?.grid ||
+      recipe.data.version !== (report.engineVersion === "3.0.0" ? "voxel-recipe/3" : report.engineVersion === "2.0.0" ? "voxel-recipe/2" : "voxel-recipe/1") ||
       JSON.stringify(recipe.data.palette) !== JSON.stringify(report.spec.palette?.colors) ||
       canonicalDigest(recipe.data) !== report.voxelDigests?.[VOXEL_FILES["voxel-recipe"].key]) invalid();
+  const viewRecipe = recipe.data.parts.some(part => part.ops.some(op => op.op === "views"));
+  if ((report.engineVersion === "2.0.0") !== viewRecipe || (report.engineVersion==="3.0.0")!==Boolean(recipe.data.slices)) invalid();
   return kinds.map(kind => {
     const spec = VOXEL_FILES[kind];
     const file = revision.files.find(f => f.fileKey === spec.key);
     if (!file || file.role !== spec.role || file.idx !== 0 || file.mime !== spec.mime ||
         !Number.isSafeInteger(file.bytes) || file.bytes <= 0 || file.bytes > spec.maxBytes ||
         !/^[0-9a-f]{64}$/.test(file.sha256) || report.voxelDigests?.[spec.key] !== file.sha256) invalid();
-    return { kind, path: spec.name, file, size };
+    return { kind, path: spec.name, file, size, engineVersion:report.engineVersion };
   });
 }
 
@@ -82,18 +86,35 @@ async function pack(studio: Studio, entries: Entry[]) {
   if (activeArchives >= 2) throw new HttpError(429, "rate_limited", "Retry the voxel download shortly.");
   activeArchives++;
   try {
-    const files = entries.map(({ path, kind, file }) => ({
+    const files: {path:string;purpose:string;role:string;mime:string;bytes:number;sha256:string}[] = entries.map(({ path, kind, file }) => ({
       path, purpose: kind, role: file.role, mime: file.mime, bytes: file.bytes, sha256: file.sha256,
     }));
-    const manifest = Buffer.from(JSON.stringify({ version: "voxel-package/1", engine: "voxel@1.0.0", files }));
+
     const contents = [];
     for (const entry of entries) {
       contents.push({ path: entry.path, bytes: await readVerified(studio, entry), compress: entry.file.mime === "application/json" });
     }
+    const engine = "voxel@" + entries[0]!.engineVersion;
+    if (engine === "voxel@3.0.0") {
+      const source=contents.find(entry=>entry.path==="recipe.json")!;
+      const recipe=VoxelRecipe.parse(JSON.parse(Buffer.from(source.bytes).toString()));
+      const raw=Buffer.from(recipe.slices!,"base64");
+      if(raw.length%1024 || raw.length<12*1024 || raw.length>Math.min(40,recipe.grid)*1024) invalid();
+      const rgba=Buffer.alloc(raw.length*4);
+      const colors=recipe.palette.map(hex=>Buffer.from(hex.slice(1)+"ff","hex"));
+      raw.forEach((index,i)=>{
+        if(index>colors.length) invalid();
+        if(index) rgba.set(colors[index-1]!,i*4);
+      });
+      const bytes=await sharp(rgba,{raw:{width:32,height:raw.length/32,channels:4}}).png().toBuffer();
+      contents.push({path:"slices.png",bytes,compress:false});
+      files.push({path:"slices.png",purpose:"slices",role:"derived",mime:"image/png",bytes:bytes.length,sha256:sha256Hex(bytes)});
+    }
+    const manifest=Buffer.from(JSON.stringify({version:"voxel-package/1",engine,files}));
     const zip = writeZip([{ path: "manifest.json", bytes: manifest, compress: true }, ...contents]);
     if (zip.length > VOXEL_SLOT_BYTES) invalid();
-    const check = readZip(zip, { maxEntries: 7, maxEntryBytes: VOXEL_FILES.glb.maxBytes, maxTotalBytes: VOXEL_SLOT_BYTES });
-    if (check.paths.length !== 7 || !manifest.equals(check.read("manifest.json"))) invalid();
+    const check = readZip(zip, { maxEntries: 8, maxEntryBytes: VOXEL_FILES.glb.maxBytes, maxTotalBytes: VOXEL_SLOT_BYTES });
+    if (check.paths.length !== files.length+1 || !manifest.equals(check.read("manifest.json"))) invalid();
     for (const file of files) {
       const bytes = check.read(file.path);
       if (bytes.length !== file.bytes || sha256Hex(bytes) !== file.sha256) invalid();

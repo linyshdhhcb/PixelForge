@@ -6,6 +6,7 @@ import { AssetIntent, AssetPlanInput, OrdinaryAssetIntent, PlanBrief, PlanBriefF
 import { ProjectLaunchBrief } from "@/contracts/release";
 import { VOXEL_SLOT_BYTES } from "@/contracts/voxel";
 import { compilePlan } from "@/domain/production/compile-plan";
+import { isVoxelRampPalette, voxelMaterialPalette } from "@/domain/production/voxel-palette";
 import { defaultStyle } from "@/domain/style-presets";
 import { createProject } from "../../catalog/catalog";
 import { makeTestStudio } from "../../testing";
@@ -44,9 +45,9 @@ test("compiler freezes one strict still and rejects unsupported combinations bef
   expect(plan.slots).toHaveLength(1);
   expect(plan.slots[0]).toMatchObject({
     id: "chest:default", blockedBy: [], dependencies: [], requirement: "required",
-    engine: { id: "voxel", version: "1.0.0", outputBytes: VOXEL_SLOT_BYTES },
+    engine: { id: "voxel", version: "3.0.0", outputBytes: VOXEL_SLOT_BYTES },
     spec: { form: "still", size: 128, production: "voxel-static", variant: { key: "default" },
-      voxel: { grid: 48, camera: "voxel-camera/1", cellsPerMeter: 16, recipe: "voxel-recipe/1", mesh: "voxel-mesh/1" },
+      voxel: { grid: 48, camera: "voxel-camera/1", cellsPerMeter: 16, recipe: "voxel-recipe/3", mesh: "voxel-mesh/1" },
       palette: { policy: "strict", colors: style.palette.colors.map(c => c.hex) } },
   });
   expect(plan.intent.assets[0]!.variants).toHaveLength(1);
@@ -55,7 +56,7 @@ test("compiler freezes one strict still and rejects unsupported combinations bef
   expect(() => compilePlan(input)).toThrow("voxel_opt_in");
   expect(() => compilePlan({ ...input, voxel, budget: { ...brief.budget, maxOutputBytes: 1024 } })).toThrow("voxel_budget");
   for (const change of [
-    { production: "chest" }, { profile: "character" }, { size: 64 }, { dependsOn: ["other"] }, { actions: ["walk"] },
+    { production: "chest" }, { size: 64 }, { dependsOn: ["other"] }, { actions: ["walk"] },
     { animation: { playback: "loop" } }, { directions: ["N"] }, { variants: [{ key: "default", label: "Gold", color: "#ffbb00" }] },
   ]) {
     const changed = AssetIntent.parse({ ...intent, assets: [{ ...asset, ...change }] });
@@ -63,6 +64,11 @@ test("compiler freezes one strict still and rejects unsupported combinations bef
   }
   const multiple = AssetIntent.parse({ ...intent, assets: [asset, { ...asset, key: "other" }] });
   expect(() => compilePlan({ ...input, voxel, intent: multiple })).toThrow("voxel_delivery");
+  const character = AssetIntent.parse({ ...intent, assets:[{ ...asset, profile:"character" }] });
+  const characterPlan = compilePlan({ ...input, voxel, intent:character });
+  expect(characterPlan.slots).toHaveLength(1);
+  expect(characterPlan.slots[0]).toMatchObject({ spec:{profile:"character",form:"still",production:"voxel-static"},
+    engine:{id:"voxel",version:"3.0.0"},blockedBy:[] });
 });
 
 async function inWorkspace(run: (studio: ReturnType<typeof makeTestStudio>, project: string) => Promise<void>) {
@@ -88,7 +94,11 @@ test("a dedicated planning call bypasses 2D inventory and preferences, frozen st
     });
     try {
       const free = await createAssetPlan(studio, project, brief);
-      const structured = await createAssetPlan(studio, project, brief, intent);
+      const fallback = free.plan.slots[0]!.spec.palette.colors;
+      expect(isVoxelRampPalette(fallback)).toBe(true);
+      const structured = await createAssetPlan(studio, project, brief, {
+        ...intent, assets: [{ ...asset, palette: fallback }],
+      });
       expect(planner).toHaveBeenCalledTimes(1);
       expect(free.plan.slots).toEqual(structured.plan.slots);
       expect(free.plan.slots[0]!.engine?.id).toBe("voxel");
@@ -104,6 +114,69 @@ test("a dedicated planning call bypasses 2D inventory and preferences, frozen st
     } finally {
       planner.mockRestore();
     }
+  }));
+
+test("voxel material shades preserve contrast, ordered indices and uniqueness at both ends of the gamut", () => {
+  for (const colors of [
+    { main:"#010101", secondary:"#ffffff", trim:"#6b7b82", accent:"#ffd600" },
+    { main:"#b37933", secondary:"#b37933", trim:"#b37933", accent:"#b37933" },
+    { main:"#246fb3", secondary:"#509F50", trim:"#FFD600", accent:"#fff6db" },
+  ]) {
+    const palette = voxelMaterialPalette(colors);
+    expect(isVoxelRampPalette(palette)).toBe(true);
+    expect(new Set(palette).size).toBe(12);
+    const luma = palette.map(c => [1,3,5].reduce((s,i,j) =>
+      s + [0.299,0.587,0.114][j]! * parseInt(c.slice(i,i+2),16),0));
+    for (const middle of [2,5,8]) {
+      expect(luma[middle]! - luma[middle-1]!).toBeGreaterThan(22);
+      expect(luma[middle+1]! - luma[middle]!).toBeGreaterThan(22);
+    }
+  }
+});
+
+test("voxel planner freezes material ramps only for stock guided projects and rejects unauthorized palette overrides", () =>
+  inWorkspace(async (studio, project) => {
+    const materials = { main:"#915134", secondary:"#53617e", trim:"#d89a37", accent:"#26d7d2" };
+    let adaptive = true;
+    const planner = spyOn(pi, "runPlanner").mockImplementation(async input => {
+      expect(input.schema.safeParse({ asset: subject, materials }).success).toBe(adaptive);
+      expect(input.schema.safeParse({ asset: subject, materials: {...materials, trim:"#ffff"} }).success).toBe(false);
+      return { value: input.schema.parse({ asset: subject, ...(adaptive && { materials }) }), model, draftsReviewed:0 };
+    });
+    try {
+      const { plan, planId } = await createAssetPlan(studio, project, brief);
+      const colors = plan.slots[0]!.spec.palette.colors;
+      expect(colors).toEqual(voxelMaterialPalette(materials));
+      expect(colors[2]).toBe(materials.main);
+      expect(colors[10]).toBe(materials.accent);
+      expect(lookupAssetPlan(studio.db, project, planId).plan.slots[0]!.spec.palette.colors).toEqual(colors);
+      adaptive = false;
+      const custom = ["#663e1a","#dcb359"];
+      const explicit = await createAssetPlan(studio,project,{...brief,palette:custom});
+      expect(explicit.plan.slots[0]!.spec.palette.colors).toEqual(custom);
+      const style = defaultStyle();
+      for (const payload of [
+        {...style, locks:["palette"] as ["palette"]},
+        {...style, palette:{...style.palette,policy:"strict" as const}},
+        {...style, palette:{...style.palette,colors:style.palette.colors.slice(0,4)}},
+      ]) {
+        const other = createProject(studio.db,studio.clock,{name:"Custom colors", style:payload});
+        const { plan } = await createAssetPlan(studio,other.id,brief);
+        expect(plan.slots[0]!.spec.palette.colors).toEqual(payload.palette.colors.map(c=>c.hex));
+      }
+    } finally { planner.mockRestore(); }
+  }));
+
+test("a static character is planned as one voxel asset without an Image model", () =>
+  inWorkspace(async (studio, project) => {
+    const planner = spyOn(pi, "runPlanner").mockImplementation(async input => ({
+      value:input.schema.parse({asset:{...subject,profile:"character"}}), model, draftsReviewed:0,
+    }));
+    try {
+      const result = await createAssetPlan(studio, project, PlanBrief.parse({prompt:"A static voxel character",locale:"en",voxel}));
+      expect(result.plan.slots).toHaveLength(1);
+      expect(result.plan.slots[0]).toMatchObject({spec:{profile:"character",form:"still"},engine:{version:"3.0.0",modelRuns:1}});
+    } finally { planner.mockRestore(); }
   }));
 
 test("low budgets, conflicts, missing opt-in, public creation and hard style locks fail before a planning call", () =>

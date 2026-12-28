@@ -32,6 +32,7 @@ function genericAnimation(asset: AssetRequest, variant?: AssetSpec["variant"]) {
 }
 
 function variants(asset: AssetRequest, locale: Locale): { variant: AssetSpec["variant"]; requirement: PlanSlot["requirement"] }[] {
+  if (asset.production === "voxel-static") return [{variant:{key:"default",label:asset.name},requirement:"required"}];
   const effect = effectProduction(asset.production);
   if (asset.profile === "effect" && effect) return compileEffectVariants(effect, asset, locale);
   if (asset.profile === "character" && asset.production !== "portrait") {
@@ -114,6 +115,7 @@ export function singleEffectTimeline(asset:AssetRequest):AssetSpec["effectTimeli
  return {version:"one-shot/1",end:hold.test(text)?"hold":dissolve.test(text)?"dissolve":"free"};
 }
 function variantForm(asset: AssetRequest, variant: AssetSpec["variant"]): AssetSpec["form"] {
+  if (asset.production === "voxel-static") return "still";
   if (asset.profile === "character" && asset.production === "npc" && variant.expression) return "still";
   if (genericAnimation(asset, variant) || (asset.production === "water-loop" && asset.profile === "environment")) return "clip";
   if (asset.profile === "character" && (asset.production === "portrait" ||
@@ -228,7 +230,7 @@ export function voxelStyleConflict(style: StylePayload, pack?: string[], asset?:
 function voxelIntent(intent: AssetIntent, voxel: VoxelRequest): AssetIntent {
   const asset = intent.assets[0];
   if (!VoxelRequest.safeParse(voxel).success || !asset || intent.assets.length !== 1 ||
-      asset.production !== "voxel-static" || (asset.profile !== "prop" && asset.profile !== "environment") ||
+      asset.production !== "voxel-static" || (asset.profile !== "prop" && asset.profile !== "environment" && asset.profile !== "character") ||
       (asset.size !== undefined && asset.size !== voxel.cellPx) || asset.actions.length || asset.directions.length ||
       asset.dependsOn.length || asset.animation || asset.frameCount || asset.glyphs || asset.layout || asset.effect ||
       asset.color || asset.seed !== undefined || asset.archetype || asset.unit || asset.variants.length > 1 ||
@@ -320,7 +322,7 @@ export function compilePlan(input: {
       const palette = voxel ? { policy: "strict" as const, colors: selectedPalette.colors } : selectedPalette;
       const effectTimeline=singleEffectTimeline(asset);
       const spec = { ...(character&&{character}), ...(effectTimeline&&{effectTimeline}), ...(picked&&{styleGuide:picked.guide}), key, name: asset.name, profile: asset.profile, production: asset.production, form,
-        ...(voxel && { voxel: { grid: voxel.grid, camera: "voxel-camera/1", cellsPerMeter: 16, recipe: "voxel-recipe/1", mesh: "voxel-mesh/1" } as const }),
+        ...(voxel && { voxel: { grid: voxel.grid, camera: "voxel-camera/1", cellsPerMeter: 16, recipe: "voxel-recipe/3", mesh: "voxel-mesh/1" } as const }),
         description: asset.description, ...(asset.unit && { unit: asset.unit }),
         ...(animation && { animation }),
         ...(asset.frameCount && form === "clip" && variant.effectStage !== "sequence" && { frameCount: asset.frameCount }), glyphs: asset.glyphs, archetype: asset.archetype, seed: asset.seed, color: asset.color, size, palette, variant,
@@ -329,7 +331,7 @@ export function compilePlan(input: {
       const blockedBy: PlanBlocker[] = [];
       if (input.unresolvedAssets?.has(key) || (asset.profile === "other" && /^unplanned-\d+$/.test(variant.key))) blockedBy.push("planning_incomplete");
       else if (!voxel && !profile.workerSizes.includes(size)) blockedBy.push("unsupported_size");
-      if (requirement !== "excluded" && check(variant, form)) blockedBy.push("unsupported_dimensions");
+      if (!voxel && requirement !== "excluded" && check(variant, form)) blockedBy.push("unsupported_dimensions");
       if (character&&(!palette.colors.length||palette.colors.length>12))blockedBy.push("style_conflict");
       if (conflict || (palette.policy === "strict" && [asset.color, variant.color].some(color => color && !palette.colors.includes(color.toLowerCase())))) {
         blockedBy.push("style_conflict");

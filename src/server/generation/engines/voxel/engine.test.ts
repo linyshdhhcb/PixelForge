@@ -5,20 +5,22 @@ import { buildApi } from "@/server/api";
 import { createProject } from "@/server/catalog/catalog";
 import { makeTestStudio } from "@/server/testing";
 import { lockedEngine, routeEngine } from "../registry";
-import { voxelEngine } from "./engine";
+import { voxelEngine, voxelFourViewEngine } from "./engine";
 
 const spec: AssetSpec = {
   name: "Box", description: "Raised gold inset", key: "box", profile: "prop",
   production: "voxel-static", form: "still", size: 64, variant: {key:"default",label:"Box"},
   palette:{ policy:"strict", colors:["#112233","#ffcc00"] },
-  voxel:{ grid:32, camera:"voxel-camera/1", mesh:"voxel-mesh/1", recipe:"voxel-recipe/1", cellsPerMeter:16 },
+  voxel:{ grid:32, camera:"voxel-camera/1", mesh:"voxel-mesh/1", recipe:"voxel-recipe/2", cellsPerMeter:16 },
 };
+const legacySpec: AssetSpec = { ...spec, voxel:{ ...spec.voxel!, recipe:"voxel-recipe/1" } };
 
 test("route a dedicated static engine and bind the exact inspected delivery to its frozen choice", async () => {
   const choice = routeEngine(spec, "aseprite", false)!;
-  expect(choice).toMatchObject({id:"voxel", version:"1.0.0", modelRuns:1, outputBytes: VOXEL_SLOT_BYTES});
-  expect(lockedEngine(choice, spec)).toBe(voxelEngine);
-  expect(lockedEngine({...choice, version:"2.0.0"},spec)).toBeUndefined();
+  expect(choice).toMatchObject({id:"voxel", version:"2.0.0", modelRuns:4, outputBytes: VOXEL_SLOT_BYTES});
+  expect(lockedEngine(choice, spec)).toBe(voxelFourViewEngine);
+  expect(lockedEngine({...choice, version:"1.0.0", reason:"agent_authored_geometry",modelRuns:1},legacySpec)).toBe(voxelEngine);
+  expect(lockedEngine({...choice, version:"3.0.0"},spec)).toBeUndefined();
   expect(lockedEngine({...choice, outputBytes:128},spec)).toBeUndefined();
   expect(lockedEngine({...choice, id:"pixelbolt"},spec)).toBeUndefined();
   expect(routeEngine({...spec, form:"clip"})).toBeNull();
@@ -27,7 +29,7 @@ test("route a dedicated static engine and bind the exact inspected delivery to i
   expect(routeEngine({...spec, variant:{...spec.variant, direction:"SW"}})).toBeNull();
   const draft: VoxelRecipe = {version:"voxel-recipe/1", grid:32, palette:spec.palette.colors,
     parts: [{id:"test",ops:[{op:"box",min:[5,0,5],max:[24,19,24],c:1},{op:"box",min:[12,9,25],max:[17,15,25],c:2}]}]};
-  const render = () => voxelEngine.generate(draft, spec, {
+  const render = () => voxelEngine.generate(draft, legacySpec, {
     workDir:"",signal: new AbortController().signal, dependencies:[],readDependency:async()=>{throw Error("unexpected");},
   });
   const image = await render();
@@ -63,7 +65,7 @@ test("local opt-in, explicit launch, manual submission and public gateway stay i
     process.env.PIXELFORGE_VOXEL = "1";
     expect((await api.inject(discover)).json()).toEqual({ voxel: true });
     expect((await api.inject({ url: discover, headers: { "x-pixelforge-public-proxy": "1" } })).json()).toEqual({ voxel: false });
-    expect(await caps(false)).toBe(2);
+    expect(await caps(false)).toBe(3);
     expect(await caps(true)).toBe(0);
     expect((await request("/api/v1/projects/launch",payload,true)).statusCode).toBeGreaterThanOrEqual(400);
     expect((await request(base+"/release/intake",{...brief,autoGenerate:true},true)).statusCode).toBeGreaterThanOrEqual(400);

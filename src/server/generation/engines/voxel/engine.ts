@@ -9,6 +9,8 @@ import { DomainFailure } from "@/server/errors";
 import type { AssetEngine } from "../engine-sdk";
 import { designVoxels } from "./recipe";
 import { checkedRecipe, renderVoxels } from "./render";
+import { designSections } from "./section-agent";
+import { designFourViews } from "./four-view-recipe";
 
 function supports(spec: AssetSpec) {
   const settings = spec.voxel;
@@ -24,7 +26,10 @@ function supports(spec: AssetSpec) {
 }
 
 function requireSpec(spec: AssetSpec, dependencies: readonly unknown[]) {
-  if (!supports(spec) || dependencies.length || !spec.voxel || (spec.size !== 64 && spec.size !== 128)) {
+  const compatible = spec.voxel && { ...spec, profile:spec.profile === "character" ? "prop" as const : spec.profile,
+    voxel:{ ...spec.voxel, recipe:"voxel-recipe/1" as const } };
+  if (!(supports(spec) || (compatible && supports(compatible))) ||
+      dependencies.length || !spec.voxel || (spec.size !== 64 && spec.size !== 128)) {
     throw new DomainFailure("validation_failed", "Expected a single still voxel subject without dependencies.");
   }
   return { grid: spec.voxel.grid, size: spec.size, palette: spec.palette.colors } as const;
@@ -55,7 +60,7 @@ export const voxelEngine: AssetEngine = {
   },
   async generate(input, spec, context) {
     const { grid, palette, size } = requireSpec(spec, context.dependencies);
-    const recipe = checkedRecipe(input, grid, palette);
+    const recipe = checkedRecipe(input, grid, palette, spec.voxel!.recipe);
     const { files, metadata } = await renderVoxels(recipe, size, context.signal);
     const metrics = pixelMetrics(decode(files.cover));
     const image: Graphic = {
@@ -73,5 +78,33 @@ export const voxelEngine: AssetEngine = {
       throw new DomainFailure("validation_failed", "The inspected voxel delivery changed before publication.");
     }
     return { foreground: image.foreground, paletteColors: image.paletteColors };
+  },
+};
+
+/** Replay existing 2.0.0 plans with their original four-view pipeline. */
+export const voxelFourViewEngine: AssetEngine = {
+  ...voxelEngine,
+  version: "2.0.0",
+  estimate: () => ({ modelRuns:4, outputBytes:VOXEL_SLOT_BYTES }),
+  supports: spec => Boolean(spec.voxel?.recipe === "voxel-recipe/2" && supports({ ...spec,
+    profile:spec.profile === "character" ? "prop" : spec.profile, voxel:{ ...spec.voxel, recipe:"voxel-recipe/1" } })),
+  capabilities: () => (["prop", "environment", "character"] as const).map(profile => ({
+    profile, form:"still", production:"voxel-static", sizes:[64,128],
+  })),
+  async prepare(spec, context) {
+    requireSpec(spec, context.dependencies);
+    return designFourViews(spec, context);
+  },
+};
+
+export const voxelSectionEngine: AssetEngine = {
+  ...voxelFourViewEngine,
+  version:"3.0.0",
+  estimate:()=>({modelRuns:1,outputBytes:VOXEL_SLOT_BYTES}),
+  supports:spec=>Boolean(spec.voxel?.recipe==="voxel-recipe/3" &&
+    voxelFourViewEngine.supports({...spec,voxel:{...spec.voxel,recipe:"voxel-recipe/2"}})),
+  async prepare(spec,context){
+    requireSpec(spec,context.dependencies);
+    return designSections(spec,context);
   },
 };
