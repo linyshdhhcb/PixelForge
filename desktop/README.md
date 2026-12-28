@@ -4,6 +4,8 @@ Windows x64 当前用户安装包。推荐 Windows 11，需要系统 tar.exe 和
 
 ## 3D 体素
 
+v0.3.2 首次初始化时会在资产库加入「3D 体素 · 造物工坊」，包含红色跑车、战斗机和青瓦小屋。升级保留已有工作区，不会重新导入示例。已有用户可从 [README](../README.zh-CN.md#3d-体素作品) 下载三份 ZIP。
+
 从 v0.3.1 起，双击启动程序或快捷方式即可使用「3D 体素」，无需启动参数。桌面版已内置 Python 3.14.4 x64 和受限切片解释器。
 
 在「模型与 Agent」配置 Chat/Coding 或 ACP 后，选择「3D 体素」。安装包将启动程序和 runtime 一并部署。单独复制 PixelForge.exe 无法启动。构建时 prepare.mjs 从 Python 官方站点获取嵌入包并检查 SHA-256，离线构建可提前把对应压缩包放到 desktop/bundle。
