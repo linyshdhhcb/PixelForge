@@ -46,6 +46,7 @@ globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init
   const url = new URL(input instanceof Request ? input.url : String(input));
   if (url.origin !== "https://api.deepseek.com" || !/^\/(v1\/)?chat\/completions$/.test(url.pathname))
     throw Error("Unexpected endpoint");
+  if (rec.lastStatus === 402) throw Error("Billing unavailable");
   if (calls >= 20) { rec.limit = true; throw Error("Call limit"); }
   calls++;
   const response = await send(input,{...init,redirect:"error"});

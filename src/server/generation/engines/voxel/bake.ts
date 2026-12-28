@@ -235,17 +235,21 @@ export async function inspectViews(views: Awaited<ReturnType<typeof bakeViews>>,
 }
 
 
-export async function bakeSections(recipe: VoxelRecipe, size: Size, signal?: AbortSignal): Promise<Views> {
+export async function bakeSections(recipe: VoxelRecipe, size: Size, signal?: AbortSignal, hits?: Uint16Array[]): Promise<Views> {
   const raw = Buffer.from(recipe.slices!, "base64"), height = raw.length/1024;
   const palette = recipe.palette, colors = colorsFor(palette,size);
   const builder = createVolume(32,32,height);
+  // A second volume carries 16-bit cell IDs through the same visibility pass without lighting.
+  const ids = hits ? createVolume(32,32,height) : undefined;
   let radius = 0;
   raw.forEach((index,i)=>{
     if (!index) return;
     const x=i%32, y=(i>>5)%32, z=i>>10, color=colors[index-1]!;
+    ids?.set(x,y,z,[(i+1)&255,(i+1)>>8,1]);
     builder.set(x,y,z,[color>>16,(color>>8)&255,color&255]);
     radius=Math.max(radius,Math.hypot(x-15.5,y-15.5)+1);
   });
+  const indexVolume=ids?.build({normals:true});
   const volume=builder.build({normals:true}), squash=1/Math.sqrt(5), lift=2*squash;
   const light=makeLight(undefined,squash), stage=createStage(size,size);
   const margin=1.1, bounds={halfWidth:(radius+margin)/16,
@@ -257,6 +261,12 @@ export async function bakeSections(recipe: VoxelRecipe, size: Size, signal?: Abo
     signal?.throwIfAborted();
     const M=rotZXY(column*Math.PI/4,0,0).map(v=>v*zoom) as ReturnType<typeof rotZXY>;
     const instance={M,bx:-(M[0]!+M[1]!)*16,by:-(M[3]!+M[4]!)*16,bz:0,partId:1};
+    if(indexVolume && hits) {
+      stage.clearFull(0);
+      drawVolumeInverse(stage,indexVolume,instance,{originX:anchor[0],originY:anchor[1],squash,lift,light,
+        shadeFn:(r,g)=>0xff000000 | (g<<8) | r});
+      hits.push(Uint16Array.from(stage.buf32, pixel=>pixel&65535));
+    }
     stage.clearFull(0);
     drawVolumeInverse(stage,volume,instance,{originX:anchor[0],originY:anchor[1],squash,lift,light,
       shadeFn:(r,g,b,x,y,z,...args)=>defaultShadeVoxel(r,g,b,x/zoom,y/zoom,z/zoom,...args)});

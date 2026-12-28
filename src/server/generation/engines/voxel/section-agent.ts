@@ -1,3 +1,6 @@
+import { recordTrialFrame, trialActive } from "../review/trial";
+import { z } from "zod";
+import { connectionAdvice, joinSections, sectionHints } from "./section-review";
 import sharp from "sharp";
 import { isVoxelRampPalette } from "@/domain/production/voxel-palette";
 import { runPlanner } from "@/agent/pi-session";
@@ -57,24 +60,43 @@ export async function reviewAtlas(atlas: Uint8Array, palette: string[], slices: 
 export async function designSections(spec:AssetSpec,context:PrepareContext) {
   const grid=spec.voxel!.grid, palette=spec.palette.colors, size=spec.size as 64|128;
   const accepted=new Map<Drawing,Awaited<ReturnType<typeof drawSections>>["recipe"]>();
+  const trial=trialActive();
+  const trialDrawing = drawing.extend({ joinGap:z.union([z.literal(1),z.literal(2)]).optional() });
+  const guidance=trial ? [
+    "Optional tool field joinGap=1 or 2 requests a shortest face-connected link across a small accidental gap. Only request it if separate pieces should touch. Never use it for intentional empty space.",
+    "Read the requested color names and map each part to the closest supplied hex, not merely to index order. Keep a visible focal feature on its correct surface. Verify dimensions in both front and side views.",
+    "Design from proportions before code. Plan occupied width and depth by height bands. Use most of at least one horizontal axis, and vary taper, overhang and negative space as appropriate.",
+    "Keep the main volumes overlapping by at least one column between successive z. Where a piece projects out, include a visible attachment at that same layer. Every decoration must touch a solid by a face, not diagonally.",
+    "Paint patterns ON the existing exterior using get(x,y) to check support. Reserve the darkest ink for seams, not large faces. Wrap material boundaries around corners. Make front, side and back distinct.",
+    "Use one compact section(z), local variables and positional calls only. No tuple slicing, assignment to array items, imports or helper defaults. Aim for 25-45 lines. Output the tool call directly.",
+  ].join("\n") : "";
   const result=await runPlanner({
     dataDir:context.dataDir,execution:context.execution,signal:context.signal,
-    instruction:instruction+(isVoxelRampPalette(palette)
+    instruction:(trial?instruction.replace("Call submit_sections with height and code only.","Call submit_sections with height, code and optional joinGap."):instruction)+(trial?"\n"+guidance:"")+(isVoxelRampPalette(palette)
       ? "\nMaterial ramps are shadow/base/light indices 1/2/3, 4/5/6, 7/8/9. Use base colors on broad surfaces. Ink 0, accent 10, glints 11. Use all three values of each visible material on exposed edges."
       : ""),toolName:"submit_sections",description:"Draw horizontal slices from bottom to top.",
-    schema:drawing,maxOutputTokens:6000,draftLimit:2,
+    schema:trial ? trialDrawing : drawing,maxOutputTokens:6000,draftLimit:2,
     context:{name:spec.name,brief:spec.description,style:spec.styleGuide?.rules,
       maxHeight:Math.min(grid,40),palette:palette.map((hex,index)=>({index,hex}))},
     async reviewDraft(value){
       try {
-        const model=await drawSections(value,grid,palette,context.signal);
+        const initial=await drawSections({height:value.height,code:value.code},grid,palette,context.signal);
+        const gap=trial && "joinGap" in value ? value.joinGap : undefined;
+        const joined=initial.components>1 && (gap===1||gap===2) ? joinSections(initial.recipe,gap) : undefined;
+        const model=joined??initial;
         if(model.components!==1) return {rejected:true,reason:"voxel_detached",
-          feedback:"Found "+model.components+" separate pieces. Sample xyz and cell counts "+JSON.stringify("detached" in model ? model.detached : [])+". Join each by a shared face, overlap adjacent layers and remove floating pixels."};
+          feedback:"Found "+model.components+" separate pieces. Sample xyz and cell counts "+JSON.stringify("detached" in model ? model.detached : [])+". Join each by a shared face, overlap adjacent layers and remove floating pixels."+(trial?connectionAdvice(model.data,grid):"")};
         const outline=spec.styleGuide?.outline;
         if(outline && (outline.policy==="none" || !outline.widthPx)) model.recipe.outline=false;
-        const views=await bakeSections(model.recipe,size,context.signal);
+        const hits=trial?[] as Uint16Array[]:undefined;
+        const views=await bakeSections(model.recipe,size,context.signal,hits);
         await inspectViews(views,palette,size,context.signal);
         const review=await reviewAtlas(views.atlas,palette,model.recipe.slices!);
+        if(hits) {
+          recordTrialFrame(views.atlas);
+          if(joined) review.feedback+="\nNew connector cells "+JSON.stringify(joined.links)+". Check placement before revising.";
+          review.feedback+=sectionHints(Buffer.from(model.recipe.slices!,"base64"),hits);
+        }
         accepted.set(value,model.recipe);
         return {...review,previewPng:views.atlas};
       } catch(error){
