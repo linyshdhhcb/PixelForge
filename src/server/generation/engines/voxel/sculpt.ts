@@ -1,6 +1,6 @@
 import type { VoxelRecipe } from "@/contracts/voxel";
 
-type Ops = VoxelRecipe["parts"][number]["ops"];
+type Ops = Exclude<VoxelRecipe["parts"][number]["ops"][number], { op: "views" }>[];
 type Box = Extract<Ops[number], { op: "box" }>;
 
 function invalid(): never {

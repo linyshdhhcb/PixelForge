@@ -11,7 +11,7 @@ import { rasterImage, renderPixelFrames, spriteImage } from "./pixelbolt";
 import { reviewPixelDraft } from "./pixel-art-review";
 import { describeVisibleStrokes } from "./stroke-visibility";
 
-export type ArtContext = { artReference?: DrawingReference; execution?: import("@/server/runtime-settings").Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal };
+export type ArtContext = { artReference?: DrawingReference; referencePng?:Uint8Array; execution?: import("@/server/runtime-settings").Execution; dataDir: string; locale: PropBrief["locale"]; signal: AbortSignal };
 
 export function drawingIssue(message: string) {
   return new DomainFailure("validation_failed", tx("O desenho não passou na validação", "The pixel drawing failed validation"), { reason: message });
@@ -118,7 +118,8 @@ export function createArtDraftReview(spec: AssetSpec, review: boolean, reference
   return { schema, currentDrawing, reviewDraft, firstDrawing: () => initial };
 }
 
-export async function planArt(spec: AssetSpec, context: ArtContext, review: boolean | "visual" = false, seed?: ArtRecipe) {
+export async function planArt(spec: AssetSpec, context: ArtContext, review: boolean | "visual" = false, seed?: ArtRecipe,
+    maxOutputTokens?: number) {
   const visualReview = review === "visual";
   const anchorRole = spec.production === "equipment" ? "grip" : spec.production === "vehicle-part" ? "mount" : null;
   const { schema, currentDrawing, reviewDraft, firstDrawing } = createArtDraftReview(spec, Boolean(review), context.artReference, visualReview);
@@ -129,6 +130,7 @@ export async function planArt(spec: AssetSpec, context: ArtContext, review: bool
       ...(seed.anchor && { anchor: { role: seed.anchor.role, x: seed.anchor.at[0], y: seed.anchor.at[1] } }),
     } }),
     ...(review && { maxOutputTokens: 3800, reviewDraft }),
+    ...(maxOutputTokens !== undefined && { maxOutputTokens }),
     description: "Submit a bounded PixelForge pixel-art drawing and its optional anchor.",
     instruction: [
       ...(spec.styleGuide?.drawing?["Follow spec.styleGuide.drawing for light geometry, projection and material ramps. Retain all expressly requested local features over general color dominance."]:[]),

@@ -1,9 +1,11 @@
+import { createStage, createVolume, defaultShadeVoxel, makeLight, drawVolumeInverse, applyOutlines, rotZXY } from "ply2d";
 import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { Document } from "@gltf-transform/core";
 import sharp from "sharp";
 import { z } from "zod";
+import { isVoxelRampPalette } from "@/domain/production/voxel-palette";
 import { VOXEL_FILES, VoxelRecipe } from "@/contracts/voxel";
 import { readPngInfo } from "@/lib/media/png";
 import { DomainFailure } from "@/server/errors";
@@ -57,12 +59,14 @@ function camera(size: Size, bounds: Bounds) {
   return { anchor, scale };
 }
 
-function describe(size: Size, palette: string[], bounds: Bounds, hashes: string[]) {
+type Finish = "ply2d/1-no-rim" | "ply2d/1" | "material/1" | "material/1-no-rim";
+function describe(size: Size, palette: string[], bounds: Bounds, hashes: string[], finish?:Finish) {
   const { anchor, scale } = camera(size, bounds);
   return {
     version: "voxel-views/1", size, columns, rows: 1, coverColumn, anchor, palette: [...palette],
     camera: { version: "voxel-camera/1", projection: "orthographic", pitchDegrees: pitch * 180 / Math.PI, scale, bounds },
-    lighting: { version: "rig-raster/1", ambient: 0.52, diffuse: 0.48, screenDirection: [-0.35, -0.45, 0.82] },
+    ...(finish && {finish}),
+    lighting: finish?.startsWith("ply2d/") ? {version:"ply2d/1"} : { version: "rig-raster/1", ambient: 0.52, diffuse: 0.48, screenDirection: [-0.35, -0.45, 0.82] },
     frames: hashes.map((sha256, column) => ({
       column, yaw: column * 45, rect: [column * size, 0, size, size], anchor: [...anchor], sha256,
     })),
@@ -99,9 +103,17 @@ function encode(rgba: Uint8Array, width: number, height: number) {
 }
 
 /** Accept only the static, identity-transform document returned by readModels. */
-export async function bakeViews(document: Document, palette: string[], size: Size, signal?: AbortSignal): Promise<Views> {
+export async function bakeViews(document: Document, palette: string[], size: Size, signal?: AbortSignal, finish?:Finish): Promise<Views> {
   signal?.throwIfAborted();
   const colors = colorsFor(palette, size);
+  // Preserve material identity through lighting, including pale metal and
+  // neutral fabric whose nearest RGB neighbour might belong to a different hue.
+  const ramps = finish && isVoxelRampPalette(palette);
+  const shade = ramps ? (rgb:number, light:number) => {
+    const i=colors.indexOf(rgb);
+    if (i<1 || i>9 || light>=.72 || i%3===1) return rgb;
+    return colors[i-1]!;
+  } : undefined;
   const root = document.getRoot(), nodes = root.listNodes();
   if (nodes.length !== 1 || !nodes[0]!.getMesh() || root.listTextures().length || root.listAnimations().length
     || root.listSkins().length) invalid("voxel_view_model");
@@ -124,12 +136,40 @@ export async function bakeViews(document: Document, palette: string[], size: Siz
     signal?.throwIfAborted();
     let rgba: Uint8Array;
     try {
-      rgba = renderPixels(surfaces, [view], screen, budget);
+      rgba = renderPixels(surfaces, [view], screen, budget, shade);
     } catch (error) {
       if (error instanceof DomainFailure && error.details?.reason === "raster_budget") invalid("voxel_view_budget", column);
       throw error;
     }
     quantize(rgba, colors, cache);
+    if (ramps && finish==="material/1") {
+      // Outline only the exterior. Leave holes and one-pixel clearances open.
+      const exterior = new Uint8Array(size*size);
+      const queue = new Uint32Array(size*size);
+      let head=0,tail=0;
+      const visit=(j:number)=>{
+        if(!exterior[j] && !rgba[j*4+3]) { exterior[j]=1; queue[tail++]=j; }
+      };
+      visit(0);
+      while(head<tail) {
+        const j=queue[head++]!;
+        if (j%size) visit(j-1);
+        if (j%size<size-1) visit(j+1);
+        if (j>=size) visit(j-size);
+        if (j<size*(size-1)) visit(j+size);
+      }
+      const original = rgba.slice();
+      const ink = colors[0]!;
+      for (let y=2;y<size-2;y++) for (let x=2;x<size-2;x++) {
+        const i=(x+y*size)*4;
+        if (!exterior[i/4]) continue;
+        const l=original[i-4+3], r=original[i+4+3], a=original[i-size*4+3], b=original[i+size*4+3];
+        if (!(l||r||a||b) || (l&&r) || (a&&b) ||
+            (l && original[i+8+3]) || (r && original[i-8+3]) ||
+            (a && original[i+size*8+3]) || (b && original[i-size*8+3])) continue;
+        rgba[i]=ink>>16; rgba[i+1]=ink>>8; rgba[i+2]=ink; rgba[i+3]=255;
+      }
+    }
     if (column === coverColumn) cover = rgba;
     hashes.push(digest(rgba));
     for (let y = 0; y < size; y++) {
@@ -138,7 +178,7 @@ export async function bakeViews(document: Document, palette: string[], size: Siz
   }
   const [coverPng, atlasPng] = await Promise.all([encode(cover!, size, size), encode(atlas, columns * size, size)]);
   signal?.throwIfAborted();
-  return { cover: coverPng, atlas: atlasPng, metadata: describe(size, palette, bounds, hashes) };
+  return { cover: coverPng, atlas: atlasPng, metadata: describe(size, palette, bounds, hashes, ramps ? finish : undefined) };
 }
 
 async function decode(bytes: Uint8Array, width: number, height: number, maxBytes: number) {
@@ -187,7 +227,47 @@ export async function inspectViews(views: Awaited<ReturnType<typeof bakeViews>>,
     hashes.push(digest(frame));
   }
   // Regenerate the contract to check every rect, yaw, origin and raw RGBA digest after JSON round-tripping.
-  const expected = describe(size, palette, parsed.data.camera.bounds, hashes);
+  const finish=metadata.finish;
+  const expected = describe(size, palette, parsed.data.camera.bounds, hashes,
+    finish==="ply2d/1" || finish==="ply2d/1-no-rim" ? finish : (finish==="material/1" || finish==="material/1-no-rim") && isVoxelRampPalette(palette) ? finish : undefined);
   if (!isDeepStrictEqual(metadata, expected) || Buffer.byteLength(JSON.stringify(expected)) > VOXEL_FILES.metadata.maxBytes)
     invalid("voxel_view_metadata");
+}
+
+
+export async function bakeSections(recipe: VoxelRecipe, size: Size, signal?: AbortSignal): Promise<Views> {
+  const raw = Buffer.from(recipe.slices!, "base64"), height = raw.length/1024;
+  const palette = recipe.palette, colors = colorsFor(palette,size);
+  const builder = createVolume(32,32,height);
+  let radius = 0;
+  raw.forEach((index,i)=>{
+    if (!index) return;
+    const x=i%32, y=(i>>5)%32, z=i>>10, color=colors[index-1]!;
+    builder.set(x,y,z,[color>>16,(color>>8)&255,color&255]);
+    radius=Math.max(radius,Math.hypot(x-15.5,y-15.5)+1);
+  });
+  const volume=builder.build({normals:true}), squash=1/Math.sqrt(5), lift=2*squash;
+  const light=makeLight(undefined,squash), stage=createStage(size,size);
+  const margin=1.1, bounds={halfWidth:(radius+margin)/16,
+    above:(height*lift+radius*squash+margin)/16, below:(radius*squash+margin)/16};
+  const {scale,anchor}=camera(size,bounds), zoom=scale/16;
+  const atlas=Buffer.alloc(size*size*4*columns), hashes:string[]=[], cache=new Map<number,number>();
+  let cover:Uint8Array|undefined;
+  for(let column=0;column<columns;column++){
+    signal?.throwIfAborted();
+    const M=rotZXY(column*Math.PI/4,0,0).map(v=>v*zoom) as ReturnType<typeof rotZXY>;
+    const instance={M,bx:-(M[0]!+M[1]!)*16,by:-(M[3]!+M[4]!)*16,bz:0,partId:1};
+    stage.clearFull(0);
+    drawVolumeInverse(stage,volume,instance,{originX:anchor[0],originY:anchor[1],squash,lift,light,
+      shadeFn:(r,g,b,x,y,z,...args)=>defaultShadeVoxel(r,g,b,x/zoom,y/zoom,z/zoom,...args)});
+    if (recipe.outline !== false) applyOutlines(stage);
+    const rgba=Buffer.from(new Uint8Array(stage.buf32.buffer));
+    quantize(rgba,colors,cache);
+    if(column===coverColumn) cover=rgba;
+    hashes.push(digest(rgba));
+    for(let y=0;y<size;y++)atlas.set(rgba.subarray(y*size*4,(y+1)*size*4),(y*columns+column)*size*4);
+    await setImmediate();
+  }
+  return {cover:await encode(cover!,size,size),atlas:await encode(atlas,columns*size,size),
+    metadata:describe(size,palette,bounds,hashes,recipe.outline===false?"ply2d/1-no-rim":"ply2d/1")};
 }

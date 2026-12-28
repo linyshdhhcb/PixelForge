@@ -150,7 +150,7 @@ export interface CharacterLink {
   dye?: "garment/2";
 }
 export interface AssetSpec {
-  voxel?: { grid: 32 | 48; camera: "voxel-camera/1"; cellsPerMeter: 16; recipe: "voxel-recipe/1"; mesh: "voxel-mesh/1" };
+  voxel?: { grid: 32 | 48; camera: "voxel-camera/1"; cellsPerMeter: 16; recipe: "voxel-recipe/1" | "voxel-recipe/2" | "voxel-recipe/3"; mesh: "voxel-mesh/1" };
   character?: CharacterLink;
   styleGuide?:StyleSnapshot;
   effectTimeline?:{version:"one-shot/1";end:"dissolve"|"hold"|"free"};

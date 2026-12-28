@@ -27,7 +27,7 @@ test("agent owns only named parts and cannot override grid, palette or version",
   expect(schema.additionalProperties).toBe(false);
   expect(VoxelDraft.safeParse(recipe()).success).toBe(false);
   expect(VoxelDraft.safeParse({ parts: recipe().parts }).success).toBe(true);
-  expect(rejected({ ...recipe(), version: "voxel-recipe/2" })).toEqual({ reason: "voxel_schema" });
+  expect(rejected({ ...recipe(), version: "voxel-recipe/2" })).toEqual({ reason: "voxel_recipe_version" });
   expect(rejected({ ...recipe(), grid: 128 })).toEqual({ reason: "voxel_schema" });
   expect(rejected({ ...recipe(), palette: ["#ffffff"] })).toEqual({ reason: "voxel_schema" });
 });

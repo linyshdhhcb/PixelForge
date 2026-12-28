@@ -9,7 +9,7 @@ import { hoop } from "./hoop";
 
 const faces = ["front", "back", "left", "right", "top"] as const;
 type Face = typeof faces[number];
-type Op = VoxelRecipe["parts"][number]["ops"][number];
+type Op = Exclude<VoxelRecipe["parts"][number]["ops"][number], { op: "views" }>;
 type Settings = Pick<VoxelRecipe, "grid" | "palette">;
 const point = z.array(z.int().min(0).max(47)).length(3);
 const stroke = z.strictObject({

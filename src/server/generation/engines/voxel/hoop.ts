@@ -1,7 +1,7 @@
 import type { VoxelRecipe } from "@/contracts/voxel";
 
 type Side = "loopLeft" | "loopRight" | "loopTop";
-type Ops = VoxelRecipe["parts"][number]["ops"];
+type Ops = Exclude<VoxelRecipe["parts"][number]["ops"][number], { op: "views" }>[];
 type Fit = { start: number; end: number; anchor: number; depth: number; z: number; reach: number };
 
 /** Fit an XY ring against the projected silhouette. No part of the original model is cut or painted. */

@@ -78,7 +78,8 @@ function wrapped(coordinate: number, mode: number) {
   return mode === 33648 && Math.abs(base % 2) === 1 ? 1 - fraction : fraction;
 }
 
-export function renderPixels(surfaces: Surface[], geometry: Float32Array[], screen: Screen, budget: { remaining: number }) {
+export function renderPixels(surfaces: Surface[], geometry: Float32Array[], screen: Screen, budget: { remaining: number },
+    flatShade?: (rgb:number, light:number)=>number) {
   const { size, scale, left, top } = screen;
   const rgba = new Uint8Array(size * size * 4);
   const depths = new Float32Array(size * size).fill(-Infinity);
@@ -126,7 +127,14 @@ export function renderPixels(surfaces: Surface[], geometry: Float32Array[], scre
           zBuffer[index] = depth;
           for (let channel = 0; channel < 3; channel++) {
             const tex = texture ? toLinear[texture.data[texel + channel]!]! : 1;
-            rgba[index * 4 + channel] = gamma(clamp(light * tex * color[channel]! * vertex(channel)));
+            rgba[index * 4 + channel] = gamma(clamp((flatShade ? 1 : light) * tex * color[channel]! * vertex(channel)));
+          }
+          if (flatShade) {
+            const i = index * 4;
+            const rgb = flatShade(rgba[i]! << 16 | rgba[i+1]! << 8 | rgba[i+2]!, light);
+            rgba[i] = rgb >> 16;
+            rgba[i+1] = rgb >> 8;
+            rgba[i+2] = rgb;
           }
           rgba[index * 4 + 3] = 255;
         }

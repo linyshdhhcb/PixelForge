@@ -1,7 +1,7 @@
 import { VOXEL_FILES, VOXEL_SLOT_BYTES, type VoxelFileKind, VoxelRecipe } from "@/contracts/voxel";
 import { canonicalJson } from "@/domain/canonical-json";
 import { DomainFailure } from "@/server/errors";
-import { bakeViews, inspectViews } from "./bake";
+import { bakeSections, bakeViews, inspectViews } from "./bake";
 import { readModels, writeModels } from "./formats";
 import { compileVoxels } from "./grid";
 
@@ -26,14 +26,14 @@ export function checkVoxelBytes(files: VoxelFiles) {
 }
 
 /** Never trust a checkpoint to select its own resolution, palette or engine. */
-export function checkedRecipe(input: unknown, grid: 32 | 48, palette: readonly string[]) {
+export function checkedRecipe(input: unknown, grid: 32 | 48, palette: readonly string[], version?: VoxelRecipe["version"]) {
   const parsed = VoxelRecipe.safeParse(input);
-  if (!parsed.success || parsed.data.grid !== grid || canonicalJson(parsed.data.palette) !== canonicalJson(palette) ||
+  if (!parsed.success || parsed.data.grid !== grid || (version && parsed.data.version !== version) || canonicalJson(parsed.data.palette) !== canonicalJson(palette) ||
       new Set(palette.map(hex => hex.toLowerCase())).size !== palette.length) invalid("voxel_recipe_mismatch");
   return parsed.data;
 }
 
-/** The same grid drives both encoders. Only geometry read back from the delivery GLB is rasterized. */
+/** The same grid drives both encoders. Slice previews use the same verified indices as the model encoders. */
 export async function renderVoxels(recipe: VoxelRecipe, size: 64 | 128, signal?: AbortSignal) {
   signal?.throwIfAborted();
   if (size !== 64 && size !== 128) invalid("voxel_cell_size");
@@ -44,7 +44,8 @@ export async function renderVoxels(recipe: VoxelRecipe, size: 64 | 128, signal?:
   const { glb, vox, triangles } = await writeModels(recipe, grid.data, signal);
   const doc = await readModels(recipe, grid.data, { glb, vox }, signal);
   signal?.throwIfAborted();
-  const views = await bakeViews(doc, recipe.palette, size, signal);
+  const op=recipe.parts[0]?.ops[0];
+  const views = recipe.slices ? await bakeSections(recipe,size,signal) : await bakeViews(doc, recipe.palette, size, signal, op?.op==="views" ? op.finish : undefined);
   await inspectViews(views, recipe.palette, size, signal);
   signal?.throwIfAborted();
   const files: VoxelFiles = {
