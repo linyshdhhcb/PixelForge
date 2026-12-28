@@ -3,7 +3,8 @@ import { writeFile } from "node:fs/promises";
 import { commands } from "@/client";
 import { VOXEL_FILES, type VoxelFileKind, type VoxelRecipe } from "@/contracts/voxel";
 import { sha256Hex } from "@/domain/manifest/verify-files";
-import { readZip } from "@/lib/zip";
+import { verifyVox } from "../../../tools/voxel-verify-real";
+import { encodeZip, readZip } from "@/lib/zip";
 import { buildApi } from "../api";
 import {
   createAsset, createProject, insertUpload, publishRevision, reviewRevision, type PublishFile,
@@ -23,29 +24,34 @@ const recipe: VoxelRecipe = {
   ] }],
 };
 
-async function fixture() {
+async function fixture(sample?: "roadster" | "fighter" | "cottage") {
   const studio = makeTestStudio();
   const api = buildApi(studio);
   const { db, clock } = studio;
   const projectId = createProject(db, clock, { name: "Models" }).id;
   const root = "/api/v1/projects/" + projectId;
-  const contents = (await renderVoxels(recipe, 64)).files;
+  const archive = sample && readZip(await Bun.file("docs/media/voxel/"+sample+".zip").bytes());
+  const source: VoxelRecipe = archive ? JSON.parse(Buffer.from(archive.read("recipe.json")).toString()) : recipe;
+  const size = archive ? 128 : 64;
+  const contents = archive
+    ? Object.fromEntries(kinds.map(kind => [kind, archive.read(VOXEL_FILES[kind].name)])) as Record<VoxelFileKind,Uint8Array>
+    : (await renderVoxels(recipe, 64)).files;
   const files: PublishFile[] = await Promise.all(kinds.map(async kind => {
     const f = VOXEL_FILES[kind];
     const stored = await studio.blobs.putBytes(contents[kind]);
     return { fileKey: f.key, role: f.role, idx: 0, blob: {
       ...stored, mime: f.mime, modality: f.mime === "image/png" ? "raster" as const : "data" as const,
-      metadata: f.mime === "image/png" ? { width: kind === "cover" ? 64 : 512, height: 64 } : {},
+      metadata: f.mime === "image/png" ? { width: kind === "cover" ? size : 8 * size, height: size } : {},
     } };
   }));
   function publish(report = {}, assetId = createAsset(db, clock, { projectId, family: "item", kind: "misc", name: "Box" }).id) {
     const rev = publishRevision(db, clock, {
       projectId, assetId, origin: "generation", styleRevisionId: null,
       payload: { itemKey: "box", representations: [{ role: "world", state: "default", fileId: "prop",
-        rect: [0, 0, 64, 64], sourceOffset: [0, 0], logicalSize: [64, 64], pivot: [32, 60] }] },
+        rect: [0, 0, size, size], sourceOffset: [0, 0], logicalSize: [size, size], pivot: [size/2, size-4] }] },
       files, technicalReport: {
-        spec: { production: "voxel-static", size: 64, voxel: { grid: recipe.grid }, palette: { colors: recipe.palette } },
-        engineVersion: "1.0.0", recipe, voxelDigests: Object.fromEntries(files.map(f => [f.fileKey, f.blob.sha256])), ...report,
+        spec: { production: "voxel-static", size, voxel: { grid: source.grid }, palette: { colors: source.palette } },
+        engineVersion: sample ? "3.0.0" : "1.0.0", recipe: source, voxelDigests: Object.fromEntries(files.map(f => [f.fileKey, f.blob.sha256])), ...report,
       },
     });
     const file = (kind: VoxelFileKind) => rev.files.find(f => f.fileKey === VOXEL_FILES[kind].key)!;
@@ -174,3 +180,36 @@ test("portable-v1 warns about voxel covers, unsupported Godot targets reject mod
     expect(() => requestExport(f.studio, f.projectId, { revisionIds, profile: "godot-v1" })).toThrow("voxel ZIP");
   } finally { await f.close(); }
 });
+
+for (const sample of ["roadster","fighter","cottage"] as const) {
+  test("U03 project cover and editable package: "+sample,async()=>{
+    const f = await fixture(sample);
+    try {
+      const item = f.publish();
+      item.approve();
+      const ids = [item.rev.id];
+      const preview = await previewDelivery(f.studio,f.projectId,{revisionIds:ids});
+      expect(preview.partitions[0]?.warnings).toContain("voxel_cover_only");
+      const pkg = await buildPortablePackage(f.studio.db,f.studio.blobs,f.projectId,ids);
+      const project = readZip(encodeZip(pkg.files));
+      const cover = pkg.manifest.files[0]!;
+      expect(project.paths.slice().sort()).toEqual(["manifest.json",cover.path].sort());
+      expect(sha256Hex(project.read(cover.path))).toBe(item.file("cover").sha256);
+
+      const response = await f.api.inject(item.url("glb","voxel-zip"));
+      expect(response.statusCode).toBe(200);
+      const single = readZip(response.rawPayload);
+      expect(single.paths.slice().sort()).toEqual(["manifest.json","slices.png",...kinds.map(k=>VOXEL_FILES[k].name)].sort());
+      for(const k of kinds) expect(sha256Hex(single.read(VOXEL_FILES[k].name))).toBe(item.file(k).sha256);
+      const original = readZip(await Bun.file("docs/media/voxel/"+sample+".zip").bytes());
+      expect(single.read("slices.png")).toEqual(original.read("slices.png"));
+      const model = JSON.parse(Buffer.from(single.read("recipe.json")).toString());
+      verifyVox(model,Buffer.from(single.read("model.vox")));
+      const glb = Buffer.from(single.read("model.glb"));
+      expect(glb.toString("ascii",0,4)).toBe("glTF");
+      expect(glb.readUInt32LE(8)).toBe(glb.length);
+      const scene = JSON.parse(glb.toString("utf8",20,20+glb.readUInt32LE(12)));
+      expect(scene.meshes[0].primitives[0].attributes.POSITION).toBeDefined();
+    } finally { await f.close(); }
+  });
+}

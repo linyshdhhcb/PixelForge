@@ -10,7 +10,7 @@ test.beforeAll(() => {
     { cwd:resolve(__dirname,"../.."), windowsHide:true, encoding:"utf8" }));
 });
 
-async function openVoxel(page: Page, source=files) {
+async function openVoxel(page: Page, source=files, withHistory=false) {
   const asset = {id:"ast_chest", name:"黄铜宝箱", family:"item", kind:"misc", form:"still", motion:"static",
     coverFileId:"fil_cover", status:"approved", projectId:recentProject.id, projectName:recentProject.name,
     createdAt:"2026-12-05T09:30:00.000Z",approvedRevisionId:"rev_voxel"};
@@ -18,13 +18,16 @@ async function openVoxel(page: Page, source=files) {
     payload:{}, payloadDigest:"a".repeat(64), files:source.map(({data,...file})=>file),
     technicalReport:{spec:{profile:"prop",production:"voxel-static",voxel:{grid:32},size:64},engineVersion:source===files?"1.0.0":"3.0.0",
       voxelDigests:Object.fromEntries(source.map(f=>[f.fileKey,f.sha256]))}};
+  const revisions = withHistory ? [revision,
+    {...revision,id:"rev_older",number:2},
+    {...revision,id:"rev_missing",number:3,files:revision.files.slice(1)}] : [revision];
   const formats: string[] = [];
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
     if (path === "/api/v1/projects") return route.fulfill({json:{projects:[recentProject]}});
     if (path === "/api/v1/assets/search") return route.fulfill({json:{total:1,page:1,limit:20,assets:[asset]}});
-    if (path.endsWith("/assets/" + asset.id)) return route.fulfill({json:{asset,revisions:[revision],tags:[],lineage:{}}});
+    if (path.endsWith("/assets/" + asset.id)) return route.fulfill({json:{asset,revisions,tags:[],lineage:{}}});
     if (path.endsWith("/capabilities")) return route.fulfill({json:{voxel:false,engines:[]}});
     const file = source.find(f => path.endsWith("/media/" + f.id) || path.endsWith("/media/" + f.id + "/download"));
     if (!file) return route.fallback();
@@ -117,4 +120,53 @@ test("素材库按需读取切片，失败可重试，旧配方仍可查看", as
   await summary.click();
   await expect(stack).toContainText("旧版模型没有切片数据");
   await expect(stack.locator("canvas")).toHaveCount(0);
+});
+
+test("切换体素修订会取消旧下载，断线与拒绝均不保存封面", async ({page},info)=>{
+  await openVoxel(page,files,true);
+  const panel = page.locator(".pf-voxel-downloads");
+  const button = panel.locator("[data-file=vox]");
+  await expect(panel).toContainText("黄铜宝箱");
+  await expect(panel).toContainText("rev_voxel");
+  const downloads:string[]=[];
+  page.on("download",d=>downloads.push(d.suggestedFilename()));
+  const gate = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  let calls = 0;
+  await page.route("**/download?format=vox",async route=>{
+    calls++;
+    if (calls === 1) {
+      started.resolve();
+      await gate.promise;
+      try { await route.fulfill({body:Buffer.from("old"),contentType:"application/octet-stream"}); }
+      finally { finished.resolve(); }
+      return;
+    }
+    if (calls === 2) return route.abort("failed");
+    if (calls === 3) return route.fulfill({status:403,json:{code:"forbidden"}});
+    return route.fallback();
+  });
+  const revision = page.getByRole("combobox",{name:"查看修订"});
+  try {
+    await button.click();
+    await started.promise;
+    await revision.selectOption("rev_older");
+    await expect(panel).toHaveAttribute("data-revision","rev_older");
+  } finally { gate.resolve(); }
+  await finished.promise;
+  for (const count of [2,3]) {
+    await button.click();
+    await expect(panel.getByRole("alert")).toBeVisible();
+    await expect(button).toBeEnabled();
+    expect(calls).toBe(count);
+  }
+  const [saved] = await Promise.all([page.waitForEvent("download"),button.click()]);
+  expect(saved.suggestedFilename()).toBe("rev_older-model.vox");
+  expect(await saved.failure()).toBeNull();
+  await page.screenshot({path:info.outputPath("u03-revision.png"),scale:"css"});
+  await revision.selectOption("rev_missing");
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText(/此修订的体素文件不可用/).first()).toBeVisible();
+  expect(downloads).toEqual(["rev_older-model.vox"]);
 });

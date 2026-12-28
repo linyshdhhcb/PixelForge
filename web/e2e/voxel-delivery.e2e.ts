@@ -82,6 +82,8 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
   await page.goto(root + "/delivery?revisionId=" + output.revisionId);
   await expect(downloads).toHaveAttribute("data-revision", output.revisionId);
   await expect(page.locator("#delivery-output .pf-voxel-warning")).toContainText("二维封面");
+  await expect(page.getByRole("button",{name:"打包项目 ZIP（体素仅封面）"})).toBeVisible();
+  await expect(downloads.getByRole("button",{name:"下载单件体素 ZIP"})).toBeVisible();
   await page.getByRole("button", { name: "预检交付包" }).click();
   await expect(page.locator("#package-manifest .pf-voxel-warning")).toContainText("二维封面");
   await expect(page.locator("#package-manifest")).toContainText("items/chest.png");

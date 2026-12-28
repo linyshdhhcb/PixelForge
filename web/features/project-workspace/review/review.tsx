@@ -367,7 +367,7 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
           <ReleaseArtReview key={output.revisionId} revisionId={output.revisionId}
             animated={item.slot.spec.form === "clip" || preview?.kind === "animation"} />}
         {output && item.status === "passed" && !item.hasCandidate && (voxel && selected && selected.id !== output.revisionId
-          ? <VoxelDelivery mode="downloads" projectId={projectId} revision={selected} />
+          ? <VoxelDelivery mode="downloads" title={item.slot.spec.name} projectId={projectId} revision={selected} />
           : <NextAction section="delivery" query={deliver}>
           {t("进入交付", "Go to delivery")}
         </NextAction>)}

@@ -103,7 +103,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const drawWidth = frame?.rect[2] ?? currentMedia.file?.metadata.width;
   const drawHeight = frame?.rect[3] ?? currentMedia.file?.metadata.height;
   const downloads = selected && (isVoxelRevision(selected) ?
-    <VoxelDelivery mode="downloads" projectId={projectId} revision={selected} /> :
+    <VoxelDelivery mode="downloads" title={title} projectId={projectId} revision={selected} /> :
     <RevisionDownloads title={title} prefix={prefix} revision={selected} media={currentMedia} t={t} preferGif={Boolean(sequence)} />);
 
   useEffect(() => {

@@ -71,3 +71,14 @@
 .pf-slice-stack canvas { display: block; width: min(100%,256px); margin: auto; image-rendering: pixelated; }
 .pf-slice-stack label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 12px; }
 .pf-slice-stack input { width: 100%; min-width: 0; height: 44px; margin: 0; }
+
+.pf-voxel-package-info {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pf-voxel-package-info strong { font-size: 14px; }
+.pf-voxel-package-info bdi { font-family: monospace; user-select: all; }

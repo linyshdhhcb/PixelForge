@@ -220,7 +220,7 @@ export function Delivery() {
             if(plan.digest&&!plan.problems.length&&plan.partitions.length===1&&
               (includesVoxel || !plan.partitions[0]?.warnings?.includes("voxel_cover_only")))await build(plan,0);
             else setPreflight(plan);
-          })}><Icon name="package"/>{t("预检并打包 ZIP","Check and build ZIP")}</button>
+          })}><Icon name="package"/>{includesVoxel ? t("打包项目 ZIP（体素仅封面）","Build project ZIP (voxel covers only)") : t("预检并打包 ZIP","Check and build ZIP")}</button>
           <button className="outline" type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
           {preflight && (preflight.digest ? <a className="pw-inline-link" href="#package-manifest">{t("查看清单并生成 ZIP", "Check manifest and build ZIP")}<Icon name="arrow" /></a>
             : <a className="pw-inline-link" href="#package-manifest">{t("查看预检问题", "View preflight issues")}<Icon name="arrow" /></a>)}
@@ -264,7 +264,7 @@ export function Delivery() {
         <div className="pw-row"><div className="pw-fill"><strong>{part.revisionIds.length} {t("个修订", "revisions")} · {part.files.length} {t("个文件", "files")}</strong>
           <p>{t("自动依赖", "Dependencies")} {part.dependencies.length} · {t("未压缩", "Uncompressed")} {fmt(part.contentBytes)}</p></div>
           <button type="button" className="primary" disabled={busy} onClick={() => void run(()=>build(preflight,index))}>
-            <Icon name="download" />{t("生成 ZIP", "Build ZIP")}{preflight.partitions.length > 1 ? " " + (index + 1) : ""}</button>
+            <Icon name="download" />{part.warnings?.includes("voxel_cover_only") ? t("生成项目 ZIP（体素仅封面）","Build project ZIP (voxel covers only)") : t("生成 ZIP", "Build ZIP")}{preflight.partitions.length > 1 ? " " + (index + 1) : ""}</button>
         </div>
         <div className="pw-split pw-delivery-files">
           <table><thead><tr><th scope="col">{t("名称", "Name")}</th><th scope="col">{t("大小", "Size")}</th></tr></thead><tbody>
