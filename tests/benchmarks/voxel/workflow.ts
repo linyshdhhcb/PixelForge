@@ -56,11 +56,16 @@ export function summarize(rows: EventRow[], planEnd: number) {
 type Download = { path: string; purpose: VoxelFileKind; role: string; mime: string; bytes: number; sha256: string };
 export function checkZip(zip: Uint8Array, files: Download[], engine: string) {
   assert(zip.byteLength <= VOXEL_SLOT_BYTES);
-  const archive = readZip(zip, { maxEntries: 7, maxEntryBytes: VOXEL_FILES.glb.maxBytes, maxTotalBytes: VOXEL_SLOT_BYTES });
-  assert.deepEqual([...archive.paths].sort(), ["manifest.json", ...Object.values(VOXEL_FILES).map(def => def.name)].sort());
+  const archive = readZip(zip, { maxEntries: 8, maxEntryBytes: VOXEL_FILES.glb.maxBytes, maxTotalBytes: VOXEL_SLOT_BYTES });
+  assert.deepEqual([...archive.paths].sort(), ["manifest.json", ...(engine==="voxel@3.0.0"?["slices.png"]:[]), ...Object.values(VOXEL_FILES).map(def => def.name)].sort());
   const manifest = JSON.parse(Buffer.from(archive.read("manifest.json")).toString("utf8"));
   assert.equal(files.length, 6);
-  assert.deepEqual(manifest, { version: "voxel-package/1", engine, files });
+  if(engine==="voxel@3.0.0"){
+    const png=archive.read("slices.png");
+    const extra={path:"slices.png",purpose:"slices",role:"derived",mime:"image/png",bytes:png.byteLength,
+      sha256:createHash("sha256").update(png).digest("hex")};
+    assert.deepEqual(manifest,{version:"voxel-package/1",engine,files:[...files,extra]});
+  } else assert.deepEqual(manifest, { version: "voxel-package/1", engine, files });
   for (const file of files) {
     const content = archive.read(file.path);
     assert.equal(content.byteLength, file.bytes);
