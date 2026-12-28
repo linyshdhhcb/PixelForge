@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { VoxelRecipe, VOXEL_LIMITS } from "../../../src/contracts/voxel";
+import { RegionPreview } from "./region-preview";
 import { requestApi } from "../api-client";
 
 async function loadStrip(project:string, recipe:string, signal:AbortSignal) {
@@ -73,6 +74,7 @@ export function SliceStack({project,recipe,locale}:{project:string;recipe:string
         <canvas width={256} height={256} ref={canvas} aria-label={zh?"切片堆叠":"Slice stack"}/>
         <label>{zh?"旋转":"Rotate"} · {angle}°<input type="range" min={0} max={360} value={angle} onChange={e=>setAngle(+e.target.value)}/></label>
         <label>{zh?"层间距":"Spacing"} · {gap}<input type="range" min={0} max={5} value={gap} onChange={e=>setGap(+e.target.value)}/></label>
+        <RegionPreview src={strip} zh={zh} kind="voxel" rects={Array.from({length:strip.height/32},(_,i)=>[0,i*32,32,32])}/>
         <a download="slices.png" href={strip.toDataURL()}>{zh?"下载切片 PNG":"Download PNG slices"} · {strip.height/32} {zh?"层":"layers"}</a>
       </>}
   </details>;

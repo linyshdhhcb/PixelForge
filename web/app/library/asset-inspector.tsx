@@ -13,6 +13,7 @@ import { copy as previewCopy } from "../../shared/copy/prop-copy";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
 import { SourceDownload } from "../../shared/assets/source-download";
+import { RegionPreview } from "../../shared/assets/region-preview";
 import { RevisionPair, type Track } from "./revision-pair";
 import { approvedAtlas, isVoxelRevision, VoxelDelivery } from "../../shared/assets/voxel-delivery";
 import { post } from "../../shared/api-client";
@@ -215,6 +216,11 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
             labelled stagePicker={!sequence} />}
         </div>
         </RevisionPair>
+        {!online && localTools && !compared && !sequence && !isVoxelRevision(selected) && selected.status==="approved" &&
+          currentMedia.file && !currentMedia.failed && !currentMedia.loading && currentMedia.preview?.kind!=="layers" &&
+          <RegionPreview key={selected.id} zh={locale==="zh-CN"} src={prefix+"/media/"+encodeURIComponent(currentMedia.file.id)}
+            kind={currentMedia.preview?.kind==="tiles"?"tile":currentMedia.preview?"frame":"pixel"}
+            rects={currentMedia.preview?.frames.map(f=>f.rect)??[[0,0,currentMedia.width,currentMedia.height]]}/>}
         {(online || localTools) && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
           <Recipe key={"recipe-"+selected.id} id={selected.id} project={projectId}/>}
         {sequence && downloads}

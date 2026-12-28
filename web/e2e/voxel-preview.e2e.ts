@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import {encode} from "fast-png";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { recentProject } from "./studio-fixture";
@@ -104,7 +105,7 @@ test("素材库按需读取切片，失败可重试，旧配方仍可查看", as
   const sections:Fixture[]=JSON.parse(execFileSync("bun",["--no-env-file","tests/benchmarks/voxel/browser-fixture.ts","--sections"],
     {cwd:resolve(__dirname,"../.."),windowsHide:true,encoding:"utf8"}));
   const {formats}=await openVoxel(page,sections);
-  const stack=page.locator(".pf-slice-stack"), summary=stack.locator("summary");
+  const stack=page.locator(".pf-slice-stack"), summary=stack.locator(":scope > summary");
   expect(formats).not.toContain("json");
   await page.route("**/media/*/download?format=json",route=>route.fulfill({status:403}),{times:1});
   await summary.click();
@@ -114,6 +115,12 @@ test("素材库按需读取切片，失败可重试，旧配方仍可查看", as
   await expect(stack.getByRole("alert")).toBeHidden();
   await summary.click();
   await expect(stack.getByRole("link")).toContainText("16 层");
+  const region=stack.getByText("选区换色预览");
+  await region.click();
+  await stack.getByLabel("起点").selectOption("3");
+  await stack.getByLabel("终点").selectOption("6");
+  await expect(stack.locator("output")).toContainText("切片 4–7");
+  await region.click();
   await stack.scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath("library-slices.png")});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
@@ -208,4 +215,42 @@ test.describe("U05 voxel",()=>{
     await expect(sync).toBeVisible();
     expect(writes).toEqual([]);
   });
+});
+
+for(const scale of [1,2])test("U06 原生坐标 DPR "+scale,async({browser,baseURL,isMobile},info)=>{
+  test.slow();
+  const page=await browser.newPage({baseURL,deviceScaleFactor:scale,hasTouch:isMobile,viewport:{width:isMobile?390:1280,height:844}});
+  const writes:string[]=[];
+  page.on("request",r=>{if(r.method()==="POST")writes.push(r.url());});
+  try{
+    const sections=JSON.parse(execFileSync("bun",["--no-env-file","tests/benchmarks/voxel/browser-fixture.ts","--sections"],
+      {cwd:resolve(__dirname,"../.."),windowsHide:true,encoding:"utf8"}));
+    await openVoxel(page,sections);
+    const url=page.url();
+    await page.locator(".pf-slice-stack > summary").click();
+    for(const kind of ["voxel","pixel","animation","tiles"]){
+      if(kind!=="voxel"){
+        await page.route("**/assets/ast_chest",r=>r.fulfill({json:{
+          asset:{id:"ast_chest",name:"样本",approvedRevisionId:"rev_voxel"},tags:[],lineage:{},
+          revisions:[{id:"rev_voxel",number:1,status:"approved",files:[
+            {id:"pic",role:"normalized",mime:"image/png",metadata:{width:32,height:32}},
+            ...kind==="pixel"?[]:[{id:"meta",mime:"application/json",role:"metadata",metadata:{}}]
+          ]}]
+        }}));
+        await page.route("**/media/pic",r=>r.fulfill({contentType:"image/png",body:Buffer.from(encode({width:32,height:32,channels:4,data:Buffer.alloc(4096,255)}))}));
+        await page.route("**/media/meta",r=>r.fulfill({json:{preview:{kind,frames:[{name:"a",rect:[0,0,16,16],durationMs:100},{name:"b",rect:[16,0,16,16],durationMs:100}]}}}));
+        await page.goto(url);
+      }
+      await page.getByText("选区换色预览").click();
+      const c=page.locator(".pf-region canvas");
+      await c.scrollIntoViewIfNeeded();
+      const rect=(await c.boundingBox())!;
+      const size=kind==="animation"||kind==="tiles"?16:32;
+      const options={position:{x:rect.width*5.5/size,y:rect.height*7.5/size}};
+      if(isMobile)await c.tap(options);else await c.click(options);
+      await expect(page.locator(".pf-region output")).toContainText("X 5 · Y 7");
+      await page.screenshot({path:info.outputPath(kind+".png"),scale:"css"});
+    }
+    expect(writes).toEqual([]);
+  }finally{await page.close();}
 });

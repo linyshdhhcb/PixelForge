@@ -41,6 +41,15 @@ for(const animated of [true,false]) test("U05 "+(animated?"动画异帧":"静物
   const url="/library?project="+id+"&asset=ast_pair";
   await page.emulateMedia({colorScheme:animated?"light":"dark"});
   await page.goto(url);
+  await page.getByText("选区换色预览").click();
+  const region=page.locator(".pf-region");
+  const native=region.locator("canvas");
+  await native.press("Shift+ArrowRight");
+  await expect(region.locator("output")).toContainText("2 × 1");
+  await region.getByText("查看换色").click();
+  await expect.poll(()=>native.evaluate(c=>Array.from((c as HTMLCanvasElement).getContext("2d")!.getImageData(0,0,3,1).data))).toEqual([255,144,96,255,255,144,96,255,255,255,255,255]);
+  await region.getByText("还原预览").click();
+  await page.getByText("选区换色预览").click();
   const compare=page.getByRole("combobox",{name:"对照修订"});
   const select=page.getByRole("combobox",{name:"查看修订"});
   const sync=page.getByRole("button",{name:"同步对照"});

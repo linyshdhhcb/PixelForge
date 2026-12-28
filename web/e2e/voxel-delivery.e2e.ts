@@ -53,7 +53,7 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
   await expect(page.locator(".pf-voxel-preview")).toHaveAttribute("data-mode", "atlas");
   await expect(page.getByRole("button", { name: "仅修改配色" })).toHaveCount(0);
   const stack=page.locator(".pf-slice-stack");
-  await stack.locator("summary").click();
+  await stack.locator(":scope > summary").click();
   const rotate=stack.getByRole("slider").first();
   await rotate.press("ArrowRight");
   await expect(rotate).toHaveValue("46");
@@ -63,7 +63,7 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
   await stack.screenshot({path:info.outputPath("slices.png")});
   const [png]=await Promise.all([page.waitForEvent("download"),stack.getByRole("link").click()]);
   expect(png.suggestedFilename()).toBe("slices.png");
-  await stack.locator("summary").click();
+  await stack.locator(":scope > summary").click();
   const glb = downloads.locator("[data-file=glb]");
   const response = page.waitForResponse("**/media/" + file("glb-model").fileId + "/download?format=glb");
   const [download] = await Promise.all([page.waitForEvent("download"), isMobile ? glb.tap() : glb.click()]);

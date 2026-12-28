@@ -21,7 +21,9 @@ export function Production() {
   const { query, replace } = useProjectQuery();
   const [filter, setFilter] = useState("all");
   const historyList = useRef<HTMLDetailsElement>(null);
-  const [problem, setProblem] = useState("");
+  const scope = JSON.stringify([projectId, query.get("batchId"), query.get("runId"), query.get("planId")]);
+  const [failure, setFailure] = useState<{scope:string;code:string}>();
+  const problem = failure?.scope === scope ? failure.code : "";
   const [busy, setBusy] = useState(false);
   const batch = summary?.batch;
   const wholeProject = Boolean(summary?.wholeProject);
@@ -97,13 +99,13 @@ export function Production() {
     const confirmCharge = charge ? t("上次模型调用可能已计费。确认重试？", "The previous model call may have been charged. Retry?") : "";
     if ((additional || charge) && !window.confirm([confirmBudget, confirmCharge].filter(Boolean).join("\n"))) return;
     setBusy(true);
-    setProblem("");
+    setFailure(undefined);
     try {
       const recovery = { acknowledgePossibleCharge: Boolean(charge), ...(additional > 0 && { additionalModelRuns: additional }) };
       if (batch) await post(base + "/generation/batches/" + batch.id + "/" + action, { ...recovery, jobIds: selected });
       else if (job) await post(base + "/jobs/" + job.id + "/" + action, recovery);
       refresh();
-    } catch (error) { setProblem(errorCode(error)); refresh(); }
+    } catch (error) { setFailure({scope,code:errorCode(error)}); refresh(); }
     finally { setBusy(false); }
   }
 

@@ -233,7 +233,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
             : (zh ? "读取失败，正在尝试恢复连接。" : "Connection lost. Retrying…")}
           <button type="button" className="outline" onClick={() => setVersion(value => value + 1)}>{zh ? "重新读取" : "Reload"}</button>
         </p>}
-        <Fragment key={section === "delivery" || (section === "production" && !productionCanvas) ? section + scopeKey : section}>{children}</Fragment>
+        <Fragment key={section === "delivery" ? scopeKey : section}>{children}</Fragment>
       </div>
     </main>
   </Scope.Provider>;
