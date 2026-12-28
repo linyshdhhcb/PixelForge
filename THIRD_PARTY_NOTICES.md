@@ -4,6 +4,8 @@
 
 ## Bundled components
 
+- [ply2d](https://github.com/danielwh2/ply2d), version 0.1.1, Copyright (c) 2026 Daniel White. [MIT license](https://github.com/danielwh2/ply2d/blob/main/LICENSE). The permission and warranty terms in the repository [MIT text](LICENSE) apply to this notice as well.
+
 - Backend ancestry includes [Pixel Studio](https://github.com/alanfrigo/pixel-studio), version 0.1.0 in the source checkout. Copyright (c) 2026 Alan Frigo. [Upstream MIT notice](https://raw.githubusercontent.com/alanfrigo/pixel-studio/main/LICENSE). The permission and warranty terms in the repository [MIT text](LICENSE) apply to this notice as well.
 - [PixelFX runtime](vendor/pixelfx/README.md), Patch and Hugo Duprez, 0.3.1. Modified source subset, [MIT](vendor/pixelfx/LICENSE).
 - [PPAE runtime](vendor/ppae/README.md), Mairon31, 0.2.0-alpha.1. Apache-2.0 license included in the vendored package. Retain it with the package.
