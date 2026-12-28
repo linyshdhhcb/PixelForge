@@ -7,7 +7,7 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** 是面向 2D 游戏开发者的开源 AI 像素画生成器。在浏览器中输入文字描述，即可生成透明背景的 PNG 精灵图。本地工作台支持制作角色动画、绘制瓦片地图并导出 Godot 场景。
+**PixelForge** 是一款开源 AI 游戏素材生成工具，支持 2D 像素画和 3D 体素模型。在浏览器中输入描述即可生成透明背景的 PNG 精灵图。本地工作台还支持角色动画、瓦片地图、Godot 场景导出，以及生成 3D 模型并导出 GLB、VOX 和八向图集。
 
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
@@ -30,17 +30,27 @@
 
 首次初始化本地工作区后，在**资产库**按项目选择 **3D 体素 · 造物工坊**。打开素材可旋转模型、查看切片，下载 GLB、VOX 或包含八向图集的 ZIP。以下为浏览器操作的 OBS 静音实录，已缩短等待时间。
 
-**红色跑车** · [观看生成过程](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [下载体素 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip)
+| 红色跑车 | 双发战斗机 | 青瓦小屋 |
+| :---: | :---: | :---: |
+| ![红色跑车 · 360°](docs/media/voxel/roadster.gif) | ![双发战斗机 · 360°](docs/media/voxel/fighter.gif) | ![青瓦小屋 · 360°](docs/media/voxel/cottage.gif) |
+| [生成实录](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [下载 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip) | [生成实录](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [下载 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip) | [生成实录](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [下载 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip) |
 
-[![红色跑车](docs/media/voxel/roadster.png)](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4)
+<details>
+<summary>查看八方向精灵图集</summary>
 
-**双发战斗机** · [观看生成过程](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [下载体素 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip)
+**红色跑车**
 
-[![双发战斗机](docs/media/voxel/fighter.png)](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4)
+![红色跑车](docs/media/voxel/roadster.png)
 
-**青瓦小屋** · [观看生成过程](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [下载体素 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip)
+**双发战斗机**
 
-[![青瓦小屋](docs/media/voxel/cottage.png)](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4)
+![双发战斗机](docs/media/voxel/fighter.png)
+
+**青瓦小屋**
+
+![青瓦小屋](docs/media/voxel/cottage.png)
+
+</details>
 
 ## 在线试玩
 

@@ -7,7 +7,7 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** is an open-source AI pixel art generator for 2D games. Turn text prompts into transparent PNG sprites in your browser. Use the local workspace to animate characters, build tilemaps and export scenes to Godot.
+**PixelForge** is an open-source AI toolkit for 2D pixel art and 3D voxel assets. Generate transparent PNG sprites from text in your browser. In the local workspace, animate characters, build tilemaps, export Godot scenes and create voxel models with GLB, VOX and eight-view sprite sheets.
 
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
@@ -30,17 +30,27 @@
 
 In a new local workspace, open **Library → 3D 体素 · 造物工坊**. Select a model to rotate it, inspect its slices or download GLB, VOX and a ZIP with all eight views. The silent OBS recordings show the browser workflow with waiting time shortened.
 
-**Red sports car** · [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [Download voxel ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip)
+| Red sports car | Twin-engine fighter | Teal-roof cottage |
+| :---: | :---: | :---: |
+| ![Red sports car · 360°](docs/media/voxel/roadster.gif) | ![Twin-engine fighter · 360°](docs/media/voxel/fighter.gif) | ![Teal-roof cottage · 360°](docs/media/voxel/cottage.gif) |
+| [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [Download ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip) | [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [Download ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip) | [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [Download ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip) |
 
-[![Red sports car](docs/media/voxel/roadster.png)](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4)
+<details>
+<summary>Eight-view sprite sheets</summary>
 
-**Twin-engine fighter** · [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [Download voxel ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip)
+**Red sports car**
 
-[![Twin-engine fighter](docs/media/voxel/fighter.png)](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4)
+![Red sports car](docs/media/voxel/roadster.png)
 
-**Teal-roof cottage** · [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [Download voxel ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip)
+**Twin-engine fighter**
 
-[![Teal-roof cottage](docs/media/voxel/cottage.png)](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4)
+![Twin-engine fighter](docs/media/voxel/fighter.png)
+
+**Teal-roof cottage**
+
+![Teal-roof cottage](docs/media/voxel/cottage.png)
+
+</details>
 
 ## Play the games
 
