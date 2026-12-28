@@ -6,7 +6,7 @@ import { createdProjectId, fixtureSummary, mockStudioApi, plan, recentProject } 
 
 type File = { id: string; fileKey: string; sha256: string; bytes: number; mime: string; data: string };
 test("从工作台下载体素文件，交付预检说明项目包只含二维封面", async ({ page, isMobile }, info) => {
-  const files: File[] = JSON.parse(execFileSync("bun", ["--no-env-file", "tests/benchmarks/voxel/browser-fixture.ts"],
+  const files: File[] = JSON.parse(execFileSync("bun", ["--no-env-file", "tests/benchmarks/voxel/browser-fixture.ts","--sections"],
     { cwd: resolve(__dirname, "../.."), windowsHide: true, encoding: "utf8" }));
   const file = (key: string) => {
     const { id, sha256, bytes } = files.find(file => file.fileKey === key)!;
@@ -16,7 +16,7 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
   const root = "/studio/projects/" + project.id;
   const slot = { ...plan.slots[0]!, spec: { ...plan.slots[0]!.spec, size: 64, production: "voxel-static",
     variant: { key: "default", label: "默认" }, voxel: { grid: 32, cellPx: 64 } },
-    engine: { id: "voxel", version: "1.0.0", modelRuns: 1, outputBytes: 4194304 } };
+    engine: { id: "voxel", version: "3.0.0", modelRuns: 1, outputBytes: 4194304 } };
   const output: SlotOutput = {
     ...file("prop"), assetId: "ast_chest", revisionId: "rev_voxel", title: "铜边宝箱", width: 64, height: 64,
     metadataFileId: file("metadata").fileId, auxiliary: [{ ...file("atlas"), width: 512, height: 64, key: "atlas" }],
@@ -52,6 +52,18 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
   await expect(downloads).toHaveAttribute("data-revision", output.revisionId);
   await expect(page.locator(".pf-voxel-preview")).toHaveAttribute("data-mode", "atlas");
   await expect(page.getByRole("button", { name: "仅修改配色" })).toHaveCount(0);
+  const stack=page.locator(".pf-slice-stack");
+  await stack.locator("summary").click();
+  const rotate=stack.getByRole("slider").first();
+  await rotate.press("ArrowRight");
+  await expect(rotate).toHaveValue("46");
+  await stack.getByRole("slider").last().press("ArrowRight");
+  await expect(stack.getByRole("slider").last()).toHaveValue("3");
+  await stack.scrollIntoViewIfNeeded();
+  await stack.screenshot({path:info.outputPath("slices.png")});
+  const [png]=await Promise.all([page.waitForEvent("download"),stack.getByRole("link").click()]);
+  expect(png.suggestedFilename()).toBe("slices.png");
+  await stack.locator("summary").click();
   const glb = downloads.locator("[data-file=glb]");
   const response = page.waitForResponse("**/media/" + file("glb-model").fileId + "/download?format=glb");
   const [download] = await Promise.all([page.waitForEvent("download"), isMobile ? glb.tap() : glb.click()]);

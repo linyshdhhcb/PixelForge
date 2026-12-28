@@ -7,6 +7,7 @@ import { online } from "../demo";
 import { useWorkspace } from "../layout/app-shell";
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";
 import { downloadFile } from "./download-file";
+import { SliceStack } from "./slice-stack";
 import { VoxelPreview } from "./voxel-preview";
 import "./voxel-delivery.css";
 
@@ -74,6 +75,7 @@ export function VoxelDelivery(props: Source & { projectId: string; mode: "previe
   const key = props.projectId + ":" + current.revisionId;
   if (props.mode === "preview") return <div className="pf-voxel-viewer" data-revision={current.revisionId}>
     <VoxelPreview key={key} projectId={props.projectId} glbId={current.files.glb} atlasId={current.files.atlas} size={current.size} locale={locale} />
+    <SliceStack key={key+"-stack"} project={props.projectId} recipe={current.files["voxel-recipe"]} locale={locale} />
   </div>;
   return <VoxelDownloads key={key} projectId={props.projectId} current={current} />;
 }

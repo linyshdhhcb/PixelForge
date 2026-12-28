@@ -10,7 +10,7 @@ async function workspace(page: Page) {
   await mockStudioApi(page, { ready: false });
   await page.route(caps, route => route.fulfill({ json: { voxel: true } }));
   await page.route("**/api/v1/settings", route => route.fulfill({ json: {
-    chat: { modelId: "fake" }, image: { modelId: "fake" }, characterReviewAvailable: true,
+    chat: { modelId: "fake" }, image: null, characterReviewAvailable: true,
   } }));
 }
 
@@ -21,7 +21,6 @@ async function fits(page: Page) {
 test("体素创建隐藏二维引擎和角色预设，单件自动生成携带网格与单格尺寸", async ({ page, isMobile }, info) => {
   await workspace(page);
   await page.goto("/");
-  await page.getByRole("combobox", { name: "生成方式" }).selectOption("image");
   const voxel = page.getByRole("radio", { name: "3D 体素" });
   if (isMobile) await voxel.tap();
   else await page.getByRole("radio", { name: "2D 像素" }).press("ArrowRight");
@@ -71,6 +70,7 @@ test("从二维项目追加体素时不沿用平面计划", async ({ page }) => 
   await page.route("**/release/intake", route => route.fulfill({ status: 202, json: { creationId: "job_creation" } }));
   await page.goto("/?project=" + recentProject.id);
   await page.getByRole("radio", { name: "3D 体素" }).check();
+  await expect(page.getByText(/逐层绘制二维切片/)).toBeVisible();
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(prompt);
   const intake = page.waitForRequest("**/release/intake");
   await page.getByRole("button", { name: "更新资产计划" }).click();

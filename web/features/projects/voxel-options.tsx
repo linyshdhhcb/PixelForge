@@ -8,15 +8,15 @@ import styles from "./voxel-options.module.css";
 export const voxelCopy = {
   "zh-CN": {
     format: "素材类型", flat: "2D 像素", model: "3D 体素", grid: "体素网格", cell: "单格尺寸",
-    hint: "每次生成一件静态道具或场景物件，包含 VOX、GLB 和八向图集。",
+    hint: "Agent 逐层绘制二维切片，堆叠生成一件静态素材，包含切片 PNG、VOX、GLB 和八向图集。修订和重试可能增加用量。",
     placeholder: "例如，木制宝箱，拱形箱盖、黄铜锁、背面双铰链…",
-    error: "请描述一件静态道具或场景物件，去掉角色、动画和批量清单。",
+    error: "请描述一件静态素材，去掉动画和批量清单。",
   },
   en: {
     format: "Asset type", flat: "2D pixel art", model: "3D voxel", grid: "Voxel grid", cell: "Frame size",
-    hint: "One static prop or scenery object. Includes VOX, GLB and an eight-view sprite sheet.",
+    hint: "The agent stacks 2D slices into one static asset. Includes PNG slices, VOX, GLB and an eight-view sprite sheet. Revisions and retries may increase usage.",
     placeholder: "For example, an oak chest with an arched lid, brass lock and two rear hinges…",
-    error: "Describe a single static prop or scenery object. Remove characters, animation and asset lists.",
+    error: "Describe one static asset. Remove animation and asset lists.",
   },
 };
 

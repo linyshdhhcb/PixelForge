@@ -10,14 +10,14 @@ test.beforeAll(() => {
     { cwd:resolve(__dirname,"../.."), windowsHide:true, encoding:"utf8" }));
 });
 
-async function openVoxel(page: Page) {
+async function openVoxel(page: Page, source=files) {
   const asset = {id:"ast_chest", name:"黄铜宝箱", family:"item", kind:"misc", form:"still", motion:"static",
     coverFileId:"fil_cover", status:"approved", projectId:recentProject.id, projectName:recentProject.name,
     createdAt:"2026-12-05T09:30:00.000Z",approvedRevisionId:"rev_voxel"};
   const revision = {id:asset.approvedRevisionId, number:1, status:"approved", origin:"generation", styleRevisionId:null,
-    payload:{}, payloadDigest:"a".repeat(64), files:files.map(({data,...file})=>file),
-    technicalReport:{spec:{profile:"prop",production:"voxel-static",voxel:{grid:32},size:64},engineVersion:"1.0.0",
-      voxelDigests:Object.fromEntries(files.map(f=>[f.fileKey,f.sha256]))}};
+    payload:{}, payloadDigest:"a".repeat(64), files:source.map(({data,...file})=>file),
+    technicalReport:{spec:{profile:"prop",production:"voxel-static",voxel:{grid:32},size:64},engineVersion:source===files?"1.0.0":"3.0.0",
+      voxelDigests:Object.fromEntries(source.map(f=>[f.fileKey,f.sha256]))}};
   const formats: string[] = [];
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url());
@@ -26,7 +26,7 @@ async function openVoxel(page: Page) {
     if (path === "/api/v1/assets/search") return route.fulfill({json:{total:1,page:1,limit:20,assets:[asset]}});
     if (path.endsWith("/assets/" + asset.id)) return route.fulfill({json:{asset,revisions:[revision],tags:[],lineage:{}}});
     if (path.endsWith("/capabilities")) return route.fulfill({json:{voxel:false,engines:[]}});
-    const file = files.find(f => path.endsWith("/media/" + f.id) || path.endsWith("/media/" + f.id + "/download"));
+    const file = source.find(f => path.endsWith("/media/" + f.id) || path.endsWith("/media/" + f.id + "/download"));
     if (!file) return route.fallback();
     const format = url.searchParams.get("format");
     if (format) formats.push(format);
@@ -94,4 +94,27 @@ test("没有 WebGL 的设备仍能查看八向图和下载模型", async ({page}
   await expect(preview.locator("canvas")).toHaveCount(0);
   await expect(page.locator(".pf-voxel-downloads [data-file=atlas]")).toBeVisible();
   await page.screenshot({path:info.outputPath("voxel-fallback.png")});
+});
+
+test("素材库按需读取切片，失败可重试，旧配方仍可查看", async ({page},info)=>{
+  const sections:Fixture[]=JSON.parse(execFileSync("bun",["--no-env-file","tests/benchmarks/voxel/browser-fixture.ts","--sections"],
+    {cwd:resolve(__dirname,"../.."),windowsHide:true,encoding:"utf8"}));
+  const {formats}=await openVoxel(page,sections);
+  const stack=page.locator(".pf-slice-stack"), summary=stack.locator("summary");
+  expect(formats).not.toContain("json");
+  await page.route("**/media/*/download?format=json",route=>route.fulfill({status:403}),{times:1});
+  await summary.click();
+  await expect(stack.getByRole("alert")).toBeVisible();
+  await expect(stack.locator("canvas")).toHaveCount(0);
+  await summary.click();
+  await expect(stack.getByRole("alert")).toBeHidden();
+  await summary.click();
+  await expect(stack.getByRole("link")).toContainText("16 层");
+  await stack.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath("library-slices.png")});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+  await openVoxel(page);
+  await summary.click();
+  await expect(stack).toContainText("旧版模型没有切片数据");
+  await expect(stack.locator("canvas")).toHaveCount(0);
 });
