@@ -1,3 +1,4 @@
+import { materialHint, materialInstructions } from "./material-review";
 import type { DrawingReference } from "@/agent/pixelbolt-references";
 import { addDrawingFieldIssue, checkedDrawingOps, DrawingFieldError } from "./drawing-validation";
 import { z } from "zod";
@@ -106,14 +107,14 @@ export function createArtDraftReview(spec: AssetSpec, review: boolean, reference
     if (visualReview) {
       // Geometry is already validated. Let the author choose a repair or preserve its original.
       const result = reviewPixelDraft(pixels, spec.size, 32);
-      return { score: result.score, preferReviewed: true, feedback: isFirst ? [result.feedback, describeVisibleStrokes(recipe.ops, spec),
+      return { score: result.score, preferReviewed: true, feedback: isFirst ? [result.feedback + materialHint(pixels,spec.size,image.png), describeVisibleStrokes(recipe.ops, spec),
         "Compare the rendered subject with the brief at game size. Identify the visual cue that most affects recognition. Fix that cue with indexed replacements or complete ops; if the original reads better, submit {keepOriginal:true}."].join("\n") : "",
         ...(isFirst && { previewPng: image.png }) };
     }
     const result = silhouette ?? reviewPixelDraft(pixels, spec.size);
     if (spec.production === "terrain-texture") return { score: 0, feedback: "The tile's rendered opposite edge rows and columns match. Preserve the edges and refine only the texture inside them." };
     if (spec.production === "fence") return { score: result.score, feedback: "The fence's opposite edges match. Preserve its connections and refine posts, joints, or lighting in the interior." };
-    return { ...result, feedback: isFirst ? `${result.feedback}\nMake a small edit with replacements [{index, operation}] using zero-based indices. To append one operation, use index ${drawing.ops.length} if less than 24.` : result.feedback };
+    return { ...result, feedback: isFirst ? `${result.feedback}${materialHint(pixels,spec.size,image.png)}\nMake a small edit with replacements [{index, operation}] using zero-based indices. To append one operation, use index ${drawing.ops.length} if less than 24.` : result.feedback };
   }
   return { schema, currentDrawing, reviewDraft, firstDrawing: () => initial };
 }
@@ -133,6 +134,7 @@ export async function planArt(spec: AssetSpec, context: ArtContext, review: bool
     ...(maxOutputTokens !== undefined && { maxOutputTokens }),
     description: "Submit a bounded PixelForge pixel-art drawing and its optional anchor.",
     instruction: [
+      ...materialInstructions(),
       ...(spec.styleGuide?.drawing?["Follow spec.styleGuide.drawing for light geometry, projection and material ramps. Retain all expressly requested local features over general color dominance."]:[]),
       "You are a game pixel artist. Invent all geometry from the brief. Use the asset category and archetype as semantic hints only. Make the silhouette and visual details specific to the brief.",
       "Use layered opaque shapes at whole-pixel positions. Rect and ellipse use x,y,w,h; polygons use points [{x,y}]; lines use x,y,x2,y2; pixels use x,y. Every operation takes a color.",

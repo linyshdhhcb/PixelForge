@@ -4,11 +4,16 @@ import { randomUUID, createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { open, openDigest, baseline } from "./suite";
 import { withDraftEvidence, type DraftTrace } from "@/agent/draft-evidence";
+import { withQualityTrial } from "@/server/generation/engines/review/trial";
 import sharp from "sharp";
 
 const [flag, id] = process.argv.slice(2);
 const item = open.find(x => x.id === id);
-const shadow = flag === "--shadow-real";
+const cycle = process.argv[4] ?? "trial";
+assert(/^(trial|q0[3-8]-v[1-9][0-9]?)$/.test(cycle));
+const trial = flag === "--trial-real";
+const shadow = flag === "--shadow-real" || trial;
+const samples:Uint8Array[]=[];
 assert(item && (flag === "--real" || shadow));
 const root = "artifacts/qa/quality-v1";
 for (const dir of ["artifacts","artifacts/qa",root]) assert(lstatSync(dir).isDirectory());
@@ -26,14 +31,14 @@ if (!shadow) {
 assert.equal(process.env.OPENAI_MODEL,"deepseek-flash");
 assert(process.env.OPENAI_API_KEY);
 process.env.PIXELFORGE_VOXEL = "1";
-const folder = root+"/"+(shadow ? "shadow-" : "")+item.id;
+const folder = root+"/"+(trial ? cycle+"-" : shadow ? "shadow-" : "")+item.id;
 const traces: DraftTrace[] = [];
 mkdirSync(folder);
 const start = Date.now();
 const rec: Record<string, unknown> = {id, baseline, openDigest, stage:"launch", amount:null};
 let calls = 0;
 const save = (result:string) => writeFileSync(folder+"/metrics.json", JSON.stringify({
-  ...rec,head,...(shadow && {traces}),result,calls,ms:Date.now()-start
+  ...rec,head,...(trial && {cycle}),...(shadow && {traces}),result,calls,ms:Date.now()-start
 },null,2), {flag:"wx"});
 const timer = setTimeout(() => {save("timeout");process.exit(1)},600000);
 const send = globalThis.fetch;
@@ -76,7 +81,7 @@ try {
   assert.equal(submitted.statusCode,202);
   planEnd = studio.db.get<{last:number}>("SELECT COALESCE(MAX(id),0) AS last FROM observability_events")!.last;
   rec.stage = "produce";
-  const produce = () => studio.runner().runOnce();
+  const produce = () => trial ? withQualityTrial(samples,()=>studio.runner().runOnce()) : studio.runner().runOnce();
   await (shadow ? withDraftEvidence(traces,produce) : produce());
   const run = readRun(studio,project,submitted.json().jobId);
   rec.state = run.job.state;
@@ -119,6 +124,8 @@ try {
   const rows = studio.db.all<Parameters<typeof summarize>[0][number]>(
     "SELECT id,name,duration_ms,attributes_json FROM observability_events ORDER BY id");
   Object.assign(rec,summarize(rows,planEnd));
+  for (const [i,data] of samples.entries()) writeFileSync(folder+"/draft-"+i+".png",data,{flag:"wx"});
+  rec.drafts = samples.map(hash);
   save(result);
   clearTimeout(timer);
   await api.close();

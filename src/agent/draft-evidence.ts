@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { drawingReasons, type SubmissionIssue } from "@/contracts/submission-diagnostics";
 
-const supported = new Set(["submit_sections", "submit_pixel_art", "submit_layered_still"]);
+const supported = new Set(["submit_state_geometry", "submit_sections", "submit_pixel_art", "submit_layered_still"]);
 const reasons = new Set<string>([...drawingReasons, "voxel_detached", "invalid_sections"]);
 type Choice = "first" | "explicit" | "tie" | "higher" | "lower";
 export type DraftEvent =

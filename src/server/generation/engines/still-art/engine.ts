@@ -1,3 +1,4 @@
+import { materialHint } from "../pixelbolt/material-review";
 import { thumbnailFeedback } from "./readability";
 import { Detail, expandDetails, featureMetrics, focusFeedback, worsensFocus } from "./detail";
 import { Replacements, updateParts, usesDetail } from "./composition";
@@ -149,7 +150,7 @@ async function prepare(
           feedback:
             (output.focus ? focusFeedback(output.focus, art.detail!.relation).join("\n") + "\n" : "") +
             (output.diagnostics.thumbnail ? thumbnailFeedback(output.diagnostics.thumbnail) + "\n" : "") +
-            review.feedback +
+            review.feedback + materialHint(output.pixels, spec.size, output.graphic.png) +
             "\n" +
             JSON.stringify(output.diagnostics) +
             (proof ? "\n" + proofGuidance : "") +

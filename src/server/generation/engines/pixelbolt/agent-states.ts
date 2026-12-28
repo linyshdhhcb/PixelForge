@@ -1,3 +1,4 @@
+import { materialHint, materialInstructions } from "./material-review";
 import { z } from "zod";
 import { runPlanner } from "@/agent/pi-session";
 import { ProductionState, type AssetSpec } from "@/contracts/asset-plan";
@@ -46,7 +47,7 @@ function rasterize(drawing: z.infer<typeof StateDrawing>, spec: AssetSpec) {
       const silhouetteChanged = frame.some((value, offset) => offset % 4 === 3 && value !== other[offset]);
       if (!different || (spec.production === "chest" && !silhouetteChanged)) throw drawingIssue(`state_not_visually_distinct_${name}`);
     }
-    return { name, image, pivot, silhouette };
+    return { name, image, pivot, silhouette, frame };
   });
 }
 
@@ -63,6 +64,7 @@ export async function planAgentStates(spec: AssetSpec, context: ArtContext) {
     ...context, schema, toolName: "submit_state_geometry", maxOutputTokens: 5000,
     description: "Draw original geometry for all states of one pixel-art asset.",
     instruction: [
+      ...materialInstructions(true),
       "Draw a full set of states of one original game asset. Invent geometry from the brief, including silhouettes, material planes and details. Each operation is model-authored pixel geometry.",
       "Submit shared operations in common, and a distinct array in each named state. Coordinates are whole pixels inside the requested canvas. Shapes: rect or ellipse(x,y,w,h), polygon(points [{x,y}]), line(x,y,x2,y2), pixel(x,y). Each takes a hex color.",
       spec.production === "chest"
@@ -73,7 +75,8 @@ export async function planAgentStates(spec: AssetSpec, context: ArtContext) {
     ].join("\n"),
     context: { spec: { ...spec, variant: undefined }, color: spec.variant.color ?? spec.color, states: requiredStates(spec), locale: context.locale },
     reviewDraft: drawing => {
-      const reviews = rasterize(drawing, spec).map(({ name, silhouette }) => ({ name, ...silhouette }));
+      const reviews = rasterize(drawing, spec).map(({ name, silhouette, frame, image }) => ({ name, ...silhouette,
+        feedback:silhouette.feedback + materialHint(frame,spec.size,image.png) }));
       return { score: reviews.reduce((total, item) => total + item.score, 0),
         feedback: reviews.map(({ name, feedback }) => `${name}: ${feedback}`).join("\n") };
     },
