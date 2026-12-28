@@ -76,7 +76,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Asset library | Search samples, preview animations and download assets | Also manage generated assets and inspect revisions |
 | Models | Bring your own OpenAI-compatible Chat API key | Chat, Coding, optional Image model and local ACP agents |
 | PixelBolt generation | 1–4 static PNGs per batch, from 16 × 16 to 64 × 64 | Sprites, animation frames and autotiles |
-| 3D voxels (experimental) | Available in the local workspace | Create static props, preview in 3D and export GLB, VOX and sprite views |
+| 3D voxels (experimental) | Available in the local workspace | Stack pixel slices, rotate and export GLB, VOX and PNG |
 | Projects | Create projects, append assets and delete batches | Plan batches, check quality, retry tasks and compare revisions |
 | Advanced tools | Preview existing animations and effects | Aseprite layers, skeletal animation, effects and tilemaps |
 | Export and reuse | Save generated PNGs, download sample recipes and the Godot demo | Import recipes, package approved revisions and export eligible scenes to Godot |
@@ -119,18 +119,18 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 
 ## Experimental 3D voxels
 
-The local workspace can generate one static voxel prop or environment object at a time. Configure a Chat/Coding model or local ACP agent first. The feature is disabled by default and uses model calls that may incur charges.
+Generate a single static prop, weapon, plant, building or character. The local Worker needs Python 3.10+ on PATH and a Chat/Coding model or local ACP agent. No Image model or GPU inference is required. The feature is off by default. Model calls and retries can incur charges.
 
-After setup, enable it in PowerShell and restart the local services in the same window:
+After setup, run these commands in the same PowerShell window.
 
 ```powershell
 $env:PIXELFORGE_VOXEL = "1"
 node scripts/pixelforge.mjs restart
 ```
 
-Choose 3D voxels on Home or in the project workbench. Inspect the result in the library, then download GLB, VOX or the full package with eight-direction views. Review holes and details from several sides. Voxel animation, characters, batch generation and one-click 3D scene export are not supported.
+Choose 3D voxel on Home or in the workbench and describe a single subject. Inspect eight angles in the library, expand Explore slices to rotate and change spacing, or download the voxel ZIP for VOX, GLB, the bottom-first PNG strip, atlas, cover, recipe and metadata. The project ZIP includes only the cover. Existing revisions retain their original files.
 
-The latest technical review reached the planned preliminary threshold. Release still requires two-person visual acceptance and native installation validation. See the [voxel guide and acceptance records](docs/development/voxel/README.md) for desktop startup, limitations and results.
+Check proportions and details before shipping. Automatic checks cover file integrity and connectivity. Animation, batch creation and scene export remain unsupported. [Workflow and test notes](docs/development/voxel/README.md)
 
 ## Technical highlights
 
