@@ -108,6 +108,7 @@ export function materialHint(pixels:Uint8Array,n:number,image:Uint8Array) {
 export function materialInstructions(multi = false) {
   if (!trialActive()) return [];
   return [
+    "For a series preserve explicitly shared dimensions, materials, and silhouette landmarks in the same pixel coordinates. Limit intentional variation to the requested regions. Do not force different materials to share hues.",
     "Before drawing, attach the required colors to their specific parts, reserve openings and plan readable shadow/base/light clusters. Keep a consistent outside contour for UI states. Do this silently.",
     "Use compact JSON, no commentary or empty fields. A polygon takes 3 to 12 points as objects with x and y, never pairs. Split longer contours into overlapping planes. Use #RRGGBB. The fields w and h are positive extents.",
     multi ? "Target 8–12 shared operations and 2–5 per state. State names must exactly match the provided list. Omit repeated details by sharing the base."

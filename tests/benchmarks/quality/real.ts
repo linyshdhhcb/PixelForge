@@ -72,7 +72,7 @@ try {
   const project = launched.json().project.id, base = "/api/v1/projects/"+project;
   rec.stage = "plan";
   const planRequest = async () => api.inject({method:"POST",url:base+"/generation/asset-plans",payload:item.brief});
-  const planned = await (trial && item.id.startsWith("A") ? withQualityTrial(samples,planRequest) : planRequest());
+  const planned = await (trial && /^[AP]/.test(item.id) ? withQualityTrial(samples,planRequest) : planRequest());
   assert.equal(planned.statusCode,201);
   const {planId,plan} = planned.json();
   const {slots} = lookupAssetPlan(studio.db,project,planId).plan;

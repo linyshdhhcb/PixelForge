@@ -137,7 +137,7 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
       asepriteSizes.join(" or ") + " px. Use prop/equipment for tools and weapons and environment/building for standalone architecture. Keep explicit dimensions and dedicated asset types unchanged."
     : styleInstructions;
   const instructions = trialActive() ? routedInstructions +
-    "\nFor requested character motion, create one continuous clip per requested facing, one action variant per facing. When size and timing are unspecified, prefer 32px and 6 frames for legibility. Keep pose beats inside its frames, never in separate slots. Preserve visible identity colors and held items across directions. Set playback once for a gesture that ends on a held pose." : routedInstructions;
+    "\nFor an explicitly numbered series of separate static assets, count the requested members including every tier. Emit one distinct variant per member, not a single representative or an atlas. Keep the shared dimensions, material constraints and common geometry in each member description. For requested character motion, create one continuous clip per requested facing, one action variant per facing. When size and timing are unspecified, prefer 32px and 6 frames for legibility. Keep pose beats inside its frames, never in separate slots. Preserve visible identity colors and held items across directions. Set playback once for a gesture that ends on a held pose." : routedInstructions;
   return runPlanner({
     dataDir, execution, instruction: options?.scope ? instructions + "\n" +
       "This call handles one subset of a complete project inventory. Return only assigned assets with their exact IDs, supplied names, and required variant counts where provided. " +
