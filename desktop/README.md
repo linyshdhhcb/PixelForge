@@ -2,6 +2,16 @@
 
 Windows x64 当前用户安装包。推荐 Windows 11，需要系统 tar.exe 和 Edge WebView2。安装程序在缺少 WebView2 时会尝试联网安装。使用云模型、下载工具和检查更新需联网。生成所需的模型账号、API Key、Aseprite 和 ACP 适配器由用户自行配置。
 
+## 3D 体素
+
+0.3.0 内置 Python 3.14.4 x64 和受限切片解释器，无需另装 Python。在完全退出桌面程序后，用快捷方式参数 `--voxel` 启动，或者在 PowerShell 执行以下命令。环境开关 `PIXELFORGE_VOXEL=1` 也继续有效。
+
+```powershell
+& "$env:LOCALAPPDATA\PixelForge Desktop\PixelForge.exe" --voxel
+```
+
+在「模型与 Agent」配置 Chat/Coding 或 ACP 后，选择「3D 体素」。安装包将启动程序和 runtime 一并部署。单独复制 PixelForge.exe 无法启动。构建时 prepare.mjs 从 Python 官方站点获取嵌入包并检查 SHA-256，离线构建可提前把对应压缩包放到 desktop/bundle。
+
 ## 使用
 
 - 桌面程序独立启动 Node、Bun API 和 Worker。关闭窗口会隐藏到托盘，彻底停止需在菜单选择「退出 PixelForge」。退出或更新前请等待生成任务结束。

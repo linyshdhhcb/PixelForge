@@ -64,6 +64,7 @@ async function boot(){
  Object.assign(process.env,{NODE_ENV:"production",NEXT_TELEMETRY_DISABLED:"1",PORT:String(port),
    PIXELFORGE_LOCAL_ACCESS_TOKEN:token,PIXELFORGE_API_ORIGIN:api,PIXELFORGE_ROOT:root,
    PIXELFORGE_DATA_DIR:join(home,"data"),PIXELFORGE_LOG_DIR:logs,PIXELFORGE_STARTER_DATA:"1",
+   PIXELFORGE_SECTION_PYTHON:join(root,"python","python.exe"),
    PATH:root+delimiter+process.env.PATH});
  log("db.migrate");
  if((await once(launch(["scripts/migrate.ts"]),"exit"))[0]!==0)throw Error("migration");

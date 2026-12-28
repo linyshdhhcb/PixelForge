@@ -18,7 +18,7 @@ export async function drawSections(input: Drawing, grid: 32 | 48, palette: strin
   if (program.height > grid) throw new Error("Height exceeds grid");
   const file = fileURLToPath(new URL("./sections.py", import.meta.url));
   const raw = await new Promise<Buffer>((resolve, reject) => {
-    const child = execFile(process.platform === "win32" ? "python" : "python3",
+    const child = execFile(process.env.PIXELFORGE_SECTION_PYTHON ?? (process.platform === "win32" ? "python" : "python3"),
       ["-I","-S","-B","-X","utf8",file], {signal, windowsHide:true, timeout:8000, killSignal:"SIGKILL",
         maxBuffer:65536, encoding:"buffer", env:{SystemRoot:process.env.SystemRoot, PATH:process.env.PATH}},
       (err, out, stderr) => {

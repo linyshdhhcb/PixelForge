@@ -12,7 +12,7 @@ import { createInterface } from "node:readline";
 const { chromium } = createRequire(resolve("web/package.json"))("@playwright/test");
 const root = resolve(process.argv[2]);
 const {home,project,artifact} = JSON.parse(execFileSync("bun", ["--no-env-file","tests/benchmarks/voxel/desktop-project.ts"],
-  { encoding: "utf8", windowsHide:true }));
+  { encoding: "utf8", windowsHide:true, env:{...process.env,PIXELFORGE_SECTION_PYTHON:join(root,"python","python.exe")} }));
 const env = { ...process.env, PF_HOME:home, PATH:process.env.SystemRoot+"\\System32" };
 for(const key of Object.keys(env))if(/^(OPENAI_|PIXELFORGE_|NODE_OPTIONS|NODE_PATH)/i.test(key))delete env[key];
 env.PIXELFORGE_VOXEL="1";
@@ -32,6 +32,9 @@ try {
     await page.waitForURL(launch.origin+"/");
     await page.getByRole("radio",{name:"3D 体素"}).waitFor({state:"attached"});
     await page.goto(launch.origin+"/library?"+new URLSearchParams({project,asset:artifact.assetId,revision:artifact.revisionId}));
+    await page.locator(".pf-slice-stack summary").click();
+    await page.locator(".pf-slice-stack canvas").waitFor();
+    await page.locator(".pf-slice-stack summary").click();
     await page.getByRole("button",{name:"3D 模型"}).click();
     await page.locator('.pf-voxel-preview[data-mode="model"] canvas').waitFor();
     await page.screenshot({path:output+"/packaged-model.png"});

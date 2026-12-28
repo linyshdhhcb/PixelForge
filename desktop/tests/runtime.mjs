@@ -9,7 +9,7 @@ const env={...process.env,PF_HOME:resolve("artifacts/windows/runtime-test"),PATH
 for(const key of Object.keys(env))if(/^(OPENAI_|PIXELFORGE_)/i.test(key))delete env[key];
 const voxel = process.argv.includes("--voxel");
 if (voxel) env.PIXELFORGE_VOXEL = "1";
-const proc=spawn(join(cwd,"node.exe"),[resolve("desktop/runtime/host.mjs")],{env,cwd,windowsHide:true,stdio:["pipe","pipe","inherit"]});
+const proc=spawn(join(cwd,"node.exe"),[join(cwd,"host.mjs")],{env,cwd,windowsHide:true,stdio:["pipe","pipe","inherit"]});
 const done=once(proc,"exit");
 let ok=false;
 try{

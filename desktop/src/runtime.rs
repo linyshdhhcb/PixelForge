@@ -118,7 +118,9 @@ impl Services {
             }
         }
         // Forward only the local opt-in, never arbitrary parent runtime configuration.
-        if std::env::var("PIXELFORGE_VOXEL").as_deref() == Ok("1") {
+        if std::env::var("PIXELFORGE_VOXEL").as_deref() == Ok("1")
+            || std::env::args_os().any(|arg| arg == "--voxel")
+        {
             cmd.env("PIXELFORGE_VOXEL", "1");
         }
         crate::tools::configure(&mut cmd);

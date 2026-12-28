@@ -54,3 +54,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## CPython for Windows
+
+PixelForge Desktop 0.3.0 redistributes the unmodified [CPython 3.14.4 Windows x64 embeddable distribution](https://www.python.org/downloads/release/python-3144/). The Python Software Foundation license and component notices are included in `runtime/python/LICENSE.txt`.

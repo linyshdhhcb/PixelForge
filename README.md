@@ -12,7 +12,7 @@
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.2.0/PixelForge_0.2.0_x64-setup.exe">Download for Windows x64</a> · <a href="desktop/README.md">Desktop guide (Chinese)</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
+  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.0/PixelForge_0.3.0_x64-setup.exe">Download for Windows x64</a> · <a href="desktop/README.md">Desktop guide (Chinese)</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
 </p>
 
 <p align="center">
@@ -119,7 +119,7 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 
 ## Experimental 3D voxels
 
-Generate a single static prop, weapon, plant, building or character. The local Worker needs Python 3.10+ on PATH and a Chat/Coding model or local ACP agent. No Image model or GPU inference is required. The feature is off by default. Model calls and retries can incur charges.
+Generate a single static prop, weapon, plant, building or character. Windows Desktop bundles Python. Launch `PixelForge.exe --voxel` to enable 3D. Source builds need Python 3.10+ on PATH. Configure a Chat/Coding model or local ACP agent. No Image model or GPU inference is required. The feature is off by default. Model calls and retries can incur charges.
 
 After setup, run these commands in the same PowerShell window.
 
