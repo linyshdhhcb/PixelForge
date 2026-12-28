@@ -123,7 +123,13 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         else if (section === "review") poll = setTimeout(read, 15_000);
       } catch (error) {
         if (stop.signal.aborted) return;
-        setProblem((error as Error).message);
+        const code = (error as Error).message;
+        setProblem(code);
+        if (["forbidden","http_403","not_found","http_404"].includes(code)) {
+          setRecord(null);
+          primeBatch(null);
+          return;
+        }
         poll = setTimeout(read, 5000);
       }
     }
@@ -222,10 +228,12 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
           </Link>}
         {problem && <p className="pw-notice" role="alert">{problem === "not_found" || problem === "http_404"
           ? (zh ? "找不到该项目或深链接记录。" : "This project or linked record could not be found.")
-          : (zh ? "读取失败，正在尝试恢复连接。" : "Connection lost. Retrying…")}
+          : problem === "forbidden" || problem === "http_403"
+            ? (zh ? "无权读取此任务，请检查项目权限。" : "Access denied. Check project permissions.")
+            : (zh ? "读取失败，正在尝试恢复连接。" : "Connection lost. Retrying…")}
           <button type="button" className="outline" onClick={() => setVersion(value => value + 1)}>{zh ? "重新读取" : "Reload"}</button>
         </p>}
-        <Fragment key={section === "delivery" ? scopeKey : section}>{children}</Fragment>
+        <Fragment key={section === "delivery" || (section === "production" && !productionCanvas) ? section + scopeKey : section}>{children}</Fragment>
       </div>
     </main>
   </Scope.Provider>;

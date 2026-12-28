@@ -26,9 +26,9 @@ export function Production() {
   const batch = summary?.batch;
   const wholeProject = Boolean(summary?.wholeProject);
   const inventory = wholeProject ? summary?.projectInventory : null;
-  const job = wholeProject ? undefined : summary?.jobs.find(item => item.id === query.get("runId")) ?? summary?.jobs.at(-1);
+  const job = wholeProject ? undefined : query.has("runId") ? summary?.jobs.find(item => item.id === query.get("runId")) : summary?.jobs.at(-1);
   const { data } = useRemote<{ job: Job }>(job ? `${base}/jobs/${job.id}` : null, 0, summary?.running ? 1700 : 0);
-  const current = data?.job;
+  const current = data?.job.id === job?.id ? data?.job : undefined;
   const requestedRun = query.get("runId");
   const running = summary?.running ?? false;
   const focusedEvents = useRunEvents(job && (!batch || query.has("runId")) ? base + "/generation/asset-runs/" + job.id : null, running);
@@ -58,7 +58,8 @@ export function Production() {
   const retryableJobs = (batch?.retryableJobIds ?? []).filter(id => !requestedRun || id === requestedRun);
   const batchCanRetry = batch?.retryableJobIds ? retryableJobs.length > 0 || (!requestedRun && Boolean(batch.error)) :
     batch && ["blocked", "cancelled"].includes(batch.state);
-  const canRetry = batch ? batchCanRetry : current?.actions.canRetry;
+  const wrongScope = Boolean((requestedRun && !job) || (query.get("batchId") && query.get("batchId") !== batch?.id));
+  const canRetry = !offline && !wrongScope && (batch ? batchCanRetry : current?.actions.canRetry);
   function stageState(index: number) {
     if (pipelineState === "succeeded") return "complete";
     if (running && (batchView || wholeProject && stagesInUse.size > 0)) {
@@ -76,18 +77,22 @@ export function Production() {
   const recoveryError = problem || errorCode(batch?.error) ||
     (stoppedJobs?.some(item => errorCode(item.error) === "provider_balance") ? "provider_balance" : "") ||
     errorCode(job?.error) || errorCode(stoppedJobs?.find(item => item.error)?.error);
-  const safeJobs = retryableJobs.filter(id => !chargeRisk.has(id));
+  const uncertain = recoveryError === "submission_uncertain" || job?.state === "needs_attention";
+  const safeJobs = batch?.chargeRisk && !uncertain ? retryableJobs.filter(id => !chargeRisk.has(id)) : [];
   const retryEstimate = (jobIds?: string[]) => batch
     ? (batch.retryBudgets ?? []).filter(item => (jobIds ?? retryableJobs).includes(item.jobId))
       .reduce((total, item) => total + item.additional, 0)
     : summary?.retryBudget?.additional ?? 0;
   const additionalNeeded = retryEstimate();
   async function act(action: "retry" | "cancel", jobIds?: string[]) {
+    if (offline || wrongScope || busy) return;
     if (action === "cancel" && !window.confirm(t("取消剩余生产？已登记的结果会保留。", "Cancel remaining production? Registered results will be kept."))) return;
-    const selected = jobIds ?? (action === "retry" && batch && requestedRun ? [requestedRun] : undefined);
+    const selected = jobIds ?? (action === "retry" && batch
+      ? requestedRun ? [requestedRun] : retryableJobs.length ? retryableJobs : undefined
+      : undefined);
     const additional = action === "retry" ? retryEstimate(selected) : 0;
-    const charge = action === "retry" && (batch?.chargeRisk ? (selected ? selected.some(id => chargeRisk.has(id)) : chargeRisk.size > 0) :
-      current?.actions.retryMayCharge || job?.state === "needs_attention" || problem === "submission_uncertain");
+    const charge = action === "retry" && (uncertain || (batch?.chargeRisk ? (selected ? selected.some(id => chargeRisk.has(id)) : chargeRisk.size > 0) :
+      current?.actions.retryMayCharge !== false));
     const confirmBudget = additional ? t(`为所选未完成项追加 ${additional} 次模型调用？`, `Allow ${additional} additional model calls for the selected unfinished items?`) : "";
     const confirmCharge = charge ? t("上次模型调用可能已计费。确认重试？", "The previous model call may have been charged. Retry?") : "";
     if ((additional || charge) && !window.confirm([confirmBudget, confirmCharge].filter(Boolean).join("\n"))) return;
@@ -128,7 +133,8 @@ export function Production() {
         {t("跟踪 Agent 生成、质检和登记产物的进度。", "Follow the Agent as it generates, checks, and registers assets.")}
       </PageHeading>
     {pickers}
-    {summary && (job || batch || wholeProject) && <div className="pw-panel pw-pipeline">
+    {summary && wrongScope && <p role="alert" className="pw-notice">{t("找不到原任务，请从历史记录重新选择。","Original task unavailable. Select a task from history.")}</p>}
+    {summary && !wrongScope && (job || batch || wholeProject) && <div className="pw-panel pw-pipeline">
         <ol className="pw-stages" aria-label={t("生产阶段", "Production stages")}>{stages.map(([icon, label], index) =>
           <li key={icon} data-state={stageState(index)}
             aria-current={!batchView && !wholeProject && index === step && running ? "step" : undefined}>
@@ -149,8 +155,12 @@ export function Production() {
         </div>}
         </div>
         {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
-        {inventory && localTools && <ProjectRecovery />}
-        {(canCancel || canRetry) && <div className="pw-actions">
+        {inventory && localTools && !offline && <ProjectRecovery />}
+        {(batch || job) && <div className="pw-run-meta"><small style={{overflowWrap:"anywhere"}}>{batchView ? t("批次","Batch") : t("任务","Task")} · {batchView ? batch.id : job?.id}</small>
+          <span>{offline ? t("正在核对原任务，暂不可操作","Checking original task. Actions paused.") :
+            running ? t("可离开，返回此页查看进度","Return here to check progress") :
+            canRetry ? t("仅恢复未完成项，已完成项保留","Resume unfinished items only. Completed outputs are kept.") : null}</span></div>}
+        {!offline && (canCancel || canRetry) && <div className="pw-actions">
           {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
           {canRetry && safeJobs.length > 0 && chargeRisk.size > 0 && <button className="outline" type="button" disabled={busy}
             onClick={() => void act("retry", safeJobs)}>{t(`仅恢复安全子任务（${safeJobs.length}）`, `Resume safe runs (${safeJobs.length})`)}</button>}
@@ -159,7 +169,7 @@ export function Production() {
         {canRetry && additionalNeeded > 0 && <p>{t(`所选未完成项需追加最多 ${additionalNeeded} 次模型调用。`, `The selected unfinished items need up to ${additionalNeeded} additional model calls.`)}</p>}
         {recoveryError && <Notice code={recoveryError} />}
     </div>}
-    {!summary ? (offline ? null : <p role="status">{t("正在读取生产状态…", "Loading production…")}</p>)
+    {wrongScope && summary ? null : !summary ? (offline ? null : <p role="status">{t("正在读取生产状态…", "Loading production…")}</p>)
       : !job && !batch && !summary.variants.length ? <Panel title={t("生产队列", "Production queue")} icon="layers">
         <Empty image="production-empty" message={t("确认范围后，任务会进入生产队列。", "Confirm the scope to queue production.")}>
           <NextAction section="scope">{t("查看范围", "View scope")}</NextAction>

@@ -177,6 +177,10 @@ export function AgentWorkbench() {
         <header>
           <h2 id="aw-preview-title">{preview ? title(preview) : summary?.project.name ?? t("素材预览", "Asset preview")}</h2>
           {preview && <State value={preview.status} />}
+          {preview?.artifact && <small>{preview.automatic ? t("自动登记","Auto-registered") :
+            preview.hasCandidate || preview.status === "pending" ? t("待人工确认","Awaiting adoption") :
+            t("查看验收记录","See review history")}</small>}
+          {offline && <small>{t("正在核对原任务","Checking original task")}</small>}
         </header>
         {preview?.slot.spec.character && <CharacterViews variants={visible} current={preview} choose={item=>{setTarget(null);setSelected(item.id)}}/>}
         {preview?.artifact

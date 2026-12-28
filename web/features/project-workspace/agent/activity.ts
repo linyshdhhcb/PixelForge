@@ -54,8 +54,8 @@ const defects: Record<string,[string,string]> = {
 };
 export function reviewLabel(info: { status: string; reason: string; elapsedMs: number; defect?: string; frame?: number; endFrame?: number },
     t: (zh: string, en: string) => string) {
-  const text = info.status === "applied" ? t("看图评审通过", "Visual review passed") :
-    info.status === "kept" ? t("看图后保留原稿", "Visual review kept original") : t("仅完成技术质检", "Technical checks only");
+  const text = info.status === "applied" ? t("模型看图评审通过", "Model visual review passed") :
+    info.status === "kept" ? t("模型看图后保留原稿", "Model visual review kept original") : t("仅完成技术质检", "Technical checks only");
   const reason = Object.hasOwn(reviewReasons, info.reason) ? t(...reviewReasons[info.reason]) : "";
   const defect = info.defect && Object.hasOwn(defects, info.defect) ? t(...defects[info.defect]) : "";
   const scope = info.frame && info.endFrame && info.endFrame > 1 ?
