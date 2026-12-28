@@ -226,7 +226,8 @@ for(const scale of [1,2])test("U06 原生坐标 DPR "+scale,async({browser,baseU
     const sections=JSON.parse(execFileSync("bun",["--no-env-file","tests/benchmarks/voxel/browser-fixture.ts","--sections"],
       {cwd:resolve(__dirname,"../.."),windowsHide:true,encoding:"utf8"}));
     await openVoxel(page,sections);
-    const url=page.url();
+    const url=page.url().split("&revision=")[0]!;
+    await page.goto(url);
     await page.locator(".pf-slice-stack > summary").click();
     for(const kind of ["voxel","pixel","animation","tiles"]){
       if(kind!=="voxel"){
@@ -250,6 +251,14 @@ for(const scale of [1,2])test("U06 原生坐标 DPR "+scale,async({browser,baseU
       if(isMobile)await c.tap(options);else await c.click(options);
       await expect(page.locator(".pf-region output")).toContainText("X 5 · Y 7");
       await page.screenshot({path:info.outputPath(kind+".png"),scale:"css"});
+      await page.getByText(/复用此修订/).click();
+      const pinned=page.getByRole("link",{name:/固定版本链接/});
+      const href=await pinned.getAttribute("href");
+      expect(href).toContain("revision=rev_voxel");
+      await page.goto(href!);
+      await expect(page.getByRole("combobox",{name:"查看修订"})).toHaveValue("rev_voxel");
+      await page.goBack();
+      await expect(page.getByRole("combobox",{name:"查看修订"})).toHaveValue("rev_voxel");
     }
     expect(writes).toEqual([]);
   }finally{await page.close();}

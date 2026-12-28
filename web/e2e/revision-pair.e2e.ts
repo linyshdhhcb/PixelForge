@@ -57,6 +57,7 @@ for(const animated of [true,false]) test("U05 "+(animated?"动画异帧":"静物
   try{
     await started.promise;
     await compare.selectOption("rev_old");
+    await expect(page).toHaveURL(/compare=rev_old/);
     await sync.click();
   }finally{gate.resolve();}
   const panel=page.locator(".pf-pair");
@@ -82,10 +83,14 @@ for(const animated of [true,false]) test("U05 "+(animated?"动画异帧":"静物
   await page.goBack();
   await expect(compare).toHaveValue("rev_old");
   await select.selectOption("rev_old");
+  await expect(page).toHaveURL(/revision=rev_old/);
   await expect(compare).toHaveValue("");
   expect(writes).toEqual([]);
   page.once("dialog",d=>d.accept());
-  await page.getByRole("button",{name:"设为当前修订"}).click();
+  const promote=page.getByRole("button",{name:"设为当前修订"});
+  await promote.scrollIntoViewIfNeeded();
+  if(info.project.name==="mobile-webkit")await promote.tap();
+  else await promote.click();
   await expect.poll(()=>writes).toEqual([{decision:"promote",revisionId:"rev_old",expectedActiveRevisionId:"rev_new"}]);
   await page.goto(url);
   await expect(select).toHaveValue("rev_old");

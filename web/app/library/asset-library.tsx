@@ -4,7 +4,7 @@ import { online, sampleFile } from "../../shared/demo";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { LibraryPageView } from "../../../src/contracts/library-view";
 import { projectIdPattern, type Project } from "../../features/projects/project-session";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
@@ -64,6 +64,15 @@ export function AssetLibrary() {
   if (catalogProject) listParams.set("project", catalogProject);
   if (view === "list") listParams.set("view", view);
   const listUrl = libraryHref(listParams);
+  const origin = useRef<{node:HTMLAnchorElement; list:string; offset:number} | null>(null);
+  useEffect(()=>{
+    if(explicitAsset || !origin.current)return;
+    const {node,list,offset}=origin.current;
+    origin.current=null;
+    if(list!==listUrl||!node.isConnected)return;
+    node.focus({preventScroll:true});
+    window.scrollBy({top:node.getBoundingClientRect().top-offset,behavior:"instant"});
+  },[explicitAsset,listUrl]);
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
 
   useEffect(() => {
@@ -171,7 +180,9 @@ export function AssetLibrary() {
               const created = new Date(asset.createdAt);
               const motion = asset.motion === "animated" ? t.animatedMedia : asset.motion === "static" ? t.stillMedia : null;
               return <li key={asset.id}>
-                <Link href={libraryHref(query)} prefetch={false} scroll={false} aria-current={explicitAsset === asset.id ? "true" : undefined}>
+                <Link href={libraryHref(query)} prefetch={false} scroll={false}
+                  onClick={event=>{origin.current={node:event.currentTarget,list:listUrl,offset:event.currentTarget.getBoundingClientRect().top};}}
+                  aria-current={explicitAsset === asset.id ? "true" : undefined}>
                   <span className="pf-library-art">
                     {cover && (asset.coverFrame || animation) ? <AssetCardPoster key={cover + (animation ?? "")}
                       src={cover} crop={asset.coverFrame} metadata={animation} play={motionAllowed && !previewsPaused} />

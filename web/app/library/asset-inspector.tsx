@@ -39,9 +39,19 @@ function useRevisionMedia(prefix: string, revision: Revision | undefined) {
   };
 }
 
+function referenceQuery(current:string,project:string,asset:string,revision:string){
+  const query=new URLSearchParams(current);
+  for(const key of ["stage","compare","revision","asset","project"])query.delete(key);
+  query.set("project",project);
+  query.set("asset",asset);
+  query.set("revision",revision);
+  return query;
+}
+
 function UpstreamRevisions({ prefix, projectId, revisionId, t }: {
   prefix: string; projectId: string; revisionId: string; t: Labels;
 }) {
+  const params=useSearchParams();
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { data, failed } = useLibraryRequest<{ dependencies: RevisionDependency[] }>(
@@ -54,7 +64,7 @@ function UpstreamRevisions({ prefix, projectId, revisionId, t }: {
       : !data ? <p role="status">{t.loading}</p>
       : !data.dependencies.length ? <p>{t.noDependencies}</p>
       : <ul>{data.dependencies.map(item => {
-        const query = new URLSearchParams({ project: projectId, asset: item.assetId, revision: item.revisionId });
+        const query = referenceQuery(params.toString(),projectId,item.assetId,item.revisionId);
         const url = "/library?" + query;
         const compare = !item.active && item.activeRevisionId;
         return <li key={item.revisionId}>
@@ -184,7 +194,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   }
 
   return <section ref={panel} className="pf-library-panel pf-library-inspector" id="asset-detail" tabIndex={-1}>
-    <Link className="outline pf-library-back" href={back}><Icon name="chevron-right" />{t.back}</Link>
+    <Link className="outline pf-library-back" href={back} scroll={false}><Icon name="chevron-right" />{t.back}</Link>
     {failed ? <div className="pf-library-message"><p role="alert">{t.failed}</p>
       <button className="outline" type="button" onClick={() => setRefresh(value => value + 1)}>{t.retry}</button>
     </div> : !data ? <p role="status">{t.loading}</p> : <>
@@ -223,6 +233,12 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
             rects={currentMedia.preview?.frames.map(f=>f.rect)??[[0,0,currentMedia.width,currentMedia.height]]}/>}
         {(online || localTools) && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
           <Recipe key={"recipe-"+selected.id} id={selected.id} project={projectId}/>}
+        {selected.status==="approved"&&<details className="pf-library-disclosure">
+          <summary>{locale==="zh-CN"?"复用此修订":"Reuse revision"} #{selected.number}</summary>
+          <p>{locale==="zh-CN"?"链接固定到此版本，引用保留来源关系。下载文件为独立副本，不跟随更新。":"The link pins this source revision. A downloaded copy is independent."}</p>
+          <Link prefetch={false} href={"/library?"+referenceQuery(params.toString(),projectId,id,selected.id)}>
+            {title} · #{selected.number} · {locale==="zh-CN"?"固定版本链接":"Pinned link"}</Link>
+        </details>}
         {sequence && downloads}
         <div className="pf-library-revision-options" role="group" aria-label={t.revisionOptions}>
           <label>{t.selectedRevision}
@@ -256,7 +272,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           <summary><Icon name="link" />{t.dependencies}{dependencies.length > 0 && <span>{dependencies.length}</span>}</summary>
           {dependencies.length ? <ul>
             {dependencies.map((ref, index) => <li key={ref.revisionId + index}>
-              <Link href={"/library?" + new URLSearchParams({ project: projectId, asset: ref.assetId, revision: ref.revisionId })}>
+              <Link href={"/library?" + referenceQuery(params.toString(),projectId,ref.assetId,ref.revisionId)}>
                 <span>{ref.assetName} · #{ref.number}</span><Icon name="chevron-right" />
               </Link>
             </li>)}
