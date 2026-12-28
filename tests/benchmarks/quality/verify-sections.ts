@@ -26,7 +26,7 @@ function faceCount(grid:Uint8Array,n:number) {
 const root="artifacts/qa/quality-v1";
 const cycle=process.argv[2]??"";
 const delivered=new Map([..."VWFBC"].map(k=>[k,0] as [string,number]));
-assert(/^q04-v[1-9][0-9]?$/.test(cycle));
+assert(/^q0[48]-v[1-9][0-9]?$/.test(cycle));
 for(const dir of ["artifacts","artifacts/qa",root]) assert(lstatSync(dir).isDirectory());
 for (const item of open) {
   if (!item.brief.voxel) continue;

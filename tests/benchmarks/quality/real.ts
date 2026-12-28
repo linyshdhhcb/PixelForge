@@ -8,13 +8,14 @@ import { withQualityTrial } from "@/server/generation/engines/review/trial";
 import sharp from "sharp";
 
 const [flag, id] = process.argv.slice(2);
-const item = open.find(x => x.id === id);
+
 const cycle = process.argv[4] ?? "trial";
 assert(/^(trial|q0[3-8]-v[1-9][0-9]?)$/.test(cycle));
-const trial = flag === "--trial-real";
-const shadow = flag === "--shadow-real" || trial;
+const paired = flag === "--pair-real";
+const trial = flag === "--trial-real" || paired && cycle==="q08-v2";
+const shadow = flag === "--shadow-real" || trial || paired;
 const samples:Uint8Array[]=[];
-assert(item && (flag === "--real" || shadow));
+assert(flag === "--real" || shadow);
 const root = "artifacts/qa/quality-v1";
 for (const dir of ["artifacts","artifacts/qa",root]) assert(lstatSync(dir).isDirectory());
 const hash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
@@ -22,8 +23,16 @@ const seal = root+"/holdout.json";
 assert(lstatSync(seal).isFile() && lstatSync(seal).size < 65536);
 assert.equal(hash(readFileSync(seal)), "066d988f3ca550529c432b88ee8f87d17209b471e5130819c034fe0257f2b335");
 assert.equal(openDigest,"7ba8447d3521981a348b69e7e64ce9d4692d29c455dc8650c85306613beacbdf");
+const held:typeof open=paired?JSON.parse(readFileSync(seal,"utf8")).held:[];
+const item=[...open,...held].find(x=>x.id===id);
+assert(item);
 const head = Bun.spawnSync(["git","rev-parse","HEAD"]).stdout.toString().trim();
 assert(/^[0-9a-f]{40}$/.test(head));
+if(paired){
+  assert(cycle==="q08-v1"||cycle==="q08-v2");
+  assert(head.startsWith("6815d1a"));
+  assert.equal(Bun.spawnSync(["git","diff","--quiet","HEAD","--","src","starter"]).exitCode,0);
+}
 if (!shadow) {
   assert.equal(head,baseline);
   assert.equal(Bun.spawnSync(["git","diff","--quiet","HEAD","--","src","starter"]).exitCode,0);
@@ -31,14 +40,14 @@ if (!shadow) {
 assert.equal(process.env.OPENAI_MODEL,"deepseek-flash");
 assert(process.env.OPENAI_API_KEY);
 process.env.PIXELFORGE_VOXEL = "1";
-const folder = root+"/"+(trial ? cycle+"-" : shadow ? "shadow-" : "")+item.id;
+const folder = root+"/"+(trial || paired ? cycle+"-" : shadow ? "shadow-" : "")+item.id;
 const traces: DraftTrace[] = [];
 mkdirSync(folder);
 const start = Date.now();
-const rec: Record<string, unknown> = {id, baseline, openDigest, stage:"launch", amount:null};
+const rec: Record<string, unknown> = {id, baseline, openDigest, stage:"launch", amount:null,startedAt:new Date().toISOString()};
 let calls = 0;
 const save = (result:string) => writeFileSync(folder+"/metrics.json", JSON.stringify({
-  ...rec,head,...(trial && {cycle}),...(shadow && {traces}),result,calls,ms:Date.now()-start
+  ...rec,head,...((trial||paired) && {cycle}),...(shadow && {traces}),result,calls,ms:Date.now()-start
 },null,2), {flag:"wx"});
 const timer = setTimeout(() => {save("timeout");process.exit(1)},600000);
 const send = globalThis.fetch;
@@ -46,7 +55,7 @@ globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init
   const url = new URL(input instanceof Request ? input.url : String(input));
   if (url.origin !== "https://api.deepseek.com" || !/^\/(v1\/)?chat\/completions$/.test(url.pathname))
     throw Error("Unexpected endpoint");
-  if (rec.lastStatus === 402) throw Error("Billing unavailable");
+  if ([401,402,403].includes(Number(rec.lastStatus))) throw Error("Billing unavailable");
   if (calls >= 20) { rec.limit = true; throw Error("Call limit"); }
   calls++;
   const response = await send(input,{...init,redirect:"error"});
@@ -86,7 +95,7 @@ try {
   const produce = () => trial ? withQualityTrial(samples,()=>studio.runner().runOnce()) : studio.runner().runOnce();
   await (shadow ? withDraftEvidence(traces,produce) : produce());
   const run = readRun(studio,project,submitted.json().jobId);
-  if (trial && item.id.startsWith("A")) rec.clips=run.slots.map((slot,i)=>({
+  if ((paired||trial) && item.id.startsWith("A")) rec.clips=run.slots.map((slot,i)=>({
     direction:slots[i]?.spec.variant.direction, action:slots[i]?.spec.variant.action,
     preview:slot.artifact?.preview,
   }));

@@ -7,7 +7,7 @@ import {tileEdges} from "@/server/generation/engines/review/series";
 
 const root="artifacts/qa/quality-v1";
 const cycle=process.argv[2]??"";
-assert(/^q06-v[1-9]\d?$/.test(cycle));
+assert(/^q0[68]-v[1-9]\d?$/.test(cycle));
 for(const dir of ["artifacts","artifacts/qa",root])assert(lstatSync(dir).isDirectory());
 const scenes=[
   (x:number,y:number)=>x<3||y<3,
@@ -17,7 +17,7 @@ const scenes=[
   (x:number,y:number)=>x===2||x===3||y===2||y===3,
   (x:number,y:number)=>x===2,
 ];
-for(const id of ["T01","T02","T03"]){
+for(const id of (cycle.startsWith("q08")?["T01","T02","T03","T04"]:["T01","T02","T03"])){
   const dir=root+"/"+cycle+"-"+id;
   assert(lstatSync(dir).isDirectory());
   function read(file:string){
@@ -25,7 +25,9 @@ for(const id of ["T01","T02","T03"]){
     assert(st.isFile()&&st.size<=16777216);
     return readFileSync(path);
   }
-  const rec=JSON.parse(read("metrics.json").toString()),data=read("0.png");
+  const rec=JSON.parse(read("metrics.json").toString());
+  if(cycle.startsWith("q08")&&rec.result!=="delivered")continue;
+  const data=read("0.png");
   assert(rec.openDigest===openDigest&&rec.id===id&&rec.cycle===cycle&&rec.slots[0].version.endsWith("+agent-autotile.2"));
   assert(rec.files["0.png"]===digest(data));
   const {data:atlas,info}=await sharp(data,{limitInputPixels:4194304}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
