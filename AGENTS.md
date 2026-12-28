@@ -93,6 +93,12 @@ bun run check
 
 在本地 Web 的「模型与 Agent」设置中配置 Chat / Coding、Image 或 ACP Agent。`.env` 中的 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY` 提供内置 Agent 的默认配置。页面提交待确认方案后，Worker 用创建方案时冻结的配置开展生成和质检。详见 [工程说明](docs/architecture/overview.md)。
 
+## 本地测试数据与发布
+
+- 本地测试数据库、导出包、生成素材、预览和录屏默认只留在本机。只有用户明确指定需要纳入的内容时，才可提交或分发。更新 README、部署 Pages 或发布新版的授权不包含更新示例库。
+- 发布沿用已批准的仓库初始包。按路径暂存，提交前检查暂存清单和差异，防止测试数据混入已跟踪文件。
+- 同一版本合并推送，避免重复触发 Pages。复用有效测试结果和构建产物，按交付清单复测失败项与受影响范围。
+
 ## 功能完成后的交付检查
 
 每个功能或修复通过验收后、宣布完成前，执行[功能交付清单](docs/development/feature-delivery.md)。分批开发在最后一批汇总检查，中途独立交付的批次也要检查。
