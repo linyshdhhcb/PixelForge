@@ -109,3 +109,27 @@ test("开关关闭或代理不允许时保留原二维提交路径", async ({ pa
   await page.getByRole("button", { name: "创建项目" }).click();
   expect((await launch).postDataJSON().brief).not.toHaveProperty("voxel");
 });
+
+test("重开体素计划时能力不可用，按钮和回车都不能误交二维订单", async ({ page }) => {
+  await workspace(page);
+  await page.route(caps,route=>route.fulfill({status:403,json:{code:"capability_missing"}}));
+  const slot = plan.slots[0]!;
+  await page.route("**/generation/workspace",route=>route.fulfill({json:{
+    project:recentProject,plan:{planId:"previous",prompt,plan:{...plan,slots:[{...slot,
+      spec:{...slot.spec,size:128,voxel:{grid:48},production:"voxel-static"}}]}},
+  }}));
+  const writes:string[] = [];
+  page.on("request",req=>{
+    if (req.method()==="POST" && /launch|intake|asset-plans/.test(req.url())) writes.push(req.url());
+  });
+  await page.goto("/?project="+recentProject.id);
+  await expect(page.getByText(/尚未确认本地 3D/)).toBeVisible();
+  const submit = page.locator(".pf-brief-submit");
+  await expect(submit).toBeDisabled();
+  await submit.evaluate((element:HTMLButtonElement)=>element.click());
+  const input = page.getByRole("textbox",{name:"描述你的游戏素材需求"});
+  await input.press("Enter");
+  await expect(input).toHaveValue(prompt);
+  await expect(page.locator("#pf-launch-summary")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

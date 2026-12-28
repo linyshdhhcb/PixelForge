@@ -452,3 +452,22 @@ body:has(.pf-tools[open]){overflow:hidden}
 
 .pf-launch-mode select{font:inherit;color:inherit;background:#18263b;border:1px solid #415873;border-radius:6px;max-width:100%;padding:6px}
 .pf-launch-mode select:focus-visible{outline:2px solid var(--pf-cyan,#80ece0);outline-offset:2px}
+
+.pf-launch-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #ffffff26;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #c1cde1;
+}
+.pf-launch-summary span:first-child { color: #f0f6ff; }
+.pf-launch-summary strong { color: var(--pf-cyan); }
+.pf-launch-summary span:last-child { margin-inline-start: auto; }
+@media (max-width: 620px) {
+  .pf-launch-summary span:last-child { flex-basis: 100%; }
+}

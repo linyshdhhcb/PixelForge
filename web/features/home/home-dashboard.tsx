@@ -15,6 +15,7 @@ import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } 
 import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
 import { useAsepriteAvailability } from "../projects/pixel-engine-select";
+import { launchSummary } from "./launch-summary";
 import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
 import { useVoxelAvailability, voxelCopy, voxelFromSpec, VoxelOptions } from "../projects/voxel-options";
 import { creationLink, rememberSubmission } from "../projects/automatic-creation";
@@ -78,6 +79,8 @@ export function HomeDashboard() {
   const [voxelChoice, setVoxelChoice] = useState<VoxelRequest>();
   const offerVoxel = useVoxelAvailability(localTools && !draft);
   const voxel = offerVoxel ? voxelChoice : undefined;
+  // A restored 3D plan must never silently turn into a 2D order during the capability probe.
+  const unavailableVoxel = !!voxelChoice && !offerVoxel;
   const previousPlanId = Boolean(briefTarget?.voxel) === Boolean(voxel) ? briefTarget?.previousPlanId : undefined;
   const [engineOverride, setEngineOverride] = useState<PixelEnginePreference>();
   const { available: asepriteAvailable, whenReady } = useAsepriteAvailability(localTools);
@@ -104,6 +107,11 @@ export function HomeDashboard() {
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
   const offerJoint=allowTools&&!mode&&showPixelEngine&&!planFirst;
   const useJoint=offerJoint&&!!joint&&reviewReady;
+  const manual = canReview && planFirst;
+  const summary = !unavailableVoxel && !online && !mode && !(draft && !modelReady && !(production === "image" && imageConfigured))
+    ? launchSummary({ zh:locale==="zh-CN", manual, voxel, joint:useJoint && joint ? joint : undefined,
+        mode:production ?? (previousPlanId ? "inherit" : "agent") })
+    : undefined;
   const submitLabel = useJoint?(locale==="zh-CN"?"生成角色动画":"Generate character animations"):mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
@@ -220,7 +228,7 @@ export function HomeDashboard() {
     }catch{setBriefError("request")}finally{setBriefLoading(false)}
   }
   async function create(draftPrompt: string, theme?: Theme) {
-    if (blocked || createRequest.current) return;
+    if (unavailableVoxel || blocked || createRequest.current) return;
     if (online) {
       try { sessionStorage.setItem("pixelforge:online-brief", draftPrompt); }
       catch { setBriefError("request"); return; }
@@ -245,7 +253,7 @@ export function HomeDashboard() {
     setCounts(undefined);
     const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}), prompt: draftPrompt, locale, previousPlanId,
       ...(voxel ? { voxel, productionMode: "agent" as const } : { productionMode: production }) };
-    const manual = canReview && planFirst;
+
     try {
       let project = briefTarget;
       let autoProduction: boolean | undefined;
@@ -377,14 +385,23 @@ export function HomeDashboard() {
                       </button>
                     </span>}
                     <span title={submitting ? t.submitting : submitLabel}>
-                      <button className="pf-brief-submit" type="submit" aria-label={submitLabel}
-                        data-submitting={submitting || undefined} disabled={blocked || !prompt.trim()}>
+                      <button className="pf-brief-submit" type="submit" aria-label={summary ? submitLabel+" · "+summary.label : submitLabel}
+                        aria-describedby={summary ? "pf-launch-summary" : undefined}
+                        data-submitting={submitting || undefined} disabled={unavailableVoxel || blocked || !prompt.trim()}>
                         {submitting ? <Icon name="loader" className="pf-brief-submit-loader" />
                           : <Icon name="arrow" className="pf-brief-send-arrow" />}
                       </button>
                     </span>
                   </div>
                 </div>
+                {unavailableVoxel && <p className="pf-brief-status" role="alert">
+                  {locale==="zh-CN" ? "尚未确认本地 3D 功能可用。请检查服务后刷新，原需求已保留。"
+                    : "Local 3D support is unconfirmed. Check the service and reload. Your brief is preserved."}
+                </p>}
+                {summary && <div className="pf-launch-summary" id="pf-launch-summary" aria-live="polite" aria-atomic="true">
+                  <span><strong>{summary.label}</strong> · {summary.output}</span>
+                  <span>{summary.usage}</span>
+                </div>}
               </form>
               {offerJoint&&<label className="pf-launch-mode">
                 {locale==="zh-CN"?"角色动画":"Character animation"}

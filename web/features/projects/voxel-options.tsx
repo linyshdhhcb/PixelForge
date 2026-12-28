@@ -72,7 +72,9 @@ export function VoxelOptions({ locale, value, onChange, disabled }: {
           </select>
         </label>
       </div>
-      <p className={styles.hint}>{t.hint}</p>
+      <p className={styles.hint}>{t.hint} {locale === "zh-CN"
+        ? `每层 32×32，最多 ${value.grid === 48 ? 40 : 32} 层。单格尺寸仅影响图片分辨率。`
+        : `32×32 per slice, up to ${value.grid === 48 ? 40 : 32} layers. Frame size only affects image resolution.`}</p>
     </>}
   </div>;
 }
