@@ -71,7 +71,8 @@ try {
   assert.equal(launched.statusCode,201);
   const project = launched.json().project.id, base = "/api/v1/projects/"+project;
   rec.stage = "plan";
-  const planned = await api.inject({method:"POST",url:base+"/generation/asset-plans",payload:item.brief});
+  const planRequest = async () => api.inject({method:"POST",url:base+"/generation/asset-plans",payload:item.brief});
+  const planned = await (trial && item.id.startsWith("A") ? withQualityTrial(samples,planRequest) : planRequest());
   assert.equal(planned.statusCode,201);
   const {planId,plan} = planned.json();
   const {slots} = lookupAssetPlan(studio.db,project,planId).plan;
@@ -85,6 +86,10 @@ try {
   const produce = () => trial ? withQualityTrial(samples,()=>studio.runner().runOnce()) : studio.runner().runOnce();
   await (shadow ? withDraftEvidence(traces,produce) : produce());
   const run = readRun(studio,project,submitted.json().jobId);
+  if (trial && item.id.startsWith("A")) rec.clips=run.slots.map((slot,i)=>({
+    direction:slots[i]?.spec.variant.direction, action:slots[i]?.spec.variant.action,
+    preview:slot.artifact?.preview,
+  }));
   rec.state = run.job.state;
   rec.errors = run.slots.map(s => (s.error as {code?:string} | undefined)?.code);
   rec.stage = "download";

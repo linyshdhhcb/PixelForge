@@ -1,3 +1,4 @@
+import { trialActive } from "../server/generation/engines/review/trial";
 import { z } from "zod";
 import { HexColor } from "@/contracts/common";
 import { canPlanVoxelPalette, voxelMaterialPalette } from "@/domain/production/voxel-palette";
@@ -131,10 +132,12 @@ export function directAssetPlan(brief: PlanBrief, style: StylePayload, dataDir: 
     if (affected) observe("plan.animation_required", { affected, reason: "animation_requirement_mismatch", outcome: "blocked" });
   });
   const styleInstructions=style.guide?planningInstructions+"\nHonor the brief for EACH material and dimension before global art direction. The shared palette is a set, not a requirement that the same hue dominate every object. Never add patina, stains or filters just to match its dominant hue. Translate named material into concrete visible cues, distinguish metal from glaze, translucent surfaces from opaque, retain openings, scale anchors, key light and viewing angle. Where no exact material hue is available, choose a distinct relative hue and reflection profile inside the locked palette.":planningInstructions;
-  const instructions = execution?.pixelEnginePreference === "aseprite"
+  const routedInstructions = execution?.pixelEnginePreference === "aseprite"
     ? styleInstructions + "\nFor all standalone still and animated sprites, including characters, portraits, scenery, props and UI, the user selected Aseprite. When the user did not specify a size, choose " +
       asepriteSizes.join(" or ") + " px. Use prop/equipment for tools and weapons and environment/building for standalone architecture. Keep explicit dimensions and dedicated asset types unchanged."
     : styleInstructions;
+  const instructions = trialActive() ? routedInstructions +
+    "\nFor requested character motion, create one continuous clip per requested facing, one action variant per facing. When size and timing are unspecified, prefer 32px and 6 frames for legibility. Keep pose beats inside its frames, never in separate slots. Preserve visible identity colors and held items across directions. Set playback once for a gesture that ends on a held pose." : routedInstructions;
   return runPlanner({
     dataDir, execution, instruction: options?.scope ? instructions + "\n" +
       "This call handles one subset of a complete project inventory. Return only assigned assets with their exact IDs, supplied names, and required variant counts where provided. " +

@@ -1,3 +1,5 @@
+import {replaceRejected} from "./repair";
+export {replaceRejected} from "./repair";
 import {observe} from "../../../observability";
 import sharp from "sharp";
 import {reviewViews,verifyViews} from "./multiview";
@@ -105,12 +107,6 @@ export async function reviewOnceWithRepair<T extends {accepted:boolean;views:{di
   }
   check(review.accepted,"Character turn failed review: "+review.views.filter(v=>!v.face||!v.costume||!v.weapon||!v.facing).map(v=>v.direction+" "+v.note).join(", "));
   return review;
-}
-
-export function replaceRejected<T extends {direction:string}>(original:T[],directions:string[],patch:T[]){
-  check(directions.length>0 && patch.length===directions.length && new Set(directions).size===directions.length &&
-    directions.every((d,i)=>patch[i]?.direction===d && original.some(t=>t.direction===d)),"Invalid repair directions");
-  return original.map(t=>patch.find(p=>p.direction===t.direction)??t);
 }
 
 async function prepare(spec: AssetSpec, ctx: PrepareContext) {

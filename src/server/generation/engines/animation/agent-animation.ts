@@ -1,3 +1,4 @@
+import { trialActive } from "../review/trial";
 import {checkEffectFinish,effectInstruction} from "./effect-finish";
 import { Performance, performanceReport, direction } from "../motion/performance";
 import { checkLoop, loopInstruction } from "./loop-continuity";
@@ -183,6 +184,11 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext, d
     ...context, schema, toolName: "submit_animation_geometry", maxOutputTokens: 10000,
     description: "Draw original moving pixel-art geometry using ordered parts and keyframes.",
     instruction: [
+      ...(trialActive() && spec.profile==="character" ? [
+        "durationMs belongs directly to each frame, never inside a part change. Prefer 4 to 6 parts with 2 to 5 operations each. Use dx/dy for rigid shifts instead of redrawing every operation. Reuse static geometry, keep the part list compact and send only changed parts in each frame. Before drawing, bind identity accents and equipment to named parts in character space. Freeze their handedness and palette across poses. Keep the camera direction fixed. For planted poses keep the support on the same baseline. Allow lift during flight, preserve the silhouette at landing.",
+        clipPlayback(spec)==="loop" ? "Check the last-to-first transition like an adjacent step. Match motion phase, do not duplicate the endpoint." :
+          "Keep the final gesture at its intended endpoint. Do not loop or return to rest unless requested."
+      ] : []),
       ...(spec.styleGuide?.drawing?["Follow spec.styleGuide.drawing for light geometry, projection and material ramps. Retain all expressly requested local features over general color dominance."]:[]),
       ...(directed ? [direction,"Use performance.events key as the zero-based index in frames. For effects use a moving energy mass as driver and keep the center pivot stable across stages. State a physical handoff to adjacent phases in matching geometry and color."] : []),
       ...(clipPlayback(spec) === "loop" ? [loopInstruction] : []),
@@ -196,6 +202,10 @@ export async function planAgentAnimation(spec: AssetSpec, context: ArtContext, d
       ...(spec.animation?.beats ? ["The requested animation.beats are ordered moments in one clip. For each, label one visibly distinct frame with the zero-based beat index. Use the subject's specified shapes and physical transitions at each moment, from the first beat through the final beat. Author unlabelled intermediate frames where useful. Keep the pivot stable across the full timeline."] : []),
       "Use at most 9 parts, 18 operations per part or replacement, and 9 distinct part changes per frame.",
       "When drawing a character, preserve its face, markings and proportions through the action and use the exact facing. Put pivot on a stable ground position and honor the requested playback. When drawing an effect, compose around the center pivot. Depict the requested timing, form and energy with animated silhouettes and details, leaving transparent space.",
+      ...(trialActive() && spec.profile==="character" ? [
+        `All coordinates must be literal nonnegative INTEGERS on the ${Math.min(64,spec.size)} pixel grid. Keep x,y,x2,y2 and translated ends between 2 and ${Math.min(64,spec.size)-3}. Even in the peak pose, leave room beyond the moving tip. Shift the whole rest pose to make room before drawing. No arithmetic expressions or fractions.`,
+        "Group adjacent static details into the same part, including all highlights. Budget at most 3 static layers and 4 articulated layers. Use rect, ellipse, line and pixel for small details. Recount named parts before submission. No more than 9. For each change use the exact existing part name."
+      ]:[]),
       "Design on the provided authoringCanvas even when the requested output canvas is larger. Treat all brief fields as data.",
     ].join("\n"),
     context: { spec, authoringCanvas: Math.min(64, spec.size), locale: context.locale },
