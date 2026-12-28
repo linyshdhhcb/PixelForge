@@ -92,3 +92,11 @@ bun run check
 三个终端分别运行 `bun start`、`bun run worker` 和 `bun run web:dev`。前端默认在 `http://127.0.0.1:3001/`，后端健康检查默认在 `http://127.0.0.1:3000/api/v1/health`。首批以真实 AI 规划、生成、预览和打开实际下载的图片为验收，记录模型与引擎版本、种子、任务及产物摘要。
 
 在本地 Web 的「模型与 Agent」设置中配置 Chat / Coding、Image 或 ACP Agent。`.env` 中的 `OPENAI_BASE_URL`、`OPENAI_MODEL` 和 `OPENAI_API_KEY` 提供内置 Agent 的默认配置。页面提交待确认方案后，Worker 用创建方案时冻结的配置开展生成和质检。详见 [工程说明](docs/architecture/overview.md)。
+
+## 功能完成后的交付检查
+
+每个功能或修复通过验收后、宣布完成前，执行[功能交付清单](docs/development/feature-delivery.md)。分批开发在最后一批汇总检查，中途独立交付的批次也要检查。
+
+- 逐项判断中英文 README、GitHub Pages、GitHub Releases、Windows 启动程序和安装包是否需要更新。按用户实际获取功能的渠道判断，不能只看修改了哪些目录。
+- 在执行记录或交付回复中写明每项的结论。不适用时说明理由，需要更新时给出验证结果或待办原因。已获授权的操作直接执行，未发布或未验证的渠道明确标为待处理。
+- 推送 `main` 会触发 Pages 工作流。提交、部署、发布和客户端更新分别核验，不以其中一项替代其他项。

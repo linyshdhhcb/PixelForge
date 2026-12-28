@@ -5,3 +5,5 @@ Read [AGENTS.md](AGENTS.md) and [verification guide](docs/development/testing.md
 Run `bun run check`. For Web changes install Chromium and WebKit with `bun run --cwd web playwright install chromium webkit`, then run `bun run --cwd web test:e2e` and `bun run --cwd web test:hmr`. Include desktop and mobile results. Record skipped live tests separately. Real provider runs may cost money. Use the [private channel](SECURITY.md) for security issues.
 
 Edit [the bilingual README template](tools/readme/template.md.in) using `{{English|简体中文}}` pairs. Run `bun run docs:write` and `bun run docs:check`. Update counts through the starter manifest.
+
+Before closing a feature or fix, follow the [delivery checklist](docs/development/feature-delivery.md). Record the impact on both READMEs, GitHub Pages, GitHub Releases, the Windows launcher and the installer. Include verification links or explain why an item is pending or unnecessary.
