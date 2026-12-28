@@ -24,7 +24,23 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-**7 个项目，976 项可下载素材，含 510 项动态和 466 项静态。** 技能分阶段素材合并展示，资产库共 908 张卡片。素材总数包含 68 项阶段素材，包内共有 1951 个不同的媒体对象。
+**8 个项目，979 项可下载素材，含 510 项动态和 469 项静态。** 技能分阶段素材合并展示，资产库共 911 张卡片。素材总数包含 68 项阶段素材，包内共有 1969 个不同的媒体对象。
+
+## 3D 体素作品
+
+首次初始化本地工作区后，在**资产库**按项目选择 **3D 体素 · 造物工坊**。打开素材可旋转模型、查看切片，下载 GLB、VOX 或包含八向图集的 ZIP。以下为浏览器操作的 OBS 静音实录，已缩短等待时间。
+
+**红色跑车** · [观看生成过程](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [下载体素 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip)
+
+[![红色跑车](docs/media/voxel/roadster.png)](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4)
+
+**双发战斗机** · [观看生成过程](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [下载体素 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip)
+
+[![双发战斗机](docs/media/voxel/fighter.png)](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4)
+
+**青瓦小屋** · [观看生成过程](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [下载体素 ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip)
+
+[![青瓦小屋](docs/media/voxel/cottage.png)](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4)
 
 ## 在线试玩
 

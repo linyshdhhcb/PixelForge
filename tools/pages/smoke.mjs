@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 
 import assert from "node:assert/strict";
 const { chromium } = createRequire(new URL("../../web/package.json", import.meta.url))("@playwright/test");
@@ -8,6 +8,15 @@ const browser = await chromium.launch();
 try {
   // Inspect the static response without relying on hydration or a signed-in browser.
   const crawler = await browser.newPage({ javaScriptEnabled: false });
+  for (const slug of ["roadster", "fighter", "cottage"]) {
+    for (const [ext, mime] of [["mp4", "video/mp4"], ["zip", "application/zip"]]) {
+      const file = slug + "." + ext;
+      const response = await crawler.request.get(url + "voxel/" + file);
+      assert.equal(response.status(), 200);
+      assert.equal(response.headers()["content-type"], mime);
+      assert((await response.body()).equals(await readFile("docs/media/voxel/" + file)), file);
+    }
+  }
   const sitemap = await crawler.request.get(url + "sitemap.xml");
   assert.equal(sitemap.status(), 200);
   const entries = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]));

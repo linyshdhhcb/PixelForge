@@ -4,6 +4,8 @@ import { extname, resolve, sep } from "node:path";
 import assert from "node:assert/strict";
 const base = "/" + (process.env.GITHUB_REPOSITORY || "linyshdhhcb/PixelForge").split("/")[1] + "/";
 const types = {
+  ".mp4": "video/mp4",
+  ".zip": "application/zip",
   ".xml": "application/xml",
   ".jpg": "image/jpeg",
   ".js": "text/javascript",

@@ -26,6 +26,22 @@
 
 **{{@projects@ projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups skill stages into @cards@ cards. The asset total includes @stages@ stage assets. The pack contains @files@ distinct media objects.|技能分阶段素材合并展示，资产库共 @cards@ 张卡片。素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
 
+## {{3D voxel showcase|3D 体素作品}}
+
+{{In a new local workspace, open **Library → 3D 体素 · 造物工坊**. Select a model to rotate it, inspect its slices or download GLB, VOX and a ZIP with all eight views. The silent OBS recordings show the browser workflow with waiting time shortened.|首次初始化本地工作区后，在**资产库**按项目选择 **3D 体素 · 造物工坊**。打开素材可旋转模型、查看切片，下载 GLB、VOX 或包含八向图集的 ZIP。以下为浏览器操作的 OBS 静音实录，已缩短等待时间。}}
+
+**{{Red sports car|红色跑车}}** · [{{Watch generation|观看生成过程}}](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [{{Download voxel ZIP|下载体素 ZIP}}](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip)
+
+[![{{Red sports car|红色跑车}}](docs/media/voxel/roadster.png)](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4)
+
+**{{Twin-engine fighter|双发战斗机}}** · [{{Watch generation|观看生成过程}}](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [{{Download voxel ZIP|下载体素 ZIP}}](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip)
+
+[![{{Twin-engine fighter|双发战斗机}}](docs/media/voxel/fighter.png)](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4)
+
+**{{Teal-roof cottage|青瓦小屋}}** · [{{Watch generation|观看生成过程}}](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [{{Download voxel ZIP|下载体素 ZIP}}](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip)
+
+[![{{Teal-roof cottage|青瓦小屋}}](docs/media/voxel/cottage.png)](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4)
+
 ## {{Play the games|在线试玩}}
 
 {{Watch the one-minute videos here or play with a keyboard and mouse. The silent OBS recordings use scripted inputs and selected encounters.|点击播放按钮即可在本页观看 1 分钟静音实录。录像使用 OBS 录制，包含自动操作和指定战斗场景。试玩建议使用电脑键鼠。}}

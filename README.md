@@ -24,7 +24,23 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-**7 projects and 976 downloadable assets, including 510 animations and 466 stills.** The library groups skill stages into 908 cards. The asset total includes 68 stage assets. The pack contains 1951 distinct media objects.
+**8 projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups skill stages into 911 cards. The asset total includes 68 stage assets. The pack contains 1969 distinct media objects.
+
+## 3D voxel showcase
+
+In a new local workspace, open **Library → 3D 体素 · 造物工坊**. Select a model to rotate it, inspect its slices or download GLB, VOX and a ZIP with all eight views. The silent OBS recordings show the browser workflow with waiting time shortened.
+
+**Red sports car** · [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4) · [Download voxel ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.zip)
+
+[![Red sports car](docs/media/voxel/roadster.png)](https://linyshdhhcb.github.io/PixelForge/voxel/roadster.mp4)
+
+**Twin-engine fighter** · [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4) · [Download voxel ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.zip)
+
+[![Twin-engine fighter](docs/media/voxel/fighter.png)](https://linyshdhhcb.github.io/PixelForge/voxel/fighter.mp4)
+
+**Teal-roof cottage** · [Watch generation](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4) · [Download voxel ZIP](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.zip)
+
+[![Teal-roof cottage](docs/media/voxel/cottage.png)](https://linyshdhhcb.github.io/PixelForge/voxel/cottage.mp4)
 
 ## Play the games
 

@@ -62,6 +62,12 @@ try {
     env: { ...process.env, NEXT_PUBLIC_PAGES_BASE: base, NEXT_TELEMETRY_DISABLED: "1" },
   });
   const output = join(stage, "out");
+  for (const slug of ["roadster", "fighter", "cottage"]) {
+    for (const ext of ["mp4", "zip"]) {
+      const file = slug + "." + ext;
+      cpSync(join("docs", "media", "voxel", file), join(output, "voxel", file));
+    }
+  }
   cpSync(join("node_modules", "pixelbolt", "LICENSE"), join(output, "pixelbolt-LICENSE.txt"));
   // Static hosts cannot rewrite flattened segment requests to nested Next payloads.
   for (const route of ["library", "starter", ...routes]) {
