@@ -1,3 +1,18 @@
+; A directory can remain busy briefly after extraction or after the old name is released.
+; Retry only the same rename. Never copy over a partly installed runtime.
+!macro PF_RENAME source target label failure
+  StrCpy $3 60
+  ${label}_retry:
+  ClearErrors
+  Rename "${source}" "${target}"
+  IfErrors 0 ${label}_done
+  IntOp $3 $3 - 1
+  IntCmp $3 0 ${failure}
+  Sleep 250
+  Goto ${label}_retry
+  ${label}_done:
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ; A Next.js route may move between builds. Never overlay two runtime trees.
   ClearErrors
@@ -23,19 +38,18 @@
   GetTempFileName $2 "$INSTDIR"
   IfErrors discard_stage
   Delete "$2"
-  Rename "$INSTDIR\runtime" "$2"
-  IfErrors discard_stage
-  Rename "$1" "$INSTDIR\runtime"
-  IfErrors restore_runtime
+  !insertmacro PF_RENAME "$INSTDIR\runtime" "$2" park_previous discard_stage
+  !insertmacro PF_RENAME "$1" "$INSTDIR\runtime" activate restore_runtime
   RMDir /r "$2"
   Goto installed
   restore_runtime:
-  Rename "$2" "$INSTDIR\runtime"
+  !insertmacro PF_RENAME "$2" "$INSTDIR\runtime" rollback restore_failed
   Goto discard_stage
+  restore_failed:
+  Abort "Cannot restore the old runtime. Close PixelForge and rename $2 to $INSTDIR\runtime."
   first_install:
-  ClearErrors
-  Rename "$1" "$INSTDIR\runtime"
-  IfErrors discard_stage installed
+  !insertmacro PF_RENAME "$1" "$INSTDIR\runtime" activate_fresh discard_stage
+  Goto installed
   discard_stage:
   RMDir /r "$1"
   unpack_failed:
