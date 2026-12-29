@@ -99,7 +99,7 @@ export function ToolShelf({prompt,mode,suggested,choose,projects,zh,disabled}:{
   const tab=(m:Mode,inside=false)=><button type="button" key={m} data-tool={m}
     aria-pressed={inside?mode===m:undefined} data-suggested={!inside&&m===suggested||undefined}
     disabled={disabled||busy} onClick={()=>{remember(tickets[m]);choose(m)}}>
-    <Icon name={icons[m]}/>{title(m)}
+    <Icon name={icons[m]}/>{!inside && !zh && m === "convert" ? "Pixelate" : title(m)}
     {tickets[m]&&<span className="pf-task-dot" aria-label={t("有任务","Task available")}/>}
   </button>;
   return <>

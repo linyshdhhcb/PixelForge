@@ -26,7 +26,7 @@ test("首页编辑器支持回车提交、换行和输入法选字", async ({ pa
   });
 
   await expect(tooltip.getByRole("button", { name: "创建项目" })).toBeDisabled();
-  await expect(submit).toHaveText("");
+  await expect(submit).toHaveText("创建项目");
   await expect(editor).toHaveAttribute("enterkeyhint", "send");
   await editor.press("Enter");
   await expect(editor).toHaveValue("");
@@ -56,7 +56,8 @@ test("首页编辑器支持回车提交、换行和输入法选字", async ({ pa
   ]);
   expect(editorBox!.x - formBox!.x).toBeLessThanOrEqual(16);
   expect(editorBox!.width).toBeGreaterThanOrEqual(formBox!.width - 32);
-  expect(submitBox).toMatchObject({ width: 44, height: 44 });
+  expect(submitBox!.width).toBeGreaterThanOrEqual(90);
+  expect(submitBox!.height).toBeGreaterThanOrEqual(44);
   await expectNoHorizontalOverflow(page);
   if (!isMobile) await submit.hover();
   const screenshot = info.outputPath("home-prompt.png");

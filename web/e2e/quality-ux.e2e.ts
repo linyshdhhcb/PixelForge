@@ -76,6 +76,8 @@ test("生成摘要与按钮、回车的实际请求一致，缺能力时禁用�
   }
   await page.route("**/api/v1/settings",route=>route.fulfill({json:{characterReviewAvailable:false}}));
   await page.reload();
-  await expect(joint).toBeDisabled();
+  await expect(joint).toHaveCount(0);
+  await page.locator(".pf-animation-help summary").click();
+  await expect(page.getByRole("link",{name:"配置视觉复核"})).toHaveAttribute("href","/settings");
   expect(payloads).toHaveLength(6);
 });

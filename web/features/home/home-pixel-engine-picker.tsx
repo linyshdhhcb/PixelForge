@@ -23,7 +23,7 @@ export function HomePixelEnginePicker({ value, available, disabled, onChange, zh
   return <Select.Root value={value ?? ""} disabled={disabled} onValueChange={next => onChange(next as PixelEnginePreference)}>
     <Select.Trigger className="pf-brief-engine-trigger" aria-label={label} title={`${label} · ${current}`}
       onPointerDown={() => setPointerOpen(true)} onKeyDown={() => setPointerOpen(false)}>
-      <Icon name="layers" className="pf-brief-engine-icon" />
+      <Icon name="bolt" className="pf-brief-engine-icon" />
       <Select.Value placeholder={checking} />
       <Icon name="chevron-down" className="pf-brief-engine-chevron" />
     </Select.Trigger>

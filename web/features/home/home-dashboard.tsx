@@ -10,7 +10,8 @@ import type { RuntimeSettingsView } from "../../../src/contracts/runtime-setting
 import type { PixelEnginePreference, PlanIR, VoxelRequest } from "../../../src/contracts/asset-plan";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { homeCopy, themes, type Theme } from "./home-copy";
+import { homeCopy, type Theme } from "./home-copy";
+import { CreationGuide, example, Inspiration, type Genre } from "./inspiration";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "../projects/project-session";
 import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
@@ -47,31 +48,25 @@ function saveNewBrief(value: string) {
 type BriefTarget = Project & { previousPlanId?: string; voxel?: VoxelRequest };
 type Production = "agent" | "image";
 
-const cards = ["sprout", "castle", "swords", "leaf"] as const;
-const featureIcons = ["layers", "run", "mountains", "shield", "link"] as const;
-const featureMarks = ["clipboard", "run", "mountains", "scan", "download"] as const;
 const heroIntroKey = "pixelforge:home-hero-intro";
-
-function Cover({ theme, className = "" }: { theme: Theme; className?: string }) {
-  return <span aria-hidden="true" className={`pf-cover pf-cover--${theme} ${className}`} />;
-}
 
 export function HomeDashboard() {
   const router = useRouter();
-  const { locale, localTools, query, searchRequested, finishSearch } = useWorkspace();
+  const { locale, localTools, query, clearSearch, searchRequested, finishSearch } = useWorkspace();
   const [customPrompt, setCustomPrompt] = useState<string | null>(null);
-  const [genre, setGenre] = useState<Theme | number | null>(null);
+  const [genre, setGenre] = useState<Genre | null>(null);
   const [heroIntro, setHeroIntro] = useState(false);
   const [templatePulse, setTemplatePulse] = useState(0);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [canManage, setCanManage] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [briefTarget, setBriefTarget] = useState<BriefTarget | null>(null);
   const [requestedProject, setRequestedProject] = useState<string | null>(null);
   // The server cannot read the tab's draft. Enable input only after restoring it.
   const [draft,setDraft]=useState<DraftView>();
-  const [modelReady,configured]=useState(false);
+  const [modelReady,configured]=useState<boolean>();
   const [briefLoading, setBriefLoading] = useState(true);
   const [canvas,setCanvas]=useState(false);
   useEffect(()=>{try{setCanvas(localStorage.getItem("pf:use-canvas")==="1")}catch{}},[]);
@@ -93,7 +88,7 @@ export function HomeDashboard() {
   const lastSubmission = useRef<{ payload: string; key: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const t = homeCopy[locale];
-  const preset = genre === null ? "" : typeof genre === "number" ? t.other[genre]?.prompt ?? "" : t.cards[genre].prompt;
+  const preset = genre === null ? "" : example(locale, genre).prompt;
   const prompt = customPrompt ?? preset;
   const [tool,openTool]=useState<Mode>();
   const [regular,setRegular]=useState<string>();
@@ -110,11 +105,18 @@ export function HomeDashboard() {
   const offerJoint=allowTools&&!mode&&showPixelEngine&&!planFirst;
   const useJoint=offerJoint&&!!joint&&reviewReady;
   const manual = canReview && planFirst;
-  const summary = !unavailableVoxel && !online && !mode && !(draft && !modelReady && !(production === "image" && imageConfigured))
-    ? launchSummary({ zh:locale==="zh-CN", manual, voxel, joint:useJoint && joint ? joint : undefined,
-        mode:production ?? (previousPlanId ? "inherit" : "agent") })
+  const setupRequired = draft && !modelReady && !(production === "image" && imageConfigured);
+  const summary = !unavailableVoxel && !online && !mode && !setupRequired
+    ? launchSummary({
+        zh: locale === "zh-CN", manual, voxel, joint: useJoint && joint ? joint : undefined,
+        mode: production ?? (previousPlanId ? "inherit" : "agent"),
+      })
     : undefined;
-  const submitLabel = useJoint?(locale==="zh-CN"?"生成角色动画":"Generate character animations"):mode ? (locale==="zh-CN"?"打开":"Open ")+modes[mode][locale==="zh-CN"?0:1] : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成") : briefTarget ? t.updatePlan : t.start;
+  const submitLabel = setupRequired ? t.setup
+    : useJoint ? (locale === "zh-CN" ? "生成角色动画" : "Generate character animations")
+    : mode ? (locale === "zh-CN" ? "打开" + modes[mode][0] : "Open " + modes[mode][1])
+    : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成")
+    : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
     if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
@@ -186,6 +188,7 @@ export function HomeDashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
+    setNotice(false);
     void api<{ projects: ProjectSummary[]; canManage?: boolean }>("/api/v1/projects", { signal: controller.signal }).then(({ projects: fetched, canManage }) => {
       if (controller.signal.aborted) return;
       setProjects(fetched);
@@ -193,15 +196,24 @@ export function HomeDashboard() {
       setLoaded(true);
     }).catch(() => { if (!controller.signal.aborted) setNotice(true); });
     return () => controller.abort();
-  }, []);
+  }, [refresh]);
 
-  function selectGenre(next: Theme | number, pointer: boolean) {
+  function focusBrief() {
+    const editor = input.current;
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    editor.scrollIntoView({ block: "nearest" });
+  }
+
+  function selectGenre(next: Genre, pointer: boolean) {
     if (blocked) return;
     if (customPrompt?.trim()) setDisplaced(customPrompt);
+    // A settings detour should keep a first template, without replacing a user's own draft.
+    else if (!displaced && !draft && !requestedProject) saveNewBrief(example(locale, next).prompt);
     setBriefError("");
     setGenre(next);
     setCustomPrompt(null);
-    input.current?.focus();
+    focusBrief();
     if (pointer) setTemplatePulse(current => current + 1);
   }
 
@@ -225,7 +237,7 @@ export function HomeDashboard() {
     try{
       await api("/api/v1/projects/"+draft.projectId+"/recipes/draft/"+draft.draftId,{method:"DELETE"});
       try{sessionStorage.removeItem(draft.draftId)}catch{}
-      setDraft(undefined);setCustomPrompt(readNewBrief());setGenre(null);
+      setDraft(undefined);setCustomPrompt(readNewBrief());setGenre(null);setDisplaced(null);
       window.history.replaceState(window.history.state,"","/#create");
     }catch{setBriefError("request")}finally{setBriefLoading(false)}
   }
@@ -237,7 +249,7 @@ export function HomeDashboard() {
       router.push("/studio");
       return;
     }
-    if(draft&&!modelReady&&!(production==="image"&&imageConfigured)){
+    if (draft && setupRequired) {
       router.push("/settings?from="+draft.projectId+"&draft="+draft.draftId);return;
     }
     if(useJoint && draftPrompt.trim().length>300){
@@ -303,18 +315,16 @@ export function HomeDashboard() {
 
   const key = query.trim().toLocaleLowerCase(locale);
   const matches = (value: string) => value.toLocaleLowerCase(locale).includes(key);
-  const filteredThemes = themes.filter(theme => {
-    const { name, title, tag, detail } = t.cards[theme];
-    return matches(`${name} ${title} ${tag} ${detail}`);
-  });
   const filteredGames = games.filter(game => matches(Object.values(game).join(" ")));
   const filteredProjects = projects.filter(project => matches(project.name));
   const shownProjects = key ? filteredProjects : filteredProjects.slice(0, 4);
 
-  const searchTarget = shownProjects.length ? "projects" : "games";
+  const searchTarget = shownProjects.length || !filteredGames.length ? "projects" : "games";
   useEffect(() => {
     if (!searchRequested || (!loaded && !notice)) return;
-    document.getElementById(searchTarget)?.scrollIntoView({ block: "start" });
+    const target = document.getElementById(searchTarget);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
     finishSearch();
   }, [searchRequested, loaded, notice, searchTarget, finishSearch]);
 
@@ -324,142 +334,158 @@ export function HomeDashboard() {
           <main className="pf-main">
             <section className="pf-hero" id="create" aria-labelledby="pf-title">
               <div className="pf-hero-art" data-intro={heroIntro || undefined} onAnimationEnd={() => setHeroIntro(false)}>
-                <Cover theme="farm" />
+                <img src="/home/forge.webp" alt="" width={1774} height={887} fetchPriority="high" />
               </div>
-              <h1 id="pf-title">{t.title}<em>{t.titleAccent}</em><Icon name="sparkle" /></h1>
-              <p className="pf-lead">{online ? (locale === "en" ? "Create pixel art sprites with your Chat model. PixelBolt renders transparent PNGs." : "用自己的 Chat 模型生成像素游戏素材，PixelBolt 在浏览器中绘制透明 PNG。") : t.lead}</p>
-              {draft&&<div className="pf-starter-row">
-                <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
-                {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
-                <button type="button" disabled={blocked} className="pf-recipe-btn" onClick={cancelCopy}>{locale==="zh-CN"?"取消草稿":"Discard draft"}</button>
-              </div>}
-              <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
-                {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
-                {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={value => {
-                  setVoxelChoice(value);
-                  setBriefError("");
-                  if (value) {
-                    setJoint("");
-                    setProduction(undefined);
-                    setGenre(null);
-                  }
-                }} />}
-                <textarea ref={input} aria-label={t.brief} placeholder={voxel ? voxelCopy[locale].placeholder : t.brief} value={prompt} rows={4} disabled={blocked} enterKeyHint="send"
-                  onKeyDown={event => {
-                    if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-                    // Some browsers report the final IME keydown with keyCode 229 after composition ends.
-                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                    event.preventDefault();
-                    if (!event.repeat && !blocked && prompt.trim()) event.currentTarget.form?.requestSubmit();
-                  }}
-                  onChange={event => {
-                    const value = event.target.value;
-                    setCustomPrompt(value === preset ? null : value);
-                    setDisplaced(null);
+              <div className="pf-hero-content">
+                <h1 id="pf-title">{online ? t.onlineTitle : <>{t.title}<em>{t.titleAccent}</em></>}</h1>
+                <p className="pf-lead">{online ? t.onlineLead : t.lead}</p>
+                {draft&&<div className="pf-starter-row">
+                  <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
+                  {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
+                  <button type="button" disabled={blocked} className="pf-recipe-btn" onClick={cancelCopy}>{locale==="zh-CN"?"取消草稿":"Discard draft"}</button>
+                </div>}
+                <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
+                  {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
+                  {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={value => {
+                    setVoxelChoice(value);
                     setBriefError("");
-                    if(draft){try{sessionStorage.setItem(draft.draftId,value)}catch{}}
-                    else if (!requestedProject && !briefTarget) saveNewBrief(value);
-                  }} />
-                <div className="pf-brief-actions">
-                  {mode&&<><strong className="pf-match">{submitLabel}</strong>
-                    <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
-                  {localTools&&!mode&&!manual&&<button className="pf-restore-brief" type="button" aria-pressed={canvas} disabled={blocked}
-                    onClick={()=>{setCanvas(!canvas);try{localStorage.setItem("pf:use-canvas",canvas?"0":"1")}catch{}}}>
-                    <Icon name="layers"/>{locale==="zh-CN"?(canvas?"画布模式 · 开":"画布模式"):(canvas?"Canvas · On":"Canvas")}</button>}
-                  {!mode&&showPixelEngine && <HomePixelEnginePicker value={useJoint?"pixelbolt":pixelEngine} available={asepriteAvailable}
-                    onChange={setEngineOverride} disabled={blocked||useJoint} zh={locale === "zh-CN"} />}
-                  {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
-                    setCustomPrompt(displaced);
-                    setGenre(null);
-                    setDisplaced(null);
-                    setBriefError("");
-                    input.current?.focus();
-                  }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
-                  {!mode&&!voxel&&imageConfigured && <label className="pf-brief-production">
-                    {locale === "zh-CN" ? "生成方式" : "Production mode"}
-                    <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
-                      {previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
-                      <option value={previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>
-                      <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
-                    </select>
-                  </label>}
-                  <div className="pf-brief-buttons">
-                    {(briefTarget || requestedProject) && <span title={t.stopEditing}>
-                      <button className="pf-brief-cancel" type="button" aria-label={t.stopEditing} disabled={briefBusy} onClick={stopEditing}>
-                        <Icon name="close" />
-                      </button>
-                    </span>}
-                    <span title={submitting ? t.submitting : submitLabel}>
-                      <button className="pf-brief-submit" type="submit" aria-label={summary ? submitLabel+" · "+summary.label : submitLabel}
-                        aria-describedby={summary ? "pf-launch-summary" : undefined}
-                        data-submitting={submitting || undefined} disabled={unavailableVoxel || blocked || !prompt.trim()}>
-                        {submitting ? <Icon name="loader" className="pf-brief-submit-loader" />
-                          : <Icon name="arrow" className="pf-brief-send-arrow" />}
-                      </button>
+                    if (value) {
+                      setJoint("");
+                      setProduction(undefined);
+                      if (genre !== null && customPrompt === null) {
+                        setCustomPrompt(displaced ?? "");
+                        if (!requestedProject) saveNewBrief(displaced ?? "");
+                        setDisplaced(null);
+                      }
+                      setGenre(null);
+                    }
+                  }} />}
+                  <textarea ref={input} aria-label={t.brief} name="brief" aria-describedby="pf-editor-hint" placeholder={voxel ? voxelCopy[locale].placeholder : t.placeholder} value={prompt} rows={3} disabled={blocked} enterKeyHint="send"
+                    onKeyDown={event => {
+                      if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+                      // Some browsers report the final IME keydown with keyCode 229 after composition ends.
+                      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                      event.preventDefault();
+                      if (!event.repeat && !blocked && prompt.trim()) event.currentTarget.form?.requestSubmit();
+                    }}
+                    onChange={event => {
+                      const value = event.target.value;
+                      setCustomPrompt(value === preset ? null : value);
+                      setDisplaced(null);
+                      setBriefError("");
+                      if(draft){try{sessionStorage.setItem(draft.draftId,value)}catch{}}
+                      else if (!requestedProject && !briefTarget) saveNewBrief(value);
+                    }} />
+                  <div className="pf-brief-hint" id="pf-editor-hint">
+                    <span>{t.shortcuts}</span>
+                    <span data-limit={useJoint && prompt.trim().length > 300 || undefined}>
+                      {useJoint ? prompt.trim().length + " / 300" : prompt.length} {t.chars}
                     </span>
                   </div>
+                  <div className="pf-brief-actions">
+                    {mode&&<>
+                      <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
+                    {localTools&&!mode&&!manual&&<button className="pf-restore-brief" type="button" aria-pressed={canvas} disabled={blocked}
+                      onClick={()=>{setCanvas(!canvas);try{localStorage.setItem("pf:use-canvas",canvas?"0":"1")}catch{}}}>
+                      <Icon name={canvas ? "check-round" : "infinity"}/>{locale==="zh-CN"?"画布模式":"Canvas"}</button>}
+                    {!mode&&showPixelEngine && <HomePixelEnginePicker value={useJoint?"pixelbolt":pixelEngine} available={asepriteAvailable}
+                      onChange={setEngineOverride} disabled={blocked||useJoint} zh={locale === "zh-CN"} />}
+                    {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
+                      setCustomPrompt(displaced);
+                      setGenre(null);
+                      setDisplaced(null);
+                      setBriefError("");
+                      focusBrief();
+                    }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
+                    {!mode&&!voxel&&imageConfigured && <label className="pf-brief-production">
+                      {locale === "zh-CN" ? "生成方式" : "Production mode"}
+                      <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
+                        {previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
+                        <option value={previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>
+                        <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
+                      </select>
+                    </label>}
+                    <div className="pf-brief-buttons">
+                      {(briefTarget || requestedProject) && <span title={t.stopEditing}>
+                        <button className="pf-brief-cancel" type="button" aria-label={t.stopEditing} disabled={briefBusy} onClick={stopEditing}>
+                          <Icon name="close" />
+                        </button>
+                      </span>}
+                      <span title={submitting ? t.submitting : submitLabel}>
+                        <button className="pf-brief-submit" type="submit" aria-label={summary ? submitLabel+" · "+summary.label : submitLabel}
+                          aria-describedby={summary ? "pf-launch-summary" : undefined}
+                          data-submitting={submitting || undefined} disabled={unavailableVoxel || blocked || !prompt.trim()}>
+                          {submitting ? t.submitting : submitLabel}
+                          {submitting ? <Icon name="loader" className="pf-brief-submit-loader" />
+                            : <Icon name="arrow" className="pf-brief-send-arrow" />}
+                        </button>
+                      </span>
+                    </div>
+                  </div>
+                  {unavailableVoxel && <p className="pf-brief-status" role="alert">
+                    {locale==="zh-CN" ? "尚未确认本地 3D 功能可用。请检查服务后刷新，原需求已保留。"
+                      : "Local 3D support is unconfirmed. Check the service and reload. Your brief is preserved."}
+                  </p>}
+                  {summary && <div className="pf-launch-summary" id="pf-launch-summary" aria-live="polite" aria-atomic="true">
+                    <span><strong>{summary.label}</strong> · {summary.output}</span>
+                    <span>{summary.usage}</span>
+                  </div>}
+                </form>
+                <div className="pf-launch-options">
+                {canReview && <label className="pf-launch-mode">
+                  <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
+                  {locale==="zh-CN"?"先确认方案":"Review plan first"}
+                </label>}
+                {offerJoint && reviewReady && <label className="pf-launch-mode">
+                  {locale==="zh-CN"?"角色动画":"Character animation"}
+                  <select value={joint} disabled={blocked} onChange={e=>setJoint(e.target.value as CharacterPreset|"")}>
+                    <option value="">{locale==="zh-CN"?"按描述规划":"From brief"}</option>
+                    <option value="idle-four">{locale==="zh-CN"?"四向待机":"Four idle views"}</option>
+                    <option value="idle-eight">{locale==="zh-CN"?"八向待机":"Eight idle views"}</option>
+                    <option value="combat-four">{locale==="zh-CN"?"四向待机、步行、攻击":"Four views · idle, walk, attack"}</option>
+                  </select>
+                </label>}
+                {useJoint && joint && <small>
+                  {locale==="zh-CN"?"单角色 · 64×64 · 含一次返修与复核，最多 "+characterBudget(joint).maxModelRuns+" 次调用":
+                    "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls maximum including one repair and review"}
+                </small>}
+                {offerJoint && !reviewReady && <details className="pf-animation-help">
+                  <summary>{locale==="zh-CN"?"角色动画":"Character animation"}<Icon name="chevron-down" /></summary>
+                  <p>{locale==="zh-CN"?"使用四向或八向动作预设，需要本地 Codex 视觉复核。":"Four- and eight-view presets require local Codex visual review."}</p>
+                  <Link href="/settings" className="pf-model-help">{locale==="zh-CN"?"配置视觉复核":"Set up visual review"}<Icon name="chevron-right" /></Link>
+                </details>}
+                {localTools && !draft && !mode && modelReady === false && production !== "image" && <Link href="/settings" className="pf-model-help">
+                  <Icon name="settings" />{t.setupHint}
+                </Link>}
                 </div>
-                {unavailableVoxel && <p className="pf-brief-status" role="alert">
-                  {locale==="zh-CN" ? "尚未确认本地 3D 功能可用。请检查服务后刷新，原需求已保留。"
-                    : "Local 3D support is unconfirmed. Check the service and reload. Your brief is preserved."}
+                <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
+                {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
+                {briefError && <p className="pf-brief-status" data-error role="alert">
+                  {counts && (briefError === "coverage_incomplete" || briefError === "validation_failed") &&
+                    (locale === "zh-CN" ? "要求 " + counts.expected + " 项，识别到 " + counts.listed + " 项。" :
+                      "Requested " + counts.expected + " items, found " + counts.listed + ". ")}
+                  {submitError}
                 </p>}
-                {summary && <div className="pf-launch-summary" id="pf-launch-summary" aria-live="polite" aria-atomic="true">
-                  <span><strong>{summary.label}</strong> · {summary.output}</span>
-                  <span>{summary.usage}</span>
-                </div>}
-              </form>
-              {offerJoint&&<label className="pf-launch-mode">
-                {locale==="zh-CN"?"角色动画":"Character animation"}
-                <select value={joint} disabled={blocked||!reviewReady} onChange={e=>setJoint(e.target.value as CharacterPreset|"")}>
-                  <option value="">{locale==="zh-CN"?"按描述规划":"From brief"}</option>
-                  <option value="idle-four">{locale==="zh-CN"?"四向待机":"Four idle views"}</option>
-                  <option value="idle-eight">{locale==="zh-CN"?"八向待机":"Eight idle views"}</option>
-                  <option value="combat-four">{locale==="zh-CN"?"四向待机、步行、攻击":"Four views · idle, walk, attack"}</option>
-                </select>
-                <small>{!reviewReady?(locale==="zh-CN"?"请先配置本地 Codex 视觉复核":"Configure local Codex visual review first"):
-                  joint?(locale==="zh-CN"?"单角色 · 64×64 · 含一次返修与复核，最多 "+characterBudget(joint).maxModelRuns+" 次调用":
-                  "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls maximum including one repair and review"):
-                  (locale==="zh-CN"?"选定动作集后将使用 PixelBolt":"Action sets use PixelBolt")}</small>
-              </label>}
-              {canReview&&<label className="pf-launch-mode">
-                <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
-                {locale==="zh-CN"?"先确认方案":"Review plan first"}
-                <small>{planFirst?(locale==="zh-CN"?"规划会调用模型，确认后再绘制":"Planning uses the model. Confirm before drawing."):
-                  (locale==="zh-CN"?"提交后自动规划、生成并质检":"Submit to plan, generate and check automatically.")}</small>
-              </label>}
-              {allowTools&&<ToolShelf prompt={prompt} projects={projects} mode={tool} choose={openTool} suggested={mode} disabled={blocked} zh={locale==="zh-CN"}/>}
-              <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
-              {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
-              {briefError && <p className="pf-brief-status" data-error role="alert">
-                {counts && (briefError === "coverage_incomplete" || briefError === "validation_failed") &&
-                  (locale === "zh-CN" ? "要求 " + counts.expected + " 项，识别到 " + counts.listed + " 项。" :
-                    "Requested " + counts.expected + " items, found " + counts.listed + ". ")}
-                {submitError}
-              </p>}
-              {!voxel && <div className="pf-genres" role="group" aria-label={t.genres}>
-                {themes.map((theme, i) => (
-                  <button type="button" aria-pressed={genre === theme} key={theme} disabled={blocked} onClick={event => selectGenre(theme, event.detail > 0)}>
-                    <Icon name={cards[i]!} />{t.cards[theme].title.replace(/ 模板$|模板$| template$/i, "")}
-                  </button>
-                ))}
-                {t.other.map(({ name }, i) => (
-                  <button type="button" aria-pressed={genre === i} key={i} disabled={blocked} onClick={event => selectGenre(i, event.detail > 0)}>
-                    <Icon name={i ? "car" : "gamepad"} />{name}
-                  </button>
-                ))}
-              </div>}
+              </div>
             </section>
+            {!online && <div className="pf-quick-actions">
+              {allowTools && <ToolShelf prompt={prompt} projects={projects} mode={tool} choose={openTool} suggested={mode} disabled={blocked} zh={locale==="zh-CN"}/>}
+              <CreationGuide locale={locale} localTools={localTools}/>
+            </div>}
+            {!voxel && <Inspiration locale={locale} active={customPrompt === null ? genre : null} disabled={blocked} choose={selectGenre} />}
 
-            {(online || localTools)&&loaded&&!requestedProject&&!draft&&<StarterEntry demo={projects.some(p=>p.sample==="demo")}/>}
-            <section className="pf-section" id="projects" aria-labelledby="pf-projects-title">
+            <section className="pf-section" id="projects" tabIndex={-1} aria-labelledby="pf-projects-title">
               <div className="pf-section-heading">
-                <h2 id="pf-projects-title"><Icon name="clock" />{loaded && !projects.length ? t.examples : t.recent}</h2>
+                <h2 id="pf-projects-title"><Icon name="clock" />{t.recent}</h2>
+                {(online || localTools)&&loaded&&!requestedProject&&!draft&&<StarterEntry demo={projects.some(p=>p.sample==="demo")}/>}
                 {projects.length > 0 && <Link href="/studio">{t.allProjects}<Icon name="arrow" /></Link>}
               </div>
-              {notice && <p className="pf-empty" role="status">{t.backendUnavailable}</p>}
+              {notice && <div className="pf-empty" role="status">{t.backendUnavailable}
+                <button type="button" onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" />{locale === "zh-CN" ? "重试" : "Retry"}</button>
+              </div>}
               {!loaded && !notice && <p className="pf-empty" role="status">{t.projectsLoading}</p>}
               <div className="pf-card-grid">
-                {projects.length ? shownProjects.map(project => (
+                {shownProjects.map(project => (
                   <ProjectCard key={project.id} project={project} locale={locale} changed={canManage ? (id, name) => {
                     setProjects(current => updateProjectList(current, id, name));
                     if (briefTarget?.id === id) {
@@ -467,22 +493,18 @@ export function HomeDashboard() {
                     }
                     if (name === null) input.current?.focus({ preventScroll: true });
                   } : undefined} />
-                )) : loaded && filteredThemes.map(theme => (
-                  <button type="button" className="pf-card pf-recent-card" key={theme} onClick={event => selectGenre(theme, event.detail > 0)}>
-                    <span className="pf-card-art"><Cover theme={theme} /></span>
-                    <span className="pf-card-body"><strong>{t.cards[theme].name}</strong>
-                      <span className="pf-meta"><Icon name="layers" />{t.cards[theme].detail}</span>
-                      <span className="pf-card-action">{t.useTemplate}<Icon name="arrow" /></span>
-                    </span>
-                  </button>
                 ))}
               </div>
-              {loaded && key && projects.length > 0 && !shownProjects.length && <p className="pf-empty">
-                {locale === "zh-CN" ? "未找到匹配的项目" : "No matching projects"}
+              {loaded && !key && !projects.length && <p className="pf-empty">
+                {locale === "zh-CN" ? "创建项目后，可以在这里继续创作。" : "Your projects will appear here once you create one."}
               </p>}
+              {loaded && key && !shownProjects.length && <div className="pf-empty" role="status">
+                {locale === "zh-CN" ? "未找到匹配的项目" : "No matching projects"}
+                <button type="button" onClick={clearSearch}><Icon name="close"/>{t.clearSearch}</button>
+              </div>}
             </section>
 
-            <section className="pf-section" id="games" aria-labelledby="pf-games-title">
+            <section className="pf-section" id="games" tabIndex={-1} aria-labelledby="pf-games-title">
               <div className="pf-section-heading">
                 <h2 id="pf-games-title"><Icon name="gamepad" />{t.games}</h2>
               </div>
@@ -490,7 +512,7 @@ export function HomeDashboard() {
                 {filteredGames.map(game => (
                   <a key={game.slug} className="pf-card pf-game" href={`${gamesBase}/games/${game.slug}${online ? "/" : ""}`} target="_blank" rel="noopener noreferrer">
                     <div className="pf-card-art">
-                      <img src={`/home/games/${game.slug}.jpg`} alt="" width="640" height="360" />
+                      <img src={`/home/games/${game.slug}.jpg`} alt="" width="640" height="360" loading="lazy" />
                     </div>
                     <div className="pf-card-body">
                       <h3>{locale === "zh-CN" ? game.zh : game.en}</h3>
@@ -512,23 +534,6 @@ export function HomeDashboard() {
             </section>}
           </main>
 
-          <aside className="pf-agent-column" aria-label={t.agentPanel}>
-            <div className="pf-agent">
-              <div className="pf-agent-title">
-                <div><h2><Icon name="sparkle" />PixelForge <em>Agent</em></h2><p>{t.agentSubtitle}</p></div>
-                <img alt="" src="/home/agent.png" width={108} height={108} />
-              </div>
-              <ul className="pf-features">
-                {t.features.map(([title, blurb], i) => (
-                  <li key={title}>
-                    <Icon name={featureIcons[i]!} className="pf-feature-icon" />
-                    <div><h3>{title}</h3><p>{blurb}</p></div>
-                    {i === 2 ? <Cover theme="farm" className="pf-feature-cover" /> : <Icon name={featureMarks[i]!} className="pf-feature-mark" />}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </aside>
         </div>
     </div>
   );

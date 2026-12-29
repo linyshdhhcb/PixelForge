@@ -1,0 +1,91 @@
+import { expect, test } from "@playwright/test";
+import { mockStudioApi, recentProject } from "./studio-fixture";
+
+test.beforeEach(async ({ page }) => {
+  await mockStudioApi(page);
+  await page.route("**/api/v1/generation/capabilities", route => route.fulfill({ json: { voxel: true } }));
+  await page.route("**/api/v1/settings", route => route.fulfill({ json: {
+    agent: { mode: "builtin" }, chat: null, characterReviewAvailable: false,
+  } }));
+});
+
+test("空工作区能看见模板，选择、切换和撤回不发送生成任务", async ({ page, isMobile }, info) => {
+  const writes: string[] = [];
+  page.on("request", request => {
+    if (request.method() !== "GET" && request.url().includes("/api/")) writes.push(request.method());
+  });
+  await page.route("**/api/v1/projects", route => route.fulfill({ json: { projects: [] } }));
+  await page.goto("/");
+  const input = page.getByLabel("描述你的游戏素材需求");
+  await expect(page.getByText("创建项目后，可以在这里继续创作。")).toBeVisible();
+  await page.locator(".pf-hero-art img").evaluate((img: HTMLImageElement) => img.decode());
+  const farm = page.getByRole("button", { name: "农场经营 RPG", exact: true });
+  await expect(farm).toBeInViewport();
+  await expect(input).toHaveValue("");
+  await page.screenshot({ path: info.outputPath("home-first.png"), scale: "css" });
+  if (isMobile) await farm.tap();
+  else await farm.press("Enter");
+  await expect(farm).toHaveAttribute("aria-pressed", "true");
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport({ ratio: 1 });
+  const template = await input.inputValue();
+  expect(template).toContain("农场地图");
+  await page.reload();
+  await expect(input).toHaveValue(template);
+  await input.fill("方形绿宝石");
+  await page.getByRole("button", { name: "海岛生存", exact: true }).click();
+  await expect(input).toHaveValue(/热带浅水/);
+  await page.getByRole("radio", { name: "3D 体素" }).check();
+  await expect(input).toHaveValue("方形绿宝石");
+  await expect(farm).toHaveCount(0);
+  await expect(page.locator(".pf-brief-submit")).toContainText("创建项目");
+  expect(writes).toEqual([]);
+});
+
+test("创作指南归还焦点，项目读取失败可独立重试，搜索无结果可以清除", async ({ page }) => {
+  let offline = true;
+  await page.route("**/api/v1/projects", route => offline
+    ? route.fulfill({ status: 503, json: { code: "unavailable" } }) : route.fallback());
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toBeVisible();
+  const input = page.getByLabel("描述你的游戏素材需求");
+  await input.fill("铜箱");
+  const trigger = page.getByRole("button", { name: "创作指南" });
+  await trigger.press("Enter");
+  await expect(page.getByRole("dialog")).toContainText("规划也可能收费");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  offline = false;
+  await retry.click();
+  const project = page.getByRole("link", { name: new RegExp(recentProject.name) });
+  await expect(project).toBeVisible();
+  await expect(input).toHaveValue("铜箱");
+  const search = page.getByRole("searchbox");
+  await search.fill("不存在的项目");
+  await search.press("Enter");
+  await expect(page.locator("#projects")).toBeFocused();
+  await expect(project).toHaveCount(0);
+  await page.getByRole("button", { name: "清除搜索" }).click();
+  await expect(project).toBeVisible();
+  await expect(search).toHaveValue("");
+});
+
+test("英文和浅色在不同视口下保持提交入口和项目位置可见", async ({ page, isMobile }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "切换到浅色" }).click();
+  await page.getByRole("button", { name: "English" }).click();
+  const submit = page.locator(".pf-brief-submit");
+  await expect(submit).toHaveText("Create project");
+  for (const width of isMobile ? [320, 390] : [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: isMobile ? 844 : 900 });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    expect(await page.locator(".pf-quick-actions button:visible").evaluateAll(nodes =>
+      nodes.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
+  }
+  await page.getByRole("link", { name: new RegExp(recentProject.name) }).click();
+  const name = page.getByRole("navigation", { name: "Breadcrumb" }).getByText(recentProject.name);
+  await expect(name).toBeVisible();
+  expect((await name.boundingBox())!.width).toBeGreaterThan(45);
+});
