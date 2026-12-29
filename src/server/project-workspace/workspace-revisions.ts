@@ -220,6 +220,8 @@ function registerReplacement(studio: WorkerDeps, projectId: string, source: Retu
     proof: Record<string, unknown>, attemptId?: string) {
   const sourceOutput = outputFor(studio.db, projectId, source);
   const { auxiliary, ...preview } = sourceOutput ?? {};
+  // A later manual edit has new pixels. Keep provenance edges, never inherit the old pose confirmation.
+  const { referencePlan: _referencePlan, ...sourceReport } = (source.technicalReport ?? {}) as Record<string, unknown>;
   const files = source.files.map(file => file.fileKey === raster.fileKey ? raster : {
     fileKey: file.fileKey, role: file.role, idx: file.idx, blob: getBlob(studio.db, file.sha256)!,
   });
@@ -227,7 +229,7 @@ function registerReplacement(studio: WorkerDeps, projectId: string, source: Retu
     projectId, assetId: source.assetId, predecessorId: source.id, payload: source.payload,
     styleRevisionId: source.styleRevisionId, origin: "edit", jobAttemptId: attemptId, files,
     edges: sourceEdges(studio.db, projectId, source.id),
-    technicalReport: { ...(source.technicalReport as Record<string, unknown> | null), workspaceEdit: {
+    technicalReport: { ...sourceReport, workspaceEdit: {
       version: 1, sourceRevisionId: source.id, machinePassed: true, ...proof, output: { ...preview },
     } },
   });

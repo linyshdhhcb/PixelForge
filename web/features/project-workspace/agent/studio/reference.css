@@ -1,0 +1,86 @@
+.pf-studio-lab.pf-studio-lab dialog.ws-reference {
+  width: min(740px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(14px, 3vw, 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  text-align: start;
+  white-space: normal;
+  color: var(--fg);
+}
+.pf-studio-lab .ws-reference-trigger { margin: 8px 0; white-space: normal; }
+.ws-reference :is(h2, h3) { color: var(--fg); font: 600 17px/1.4 var(--pf-sans); margin: 0; }
+.ws-reference h2 { font-size: 20px; }
+.ws-reference .ws-reference-title,
+.ws-reference .ws-reference-picker,
+.ws-reference .ws-reference-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ws-reference .ws-reference-picker { align-items: flex-end; margin-block: 14px; }
+.ws-reference .ws-reference-picker label { flex: 1; min-width: 0; }
+.ws-reference .ws-reference-controls { flex-wrap: wrap; margin: 8px 0; }
+.ws-reference .ws-reference-controls select { width: auto; margin: 0; }
+.ws-reference .ws-reference-columns {
+  display: grid;
+  gap: clamp(14px, 3vw, 26px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.ws-reference .ws-reference-lock { align-self: center; }
+.pf-studio-lab .ws-reference h3 { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 621px) {
+  .ws-reference .ws-reference-columns:has(.ws-reference-result) { row-gap: 0; }
+  .ws-reference .ws-reference-columns:has(.ws-reference-result) > div {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ws-reference .ws-reference-fields { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 12px; }
+.ws-reference .ws-reference-fields label:nth-child(n+3) { grid-column: 1/-1; }
+.ws-reference .ws-reference-canvas {
+  margin-top: 10px;
+  display: grid;
+  justify-items: safe center;
+  align-items: safe center;
+  height: clamp(166px, 32dvh, 258px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: conic-gradient(var(--line) 25%, transparent 0 50%, var(--line) 0 75%, transparent 0) center / 24px 24px, var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.ws-reference .ws-reference-canvas canvas { width: min(256px, 31dvh); height: auto; image-rendering: pixelated; }
+.ws-reference .ws-reference-canvas[data-zoom=true] canvas { width: 448px; max-width: none; }
+.ws-reference .ws-reference-palette { display: flex; height: 16px; gap: 3px; }
+.ws-reference .ws-reference-palette span { flex: 1; border-radius: 4px; }
+.pf-studio-lab .ws-reference p { color: var(--mut); font-size: 13px; line-height: 1.5; margin: 8px 0; }
+.pf-studio-lab .ws-reference label { margin: 0; display: block; color: var(--fg); }
+.pf-studio-lab .ws-reference :is(input:not([type=checkbox]), select) {
+  appearance: auto;
+  min-width: 0;
+  width: 100%;
+  padding: 7px 9px;
+  background: var(--paper);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.pf-studio-lab .ws-reference .ws-reference-controls select { width: auto; }
+.pf-studio-lab .ws-reference label.ws-reference-consent { display: flex; gap: 8px; margin: 12px 0; cursor: pointer; }
+.ws-reference .ws-reference-consent input { flex: none; width: 17px; height: 17px; accent-color: var(--accent); }
+.pf-studio-lab .ws-reference :is(button, input:not([type=checkbox]), select) { min-height: 40px; touch-action: manipulation; }
+.pf-studio-lab .ws-reference button { white-space: normal; }
+.pf-studio-lab .ws-reference :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ws-reference [role=alert] { margin-top: 12px; color: var(--fg); }
+@media (max-width: 620px) {
+  .ws-reference .ws-reference-columns { grid-template-columns: minmax(0, 1fr); }
+  .ws-reference .ws-reference-canvas { height: min(23dvh, 196px); }
+  .ws-reference .ws-reference-canvas canvas { width: min(22dvh, 192px); }
+  .pf-studio-lab .ws-reference :is(input:not([type=checkbox]), select) { font-size: 16px; }
+}

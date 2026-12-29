@@ -29,6 +29,10 @@ function reject(reason: string): never {
   throw new DomainFailure("validation_failed", "Invalid style reference or conflicting style rules.", { reason });
 }
 export async function analyzeReference(bytes: Uint8Array) {
+  return (await inspectReference(bytes)).facts;
+}
+
+export async function inspectReference(bytes: Uint8Array) {
   try {
     if (bytes.length > 4_194_304 || Buffer.from(bytes.subarray(0, 8)).toString("hex") !== "89504e470d0a1a0a")
       return reject("reference_png");
@@ -84,7 +88,7 @@ export async function analyzeReference(bytes: Uint8Array) {
       .slice(0, 12)
       .map((c) => c.hex)
       .sort((a, b) => luminance(a) - luminance(b));
-    return ReferenceFacts.parse({
+    const facts = ReferenceFacts.parse({
       ramp,
       width: w,
       height: h,
@@ -95,6 +99,8 @@ export async function analyzeReference(bytes: Uint8Array) {
       border: widths.sort((a, b) => a - b)[Math.floor(widths.length / 2)],
       colors,
     });
+    const bounds: [number, number, number, number] = [left, top, ...facts.box];
+    return { facts, bounds };
   } catch (error) {
     if (error instanceof DomainFailure) throw error;
     return reject("reference_png");

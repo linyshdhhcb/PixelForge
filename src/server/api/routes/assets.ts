@@ -10,10 +10,13 @@ import { vectorSource, downloadMime, encodeImage, exportAnimationGif, MediaDownl
 import { sendVoxelFile } from "../../export/voxel-package";
 import { addObservationFields, measure, observe } from "../../observability";
 import { HttpError, readJson } from "../../http";
+import { previewReference } from "../../project-workspace/reference-preview";
+import { localSettingsOnly } from "../../runtime-settings";
 import { CreateAssetInput } from "../../services";
 import type { Studio } from "../../studio";
 import type { AssetListRoute, AssetRoute, MediaRoute, ProjectRoute } from "./types";
 import { snapshotReader } from "../snapshot-reader";
+import { registerReferenceDerivation } from "./reference-derivation";
 
 const ReviewBody = z.strictObject({
   revisionId: Id,
@@ -23,8 +26,10 @@ const ReviewBody = z.strictObject({
 });
 
 const TagBody = z.strictObject({ tag: RevisionTag, enabled: z.boolean() });
+const ReferencePreviewBody = z.strictObject({ revisionId: Id });
 
 export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void {
+  registerReferenceDerivation(app, studio);
   const project = "/api/v1/projects/:projectId";
   const asset = `${project}/assets/:assetId`;
   const search = snapshotReader(studio, (projectId: string | null, filter: z.infer<typeof LibrarySearch>,
@@ -55,6 +60,12 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
     });
   });
   app.get<AssetRoute>(asset, ({ params: { projectId, assetId } }) => libraryAsset(studio, projectId, assetId));
+  app.post<AssetRoute>(`${asset}/reference-preview`, (req, reply) => measure("reference.preview", () => {
+    localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    const { revisionId } = readJson(req, ReferencePreviewBody);
+    reply.header("cache-control", "private, no-store");
+    return previewReference(studio, req.params.projectId, req.params.assetId, revisionId);
+  }, "api"));
   app.post<AssetRoute>(`${asset}/tags`, (req) => {
     const { tag, enabled } = readJson(req, TagBody);
     return setAssetTag(studio, req.params.projectId, req.params.assetId, tag, enabled);

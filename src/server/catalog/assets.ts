@@ -345,12 +345,15 @@ export interface ReviewResult {
   affectedDependents: { revisionId: string; assetId: string; role: string }[];
 }
 
-export function reviewRevision(db: Db, clock: Clock, input: ReviewInput, applyingSet = false): ReviewResult {
+export function reviewRevision(db: Db, clock: Clock, input: ReviewInput, context: boolean | "reference" = false): ReviewResult {
   return db.transaction(() => {
     const asset = getAsset(db, input.projectId, input.assetId);
     const revision = db.get<RevisionRow>("SELECT * FROM asset_revisions WHERE id = :id AND asset_id = :a", { id: input.revisionId, a: asset.id });
     if (!revision) throw new DomainFailure("not_found", tx("Revisão não pertence a este asset", "Revision does not belong to this asset"));
-    if (!applyingSet && parseJson<{revisionSet?:string}>(revision.technical_report_json)?.revisionSet && revision.status === "candidate")
+    const report = parseJson<{ revisionSet?: string; referencePlan?: unknown }>(revision.technical_report_json);
+    if (report?.referencePlan && revision.status !== "approved" && context !== "reference")
+      throw new DomainFailure("revision_conflict", "Review this candidate with its reference in the workspace.");
+    if (context !== true && report?.revisionSet && revision.status === "candidate")
       throw new DomainFailure("revision_conflict","Apply this candidate as part of its complete set.");
     const edit = parseJson<{ workspaceEdit?: {version?:number;machinePassed:boolean;sourceRevisionId:string;expectedActiveRevisionId?:string} }>(revision.technical_report_json)?.workspaceEdit;
     if(edit?.version===2 && revision.status==="approved" && asset.approvedRevisionId===revision.id && input.decision!=="reject"){

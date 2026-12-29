@@ -165,6 +165,8 @@ node scripts/pixelforge.mjs setup
 
 {{Before sending, check the requested output and model usage next to the prompt. Quick edits fill in a draft. Check the revision and choose Edit to submit. In Details, switch between approved revisions to preview or download a specific file. Approve a candidate before exporting it.|提交前，在输入框旁核对交付内容和模型用量提示。点快捷修改只会填入草稿，核对目标版本后点「修改」才会提交。在详情的版本记录里切换已批准的版本，可预览或下载对应文件。候选需要先采用才能导出。}}
 
+{{In the local workspace, choose **Continue from this version** on an approved 64 × 64 standing sprite. Check the facing, head height, dominant hand and identifying feature, then approve a separate design. Confirm again for a four-frame breathing loop. This edit runs on your device without model calls. Use a transparent background and leave at least one empty row above the head.|在本地工作台选中已采用的 64 × 64 站姿精灵，点击「从此版本继续」。核对朝向、头高、惯用手与标志物，单独采用设计后，再确认制作四帧呼吸待机。全程在本机处理，不调用模型。请使用透明背景，头顶至少留一行空白。}}
+
 {{Choose a frame or angle before adding an animation or voxel to the canvas. Closing Retouch restores your selected layer, zoom and undo history. Approving an edit keeps existing layers on their original revision. The exported transparent PNG excludes the reference background.|动画或体素加入画布前可先选好帧或朝向。关闭「精修」后回到原图层，保留缩放和撤销记录。采用新版后，原图层仍绑定之前的版本。导出的透明 PNG 不含参考背景。}}
 
 {{If the workbench cannot confirm a submission, check the job history before retrying. With session storage available, reloading the same tab restores the unconfirmed creation brief for that project without sending it again.|工作台提示「提交未确认」时，请先核对任务记录。浏览器允许会话存储时，在同一标签页刷新可恢复该项目未确认的新建需求，不会自动重发。}}

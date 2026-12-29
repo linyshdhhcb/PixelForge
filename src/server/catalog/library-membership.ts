@@ -20,7 +20,9 @@ export const libraryMembership = `skill_stages AS MATERIALIZED (
     (SELECT rr.id FROM asset_revisions rr WHERE rr.asset_id = a.id ORDER BY rr.number DESC LIMIT 1))
   WHERE (:project IS NULL OR a.project_id = :project) AND a.archived_at IS NULL
     AND COALESCE(json_extract(r.technical_report_json,'$.bindingOnly'),0)=0
-    AND (a.approved_revision_id IS NOT NULL OR json_extract(r.technical_report_json,'$.revisionSet') IS NULL)
+    AND (a.approved_revision_id IS NOT NULL OR (
+      json_extract(r.technical_report_json,'$.revisionSet') IS NULL AND
+      json_extract(r.technical_report_json,'$.referencePlan') IS NULL))
     AND (:existingOnly = 0 OR r.id IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM skill_stages s WHERE s.stageId = a.id)
 )`;
