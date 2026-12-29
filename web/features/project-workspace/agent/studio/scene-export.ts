@@ -2,8 +2,17 @@ import {requestApi} from "../../../../shared/api-client";
 import {DownloadError} from "../../../../shared/assets/download-file";
 import {media} from "../../project-shell";
 import {loadSheet,type Artifact} from "./sheet";
+import {matchesCurrent} from "./revision-files";
 
 export type Placement={asset:string;revision:string;x:number;y:number;width:number;frame:number;flip:boolean;hidden:boolean};
+export async function requireSceneRevision(base:string,project:string,a:Artifact,signal:AbortSignal){
+ const result=await requestApi(base+"/assets/"+encodeURIComponent(a.assetId)+"/revisions",{signal,mode:"same-origin",redirect:"error"});
+ if(!result.ok)throw new DownloadError(result.status);
+ const {revisions}=await result.json();
+ if(!Array.isArray(revisions)||!revisions.some(r=>r?.id===a.revisionId&&r.status==="approved"&&
+   (r.projectId===undefined||r.projectId===project)&&(r.assetId===undefined||r.assetId===a.assetId)&&
+   matchesCurrent(a,r)))throw Error("approval");
+}
 export async function exportScene<T extends Placement>(base:string,project:string,layers:T[],lookup:(p:T)=>Artifact|undefined,signal:AbortSignal){
  const scene=layers.filter(n=>!n.hidden);
  if(!scene.length)throw Error("empty");
@@ -17,10 +26,7 @@ export async function exportScene<T extends Placement>(base:string,project:strin
    if(!a||a.assetId!==layer.asset||a.revisionId!==layer.revision)throw Error("stale");
    const id=layer.revision;
    if(!requests.has(id)){
-    const result=await requestApi(base+"/assets/"+encodeURIComponent(a.assetId)+"/revisions",{signal,mode:"same-origin",redirect:"error"});
-    if(!result.ok)throw new DownloadError(result.status);
-    const {revisions}=await result.json();
-    if(!Array.isArray(revisions)||!revisions.some(r=>r.id===id&&r.status==="approved"))throw Error("approval");
+    await requireSceneRevision(base,project,a,signal);
     requests.set(id,loadSheet(project,a,signal));
    }
    const sheet=(await requests.get(id))!;

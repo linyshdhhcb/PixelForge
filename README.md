@@ -161,7 +161,9 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 3. Watch the agent plan, render and check results in the workbench. Try “Add verdigris to the base, preserve the handle.” Compare revisions before adopting a candidate.
 4. Inspect results in Review. Download the accepted revision from Delivery as a single file or package. For eligible scenes check placement before exporting to Godot.
 
-For an animation or voxel, choose a frame or angle before adding it to the canvas. Existing layers keep their poses. The reference background stays out of the exported transparent PNG.
+Before sending, check the requested output and model usage next to the prompt. Quick edits fill in a draft. Check the revision and choose Edit to submit. In Details, switch between approved revisions to preview or download a specific file. Approve a candidate before exporting it.
+
+Choose a frame or angle before adding an animation or voxel to the canvas. Closing Retouch restores your selected layer, zoom and undo history. Approving an edit keeps existing layers on their original revision. The exported transparent PNG excludes the reference background.
 
 If the workbench cannot confirm a submission, check the job history before retrying. With session storage available, reloading the same tab restores the unconfirmed creation brief for that project without sending it again.
 

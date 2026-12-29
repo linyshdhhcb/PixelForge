@@ -453,7 +453,125 @@ test("R04 canvas local reference and double-click retouch",async({page})=>{
  await board.getByText("灵火祭坛",{exact:true}).click();
  await board.locator("[data-layer][title=灵火祭坛] canvas").dblclick({timeout:4500});
  await expect(page.locator(".pf-retouch canvas")).toBeVisible();
- await expect(board).toHaveCount(0);
+ await expect(board).toBeHidden();
+ await page.keyboard.press("Escape");
+ await expect(board.locator(".sc-surface")).toBeFocused();
+ await expect(board.locator(".sc-space")).toHaveCSS("background-image",/blob:/);
+ await expect(board.locator("[data-selected=true]")).toHaveAttribute("title","灵火祭坛");
+});
+
+test("W01 工作台精修保留非首帧、视口和焦点，不把状态带到其他素材",async({page,isMobile})=>{
+ await studioSample(page);
+ const shell=page.locator(".pf-studio-lab");
+ const editor=page.locator(".pf-retouch");
+ const choose=async(index:number)=>{
+  if(isMobile)await shell.locator(".ws-project").click();
+  await shell.locator(".item").nth(index).click();
+ };
+ await page.route("**/assets/asset_1/revisions",r=>r.fulfill({json:{revisions:[{id:"rev_1",number:1,status:"approved"}]}}));
+ await choose(1);
+ await shell.locator(".ws-strip button").nth(2).click();
+ const grid=shell.getByRole("button",{name:"切换网格"});
+ await grid.click();
+ await shell.locator("nav").getByRole("button",{name:"＋",exact:true}).click();
+ const preview=shell.locator(".ws-stage");
+ const bounds=(await preview.boundingBox())!;
+ await page.mouse.move(bounds.x+40,bounds.y+30);
+ await page.mouse.down();
+ await page.mouse.move(bounds.x+58,bounds.y+42);
+ await page.mouse.up();
+ const transform=shell.locator(".ws-transform");
+ await expect(transform).toHaveCSS("transform","matrix(1.25, 0, 0, 1.25, 18, 12)");
+ const check=async()=>{
+  await expect(transform).toHaveCSS("transform","matrix(1.25, 0, 0, 1.25, 18, 12)");
+  await expect(shell.locator(".ws-hero")).toHaveAttribute("data-frame","2");
+  await expect(grid).toHaveAttribute("aria-pressed","false");
+ };
+ const trigger=shell.getByRole("button",{name:"精修",exact:true});
+ await trigger.press("Enter");
+ await expect(editor.locator("header strong")).toContainText("第 3 / 4");
+ await expect(editor.locator("canvas")).toBeVisible();
+ await editor.getByRole("button",{name:"关闭"}).click();
+ await expect(trigger).toBeFocused();
+ await check();
+ await choose(0);
+ await expect(shell.locator(".ws-hero")).toHaveAttribute("width","128");
+ await expect(grid).toHaveAttribute("aria-pressed","true");
+ await expect(transform).toHaveCSS("transform","matrix(1, 0, 0, 1, 0, 0)");
+ await choose(1);
+ await check();
+});
+
+test("W01 320px 英文五项工具栏与体素提交说明完整可见",async({page})=>{
+ await page.setViewportSize({width:320,height:640});
+ await studioSample(page);
+ const studio=page.locator(".pf-studio-lab");
+ await studio.locator(".ws-hero").waitFor();
+ await page.locator(".pf-theme").click();
+ await page.getByRole("button",{name:"English"}).click();
+ await studio.locator("footer").getByRole("button",{name:/New/}).click();
+ await studio.locator("footer select").first().selectOption("0");
+ await expect(studio.locator(".ws-launch-details")).toContainText("VOX / GLB");
+ await expect(studio.locator(".ws-bar>button")).toHaveCount(5);
+ await page.evaluate(()=>document.fonts.ready);
+ expect(await studio.evaluate(root=>[...root.querySelectorAll(".ws-bar, .ws-bar>button, .ws-launch-details, footer")]
+   .every(n=>n.scrollWidth<=n.clientWidth+1))).toBe(true);
+ await expect(studio.locator("footer .ws-primary")).toBeInViewport({ratio:0.99});
+ await expect(studio.locator(".ws-notice")).toHaveCount(0);
+});
+
+test("W01 双实例画布精修先核对版本，返回时保留选区、相机和撤销栈",async({page})=>{
+ await studioSample(page);
+ let approved=false;
+ const writes:string[]=[];
+ page.on("request",r=>{if(r.method()==="POST")writes.push(r.url())});
+ await page.route("**/assets/asset_1/revisions",r=>r.fulfill({json:{revisions:[
+  {id:"rev_1",number:1,status:approved?"approved":"candidate"}
+ ]}}));
+ const board=page.locator(".pf-board");
+ const editor=page.locator(".pf-retouch");
+ const button=(name:string)=>board.getByRole("button",{name,exact:true});
+ await page.getByRole("button",{name:"无限画布",exact:true}).click();
+ await button("素材").click();
+ await button("道士行走").click();
+ await button("复制").click();
+ const instances=board.locator("[data-layer][title=道士行走]");
+ await expect(instances).toHaveCount(2);
+ await board.locator(".sc-view").getByText("＋",{exact:true}).click();
+ await button("1/4 ›").click();
+ await button("2/4 ›").click();
+ await expect(instances.last().locator("canvas")).toHaveAttribute("data-frame","2");
+ const snapshot=()=>board.locator("[data-layer]").evaluateAll(nodes=>nodes.map(node=>[
+  node.getAttribute("data-layer"),node.getAttribute("data-selected"),node.getAttribute("style")
+ ]));
+ const state=await snapshot();
+ const url=page.url();
+ const trigger=button("精修");
+ await trigger.click();
+ await expect(board.locator("output")).toContainText("无法核对图层版本");
+ await expect(editor).toHaveCount(0);
+ expect(await snapshot()).toEqual(state);
+ approved=true;
+ await trigger.click();
+ await expect(editor.locator("canvas")).toBeVisible();
+ await expect(editor.locator("header strong")).toContainText("第 3 帧");
+ await expect(board).toBeHidden();
+ await expect(page.locator("dialog[open]")).toHaveCount(1);
+ await editor.locator("canvas").click({position:{x:4,y:4}});
+ await editor.getByRole("button",{name:"关闭"}).click();
+ await editor.getByRole("button",{name:"保留本机草稿"}).click();
+ await expect(trigger).toBeFocused();
+ await expect(board.getByText("125%",{exact:true})).toBeVisible();
+ await expect(page).toHaveURL(url);
+ expect(await snapshot()).toEqual(state);
+ await expect(instances.last()).toHaveAttribute("data-selected","true");
+ await expect(instances.first().locator("canvas")).toHaveAttribute("data-frame","0");
+ await expect(instances.last().locator("canvas")).toHaveAttribute("data-frame","2");
+ await button("撤销").click();
+ await expect(instances.last().locator("canvas")).toHaveAttribute("data-frame","1");
+ await button("重做").click();
+ await expect(instances.last().locator("canvas")).toHaveAttribute("data-frame","2");
+ expect(writes).toEqual([]);
 });
 
 test("R05 slice changes invalidate proof before explicit approval",async({page},info)=>{

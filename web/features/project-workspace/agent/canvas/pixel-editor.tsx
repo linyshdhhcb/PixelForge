@@ -2,7 +2,7 @@ import "./retouch.css";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 const toolIcons=["edit","eraser","picker","bucket","marquee","line-tool","lasso"];
 import {regionalPalette} from "./region";
-import { useMemo,useEffect,useRef,useState } from "react";
+import { useMemo,useEffect,useLayoutEffect,useRef,useState } from "react";
 import type { SlotOutput } from "../../../../../src/contracts/asset-plan";
 import { api,post } from "../../../../shared/api-client";
 import { media,useProjectWorkspace } from "../../project-shell";
@@ -12,7 +12,7 @@ type Rules={colors:string[]|null;sha256:string;binary:boolean};
 type Drag={first:Point;last:Point;before:BufferRGBA;pointer:number};
 const hex=(values:BufferRGBA)=>"#"+Array.from(values,n=>n.toString(16).padStart(2,"0")).join("");
 export type PixelSession={data:BufferRGBA;past:BufferRGBA[];future:BufferRGBA[];selection?:Box;loop?:Point[];tool:number;candidate:string};
-export function PixelEditor({asset:a,ink,close,sessions,title,frame}:{frame?:number;sessions:Map<string,PixelSession>;title?:string;asset:SlotOutput;ink:string;close:()=>void}){
+export function PixelEditor({asset:a,ink,close,sessions,title,frame,onAdopted,unavailable}:{frame?:number;sessions:Map<string,PixelSession>;title?:string;asset:SlotOutput;ink:string;close:()=>void;onAdopted?:(id:string)=>void;unavailable?:boolean}){
   const {base,projectId,refresh,t,dark,localTools,offline,summary}=useProjectWorkspace();
   const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null);
   const crop=frame!==undefined&&a.preview?.kind==="animation"?a.preview.frames[frame]?.rect:undefined;
@@ -50,8 +50,12 @@ export function PixelEditor({asset:a,ink,close,sessions,title,frame}:{frame?:num
   const limit=Math.min(50,Math.floor(16*1024*1024/(w*h*4)));
   const mask=useMemo(()=>loop.length&&!selecting?lasso(loop,w,h):undefined,[loop,selecting,w,h]);
   const shown=compare?original:data&&mode?tint(data,w,rect,mode,mask):data;
+  useLayoutEffect(()=>{
+    const node=dialog.current!;
+    node.showModal();
+    return ()=>node.close();
+  },[]);
   useEffect(()=>{
-    dialog.current?.showModal();
     const controller=new AbortController();
     const signal=controller.signal;
     async function load(){
@@ -132,7 +136,7 @@ export function PixelEditor({asset:a,ink,close,sessions,title,frame}:{frame?:num
     }
     return [...counts.keys()].sort((a,b)=>counts.get(b)!-counts.get(a)!).slice(0,24);
   },[rules,original]);
-  const writable=(!!rules||!!crop&&!!original)&&localTools&&!offline&&!summary?.running;
+  const writable=!unavailable&&(!!rules||!!crop&&!!original)&&localTools&&!offline&&!summary?.running;
   const undo=()=>{if(data&&!locked&&past.length){setFuture([...future,data]);store(past.at(-1)!);setPast(past.slice(0,-1))}};
   const redo=()=>{if(data&&!locked&&future.length){setPast([...past,data]);store(future.at(-1)!);setFuture(future.slice(0,-1))}};
   async function recolor(){
@@ -155,7 +159,7 @@ export function PixelEditor({asset:a,ink,close,sessions,title,frame}:{frame?:num
       if(candidate){
         await post(url+"/reviews",{revisionId:candidate,decision:"approve",expectedActiveRevisionId:a.revisionId,reason:null});
         try{localStorage.removeItem(key)}catch{}
-        sessions.delete(key);refresh();close();
+        sessions.delete(key);onAdopted?.(candidate);refresh();close();
       }else{
         const encoded=png(data,w,h);
         if(encoded.length>950000){say(t("超出 950000 字符上限，请下载副本","Too large. Download a copy"));return}
@@ -270,6 +274,6 @@ export function PixelEditor({asset:a,ink,close,sessions,title,frame}:{frame?:num
         {!candidate&&!busy&&<a download={a.revisionId+(frame===undefined?"":"-"+(frame+1))+".png"} href={"data:image/png;base64,"+png(shown!,w,h)}><Icon name="download"/>{t("下载副本","Download copy")}</a>}
       </div>
     </>}
-    <output>{crop&&!candidate?t("手绘仅存本机，可下载单帧。框选原图可用 AI 改色。","Local frame draft. Select original pixels for AI recoloring.")+" ":""}{illegal?t("超出项目色板或透明度范围","Outside project palette or alpha rules"):message} {volatile?t("仅当前页面","Session only"):changed?t("本机草稿","Local draft"):""}</output>
+    <output>{unavailable?t("版本已变化，请关闭后重新选择。","Revision changed. Close and select it again."):crop&&!candidate?t("手绘仅存本机，可下载单帧。框选原图可用 AI 改色。","Local frame draft. Select original pixels for AI recoloring.")+" ":""}{illegal?t("超出项目色板或透明度范围","Outside project palette or alpha rules"):message} {volatile?t("仅当前页面","Session only"):changed?t("本机草稿","Local draft"):""}</output>
   </dialog>;
 }

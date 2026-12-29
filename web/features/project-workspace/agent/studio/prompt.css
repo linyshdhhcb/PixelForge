@@ -1,0 +1,29 @@
+.ws-launch-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  min-width: 0;
+  color: var(--mut, var(--pf-muted));
+  font: 400 13px/1.4 var(--pf-sans, system-ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ws-launch-details > span:first-child { color: var(--fg, inherit); }
+.ws-launch-target {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ws-launch-target b {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  font-weight: 550;
+}
+.ws-launch-target span { white-space: nowrap; }
+.sc-dock .ws-launch-details { margin-bottom: 6px; }

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useId,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {useProjectWorkspace} from "../../project-shell";
 import {useRemote} from "../../workspace-ui";
@@ -6,7 +6,10 @@ import {useAutomaticCreation} from "../../../projects/automatic-creation";
 import {useVoxelAvailability} from "../../../projects/voxel-options";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {poll,type Status} from "../../creation/creation-progress";
+import {launchSummary} from "../../../home/launch-summary";
 import type {StudioItem} from "./layout";
+import type {useStudioVersions} from "./versions";
+import "./prompt.css";
 
 type InterruptedDraft={kind:number;resolution:string;text:string;locale:"zh-CN"|"en"};
 type PromptIssue=""|"unsupported"|"modify"|"unconfirmed"|"storage";
@@ -18,7 +21,7 @@ function readInterrupted(key:string):InterruptedDraft|undefined{
  }catch{/* The in-memory editor remains available when storage is blocked. */}
 }
 
-export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{editable:boolean;modify:(text:string)=>Promise<void>;artifact?:{revisionId:string}},drafts:Map<string,string>,switching:boolean,progress?:string|null,scene=false){
+export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:ReturnType<typeof useStudioVersions>,drafts:Map<string,string>,switching:boolean,progress?:string|null,scene=false){
  const {projectId,t,locale,summary,base,localTools,offline,refresh}=useProjectWorkspace();
  const query=useSearchParams();
  const id=query.get("creationId");
@@ -32,8 +35,13 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  const [newFor,setNew]=useState(interrupted?item?.id:undefined);
  const [,redraw]=useState(0);
  const field=useRef<HTMLTextAreaElement>(null);
+ const composing=useRef(false);
+ const detailsId=useId();
  const creating=scene||!item||newFor===item.id;
  const type=creating?kind:item.type;
+ const request=type===0
+   ? {voxel:resolution==="32"?{grid:32,cellPx:64} as const:{grid:48,cellPx:128} as const}
+   : {requestedForm:type===2?"clip":"still"} as const;
  const editKey=JSON.stringify([projectId,"edit",item?.id,edit.artifact?.revisionId]);
  const key=creating?JSON.stringify([projectId,"new",type]):editKey;
  const recovering=creating&&interrupted?.kind===kind;
@@ -79,10 +87,11 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
    if(!receipt.creationId)throw Error("missing_receipt");
    setScope({creationId:receipt.creationId});
  });
- const disabled=switching||!localTools||offline||missing||!!summary?.running||!!id||busy||(!creating&&!edit.editable)||(type===0&&!voxel);
+ const readonly=!creating&&(!edit.editable||edit.compare||edit.candidate||!edit.version);
+ const disabled=switching||!localTools||offline||missing||!!summary?.running||!!id||busy||readonly||(type===0&&!voxel);
  const lock=useRef(false);
  const send=async()=>{
-   if(disabled||lock.current||!draft.trim())return;
+   if(disabled||lock.current||composing.current||!draft.trim())return;
    lock.current=true;setBusy(true);report("");origin.current=item?.id??"";
    // An interface language change must not turn a retry into a different order.
    const language=recovering&&interrupted.text===draft&&(kind!==0||resolution===interrupted.resolution)?interrupted.locale:locale;
@@ -90,8 +99,7 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
      type===1?(language==="zh-CN"?"单件静态二维精灵。":"One static 2D sprite."):"";
    try{
      if(!creating)await edit.modify(draft.trim());
-     else await create({prompt:hint+draft.trim(),locale:language,productionMode:"agent",
-       ...(type===0?{voxel:resolution==="32"?{grid:32,cellPx:64}:{grid:48,cellPx:128}}:{requestedForm:type===2?"clip":"still"})});
+     else await create({prompt:hint+draft.trim(),locale:language,productionMode:"agent",...request});
      setDraft("");
    }catch(e){
      if(!creating){
@@ -120,7 +128,29 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
    ready?t("计划已就绪","Plan ready"):id?t("正在准备生成…","Preparing…"):summary?.running?(progress||t("正在生成…","Generating…")):
    busy?t("正在提交…","Submitting…"):!localTools||offline?t("只读","Read only"):type===0&&!voxel?t("本机未启用体素","Voxel unavailable"):"");
  const waiting=!!(!problem&&!error&&!stopped&&!ready&&(id||summary?.running||busy));
- const status=message&&!waiting?<div className="ws-notice" role="status"><span>{message}</span>
+ const launch=launchSummary({zh:locale==="zh-CN",manual:false,mode:"agent",...request});
+ const blocked=offline?t("连接中断，请刷新后重试","Offline. Reconnect and refresh."):
+   !localTools?t("只读环境，请在本地工作台创作","Read only. Use the local workspace."):
+   missing?t("素材不可用，请重新选择","Asset unavailable. Select another one."):
+   switching?t("正在切换素材…","Switching assets…"):
+   busy||id||summary?.running?message:
+   !creating&&edit.unavailable?t("请重试加载版本或重新选择素材","Retry loading this version or select another asset."):
+   type===0&&!voxel?t("体素功能不可用，请检查本地服务","Voxel unavailable. Check the local service."):
+   readonly?t("当前版本只读，可切回生效版或新建","Read only. Select the active version or create a new asset."):"";
+ const action=type===0?t("打开体素编辑器预览修改","Preview in the voxel editor"):
+   edit.layered?t("提交 Agent 修改指令","Send an Agent edit"):
+   t("改色或镜像生成候选版本","Tint or flip to create a candidate");
+ const modelEdit=type!==0&&edit.layered;
+ const details=<div id={detailsId} className="ws-launch-details">
+   {creating?<span>{launch.label} · {launch.output}</span>:<span className="ws-launch-target">
+     <b title={item?.name}>{item?.name}</b>
+     {edit.version&&<span>{edit.version} · {edit.status}</span>}
+     {edit.artifact&&type!==0&&<span>{type===2?t("图集 ","Sheet "):""}{edit.artifact.width} × {edit.artifact.height} px</span>}
+   </span>}
+   <span>{blocked||(creating?launch.usage:action+" · "+(modelEdit?launch.usage:t("不调用模型","No model call")))}</span>
+ </div>;
+ // Persistent capability hints are already next to the action. Keep the artwork unobscured.
+ const status=message&&!waiting&&(problem||error||stopped||ready)?<div className="ws-notice" role="status"><span>{message}</span>
  {ready&&<button onClick={view}>{t("查看","View")}</button>}
  {stopped&&<button onClick={()=>setScope({})}>{t("关闭","Dismiss")}</button>}
  {problem&&<button aria-label={t("关闭提示","Dismiss notice")} onClick={()=>report("")}><Icon name="close"/></button>}</div>:null;
@@ -130,18 +160,26 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  <button className={creating?"active":""} aria-pressed={creating} disabled={busy} onClick={()=>start()}>＋ {t("新建","New")}</button><i/>
  <select aria-label={t("素材类型","Type")} disabled={!creating||busy} value={type} onChange={e=>{setKind(Number(e.target.value));report("")}}>
  {[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")].map((s,i)=><option key={i} value={i}>{s}</option>)}</select></div>
- <textarea ref={field} aria-label={t("创作需求","Prompt")} enterKeyHint="send" value={draft} disabled={busy||switching} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
-   if(e.key!=="Enter"||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
+ <textarea ref={field} aria-label={t("创作需求","Prompt")} aria-describedby={detailsId} enterKeyHint="send" value={draft}
+   disabled={busy||switching} onChange={e=>setDraft(e.target.value)}
+   onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
+   onBlur={()=>{composing.current=false}} onKeyDown={e=>{
+   if(e.key!=="Enter"||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||composing.current||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
    e.preventDefault();
    if(!e.repeat)void send();
- }} placeholder={creating?t("描述新素材，试试下方示例…","Describe your asset…"):edit.editable?t("输入暖橙、冰蓝或镜像，生成候选版本","Type Amber, Ice blue or Flip"):t("当前版本只读，可新建素材","Read only. Create a new asset.")}/>
- <div className="row">{creating&&<button className="tile" disabled={busy} onClick={()=>{setDraft(samples[type]!);field.current?.focus()}}><Icon name="sparkles"/>{samples[type]}</button>}<i/>
+ }} placeholder={creating?t("描述新素材，试试下方示例…","Describe your asset…"):
+   readonly?t("当前版本只读，可新建素材","Read only. Create a new asset."):
+   modelEdit?t("描述想让 Agent 修改的内容…","Describe an edit for the Agent…"):
+   t("输入暖橙、冰蓝或镜像","Type Amber, Ice blue or Flip")}/>
+ {details}
+ <div className="row">{creating&&<button type="button" className="tile" title={samples[type]} aria-label={samples[type]} disabled={busy} onClick={()=>{setDraft(samples[type]!);field.current?.focus()}}><Icon name="sparkles"/><span>{samples[type]}</span></button>}<i/>
  {type===0&&creating&&<select aria-label={t("体素规格","Voxel resolution")} value={resolution} disabled={busy} onChange={e=>setResolution(e.target.value)}>
    <option value="32">32³ · 64px</option><option value="48">48³ · 128px</option>
  </select>}
- <button className="ws-primary" onClick={send} disabled={disabled||!draft.trim()}>{creating?t("生成 ↑","Create ↑"):t("修改 ↑","Edit ↑")}</button></div>
+ <button type="button" className="ws-primary" aria-describedby={detailsId} onClick={send} disabled={disabled||!draft.trim()}>{creating?t("生成 ↑","Create ↑"):t("修改 ↑","Edit ↑")}</button></div>
  </footer>;
  const quick=(text:string)=>{
+   if(busy||switching||!edit.editable||edit.compare||edit.candidate)return;
    setNew(undefined);
    setDraft(text,editKey);
    requestAnimationFrame(()=>field.current?.focus());

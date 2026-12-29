@@ -25,9 +25,9 @@ function palette(img:HTMLImageElement,frame:Frame){
 }
 export async function loadSheet(project:string,a:Artifact,signal:AbortSignal):Promise<Sheet>{
  const kind=category(a);
- const file=kind===0?a.auxiliary?.find(f=>f.key==="atlas")?.fileId:a.fileId;
- if(!file)throw Error("atlas");
- const url=media(project,file);
+ const source=kind===0?a.auxiliary?.find(f=>f.key==="atlas"):a;
+ if(!source?.fileId)throw Error("atlas");
+ const url=media(project,source.fileId);
  const image=new Image();
  image.src=url;
  let start=0;
@@ -38,11 +38,14 @@ export async function loadSheet(project:string,a:Artifact,signal:AbortSignal):Pr
    if(!res.ok)throw Error("metadata");
    const meta=await res.json();
    frames=meta.frames;
-   if(!Array.isArray(frames)||frames.length!==8||frames.some(f=>!Number.isFinite(f.yaw)))throw Error("directions");
-   start=Math.max(0,frames.findIndex(f=>f.yaw===45));
+   if(!Array.isArray(frames)||frames.length!==8||
+     frames.some(f=>typeof f?.yaw!=="number"||f.yaw<0||f.yaw>=360||f.yaw%45!==0)||
+     new Set(frames.map(f=>f.yaw)).size!==8)throw Error("directions");
+   start=frames.findIndex(f=>f.yaw===45);
  }else if(kind===2)frames=a.preview!.frames;
  await image.decode();
  signal.throwIfAborted();
+ if(image.naturalWidth!==source.width||image.naturalHeight!==source.height)throw Error("dimensions");
  if(!frames.length||frames.length>1024||frames.some(f=>{
    if(!Array.isArray(f?.rect)||f.rect.length!==4||!f.rect.every(Number.isSafeInteger))return true;
    const [x,y,w,h]=f.rect as [number,number,number,number];
@@ -62,7 +65,9 @@ export async function loadSheet(project:string,a:Artifact,signal:AbortSignal):Pr
  return {image,frames,start,url,colorsAt};
 }
 export function useSheet(project:string,a?:Artifact){
- const key=JSON.stringify([project,a?.revisionId,a?.fileId]);
+ const atlas=a?.auxiliary?.find(f=>f.key==="atlas");
+ const key=JSON.stringify([project,a?.assetId,a?.revisionId,a?.fileId,a?.width,a?.height,
+   atlas?.fileId,atlas?.width,atlas?.height,a?.metadataFileId]);
  const [state,set]=useState<{key:string;sheet?:Sheet;failed?:boolean}>();
  const [refresh,retry]=useState(0);
  useEffect(()=>{

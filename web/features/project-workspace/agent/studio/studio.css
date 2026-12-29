@@ -61,7 +61,7 @@ section.plain:before{display:none}
 .panel button{padding:6px 9px}
 .ws-stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;cursor:grab}
 .ws-hero{position:absolute;max-width:none;pointer-events:none}
-.ws-strip{margin:6px auto 15px;gap:4px;max-width:100%;overflow:auto}
+.ws-strip{flex:none;margin:6px auto 15px;gap:4px;max-width:100%;overflow:auto}
 .ws-strip.ws-strip button{padding:3px;border:1px solid transparent}
 .ws-strip .active{border-color:var(--accent)}
 .ws-strip canvas{width:clamp(28px,3.3vw,54px)}
@@ -141,7 +141,7 @@ header img{width:22px}
  .drawer .ws-dismiss + button{width:calc(100% - 44px)}
  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
  @media(max-width:780px){.ws-target{max-width:40%}.ws-stage{min-height:96px}}
- @media(max-height:470px){.ws-body section{overflow:auto}}
+ @media(max-height:700px){.ws-body section{overflow:auto}}
 }
 
 
@@ -224,6 +224,22 @@ header img{width:22px}
  footer .ws-primary{margin-inline-start:auto}
  footer button,footer select{min-height:36px}
  }
+ @container studio (max-width:410px){
+ @media(max-height:700px){
+   .ws-stage:has(.ws-transform){min-height:64px}
+   footer{padding:7px 9px}
+ }
+ footer .row:last-child:has(select){
+   flex-wrap:nowrap;
+   .tile{justify-content:center;min-width:36px}
+   .tile span{display:none}
+ }
+ .ws-bar:lang(en):has(>button:nth-of-type(5)){
+   justify-content:space-between;gap:2px;padding-inline:4px;
+   >button{flex:none;min-width:40px;padding-inline:5px}
+   >button svg,>i{display:none}
+ }
+ }
  @container studio (max-width:350px){
  .ws-bar{justify-content:space-between;gap:2px;padding-inline:4px}
  .ws-bar>i{display:none}
@@ -234,6 +250,9 @@ header img{width:22px}
  section>nav .panel small{font-variant-numeric:tabular-nums;font-size:12px}
  footer .tile{max-width:calc(100% - 88px);gap:4px}
  footer .ws-primary{padding-inline:10px}
+ footer .row:first-child{flex-wrap:nowrap}
+ footer .ws-target{flex:1 1 0}
+ footer .row:first-child i{display:none}
  }
 
 }
@@ -241,7 +260,8 @@ dialog.aw-studio-advanced {margin:auto;width:min(620px,94vw);max-height:88dvh;ov
 dialog.aw-studio-advanced::backdrop {background:#090b1b85}
 dialog.aw-studio-advanced .aw-instruction {margin-top:14px}
 
-.pf-studio-lab.pf-studio-lab footer .tile {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;justify-content:start}
+.pf-studio-lab.pf-studio-lab footer .tile {min-width:0;overflow:hidden;white-space:nowrap}
+.pf-studio-lab footer .tile span{overflow:hidden;text-overflow:ellipsis}
 .pf-studio-lab.pf-studio-lab .ws-inventory {align-self:center;margin:4px auto;color:var(--accent)}
 dialog.aw-studio-advanced.cr-work {
  --pw-cyan:#bcaaff;--pw-ink:#eeeef9;--pw-muted:#c6c5d7;

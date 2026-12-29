@@ -9,7 +9,7 @@ export type LayoutProps={
   t:Translate; project:string; dark?:boolean; items:StudioItem[]; selected?:StudioItem;
   recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
   entry?:ReactNode;sample?:ReactNode;stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
-  version?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
+  version?:string; versionStatus?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
   quick?:(text:string)=>void; save?:()=>void; dock:ReactNode; kind?:number; onNew?:(kind?:number)=>void;
   compare?:boolean; onCompare?:(value:boolean)=>void;
 };
@@ -46,7 +46,7 @@ export function StudioLayout(p:LayoutProps){
      if(document.activeElement===focus[e.shiftKey?0:focus.length-1]){e.preventDefault();focus[e.shiftKey?focus.length-1:0]?.focus()}
    }
  }}>
- <header className="ws-bar" inert={!!drawer}>
+ <header className="ws-bar" lang={t("zh-CN","en")} inert={!!drawer}>
  <h1><Icon name="sparkles"/>{t("Agent 工作台","Agent workspace")}</h1>
  <button className="ws-project" aria-expanded={drawer==="assets"} onClick={e=>open("assets",e.currentTarget)}><Icon name="layers"/>{t("素材","Assets")}</button>
  {item&&<span className="ws-current" title={item.name}>{item.name}</span>}
@@ -64,8 +64,8 @@ export function StudioLayout(p:LayoutProps){
  {p.recent?.map(o=><button key={o.id} className="ws-target" style={{maxWidth:"100%"}} onClick={()=>pick(o)}><Icon name="clock"/> {o.name}</button>)}
  </aside>
  <section className={p.plain?"plain":""} inert={!!drawer}><nav><div className="row panel">
- <button className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
- <button disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
+ <button aria-pressed={!p.compare} className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
+ <button aria-pressed={!!p.compare} disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
  </div><i/><div className="row panel">{p.tools??<><button disabled><Icon name="grid"/></button><button disabled>−</button><small>100%</small><button disabled>＋</button><button disabled><Icon name="scan"/></button></>}</div></nav>
  {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} aria-pressed={p.kind===i} className={p.kind===i?"active":""} onClick={()=>p.onNew?.(i)}>{text}</button>)}{p.sample}</div></div>}
  {p.timeline}
@@ -73,10 +73,10 @@ export function StudioLayout(p:LayoutProps){
  {p.status}
  </section>
  <aside {...side("details")}>{dismiss}
- <div className="row"><b style={{overflowWrap:"anywhere"}}>{item?.name??t("新素材","New asset")}</b><i/>{p.version&&<span className="tag">{p.version}</span>}</div><p>{p.meta}</p>
+ <div className="row"><b style={{overflowWrap:"anywhere"}}>{item?.name??t("新素材","New asset")}</b><i/>{p.version&&<span className="tag" style={{whiteSpace:"nowrap"}} aria-live="polite">{p.version} {p.versionStatus}</span>}</div><p>{p.meta}</p>
  <label>{t("主要色彩","Palette")}</label><div className="row">{p.colors?.map(k=><div className="swatch" key={k} title={k} style={{backgroundColor:k}}/>)}</div>
  <label>{t("快速修改","Quick edit")}</label><div className="row">{[t("暖橙","Amber"),t("冰蓝","Ice blue"),t("镜像","Flip")].map(s=><button key={s} className="tile" disabled={!p.quick} onClick={()=>{if(drawer)close();p.quick?.(s)}}>{s}</button>)}</div>
- <hr/><div className="row"><b>{t("版本记录","Versions")}</b><i/>{p.versions}</div><hr/>
+ <hr/><div className="row" style={{flexWrap:"wrap"}}><b>{t("版本记录","Versions")}</b><i/>{p.versions}</div><hr/>
  <div className="row" style={{color:"var(--accent)"}}><img src="/home/mark.svg" width="21" alt=""/><b>Forge Agent</b><i/></div>
  <div className="ws-history" aria-live="polite">{p.messages}</div>{p.actions}
  </aside></div></div>

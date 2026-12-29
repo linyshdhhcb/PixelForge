@@ -7,12 +7,18 @@ import type {Variant} from "../../types";
 import {Cell,useSheet} from "./sheet";
 import {PixelForgeWait} from "../../creation/pixel-forge";
 import {layered} from "../edit-thread";
-import {exportScene} from "./scene-export";
+import {exportScene,requireSceneRevision} from "./scene-export";
+import {PixelEditor,type PixelSession} from "../canvas/pixel-editor";
 import "./scene.css";
 
 type Layer={id:string;asset:string;revision:string;x:number;y:number;width:number;flip:boolean;hidden:boolean;locked:boolean;frame:number};
 type Item=Variant & {artifact:NonNullable<Variant["artifact"]>};
-type Props={dock:ReactNode;status:ReactNode;waiting?:string|null;items:Variant[];initial?:{revisionId:string;frame?:number};close:()=>void;go:(item?:Variant,action?:"edit"|"agent",frame?:number)=>void};
+type Props={dock:ReactNode;status:ReactNode;waiting?:string|null;items:Variant[];initial?:{revisionId:string;frame?:number};close:()=>void;go:(item:Item,frame:number)=>void;sessions:Map<string,PixelSession>;busy:boolean};
+type Retouch={item:Item;layer:Layer;trigger:HTMLElement};
+function canRetouch(item:Item){
+ return !layered(item)&&!item.artifact.modelFiles&&
+   (item.slot.spec.form==="still"||item.artifact.preview?.kind==="animation");
+}
 const valid=(a:Layer)=>a&&["asset","id","revision"].every(k=>typeof a[k as keyof Layer]==="string")&&
  [a.x,a.y,a.width,a.frame].every(Number.isSafeInteger)&&a.width>=16&&a.width<=2048&&a.frame>=0&&a.frame<1024&&
  Math.abs(a.x)<=1e7&&Math.abs(a.y)<=1e7&&[a.flip,a.hidden,a.locked].every(k=>typeof k==="boolean");
@@ -22,7 +28,7 @@ const Picture=memo(function Picture({item,frame}:{item:Item;frame:number}){
  if(failed)return <button onClick={retry}>{t("重试","Retry")}</button>;
  return sheet?<Cell sheet={sheet} index={frame%sheet.frames.length}/>:<span>…</span>;
 });
-export function Scene({items,initial,close,go,dock,status,waiting}:Props){
+export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}:Props){
  const {base,projectId,t,dark,toggleTheme,offline,localTools,summary}=useProjectWorkspace();
  const records=new Map(items.filter((v):v is Item=>!!v.artifact&&v.status==="passed").map(v=>[v.artifact.revisionId,v]));
  function make({artifact}:Item,x=0,y=0):Layer{
@@ -35,6 +41,9 @@ export function Scene({items,initial,close,go,dock,status,waiting}:Props){
  const [saving,save]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),board=useRef<HTMLDivElement>(null);
  const [notice,warn]=useState("");
+ const [checking,check]=useState<Retouch>();
+ const [editing,edit]=useState<Retouch>();
+ const resume=useRef<HTMLElement|null>(null);
  const [layers,set]=useState<Layer[]>(()=>{
   try{
    const saved=localStorage.getItem(storage);
@@ -76,11 +85,17 @@ export function Scene({items,initial,close,go,dock,status,waiting}:Props){
  const [marquee,box]=useState(false),[area,mark]=useState<number[]>();
  const drag=useRef<{id:number;x:number;y:number;before:Layer[];start:Layer[];ids:string[];pan?:boolean;box?:boolean;camera:typeof camera}|null>(null);
  const space=useRef(false);
+ // Retain the scene tree, including camera, undo history and local reference.
+ // Only one native modal owns keyboard input at a time.
  useLayoutEffect(()=>{
+  if(editing)return;
   const node=dialog.current!;
   node.showModal();
+  const trigger=resume.current;
+  resume.current=null;
+  if(trigger)(trigger.isConnected&&!trigger.matches(":disabled")?trigger:board.current)?.focus({preventScroll:true});
   return ()=>node.close();
- },[]);
+ },[editing]);
  useLayoutEffect(()=>{
   if(focus)dialog.current?.querySelector<HTMLButtonElement>(".sc-exit")?.focus();
  },[focus]);
@@ -190,9 +205,37 @@ export function Scene({items,initial,close,go,dock,status,waiting}:Props){
  useEffect(()=>()=>pending.current?.abort(),[]);
  const target=active&&source(active);
  const canEdit=localTools&&!offline&&!summary?.running;
+ const available=canEdit&&!busy&&!saving;
+ function start(item:Item,layer:Layer,trigger:HTMLElement){
+  if(!available||checking||editing||drag.current||!canRetouch(item))return;
+  if(item.artifact.preview?.kind==="animation"&&!item.artifact.preview.frames[layer.frame]){
+   warn(t("该帧不可用，请重新选择帧","Frame unavailable. Choose another frame."));
+   return;
+  }
+  warn("");check({item,layer,trigger});
+ }
+ const ready=checking&&available&&source(checking.layer)&&layers.includes(checking.layer)&&ids.includes(checking.layer.id);
+ useEffect(()=>{
+  if(!checking)return;
+  if(!ready){check(undefined);return}
+  const controller=new AbortController();
+  const {signal}=controller;
+  requireSceneRevision(base,projectId,checking.item.artifact,signal).then(()=>{
+   if(signal.aborted)return;
+   resume.current=checking.trigger;
+   space.current=false;
+   edit(checking);check(undefined);
+  },()=>{
+   if(signal.aborted)return;
+   check(undefined);
+   warn(t("无法核对图层版本，请重试精修或从素材中重选","Cannot verify this layer. Retry Retouch or choose another asset."));
+  });
+  return ()=>controller.abort();
+ },[base,projectId,checking,ready]);
  const frameCount=target?.artifact;
  const total=frameCount?.modelFiles?8:frameCount?.preview?.kind==="animation"?frameCount.preview.frames.length:1;
- return <dialog ref={dialog} className="pf-board" aria-label={t("无限画布","Canvas")} data-dark={dark} data-focus={focus}
+ return <><dialog ref={dialog} className="pf-board" aria-label={t("无限画布","Canvas")} data-dark={dark} data-focus={focus}
+ inert={!!editing} aria-busy={!!checking}
  onCancel={e=>{e.preventDefault();if(focus)leaveFocus();else close()}}
  onKeyUp={e=>{if(e.code==="Space")space.current=false}}
  onKeyDown={e=>{
@@ -223,12 +266,13 @@ export function Scene({items,initial,close,go,dock,status,waiting}:Props){
  onWheel={e=>{if(!drag.current&&e.deltaY)zoom(e.deltaY>0?.8:1.25,...relative(e.clientX,e.clientY))}}>
  {layers.map(n=>{
   const o=source(n);if(!o||n.hidden)return null;
-  return <div key={n.id} onDoubleClick={()=>go(o,canEdit&&!layered(o)&&!o.artifact.modelFiles?"edit":"agent",n.frame)} data-layer={n.id} data-selected={picked.includes(n)} title={o.slot.spec.name}
+  return <div key={n.id} onDoubleClick={()=>canEdit&&canRetouch(o)?start(o,n,board.current!):go(o,n.frame)} data-layer={n.id} data-selected={picked.includes(n)} title={o.slot.spec.name}
    style={{width:n.width*camera.z,left:"calc(50% + "+(camera.x+n.x*camera.z)+"px)",top:"calc(50% + "+(camera.y+n.y*camera.z)+"px)",transform:"translate(-50%,-50%) scaleX("+(n.flip?-1:1)+")",pointerEvents:n.locked?"none":undefined}}>
    <Picture item={o} frame={n.frame}/></div>
  })}
  {area&&<div className="sc-box" style={{left:"calc(50% + "+area[0]+"px)",top:"calc(50% + "+area[1]+"px)",width:area[2],height:area[3]}}/>}
  </div>
+ {(checking||notice||layers.some(n=>!n.hidden&&!source(n)))&&<output>{checking?t("正在核对图层版本…","Checking layer revision…"):notice||t("部分图层版本不可用，请在图层中检查","Check unavailable revisions in Layers")}</output>}
  {focus?<button className="sc-exit" onClick={leaveFocus}>{t("退出专注","Exit focus")}</button>:<>
  <div className="sc-tools"><button onClick={()=>{show(!library);if(innerWidth<=900)inspect(false)}}><Icon name="folder"/>{t("素材","Assets")}</button>
  <button aria-pressed={marquee} onClick={()=>box(!marquee)}>{t("框选","Select")}</button>
@@ -241,13 +285,12 @@ export function Scene({items,initial,close,go,dock,status,waiting}:Props){
  </div>
  <div className="sc-tools sc-view"><button onClick={()=>zoom(.8)}>−</button><button onClick={()=>center(active)}>{Math.round(camera.z*100)}%</button><button onClick={()=>zoom(1.25)}>＋</button>
  <button onClick={()=>{inspect(!properties);if(innerWidth<=900)show(false)}}><Icon name="layers"/>{t("图层","Layers")}</button></div>
- {(notice||layers.some(n=>!n.hidden&&!source(n)))&&<output>{notice||t("部分图层版本不可用，请在图层中检查","Check unavailable revisions in Layers")}</output>}
  {waiting&&<div className="sc-busy"><PixelForgeWait label={waiting} compact={!!layers.length}/></div>}
  {status&&<div className="sc-status">{status}</div>}
  {expanded?<div className="sc-dock"><button aria-label={t("收起创作","Collapse prompt")} onClick={()=>expand(false)}>×</button>{dock}</div>:
  <div className="sc-tools sc-context">{active?<>{target&&<>
- {canEdit&&!layered(target)&&(target.slot.spec.form==="still"||frameCount?.preview?.kind==="animation")&&!frameCount?.modelFiles&&<button onClick={()=>go(target,"edit",active.frame)}><Icon name="edit"/>{t("精修","Retouch")}</button>}
- <button onClick={()=>go(target,"agent",active.frame)}>{t("工作台","Studio")}</button>
+ {canEdit&&canRetouch(target)&&<button disabled={!available||!!checking} onClick={e=>start(target,active,e.currentTarget)}><Icon name="edit"/>{t("精修","Retouch")}</button>}
+ <button onClick={()=>go(target,active.frame)}>{t("工作台","Studio")}</button>
  </>}<button onClick={duplicate}>{t("复制","Duplicate")}</button>
  <button onClick={()=>commit(layers.map(n=>picked.includes(n)?{...n,flip:!n.flip}:n))}>{t("镜像","Flip")}</button>
  <button onClick={()=>patch(active,{width:Math.max(16,Math.round(active.width/2))})}>½</button>
@@ -267,9 +310,19 @@ export function Scene({items,initial,close,go,dock,status,waiting}:Props){
  {!source(n)&&<>
  {items.some(o=>o.status==="passed"&&o.artifact?.assetId===n.asset)&&<button onClick={()=>{
  const found=items.find(o=>o.status==="passed"&&o.artifact?.assetId===n.asset);
- if(found?.artifact)patch(n,{revision:found.artifact.revisionId,frame:0});
+ if(found?.artifact){
+  const count=found.artifact.modelFiles?8:found.artifact.preview?.kind==="animation"?found.artifact.preview.frames.length:1;
+  patch(n,{revision:found.artifact.revisionId,frame:Math.max(0,Math.min(n.frame,count-1))});
+ }
  }}>{t("更新版本","Update")}</button>}
  <button onClick={()=>commit(layers.filter(v=>v!==n))}>×</button></>}</div>).reverse()}</div>}
  </div>
  </dialog>
+ {editing&&<PixelEditor asset={editing.item.artifact} sessions={sessions} ink="#1946ee"
+  title={editing.item.slot.spec.name+(editing.item.artifact.preview?.kind==="animation"?t(" · 第 "+(editing.layer.frame+1)+" 帧"," · Frame "+(editing.layer.frame+1)):"")}
+  frame={editing.item.artifact.preview?.kind==="animation"?editing.layer.frame:undefined}
+  unavailable={!source(editing.layer)||!available}
+  onAdopted={()=>warn(t("已采用新版，原图层未替换。请在图层中检查，或从素材添加新版。","New version approved. Check Layers or add it from Assets. Existing layers are unchanged."))}
+  close={()=>edit(undefined)}/>}
+ </>
 }
