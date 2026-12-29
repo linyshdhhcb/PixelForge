@@ -14,3 +14,9 @@ export function canvasLink(path: string, query: Pick<URLSearchParams, "toString"
   next.set("workbench", enabled ? "canvas" : "classic");
   return path + "?" + next.toString();
 }
+
+/** Explicit bookmarks for the specialized canvas and legacy UI remain usable. */
+export function studioEnabled(query: Pick<URLSearchParams, "get">) {
+  const mode = query.get("workbench");
+  return mode !== "classic" && (mode !== "canvas" || query.get("layout") === "studio");
+}

@@ -9,6 +9,7 @@ import { useProjectPlanning } from "../projects/project-planning";
 import { api } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { useWorkspace } from "../../shared/layout/app-shell";
+import { studioEnabled } from "./agent/canvas/policy";
 import { WorkflowTools } from "./workflow-tools";
 import type { WorkspaceSummary } from "./types";
 
@@ -20,6 +21,7 @@ const Scope = createContext<{
   base: string;
   summary: WorkspaceSummary | null;
   lastSummary: WorkspaceSummary | null;
+  studioDrafts: Map<string,string>;
   primeBatch: (snapshot: WorkspaceSummary) => void;
   offline: boolean;
   creation: boolean;
@@ -29,10 +31,10 @@ const Scope = createContext<{
 export function useProjectWorkspace() {
   const value = useContext(Scope);
   if (!value) throw new Error("Project workspace layout is missing");
-  const { locale, localTools } = useWorkspace();
+  const { locale, localTools, dark, toggleTheme } = useWorkspace();
   const t = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
-  return { ...value, locale, localTools, t, date };
+  return { ...value, locale, localTools, dark, toggleTheme, t, date };
 }
 
 export function ProjectWorkspace({ projectId, children }: { projectId: string; children: ReactNode }) {
@@ -57,6 +59,8 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const planningCanvas = section === "scope" && !search.has("details") && (
     search.has("creationId") || search.get("view") === "canvas" ||
     (!plan && !batch && !run && !summary?.wholeProject && !summary?.projectInventory?.expected && (Boolean(planning) || Boolean(summary?.latest && !summary.batch))));
+  const [studioDrafts] = useState(() => new Map<string,string>());
+  const inStudio = (agentView || productionCanvas || (inventoryCanvas && !search.has("creationId"))) && studioEnabled(search);
   const creation = planningCanvas || inventoryCanvas || agentView || productionCanvas;
   useEffect(()=>{
     if(summary)try{sessionStorage.setItem("pf:last-project",projectId)}catch{}
@@ -179,14 +183,10 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     return projectLink(projectId, page, query);
   }
 
-  const canvasQuery = new URLSearchParams(search);
-  canvasQuery.delete("details");
-  const workLink = section === "scope" && search.has("details") && !plan && !batch && !run && summary?.latest &&
-    !summary.batch && !summary.projectInventory?.expected;
   const pendingCreation = summary?.creation && ["queued", "running"].includes(summary.creation.state) && !batch && !run && !plan;
   const workbenchHref = pendingCreation
-    ? projectLink(projectId, "scope", new URLSearchParams({ creationId: summary.creation!.id }))
-    : workLink ? projectLink(projectId, "scope", canvasQuery) : href("agent");
+    ? projectLink(projectId, "agent", new URLSearchParams({ creationId: summary.creation!.id }))
+    : href("agent");
   const switcher = <nav className="pw-view-switch" aria-label={zh ? "项目视图" : "Project view"}>
     {creation ? <WorkflowTools href={href} previous={search.get("workflow")} />
       : <Link href={workbenchHref} className="pw-tool-trigger" aria-label={zh ? "Agent 工作台" : "Agent Workbench"}
@@ -194,12 +194,12 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         <Icon name="sparkles" /><span>{zh ? "Agent 工作台" : "Agent Workbench"}</span><span className="pw-short">Agent</span>
       </Link>}
   </nav>;
-  return <Scope.Provider value={{ projectId, base, summary, primeBatch, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
-    <main className="pf-studio pf-project-workspace" data-section={section} data-creation={creation || undefined}>
+  return <Scope.Provider value={{ projectId, base, summary, studioDrafts, primeBatch, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
+    <main className="pf-studio pf-project-workspace" data-studio={inStudio || undefined} data-section={section} data-creation={creation || undefined}>
       <a className="pf-detail-skip" href="#project-content">{zh ? "跳到项目内容" : "Skip to project content"}</a>
       {locationSlot && createPortal(<div className="pw-location-bar"><nav className="pw-crumb" aria-label={zh ? "当前位置" : "Breadcrumb"}>
-        <Link href="/studio"><Icon name="folder" />{zh ? "项目" : "Projects"}</Link>
-        <Icon name="chevron-right" /><span>{record?.data.project.name ?? (zh ? "项目工作区" : "Project workspace")}</span>
+        <Link href="/studio" aria-label={zh ? "项目" : "Projects"}><Icon name="folder" />{zh ? "项目" : "Projects"}</Link>
+        <Icon name="chevron-right" /><span title={record?.data.project.name}>{record?.data.project.name ?? (zh ? "项目工作区" : "Project workspace")}</span>
       </nav>{switcher}</div>, locationSlot)}
       {!creation && <nav className="pw-tabs" lang={locale} aria-label={zh ? "项目导航" : "Project navigation"}>
         {projectSections.map(([page, chinese, english, icon]) => <Link key={page} data-tool={page} href={href(page)}

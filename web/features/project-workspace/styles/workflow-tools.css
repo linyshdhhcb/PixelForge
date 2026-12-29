@@ -121,12 +121,15 @@
   .pw-tool-icon { width: 39px; height: 39px; }
   .pw-tool-text > span { margin-top: 1px; }
 }
-@media (max-width: 390px) {
-  .pw-crumb a .pf-icon, .pw-tool-trigger .pf-icon:last-child { display: none; }
+@media (max-width: 480px) {
+  .pw-tool-trigger .pf-icon:last-child { display: none; }
+  .pw-crumb a { font-size: 0; gap: 0; justify-content: center; min-width: 30px; min-height: 42px; }
+  .pw-crumb > .pf-icon { display:none; }
+  .pw-crumb { gap:2px; font-size:13px; }
+  .pw-location-bar { gap:4px; }
 }
 @media (max-width: 360px) {
-  .pw-crumb a { font-size: 0; }
-  .pw-crumb a .pf-icon { display: inline-block; }
+  .pw-tool-trigger > .pf-icon:first-child { display:none; }
   .pw-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pw-tabs a { flex-direction: row; gap: 4px; min-height: 44px; }
   .pf-project-workspace:not([data-creation]) { --pw-nav-offset: calc(var(--pf-top-offset) + 108px); }

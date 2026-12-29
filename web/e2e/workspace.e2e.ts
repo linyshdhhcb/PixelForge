@@ -393,15 +393,15 @@ test("查看全部项目打开卡片列表，项目卡片可以进入详情", as
   await expect(page).toHaveURL(/\/studio$/);
 });
 
-test("页面滚动时显示滑块，停止滚动后隐藏", async ({ page }, testInfo) => {
+test("页面滚动时显示滑块，停止滚动后隐藏", async ({ page, browserName }, testInfo) => {
   const scrollbar = page.locator(".os-scrollbar-vertical");
   await expect(scrollbar).toHaveCSS("opacity", "0");
   await testInfo.attach("首页", { body: await page.screenshot(), contentType: "image/png" });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   const paintedOpacity = async () => {
-    // Headless WebKit may defer scroll events and transitions until it paints.
-    await page.screenshot();
+    // WebKit defers transitions until paint. A full desktop capture can outlast the 1s visible interval.
+    if (browserName === "webkit") await page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 } });
     return scrollbar.evaluate(element => Number(getComputedStyle(element).opacity));
   };
   await expect.poll(paintedOpacity).toBeGreaterThan(0.5);

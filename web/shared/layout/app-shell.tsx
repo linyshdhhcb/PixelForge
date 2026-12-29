@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useRef, useState, useSyncExternal
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";
 
 type Locale = "zh-CN" | "en";
-type WorkspaceState = { localTools: boolean; locale: Locale; hash: string; query: string; clearSearch: () => void; searchRequested: boolean; finishSearch: () => void };
+type WorkspaceState = { dark: boolean; toggleTheme: () => void; localTools: boolean; locale: Locale; hash: string; query: string; clearSearch: () => void; searchRequested: boolean; finishSearch: () => void };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
 export function useWorkspace() {
@@ -47,6 +47,15 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const pathname = online ? currentPath.replace(/\/$/, "") || "/" : currentPath;
   const router = useRouter();
   const [locale, setLocale] = useState<Locale>("zh-CN");
+  const [dark, setDark] = useState(true);
+  useEffect(() => {
+    try { setDark(localStorage.getItem("pf:canvas-theme") !== "light"); } catch {}
+  }, []);
+  function toggleTheme() {
+    setDark(!dark);
+    try { localStorage.setItem("pf:canvas-theme", dark ? "light" : "dark"); } catch {}
+  }
+  const themeLabel = locale === "zh-CN" ? (dark ? "切换到浅色" : "切换到深色") : (dark ? "Switch to light" : "Switch to dark");
   const [query, setQuery] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
   const onProjects = pathname === "/studio";
@@ -142,9 +151,14 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
     if (pathname !== "/") router.push("/");
   }
 
+  const github = <a className="pf-github" href="https://github.com/linyshdhhcb/PixelForge" target="_blank" rel="noopener noreferrer"
+    title="PixelForge · GitHub" aria-label={locale === "en" ? "Open PixelForge on GitHub in a new tab" : "在新标签页打开 PixelForge GitHub 仓库"}>
+    <Icon name="github" />
+  </a>;
+
   return (
-    <WorkspaceContext.Provider value={{ localTools, locale, hash, query: searchValue, clearSearch: () => updateSearch(""), searchRequested, finishSearch: () => setSearchRequested(false) }}>
-      <div className="pf-shell" data-sidebar-collapsed={sidebarCollapsed}>
+    <WorkspaceContext.Provider value={{ dark, toggleTheme, localTools, locale, hash, query: searchValue, clearSearch: () => updateSearch(""), searchRequested, finishSearch: () => setSearchRequested(false) }}>
+      <div className="pf-shell" data-theme={dark ? "dark" : "light"} data-sidebar-collapsed={sidebarCollapsed}>
         <aside className="pf-sidebar" ref={sidebar}>
           <div className="pf-sidebar-top">
             <Link className="pf-brand" href="/" aria-label="PixelForge" onNavigate={() => setMenuOpen(false)}>
@@ -156,6 +170,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
               <Icon name={sidebarCollapsed ? "sidebar-expand" : "sidebar-collapse"} />
             </button>
           </div>
+          {github}
           <button ref={menuButton} type="button" className="pf-mobile-menu" aria-controls="workspace-navigation"
             aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}>
             <Icon name={menuOpen ? "close" : "menu"} />{t.menu}
@@ -187,19 +202,23 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
             {projectDetail && <div id="workspace-project-location" className="pf-project-location" />}
             <form className="pf-search" onSubmit={submitSearch} role="search">
               <Icon name="search" />
-              <input ref={search} type="search" aria-label={searchLabel} value={searchValue} onChange={event => updateSearch(event.target.value)} placeholder={searchLabel} />
+              <input ref={search} type="search" name="search" autoComplete="off" aria-label={searchLabel} value={searchValue}
+                onKeyDown={event => {
+                  if (event.key === "Escape" && !event.nativeEvent.isComposing && !searchValue) event.currentTarget.blur();
+                }}
+                onChange={event => updateSearch(event.target.value)} placeholder={searchLabel} />
               <kbd aria-hidden="true">Ctrl K</kbd>
             </form>
             <div className="pf-toolbar-end">
               <span className="pf-workspace"><Icon name="folder" />{online ? (locale === "en" ? "Online demo" : "在线体验版") : t.workspace}</span>
+              <button type="button" className="pf-theme" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>
+                <Icon name="palette" /><span>{locale === "zh-CN" ? (dark ? "浅色" : "深色") : (dark ? "Light" : "Dark")}</span>
+              </button>
               <div className="pf-languages" role="group" aria-label={t.language}>
                 <button type="button" lang="zh-CN" aria-pressed={locale === "zh-CN"} onClick={() => changeLocale("zh-CN")}>中文</button>
                 <button type="button" lang="en" aria-label="English" aria-pressed={locale === "en"} onClick={() => changeLocale("en")}>EN</button>
               </div>
-              <a className="pf-github" href="https://github.com/linyshdhhcb/PixelForge" target="_blank" rel="noopener noreferrer"
-                title="PixelForge · GitHub" aria-label={locale === "en" ? "Open PixelForge on GitHub in a new tab" : "在新标签页打开 PixelForge GitHub 仓库"}>
-                <Icon name="github" />
-              </a>
+              {github}
             </div>
           </header>
           {children}
