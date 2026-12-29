@@ -1,5 +1,7 @@
-<!-- Generated from tools/readme/template.md.in with bun run docs:write -->
-[English](README.md) · [简体中文](README.zh-CN.md) · [文档](docs/README.md) · [验收与限制](docs/architecture/capabilities.md) · [更新记录](CHANGELOG.md)
+<!-- Generated from tools/readme/template.md.in and tools/readme/translations.json with bun run docs:write -->
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md)
+
+[文档](docs/README.md) · [验收与限制](docs/architecture/capabilities.md) · [更新记录](CHANGELOG.md)
 
 <p align="center">
   <img src="web/public/home/mark.svg" width="104" height="104" alt="PixelForge" />
@@ -290,7 +292,7 @@ node scripts/pixelforge.mjs stop
 
 ## 参与贡献
 
-反馈问题请附可复现提示词、任务状态和脱敏错误。修改共用模板后重新生成两种语言。替换初始化包时同步更新锁定摘要，用空库验证首次启动和重启。
+反馈问题请附可复现提示词、任务状态和脱敏错误。修改共用模板和译文后，重新生成所有语言版本。替换初始化包时同步更新锁定摘要，用空库验证首次启动和重启。
 
 ```sh
 bun run docs:write
