@@ -8,6 +8,7 @@ import { projectLink } from "../../projects/project-workspace-links";
 import { WorkbenchReplies } from "../agent/workbench-replies";
 import { media, useProjectWorkspace } from "../project-shell";
 import { errorCode, Notice, useRemote } from "../workspace-ui";
+import { PixelForgeWait } from "./pixel-forge";
 import { CreationStage } from "./creation-stage";
 
 export type Status = { job: {
@@ -85,7 +86,7 @@ export function CreationProgress({ id }: { id: string }) {
     : t("需求已提交，等待 Agent 接手…", "Queued for the Agent…");
   return <div className="cr-grid cr-plan">
     <section className="cr-canvas">
-      {original&&targetKey?<div className="aw-original"><img src={media(projectId,original)} alt={t("修改前","Before")}/><strong>{label}</strong></div>:<CreationStage label={label} live={pending && !error} />}
+      {original&&targetKey?<div className="aw-original"><img src={media(projectId,original)} alt={t("修改前","Before")}/>{pending&&!error?<PixelForgeWait compact label={label}/>:<strong>{label}</strong>}</div>:<CreationStage label={label} live={pending && !error} />}
       <div className="cr-spec">
         <h1>{targetKey?t("本次修改","Requested changes"):summary?.project.name ?? t("素材创作", "Create assets")}</h1>
         {targetKey?<p>{prompt}</p>:job && <details className="aw-brief"><summary>{t("你的需求", "Your brief")}</summary><p>{job.request.brief.prompt}</p></details>}

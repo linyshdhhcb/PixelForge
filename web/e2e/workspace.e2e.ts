@@ -427,7 +427,7 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }, 
   expect((await planRequest).postDataJSON()).toMatchObject({ prompt: longBrief, locale: "zh-CN" });
   try {
     await expect(page).toHaveURL(new RegExp(`/studio/projects/${createdProjectId}/scope$`));
-    await expect(page.getByRole("status").filter({ hasText: "正在规划资产与变体" })).toBeVisible();
+    await expect(page.getByRole("status",{ name: "正在规划资产与变体" })).toBeVisible();
     await expect(page.getByRole("button", { name: "预检范围" })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await testInfo.attach("项目详情等待规划", { body: await page.screenshot(), contentType: "image/png" });

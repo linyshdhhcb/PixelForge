@@ -60,10 +60,9 @@
   text-align: center;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .cr-stage[data-live="true"] .cr-guide { animation: cr-hover 3s ease-in-out infinite; }
   .cr-choices li, .cr-work .aw-asset { transition: background-color 150ms, border-color 150ms; }
 }
-@keyframes cr-hover { 50% { transform: translate(-50%, -5%); } }
+
 .cr-spec { padding: var(--gutter); display: grid; gap: 13px; }
 .cr-spec h1 { font-size: clamp(1.65rem, 2.6vw, 2.8rem); line-height: 1.2; }
 .cr-spec p { max-width: 65ch; font-size: 1rem; line-height: 1.8; color: #c1cce0; }

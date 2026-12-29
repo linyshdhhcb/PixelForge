@@ -1,0 +1,55 @@
+.forge {
+  position: relative;
+  width: min(184px, 80%, 26svh);
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse, #48dcd633, transparent 68%);
+  pointer-events: none;
+  flex: none;
+}
+.forge[data-compact=true] { width: 60px; }
+.platform {
+  position: absolute;
+  inset: 75% 22% 19%;
+  background: #91fff1;
+  border-block: 2px solid #25768b;
+  box-shadow: 0 4px #413872, 0 8px #202343, 0 0 18px #3efde08a;
+}
+.forge .cat {
+  position: absolute;
+  inset: 11% 23% auto;
+  width: 54%;
+  height: 54%;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 0 #30245533);
+}
+.bits i {
+  position: absolute;
+  width: 5%;
+  aspect-ratio: 1;
+  top: 53%;
+  left: 12%;
+  background: #32ddcb;
+  box-shadow: 0 2px #26487c;
+}
+.bits i:nth-child(2) { left: 21%; top: 28%; background: #ff98d3; animation-delay: -.6s; }
+.bits i:nth-child(3) { left: 32%; top: 65%; background: #ffc954; animation-delay: -1.2s; }
+.bits i:nth-child(4) { left: 84%; top: 60%; animation-delay: -.3s; }
+.bits i:nth-child(5) { left: 74%; top: 24%; background: #ffcc63; animation-delay: -.9s; }
+.bits i:nth-child(6) { left: 65%; top: 65%; background: #b695ff; animation-delay: -1.5s; }
+@media (prefers-reduced-motion: no-preference) {
+  .cat { animation: hop 1.8s steps(9) infinite; }
+  .platform { animation: pulse 1.8s steps(6) infinite; }
+  .bits i { animation: assemble 1.8s steps(12) infinite; }
+}
+@keyframes hop {
+  0%, 100% { transform: translateY(13%) scale(1.04,.96); }
+  40%, 55% { transform: translateY(-9%); }
+}
+@keyframes pulse {
+  45%, 55% { transform: scaleX(.74); background: #b895ff; }
+}
+@keyframes assemble {
+  0% { opacity: 0; transform: translateY(220%) scale(.4); }
+  25%, 65% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-420%) scale(.55); }
+}
