@@ -13,7 +13,7 @@ import { tx } from "@/i18n/locales";
 import { DomainFailure } from "@/server/errors";
 import { elapsedMs, measure, observe } from "@/server/observability";
 import { correctionReason, submissionIssue, type CorrectionReason, type SubmissionIssue, type SubmissionFailure } from "@/contracts/submission-diagnostics";
-import { drawingProgressReporter, modelReplyRecorder } from "@/server/generation/agent-replies";
+import { previewReporter, drawingProgressReporter, modelReplyRecorder } from "@/server/generation/agent-replies";
 import { reservePlannerSession } from "@/server/trial-quota";
 
 import type { Provider } from "@/contracts/runtime-settings";
@@ -63,7 +63,7 @@ type PlannerInput<T> = {
   reviewDraft?: (value: T) => DraftReview | Promise<DraftReview>;
 };
 
-type DraftReview = { score: number; feedback: string; previewPng?: Uint8Array; preferReviewed?: boolean } |
+type DraftReview = { score: number; feedback: string; previewPng?: Uint8Array; canvasPng?: Uint8Array; preferReviewed?: boolean } |
   { rejected: true; feedback: string; reason: string } | { pending: true; feedback: string };
 
 export function runPlanner<T>(input: PlannerInput<T>) {
@@ -93,6 +93,7 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
   let issues: SubmissionIssue[] | undefined;
   let submissionAttempts = 0;
   const report = drawingProgressReporter();
+  const preview = previewReporter();
   let round = 0;
   let correcting: CorrectionReason | undefined;
   function rejected(found: SubmissionIssue[]) {
@@ -138,6 +139,8 @@ async function executePlanner<T>(input: PlannerInput<T>, attributes: Record<stri
       validationFeedback = review.feedback;
       return review.feedback;
     }
+    const frame = review?.canvasPng ?? review?.previewPng;
+    if (frame && selection.draftsReviewed === 0) preview?.(frame);
     const score = review?.score ?? 0;
     evidence?.valid(parsed.data, score, selection.best?.score, !!review?.preferReviewed, input.initialSubmission !== undefined && !selection.draftsReviewed);
     if (!selection.best || review?.preferReviewed || score >= selection.best.score) selection.best = { value: parsed.data, score };

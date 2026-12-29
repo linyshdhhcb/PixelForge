@@ -9,11 +9,18 @@ import { currentObservation, observe } from "../observability";
 import { iso, newId, type Clock } from "../util";
 
 type ReplyScope = { db: Db; clock: Clock; projectId: string; planId: string; activityId?: string; attempt?: Attempt;
+  preview?: (slotId:string, bytes:Uint8Array)=>void;
   report?: (slotId: string, progress: DrawingProgress) => void };
 const replyScope = new AsyncLocalStorage<ReplyScope>();
 export const withAgentReplyScope = <T>(scope: ReplyScope, work: () => T) => replyScope.run(scope, work);
 
 // Capture the slot before SDK tool callbacks cross async boundaries. No free text.
+export function previewReporter() {
+  const preview = replyScope.getStore()?.preview;
+  const slotId = currentObservation()?.fields.slotId;
+  if (slotId && preview) return (bytes:Uint8Array)=>preview(slotId,bytes);
+}
+
 export function drawingProgressReporter() {
   const report = replyScope.getStore()?.report;
   const slotId = currentObservation()?.fields.slotId;

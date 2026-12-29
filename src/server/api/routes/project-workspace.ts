@@ -1,3 +1,4 @@
+import { activePreview } from "../../generation/canvas-preview";
 import { setRoutes } from "../../project-workspace/sets/routes";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -35,6 +36,14 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   const generation = project + "/generation";
   const batches = generation + "/batches";
   const asset = project + "/assets/:assetId";
+  app.get<{Params:ProjectRoute["Params"] & {token:string}}>(generation + "/previews/:token", (req,reply)=>{
+    const {projectId,token}=req.params;
+    const preview = !publicTrial(req) && /^[a-f0-9]{64}$/.test(token)
+      ? activePreview(studio,projectId,(_,id)=>id===token) : undefined;
+    if (!preview) throw new HttpError(404,"not_found","Preview unavailable");
+    return reply.header("Cache-Control","private, no-store").header("X-Content-Type-Options","nosniff")
+      .type("image/png").send(preview.bytes);
+  });
   app.get<ProjectRoute>(generation + "/workspace-summary", req => {
     const attributes: Record<string, unknown> = {};
     return measure("workspace.summary", () => {
@@ -42,7 +51,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
       const summary = workspaceSummary(studio.db, req.params.projectId, query);
       attributes.scoped = Boolean(query.batchId || query.runId || query.planId);
       attributes.slots = summary.variants.length;
-      return summary;
+      const preview = summary.running && !publicTrial(req) && activePreview(studio,req.params.projectId,
+        id=>summary.variants.some(v=>v.runId===id.jobId && v.slot.id===id.slotId && v.status==="running"));
+      return preview ? {...summary,previewRef:preview.ref} : summary;
     }, "api", attributes);
   });
   app.get<ProjectRoute>(generation + "/workspace-replies", (req, reply) => {

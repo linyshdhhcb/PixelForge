@@ -1,3 +1,4 @@
+import { publishPreview } from "../canvas-preview";
 import { reviewSummary } from "../engines/review/service";
 import { artifactBytes, getCachedOutput, getSharedRecipe, productionKeys, restoreVoxelCheckpoint,
   voxelCheckpoint, type VoxelCheckpoint } from "../production-cache";
@@ -28,6 +29,11 @@ import { withAgentReplyScope } from "../agent-replies";
 export function executeAssetPlan(ctx: HandlerContext, payload: unknown) {
   const input = AssetRunRequest.parse(payload);
   return withAgentReplyScope({ db: ctx.db, clock: ctx.clock, projectId: ctx.job.project_id, planId: input.planId, attempt: ctx.attempt,
+    preview(slotId,bytes) {
+      if (!ctx.signal.aborted) publishPreview(ctx.config.paths.dataDir,{
+        projectId:ctx.job.project_id, jobId:ctx.job.id, attemptId:ctx.attempt.id, slotId,
+      },bytes);
+    },
     report(slotId, progress) {
       if (ctx.signal.aborted) return;
       const { kind, ...details } = progress;

@@ -17,6 +17,7 @@ export type Variant = {
   originalRevisionId: string | null; originalVoxel?: SlotOutput; hasCandidate: boolean; editing?: boolean; automatic: boolean; runId: string | null; error: unknown;
 };
 export type WorkspaceSummary = {
+  previewRef?: {previewId:string;sha256:string;expiresAt:string;jobId:string;slotId:string};
   project: { id: string; name: string; activeStyleRevisionId: string | null; pixelEnginePreference?: PixelEnginePreference;
     createdAt: string; updatedAt: string };
   latest: { planId: string; plan: PlanIR; model: string | null; prompt: string | null } | null;

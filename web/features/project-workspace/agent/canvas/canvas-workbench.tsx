@@ -27,6 +27,13 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
   const key = a ? documentKey(projectId,a) : "";
   const scale = scales[key] ?? 1;
   const zoom = (value:number) => setScales(prev=>({...prev,[key]:Math.max(.5,Math.min(5,value))}));
+  const ref = summary?.running ? summary.previewRef : undefined;
+  const [hidden,setHidden] = useState("");
+  useEffect(()=>{
+    if(!ref)return;
+    const timer=setTimeout(()=>setHidden(ref.previewId),Math.max(0,Date.parse(ref.expiresAt)-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[ref?.previewId,ref?.expiresAt]);
   const outputs = items.filter(i=>i.artifact);
   const index = outputs.findIndex(i=>i.artifact?.revisionId===a?.revisionId);
   const start = Math.max(0,Math.min(outputs.length-5,index - 2));
@@ -70,6 +77,12 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
         </div> : <div className="v2-empty"><Icon name="sparkles"/><h1>{progress||t("想画点什么？","What would you like to make?")}</h1></div>}
       </div>
       {query.get("creationId") ? <CanvasJob key={query.get("creationId")} id={query.get("creationId")!}/> : progress&&a&&<output className="v2-progress">{progress}</output>}
+      {ref && ref.previewId!==hidden && <figure className="v2-float v2-draft" key={ref.previewId}>
+        <img alt={t("生成中间稿","Generation draft")} data-sha256={ref.sha256}
+          src={"/api/v1/projects/"+encodeURIComponent(projectId)+"/generation/previews/"+encodeURIComponent(ref.previewId)}
+          onError={()=>setHidden(ref.previewId)}/>
+        <figcaption>{t("中间稿 · 未定稿","Work in progress")}</figcaption>
+      </figure>}
       <div className="v2-float v2-tools">
         <button aria-label={t("素材库","Assets")} onClick={()=>toggle("assets")}><Icon name="layers"/></button>
         <button aria-label={t("适应窗口","Fit")} onClick={()=>zoom(1)}><Icon name="scan"/></button>

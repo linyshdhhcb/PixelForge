@@ -149,3 +149,23 @@ test("P03 连续提交只创建一个订单，纯计划回执回到画布",async
   await expect(page).toHaveURL(/agent.*workbench=canvas.*planId=plan_only/);
   expect(posts).toBe(1);
 });
+
+test("P04 断流后从只读摘要恢复，终态移除中间稿",async({page})=>{
+  await mockStudioApi(page);
+  const base="/api/v1/projects/"+createdProjectId;
+  const project={...recentProject,id:createdProjectId};
+  let ended=false, orders=0;
+  page.on("request",r=>{if(r.url().endsWith("release/intake"))orders++});
+  await page.route("**"+base+"/generation/workspace-activity**",r=>r.abort());
+  await page.route("**"+base+"/generation/workspace-summary**",r=>r.fulfill({
+    json:{...fixtureSummary(project), running:!ended,previewRef:{previewId:"a".repeat(64),slotId:"slot",jobId:"job",
+      expiresAt:new Date(Date.now()+60000).toISOString(),sha256:"b".repeat(64)}}
+  }));
+  await page.route("**"+base+"/generation/previews/*",r=>r.fulfill({contentType:"image/png",
+    body:Buffer.from(encode({width:8,height:8,channels:3,data:new Uint8Array(192)}))}));
+  await page.goto("/studio/projects/"+createdProjectId+"/agent?workbench=canvas");
+  await expect(page.locator(".v2-draft img")).toBeVisible({timeout:12000});
+  ended=true;
+  await expect(page.locator(".v2-draft")).toHaveCount(0,{timeout:10000});
+  expect(orders).toBe(0);
+});

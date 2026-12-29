@@ -114,7 +114,7 @@ export function createArtDraftReview(spec: AssetSpec, review: boolean, reference
     const result = silhouette ?? reviewPixelDraft(pixels, spec.size);
     if (spec.production === "terrain-texture") return { score: 0, feedback: "The tile's rendered opposite edge rows and columns match. Preserve the edges and refine only the texture inside them." };
     if (spec.production === "fence") return { score: result.score, feedback: "The fence's opposite edges match. Preserve its connections and refine posts, joints, or lighting in the interior." };
-    return { ...result, feedback: isFirst ? `${result.feedback}${materialHint(pixels,spec.size,image.png)}\nMake a small edit with replacements [{index, operation}] using zero-based indices. To append one operation, use index ${drawing.ops.length} if less than 24.` : result.feedback };
+    return { ...result, canvasPng:image.png, feedback: isFirst ? `${result.feedback}${materialHint(pixels,spec.size,image.png)}\nMake a small edit with replacements [{index, operation}] using zero-based indices. To append one operation, use index ${drawing.ops.length} if less than 24.` : result.feedback };
   }
   return { schema, currentDrawing, reviewDraft, firstDrawing: () => initial };
 }

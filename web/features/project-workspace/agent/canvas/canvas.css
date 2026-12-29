@@ -65,3 +65,5 @@
  .pf-v2 .v2-dock button{padding:2px}
  .v2-prompt{bottom:72px}
 }
+.v2-draft{flex-direction:column;right:4%;top:18%;padding:10px;margin:0;text-align:center;font-size:12px;pointer-events:none}
+.v2-draft img{display:block;width:min(32vw,180px);height:min(32vw,180px);object-fit:contain;image-rendering:pixelated}
