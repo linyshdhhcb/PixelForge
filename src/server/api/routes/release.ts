@@ -39,9 +39,13 @@ export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
     return reply.code(201).send(saveReleaseInventory(studio, req.params.projectId, readJson(req, ReleaseInventoryInput)));
   });
   app.post<ProjectRoute>(release + "/intake", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
-    const { autoGenerate, targetKey, ...brief } = readJson(req, ProjectLaunchBrief.extend({
-      autoGenerate: z.boolean().default(false), targetKey: z.string().min(1).optional(),
+    const { autoGenerate, targetKey, requestedForm, ...brief } = readJson(req, ProjectLaunchBrief.extend({
+      requestedForm: z.enum(["still","clip"]).optional(), autoGenerate: z.boolean().default(false), targetKey: z.string().min(1).optional(),
     }));
+    if (requestedForm && (!autoGenerate || brief.voxel || targetKey || brief.characterPreset ||
+        brief.previousPlanId || brief.productionMode === "image" || recognizeReleaseInventory(brief))) {
+      throw new HttpError(400, "validation_failed", "A single new 2D output is required.");
+    }
     if (brief.voxel) {
       requireLocalVoxel(req);
       if (brief.characterPreset || brief.productionMode === "image" || recognizeReleaseInventory(brief)) {
@@ -54,7 +58,7 @@ export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
       const key = z.uuid().safeParse(req.headers["idempotency-key"]);
       if (!key.success) throw new HttpError(400, "invalid_idempotency_key", "The submission key must be a UUID.");
       const creationId = enqueueCreation(studio, req.params.projectId, PlanBrief.parse(brief), key.data,
-        req.headers["x-pixelforge-public-proxy"] === "1", targetKey);
+        req.headers["x-pixelforge-public-proxy"] === "1", targetKey, requestedForm);
       return reply.code(202).send({ creationId });
     }
     local(req);

@@ -10,7 +10,7 @@ export type LayoutProps={
   recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
   stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
   version?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
-  quick?:(text:string)=>void; save?:()=>void; dock?:ReactNode; onNew?:()=>void;
+  quick?:(text:string)=>void; save?:()=>void; dock?:ReactNode; onNew?:(kind?:number)=>void;
   compare?:boolean; onCompare?:(value:boolean)=>void;
 };
 export function StudioLayout(p:LayoutProps){
@@ -67,7 +67,7 @@ export function StudioLayout(p:LayoutProps){
  <button className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
  <button disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
  </div><i/><div className="row panel">{p.tools??<><button disabled><Icon name="grid"/></button><button disabled>−</button><small>100%</small><button disabled>＋</button><button disabled><Icon name="scan"/></button></>}</div></nav>
- {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} className={kind===i?"active":""} onClick={()=>{setKind(i);entry.current?.focus()}}>{text}</button>)}</div></div>}
+ {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} className={kind===i?"active":""} onClick={()=>{setKind(i);p.onNew?.(i);entry.current?.focus()}}>{text}</button>)}</div></div>}
  {p.timeline}
  {p.dock??<footer><div className="row"><button className="active ws-target">{item?t("修改 · ","Edit · ")+item.name:t("新建素材","New asset")}</button><button>＋ {t("新建","New")}</button><i/><select aria-label={t("素材类型","Type")} value={item?.type??kind} onChange={e=>setKind(+e.target.value)} disabled={!!item}>{types.map((text,i)=><option key={text} value={i}>{text}</option>)}</select></div>
  <textarea ref={entry} aria-label={t("创作需求","Prompt")} placeholder={item?t("想怎么修改？试试换成红色、冰蓝色或水平镜像…","Describe changes…"):t("描述新素材…","Describe a new asset…")}/>

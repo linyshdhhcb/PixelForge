@@ -7,7 +7,7 @@ import { projectLink } from "./project-workspace-links";
 
 type Submission = { payload: string; key: string };
 type Receipt = { creationId?: string; autoProduction?: boolean };
-type FollowUp = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "productionMode" | "voxel"> & { targetKey?: string };
+type FollowUp = Pick<PlanBrief, "prompt" | "locale" | "previousPlanId" | "productionMode" | "voxel"> & { targetKey?: string; requestedForm?:"still"|"clip" };
 
 // A network error can arrive after the server committed the request. Reuse the key until the input changes.
 export function rememberSubmission(ref: { current: Submission | null }, input: object) {
@@ -34,7 +34,7 @@ async function submitCreation(projectId:string, brief:FollowUp, key:string, sour
     return receipt;
 }
 
-export function useAutomaticCreation(projectId: string, canvas = false) {
+export function useAutomaticCreation(projectId: string, canvas = false, onReceipt?:(receipt:Receipt)=>void) {
   const submission = useRef<Submission | null>(null);
   const router = useRouter();
   const pending = useRef(false);
@@ -60,6 +60,7 @@ export function useAutomaticCreation(projectId: string, canvas = false) {
       pending.current = false;
     }
     submission.current = null;
+    if(onReceipt)return onReceipt(receipt);
     router.push(creationLink(projectId,receipt,canvas));
   };
 }

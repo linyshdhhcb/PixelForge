@@ -101,3 +101,39 @@ test("W03 actual atlas, animation and still pixels match source; fail closed",as
  for(const i of [3,4]){await choose(i);await expect(shell.getByText("预览不可用，重试")).toBeVisible();await expect(shell.locator(".ws-hero")).toHaveCount(0)}
  await page.reload();await expect(shell.getByText("预览不可用，重试")).toBeVisible();
 });
+
+test("W04 new clip retries reuse a key and a refresh only reads the original job", async({page})=>{
+ await studioSample(page);
+ const root=page.locator(".pf-studio-lab");
+ const keys:string[]=[],forms:string[]=[];
+ let state="running";
+ await page.route("**/release/intake",r=>{
+   keys.push(r.request().headers()["idempotency-key"]!);
+   forms.push(r.request().postDataJSON().requestedForm);
+   return keys.length===1?r.abort():r.fulfill({status:202,json:{creationId:"job_test"}});
+ });
+ await page.route("**/jobs/job_test",r=>r.fulfill({json:{job:{request:{type:"workspace-creation/1"},state,
+   result:state==="succeeded"?{batchId:"batch_test",planId:"plan_test"}:null}}}));
+ const submit=async()=>{
+   await root.locator("footer").getByText("＋ 新建").click();
+   await root.locator("footer select").selectOption("2");
+   const field=root.locator("textarea");
+   await field.fill("火苗循环");
+   await field.press("Shift+Enter");
+   await field.press("Enter");
+ };
+ await expect(root.locator(".ws-hero")).toBeVisible();
+ await submit();
+ await expect(root.locator(".ws-notice")).toContainText("提交未确认");
+ await page.reload();
+ await expect(root.locator(".ws-hero")).toBeVisible();
+ await submit();
+ await expect(page).toHaveURL(/creationId=job_test/);
+ await page.reload();
+ await expect(root.locator(".ws-notice")).toContainText("正在准备");
+ state="succeeded";
+ await expect(page).toHaveURL(/layout=studio.*batchId=batch_test/);
+ expect(forms).toEqual(["clip","clip"]);
+ expect(keys[0]).toBeTruthy();
+ expect(keys).toEqual([keys[0],keys[0]]);
+});

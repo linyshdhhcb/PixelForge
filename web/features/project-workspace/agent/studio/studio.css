@@ -133,3 +133,4 @@ header img{width:22px}
 .pf-studio-lab .ws-transform canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);object-fit:contain}
 .pf-studio-lab .ws-model{width:min(680px,96vw);max-height:90dvh;overflow:auto}
 .pf-studio-lab .item img{border-radius:7px;background:var(--paper)}
+.pf-studio-lab .ws-notice{display:flex;align-items:center;max-width:95%;white-space:normal}.pf-studio-lab .ws-notice button:hover{color:var(--fg)}

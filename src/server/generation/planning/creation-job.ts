@@ -19,17 +19,18 @@ const CreationRequest = z.strictObject({
   styleRevisionId: Id,
   executionId: z.string().length(64),
   targetKey: z.string().optional(),
+  requestedForm: z.enum(["still","clip"]).optional(),
 });
 
 export function enqueueCreation(studio: WorkerDeps, projectId: string, brief: PlanBrief, key: string,
-    publicProxy: boolean, targetKey?: string) {
+    publicProxy: boolean, targetKey?: string, requestedForm?: "still"|"clip") {
   const idempotencyKey = "creation:" + key;
   return studio.db.transaction(() => {
     const existing = studio.db.get<{ id: string; request_json: string }>(
       "SELECT id, request_json FROM jobs WHERE project_id=:p AND idempotency_key=:k", { p: projectId, k: idempotencyKey });
     if (existing) {
       const previous = CreationRequest.parse(JSON.parse(existing.request_json));
-      if (previous.publicProxy !== publicProxy || previous.targetKey !== targetKey ||
+      if (previous.requestedForm !== requestedForm || previous.publicProxy !== publicProxy || previous.targetKey !== targetKey ||
           canonicalDigest(previous.brief) !== canonicalDigest(brief)) {
         throw new DomainFailure("idempotency_conflict", "This key belongs to another creation request.");
       }
@@ -44,14 +45,14 @@ export function enqueueCreation(studio: WorkerDeps, projectId: string, brief: Pl
     assertVoxelBrief(brief, publicProxy, true, production, !!targetKey);
     const frozen = freezeExecution(studio, production, publicProxy, project.pixelEnginePreference, !!brief.characterPreset, !!brief.voxel);
     const request = CreationRequest.parse({ type: "workspace-creation/1", brief, activityId: key, publicProxy,
-      styleRevisionId: project.activeStyleRevisionId, executionId: frozen.id, ...(targetKey && { targetKey }) });
+      styleRevisionId: project.activeStyleRevisionId, executionId: frozen.id, ...(targetKey && { targetKey }), ...(requestedForm && { requestedForm }) });
     // A lost planner lease may have consumed a model call. Do not replay it blindly.
     return studio.queue.enqueue({ projectId, kind: "generation", idempotencyKey, request, maxAttempts: 1 }).job.id;
   });
 }
 
 export async function executeCreation(ctx: HandlerContext, input: unknown) {
-  const { brief, activityId, publicProxy, executionId, styleRevisionId, targetKey } = CreationRequest.parse(input);
+  const { brief, activityId, publicProxy, executionId, styleRevisionId, targetKey, requestedForm } = CreationRequest.parse(input);
   const projectId = ctx.job.project_id;
   ctx.checkpoint();
   await createAssetPlan(ctx, projectId, brief, undefined, publicProxy, activityId, {
@@ -61,6 +62,10 @@ export async function executeCreation(ctx: HandlerContext, input: unknown) {
       ctx.checkpoint();
       const selected = plan.slots.filter(slot => slot.requirement === "required" && (!targetKey || slot.spec.key === targetKey));
       if (targetKey && !selected.length) throw new DomainFailure("coverage_incomplete", "The revised plan lost the selected asset.");
+      if(requestedForm && (!selected.length || selected.some(slot =>
+        slot.spec.form !== requestedForm || !!slot.spec.voxel))) {
+        throw new DomainFailure("coverage_incomplete", "The plan does not match the requested output type.");
+      }
       const slotIds = selected.filter(slot => slot.engine && !slot.blockedBy.length).map(slot => slot.id);
       const batch = slotIds.length ? createBatch(ctx, projectId, {
         entireProject: !targetKey, selections: [{ planId, digest: plan.digest, slotIds }],
