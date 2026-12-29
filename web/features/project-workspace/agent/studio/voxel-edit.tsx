@@ -3,7 +3,7 @@ import {api,post} from "../../../../shared/api-client";
 import {useProjectWorkspace,media} from "../../project-shell";
 import type {Artifact} from "./sheet";
 
-type Selection={palette:string[];height:number;map:number[]};
+type Selection={raw:string;palette:string[];height:number;map:number[]};
 type Preview={canAdopt?:boolean;proof:string;changed:number;preview:string};
 function suggest(palette:string[],warm:boolean){
  const values=palette.map((hex,i)=>{
@@ -26,6 +26,43 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
  const [message,say]=useState("");
  const [angle,turn]=useState(1);
  const [busy,lock]=useState(false);
+ const slice=/体素切片|voxel slices/i.test(instruction);
+ const grid=useRef<HTMLCanvasElement>(null);
+ const [layer,choose]=useState(1),[ink,paint]=useState(1);
+ const [cells,patch]=useState(new Map<number,number>());
+ const previous=useRef<[number,number]|undefined>(undefined);
+ const dragging=useRef<number|undefined>(undefined);
+ useEffect(()=>{
+   if(!slice||!options)return;
+   const ctx=grid.current?.getContext("2d");
+   if(!ctx)return;
+   ctx.clearRect(0,0,32,32);
+   for(let i=0;i<1024;i++){
+     const index=cells.get(i)??options.raw.charCodeAt((layer-1)*1024+i);
+     if(!index)continue;
+     ctx.fillStyle=options.palette[index-1]!;
+     ctx.fillRect(i%32,i>>5,1,1);
+   }
+ },[slice,options,layer,cells]);
+ function draw(e:React.PointerEvent<HTMLCanvasElement>){
+   if(!options||busy||dragging.current!==e.pointerId)return;
+   const box=e.currentTarget.getBoundingClientRect();
+   const x=Math.floor((e.clientX-box.left)*32/box.width),y=Math.floor((e.clientY-box.top)*32/box.height);
+   if(x<0||x>=32||y<0||y>=32){previous.current=undefined;return}
+   const [sx,sy]=previous.current??[x,y];
+   previous.current=[x,y];
+   const steps=Math.max(1,Math.abs(sx-x),Math.abs(sy-y));
+   show(undefined);say("");
+   patch(prev=>{
+     const next=new Map(prev);
+     for(let n=1;n<=steps;n++){
+       const i=Math.round(sx+(x-sx)*n/steps)+32*Math.round(sy+(y-sy)*n/steps);
+       if(ink===options.raw.charCodeAt((layer-1)*1024+i))next.delete(i);
+       else next.set(i,ink);
+     }
+     return next;
+   });
+ }
  const mirror=/镜像|flip/i.test(instruction);
  const path=base+"/assets/"+a.assetId;
  useEffect(()=>{
@@ -38,7 +75,8 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
      const data=await api<{version:string;palette:string[];slices:string}>(media(projectId,file.fileId)+"/download?format=json",{signal:ctrl.signal});
      if(data.version!=="voxel-recipe/3")throw Error();
      const height=atob(data.slices).length/1024;
-     load({height,palette:data.palette,map:suggest(data.palette,!/蓝|ice/i.test(instruction))});
+     if(!Number.isInteger(height)||height<1||!data.palette.length)throw Error();
+     load({raw:atob(data.slices),height,palette:data.palette,map:suggest(data.palette,!/蓝|ice/i.test(instruction))});
      setRange([1,height]);
    }
    read().catch(()=>{if(!ctrl.signal.aborted)say(t("缺少可重放切片，此版本只读","No editable slices"))});
@@ -51,7 +89,7 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
    try{
      const result=await post<Preview|{id:string}>(path+"/voxel-edits",{
        sourceRevisionId:a.revisionId,proof:preview?.proof,
-       operation:mirror?{kind:"mirror"}:{kind:"color",map,layers:range}
+       operation:slice?{kind:"slice",layer,cells:Array.from(cells)}:mirror?{kind:"mirror"}:{kind:"color",map,layers:range}
      });
      if("id" in result){
        await post(path+"/reviews",{revisionId:result.id,expectedActiveRevisionId:a.revisionId,decision:"approve"});
@@ -61,9 +99,20 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
    finally{lock(false)}
  }
  return <dialog ref={dialog} className="ws-model ws-change" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
- <div className="row"><b>{mirror?t("水平镜像","Mirror"):t("选择体素颜色与高度","Select colors and layers")}</b><i/><button disabled={busy} onClick={close}>✕</button></div>
- <p>{instruction}</p>
- {options&&!mirror&&<fieldset disabled={busy} style={{border:0,padding:0}}>
+ <div className="row"><b>{slice?t("体素切片","Voxel slices"):mirror?t("水平镜像","Mirror"):t("选择体素颜色与高度","Select colors and layers")}</b><i/><button disabled={busy} onClick={close}>✕</button></div>
+ {!slice&&<p>{instruction}</p>}
+ {options&&slice&&<fieldset disabled={busy} className="vx-edit">
+ <div className="row"><label>{t("切片层","Layer")} <select disabled={!!cells.size} value={layer} onChange={e=>{choose(+e.target.value);show(undefined);say("")}}>
+ {Array.from({length:options.height},(_,i)=><option key={i} value={i+1}>{i+1} / {options.height}</option>)}</select></label>
+ <button onClick={()=>{patch(new Map());show(undefined);say("")}} disabled={!cells.size}>{t("重置本层","Reset layer")}</button></div>
+ <canvas ref={grid} width={32} height={32} aria-label={t("切片画板","Slice editor")}
+ onPointerDown={e=>{if(busy||!e.isPrimary||e.button!==0)return;e.currentTarget.setPointerCapture(e.pointerId);previous.current=undefined;dragging.current=e.pointerId;draw(e)}}
+ onPointerMove={draw} onPointerUp={draw} onLostPointerCapture={()=>{dragging.current=undefined}}/>
+ <div className="vx-palette">{options.palette.map((hex,i)=><button key={i} title={hex} aria-label={hex} aria-pressed={ink===i+1} style={{background:hex}} onClick={()=>paint(i+1)}/>)}
+ <button aria-pressed={ink===0} onClick={()=>paint(0)}>{t("擦除","Erase")}</button></div>
+ <small>{cells.size?t("请采用或重置本层后换层","Approve or reset to switch layers"):t("选色后在格子上绘制，底层为第 1 层","Paint on the grid. Layer 1 is the base.")}</small>
+ </fieldset>}
+ {options&&!mirror&&!slice&&<fieldset disabled={busy} style={{border:0,padding:0}}>
  <small>{t("按已有调色板建议，不自动识别部件。请检查所有同色区域。","Palette suggestion only. Check all regions sharing these colors.")}</small>
  <div className="row" style={{flexWrap:"wrap"}}>{options.palette.map((hex,i)=>
  <label key={hex} className="row" style={{margin:"4px 0"}}><span style={{background:hex,width:18,height:18,borderRadius:4}} title={hex}/>
@@ -74,6 +123,6 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
  {preview&&<><p>{t("预览 · 变化位置数 ","Changed positions ")}{preview.changed}</p><div className="ws-result"><img alt={t("修改预览","Edited preview")+" "+angle*45+"°"} style={{transform:"translateX("+(-angle*12.5)+"%)"}} src={"data:image/png;base64,"+preview.preview}/></div>
  <div className="row ws-angles">{Array.from({length:8},(_,i)=><button key={i} aria-pressed={angle===i} className={angle===i?"active":""} onClick={()=>turn(i)}>{i*45}°</button>)}</div></>}
  {message&&<p role="alert">{message}</p>}
- <button className="ws-primary full" disabled={!options||busy||(!mirror&&!map?.length)||!!preview&&!preview.canAdopt} onClick={submit}>{busy?t("正在重建…","Rebuilding…"):preview&&!preview.canAdopt?t("当前交付规则仅支持预览","Preview only under current delivery rules"):preview?t("确认采用新版本","Approve new revision"):t("预览修改","Preview edit")}</button>
+ <button className="ws-primary full" disabled={!options||busy||(slice?!cells.size:!mirror&&!map?.length)||!!preview&&!preview.canAdopt} onClick={submit}>{busy?t("正在重建…","Rebuilding…"):preview&&!preview.canAdopt?t("当前交付规则仅支持预览","Preview only under current delivery rules"):preview?t("确认采用新版本","Approve new revision"):t("预览修改","Preview edit")}</button>
  </dialog>
 }

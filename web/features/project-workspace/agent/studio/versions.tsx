@@ -57,7 +57,7 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  async function modify(text:string){
    if(!editable||!path||!a||guard.current)throw Error("readonly");
    if(a.modelFiles){
-     if(!/暖橙|橙色|冰蓝|蓝色|镜像|amber|ice blue|flip/i.test(text))throw Error("unsupported");
+     if(!/暖橙|橙色|冰蓝|蓝色|镜像|amber|ice blue|flip|体素切片|voxel slices/i.test(text))throw Error("unsupported");
      open({id:a.revisionId,text});
      return;
    }
