@@ -161,7 +161,7 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 ## Create your first asset
 
 1. In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.
-2. On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. Check **Review plan first** to inspect variants before drawing. Planning may incur charges.
+2. On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. In **Options**, check **Review plan first** to inspect variants before drawing. Planning may incur charges.
 
    > Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.
 
@@ -170,9 +170,11 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 
 In the local Delivery page, preview the portable ZIP to check sizes, runtime dependencies and any missing files. Select **Godot characters and items** for character bases, clips and items, or **Playable Godot project** for an approved scene. On Windows, unzip to a short path before opening the project. For VOX and GLB, use the individual voxel ZIP. The portable ZIP includes only the cover of a voxel asset.
 
+If your brief asks for a voxel model while 2D is selected, choose **Switch to 3D**. This keeps your text and starts no job. Check **Options** for grid and frame size or keep the defaults. Select **Create project** when ready. In the workbench, **Export** offers the complete voxel ZIP by default. For a flat image, describe a 2D voxel-style sprite.
+
 Before sending, check the requested output and model usage next to the prompt. Quick edits fill in a draft. Check the revision and choose Edit to submit. In Details, switch between approved revisions to preview or download a specific file. Approve a candidate before exporting it.
 
-In the local workspace, choose **Continue from this version** on an approved 64 × 64 standing sprite. Check the facing, head height, dominant hand and identifying feature, then approve a separate design. Confirm again for a four-frame breathing loop. This edit runs on your device without model calls. Use a transparent background and leave at least one empty row above the head.
+In the local workspace, choose **Make idle animation** on an approved 64 × 64 standing sprite. Open **Details** on mobile. Click the chin or helmet edge to place the guide, check the facing, dominant hand and identifying feature, then approve the design. Confirm again for a four-frame breathing loop. After approval, download the GIF or PNG sheet directly. This edit runs on your device without model calls. Use a transparent background and leave at least one empty row above the head.
 
 With `PIXELFORGE_VOXEL=1` in local Agent mode, select an approved single PNG and choose **Make a static voxel model**. The sprite needs a transparent background, one connected shape and at least two colors. Adjust depth, edges and back colors. This local tool estimates the hidden surfaces from the front silhouette without sending the image to a model. Check the eight views, rotate the candidate, then approve it to edit slices or download the voxel ZIP. The result is a static object with no rig or animation.
 
