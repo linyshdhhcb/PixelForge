@@ -176,6 +176,25 @@ test("320 px 英文浅色下仍可操作样例并用键盘返回", async ({ page
   expect(writes).toEqual([]);
 });
 
+test("切换样例也先确认未下载的像素修改，取消保留原笔画", async ({page}) => {
+  const writes = await setup(page);
+  await page.goto("/");
+  await page.locator(".pf-sample-entry").click();
+  const dialog = page.getByRole("dialog", { name: "试改样例" });
+  await dialog.getByRole("button", { name: "暖橙" }).click();
+  const tab = dialog.getByRole("button", { name: "动画", exact: true });
+  await tab.click();
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByRole("button", { name: "继续编辑" }).click();
+  await checkCanvas(dialog.locator("canvas"), amber);
+  await tab.click();
+  await confirm.getByRole("button", { name: "放弃修改" }).click();
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "2D 精灵" }).click();
+  await checkCanvas(dialog.locator("canvas"), original);
+  expect(writes).toEqual([]);
+});
+
 test("样例解码失败可以重试，快速关闭重开不复用画面", async ({ page }) => {
   const writes = await setup(page);
   await page.goto("/");

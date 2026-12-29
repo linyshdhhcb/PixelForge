@@ -107,7 +107,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | {{Feature|功能}} | {{Browser|在线版}} | {{Local workspace|本地版}} |
 | --- | --- | --- |
 | {{Games|游戏试玩}} | {{Play all three demos without a key|三款游戏免密钥试玩}} | {{Run the same games from local files|从本地项目加载三款游戏}} |
-| {{Try a sample|试改样例}} | {{Local only|仅本地}} | {{Edit a 32 × 32 sprite and download a transparent PNG without setting up a model|无需配置模型，修改 32 × 32 精灵图并下载透明 PNG}} |
+| {{Try a sample|试改样例}} | {{Local only|仅本地}} | {{Edit a sprite, play an animation or rotate a voxel model without setting up a model provider|无需配置模型，修改精灵、播放动画或旋转体素模型}} |
 | {{Asset library|资产库}} | {{Search samples, preview animations and download assets|搜索示例、预览动画、下载素材}} | {{Also manage generated assets and inspect revisions|还可管理生成的素材、查看历史修订}} |
 | {{Models|模型接入}} | {{Bring your own OpenAI-compatible Chat API key|自带密钥，使用兼容 OpenAI 的 Chat 接口}} | {{Chat, Coding, optional Image model and local ACP agents|Chat、Coding、可选 Image 模型及本地 ACP Agent}} |
 | {{PixelBolt generation|PixelBolt 生成}} | {{1–4 static PNGs per batch, from 16 × 16 to 64 × 64|每批 1–4 张静态 PNG，可选 16、24、32、48、64 像素方图}} | {{Sprites, animation frames and autotiles|精灵、动画帧和自动瓦片}} |
@@ -138,7 +138,10 @@ node scripts/pixelforge.mjs setup
 
 {{In the local workspace, select **Try a sample** on Home or in an empty Agent workbench. You can edit the 32 × 32 watering can from *Yimu Xiantian* without a model. Recolor it warm orange or ice blue in one click, draw individual pixels, undo or redo a change, or restore the original.|在本地版首页或空白 Agent 工作台点击「**试改样例**」，无需配置模型就能编辑《一亩仙田》的 32 × 32 灵水壶。可以一键换成暖橙或冰蓝，逐像素绘制，撤销、重做或恢复原图。}}
 
-{{Download the transparent PNG before closing the sample window. Closing it discards your edits. The sample never writes to your project.|想保留修改，请在关闭样例窗口前下载透明 PNG。修改只保留在本次窗口中，关闭即丢弃，不会写入项目。}}
+- {{**Animation** plays a four-frame idle cycle. Step through it, download the strip or edit a copy of one frame. The original strip stays unchanged.|**动画**支持播放四帧待机动作、逐帧查看、下载序列图和编辑单帧副本。原序列不会改变。}}
+- {{**3D voxel** opens eight views of a cottage. Select **3D model** to rotate and zoom with WebGL 2. Without it, use the eight views or download the original ZIP with VOX and GLB files.|**3D 体素**默认显示木屋的八向图。点击「3D 模型」后可旋转、缩放。设备不支持 WebGL 2 时，仍可浏览八向图或下载含 VOX 和 GLB 的原始 ZIP。}}
+
+{{Download your edited PNG before changing samples or closing the window. Samples never write to your project.|想保留修改，请在切换样例或关闭窗口前下载编辑后的 PNG。试改不会写入项目。}}
 
 {{No key is required to browse, play or download samples. Setup seeds a new workspace only. Set `PIXELFORGE_STARTER_DATA=0` before first launch to start empty.|浏览、试玩和下载示例无需密钥。仅首次启动新工作区时导入示例。需要空库时，在首次启动前设置 `PIXELFORGE_STARTER_DATA=0`。}}
 

@@ -1,3 +1,20 @@
+.pf-sample-modes {
+  margin-top: 16px;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: 15px;
+  background: var(--pf-bg);
+}
+.pf-sample-modes button { color: var(--pf-muted); border-color: transparent; padding-inline: 4px; }
+.pf-sample-modes button[aria-pressed=true] { color: var(--pf-cyan); background: var(--pf-raised); border-color: var(--pf-line); }
+.pf-sample-controls .pf-sample-return { float: left; color: var(--pf-cyan); margin-top: 4px; padding: 4px 0; border: none; min-height: 32px; }
+@media (max-width: 440px) {
+  .pf-sample-modes { margin-top: 10px; }
+  .pf-sample-modes button { font-size: 13px; gap: 4px; }
+  .pf-sample-modes:lang(en) .pf-icon { display: none; }
+}
+@media (max-width: 365px) { .pf-sample-modes .pf-icon { display: none; } }
 .pf-sample-editor {
   margin-top: 20px;
   display: grid;

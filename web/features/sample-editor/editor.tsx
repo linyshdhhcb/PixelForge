@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import type { Sheet } from "./animation";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { paint, png, point, tint, type Point } from "../project-workspace/agent/canvas/pixels";
@@ -19,7 +21,48 @@ function decodeSample() {
 
 type Props = { zh: boolean; onDirty: (dirty: boolean) => void };
 
-export function SampleEditor({ zh, onDirty }: Props) {
+const Animation = dynamic(() => import("./animation").then(m => m.Animation));
+const Cottage = dynamic(() => import("./cottage").then(m => m.Cottage));
+
+type Mode = "sprite" | "animation" | "voxel";
+
+export function SampleEditor({ zh, onDirty, requestLeave }: Props & { requestLeave: (action: () => void) => void }) {
+  const [mode, setMode] = useState<Mode>("sprite");
+  const [frame, setFrame] = useState(0);
+  const [sheet, setSheet] = useState<Sheet>();
+  const [copy, setCopy] = useState<Uint8ClampedArray>();
+  const modes = [
+    ["sprite", "image", "2D 精灵", "2D sprite"],
+    ["animation", "play", "动画", "Animation"],
+    ["voxel", "layers", "3D 体素", "3D voxel"],
+  ] as const;
+
+  function select(next: Mode) {
+    if (next === mode && !copy) return;
+    requestLeave(() => {
+      setCopy(undefined);
+      setMode(next);
+    });
+  }
+
+  return <>
+    <div className="pf-sample-modes" role="group" aria-label={zh ? "样例类型" : "Sample type"}>
+      {modes.map(([id, icon, cn, en]) =>
+        <button key={id} type="button" aria-pressed={mode === id} onClick={() => select(id)}>
+          <Icon name={icon} />{zh ? cn : en}
+        </button>)}
+    </div>
+    {mode === "sprite" ? <Sprite zh={zh} onDirty={onDirty} /> :
+      mode === "voxel" ? <Cottage zh={zh} /> :
+      copy ? <PixelCopy source={copy} zh={zh} onDirty={onDirty} frame={frame} back={() => select("animation")} /> :
+      <Animation zh={zh} sheet={sheet} onLoad={setSheet} initialFrame={frame} onEdit={(index, source) => {
+        setFrame(index);
+        setCopy(source);
+      }} />}
+  </>;
+}
+
+function Sprite({ zh, onDirty }: Props) {
   const [source, setSource] = useState(decodeSample);
   if (!source) return <div className="pf-sample-message" role="alert">
     {zh ? "样例文件无法打开" : "Couldn’t open this sample"}
@@ -32,8 +75,11 @@ function draw(canvas: HTMLCanvasElement, data: Uint8ClampedArray) {
   canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0);
 }
 
-function PixelCopy({ source, zh, onDirty }: Props & { source: Uint8ClampedArray }) {
+function PixelCopy({ source, zh, onDirty, frame, back }: Props & {
+  source: Uint8ClampedArray; frame?: number; back?: () => void;
+}) {
   const t = (cn: string, en: string) => zh ? cn : en;
+  const name = frame === undefined ? t("灵水壶", "Watering can") : t(`第 ${frame + 1} 帧副本`, `Frame ${frame + 1} copy`);
   const [history, setHistory] = useState(() => newHistory(source));
   const [downloaded, setDownloaded] = useState<Uint8ClampedArray>();
   const [error, setError] = useState(false);
@@ -96,7 +142,7 @@ function PixelCopy({ source, zh, onDirty }: Props & { source: Uint8ClampedArray 
     try {
       const a = document.createElement("a");
       a.href = "data:image/png;base64," + png(current, size, size);
-      a.download = "pixelforge-sample.png";
+      a.download = frame === undefined ? "pixelforge-sample.png" : `idle-frame-${frame + 1}-copy.png`;
       a.click();
       setDownloaded(current);
       setError(false);
@@ -110,7 +156,7 @@ function PixelCopy({ source, zh, onDirty }: Props & { source: Uint8ClampedArray 
   return <div className="pf-sample-editor">
     <div className="pf-sample-stage">
       <div className="pf-sample-bitmap">
-        <canvas ref={canvas} width={size} height={size} tabIndex={0} title={tip} aria-label={t("灵水壶", "Watering can") + ". " + tip}
+        <canvas ref={canvas} width={size} height={size} tabIndex={0} title={tip} aria-label={name + ". " + tip}
           onPointerDown={e => {
             if (e.button !== 0 || !e.isPrimary || stroke.current) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -147,7 +193,7 @@ function PixelCopy({ source, zh, onDirty }: Props & { source: Uint8ClampedArray 
     </div>
     <fieldset className="pf-sample-controls" disabled={drawing} aria-label={t("编辑样例", "Edit sample")}>
       <div className="pf-sample-row">
-        <div><h3>{t("灵水壶", "Watering can")}</h3><small>32 × 32 px · PNG</small></div>
+        <div><h3>{name}</h3><small>32 × 32 px · PNG</small></div>
         <div className="pf-sample-tools">
           <button type="button" disabled={!history.past.length} title={undoLabel} aria-label={undoLabel} onClick={() => setHistory(undo)}><Icon name="undo"/></button>
           <button type="button" disabled={!history.future.length} title={redoLabel} aria-label={redoLabel} onClick={() => setHistory(redo)}><Icon name="redo"/></button>
@@ -175,6 +221,7 @@ function PixelCopy({ source, zh, onDirty }: Props & { source: Uint8ClampedArray 
           <button type="button" disabled={original} onClick={() => setHistory(h => change(h,source.slice()))}>{t("恢复原图", "Reset")}</button>
           <button type="button" className="pf-sample-primary" onClick={download}><Icon name="download" />{t("下载 PNG", "Download PNG")}</button>
         </div>
+        {back && <button type="button" className="pf-sample-return" onClick={back}>{t("返回动画", "Back to animation")}</button>}
         <small role="status">{error ? t("无法下载，请重试", "Download failed. Try again.") :
           saved ? t("已请求下载原尺寸 PNG", "PNG download requested") : t("保留原尺寸和透明背景", "Original size with transparency")}</small>
       </div>

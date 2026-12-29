@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import { requestApi } from "../api-client";
 import { StudioIcon } from "../ui/studio-icon";
 import "./voxel-preview.css";
@@ -24,9 +24,17 @@ const copy = {
   },
 };
 
-async function readModel(url: string, signal: AbortSignal) {
-  const response = await requestApi(url, { signal, redirect: "error", mode: "same-origin" });
-  const limit = 2560 * 1024; // VOXEL_FILES.glb.maxBytes
+type Model = "cottage" | `/api/v1/projects/${string}/media/${string}/download?format=glb`;
+type ViewProps = Pick<Props, "size" | "locale"> & { atlas: string; model: Model; onAtlasReady?: (path?: string) => void };
+
+async function readModel(model: Model, signal: AbortSignal) {
+  const options = { signal, redirect: "error", mode: "same-origin" } as const;
+  // The sample is the single model.glb from docs/media/voxel/cottage.zip.
+  const response = model === "cottage"
+    ? await fetch("/samples/cottage.glb", { ...options, credentials: "omit",
+        integrity: "sha256-MlvPQqVxEIDVlKGMm/JJE3tuuxJnRsfDKB63Z15kOJs=" })
+    : await requestApi(model, options);
+  const limit = model === "cottage" ? 289356 : 2560 * 1024; // VOXEL_FILES.glb.maxBytes
   if (!response.ok || !response.body || response.headers.get("content-type")?.split(";")[0] !== "model/gltf-binary" ||
       Number(response.headers.get("content-length")) > limit) throw new Error("GLB response");
   const reader = response.body.getReader();
@@ -40,24 +48,32 @@ async function readModel(url: string, signal: AbortSignal) {
       bytes.set(value, offset);
       offset += value.length;
     }
-    return bytes.buffer.slice(0, offset);
+    if (model === "cottage" && offset !== limit) throw new Error("Cottage GLB size");
+    return offset === limit ? bytes.buffer : bytes.buffer.slice(0, offset);
   } finally {
     reader.releaseLock();
   }
 }
 
-export function VoxelPreview(props: Props) {
+export function VoxelPreview({ projectId, glbId, atlasId, size, locale }: Props) {
+  const base = `/api/v1/projects/${encodeURIComponent(projectId)}/media/` as const;
   // A different revision must never retain the previous canvas or atlas state.
-  return <Preview key={[props.projectId, props.glbId, props.atlasId].join("/")} {...props} />;
+  return <Preview key={[projectId, glbId, atlasId].join("/")} size={size} locale={locale}
+    atlas={base + encodeURIComponent(atlasId)} model={`${base}${encodeURIComponent(glbId)}/download?format=glb`} />;
 }
 
-function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
+export function CottagePreview({ locale, onAtlasReady }: Pick<ViewProps, "locale" | "onAtlasReady">) {
+  return <Preview size={128} locale={locale} atlas="/samples/cottage.png" model="cottage" onAtlasReady={onAtlasReady} />;
+}
+
+function Preview({ atlas, model, size, locale, onAtlasReady }: ViewProps) {
   const t = copy[locale];
-  const base = `/api/v1/projects/${encodeURIComponent(projectId)}/media/`;
-  const url = base + encodeURIComponent(glbId) + "/download?format=glb";
   const [mode, setMode] = useState<"atlas" | "loading" | "model">("atlas");
   const [notice, setNotice] = useState<"webgl" | "failed">();
   const [atlasError, setAtlasError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  // A valid PNG with incorrect dimensions can stay in the browser's image cache.
+  const atlasPath = retry ? atlas + "?retry=" + retry : atlas;
   const [index, setIndex] = useState(1);
   const [background, setBackground] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -66,6 +82,16 @@ function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
   const requested = mode !== "atlas";
   const nextBackground = (background + 1) % 3;
   const direction = t.directions[index] + " · " + index * 45 + "°";
+  const alignView = useEffectEvent((opened: Scene) => {
+    // Reset is available even while the model is loading.
+    if (index !== 1) opened.step(index - 1);
+  });
+
+  function showAtlas() {
+    if (scene.current) setIndex(scene.current.orientation());
+    setNotice(undefined);
+    setMode("atlas");
+  }
 
   useEffect(() => {
     const element = canvas.current;
@@ -80,26 +106,29 @@ function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
       setMode("atlas");
     }
     const lost = () => fallback("failed");
+    const hide = () => { if (document.hidden) showAtlas(); };
     element.addEventListener("webglcontextlost", lost);
+    if (model === "cottage") document.addEventListener("visibilitychange", hide);
     async function load(target: HTMLCanvasElement) {
       context = target.getContext("webgl2", { alpha: true, antialias: false });
       if (!context) return fallback("webgl");
-      const [{ openScene }, data] = await Promise.all([import("./voxel-scene"), readModel(url, signal)]);
+      const [{ openScene }, data] = await Promise.all([import("./voxel-scene"), readModel(model, signal)]);
       const opened = await openScene(target, context, data, signal);
       if (signal.aborted) return opened.dispose();
       scene.current = opened;
-      if(index!==1)opened.step(index-1);
+      alignView(opened);
       setMode("model");
     }
     void load(element).catch(() => fallback("failed"));
     return () => {
       controller.abort();
       element.removeEventListener("webglcontextlost", lost);
+      if (model === "cottage") document.removeEventListener("visibilitychange", hide);
       scene.current?.dispose();
       scene.current = null;
       context?.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [requested, url]);
+  }, [requested, model]);
 
   function step(by: number) {
     if (mode === "model") scene.current?.step(by);
@@ -122,7 +151,7 @@ function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
   return <div className="pf-voxel-preview" data-mode={mode} role="group" aria-label={t.preview} onKeyDown={navigate}>
     <div className="pf-voxel-bar">
       <div className="pf-voxel-modes">
-        <button type="button" aria-pressed={!requested} onClick={() => { if(scene.current)setIndex(scene.current.orientation()); setNotice(undefined); setMode("atlas"); }}>
+        <button type="button" aria-pressed={!requested} onClick={showAtlas}>
           <StudioIcon name="grid" />{t.atlas}
         </button>
         <button type="button" aria-pressed={requested} onClick={() => {
@@ -147,9 +176,18 @@ function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
           if (Math.abs(dx) > 18) step(Math.sign(dx));
           swipe.current = null;
         }}>
-        <img src={base + encodeURIComponent(atlasId)} width={size * 8} height={size} alt={direction} draggable={false}
-          style={{ left: `-${index * 100}%` }} onError={() => setAtlasError(true)} />
+        <img src={atlasPath} width={size * 8} height={size} alt={direction} draggable={false}
+          style={{ left: `-${index * 100}%` }}
+          onLoad={({ currentTarget: image }) => {
+            if (model !== "cottage") return;
+            const valid = image.naturalWidth === size * 8 && image.naturalHeight === size;
+            setAtlasError(!valid);
+            onAtlasReady?.(valid ? atlasPath : undefined);
+          }}
+          onError={() => { setAtlasError(true); onAtlasReady?.(); }} />
       </div>}
+      {model === "cottage" && atlasError && !requested &&
+        <button type="button" onClick={() => { setRetry(n => n + 1); setAtlasError(false); }}>{locale === "zh-CN" ? "重试八向图" : "Retry 8 views"}</button>}
       {requested && <canvas ref={canvas} width="256" height="256" tabIndex={mode === "model" ? 0 : -1}
         role="img" aria-label={t.model} aria-keyshortcuts="ArrowLeft ArrowRight Home + -" />}
     </div>

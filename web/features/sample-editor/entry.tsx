@@ -11,6 +11,7 @@ type Editor = typeof import("./editor").SampleEditor;
 export function useSampleEditor(zh: boolean, disabled: boolean) {
   const trigger = useRef<HTMLButtonElement>(null);
   const resume = useRef<HTMLElement | null>(null);
+  const pending = useRef<(() => void) | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const [Editor, setEditor] = useState<Editor>();
   const [failed, setFailed] = useState(false);
@@ -30,6 +31,13 @@ export function useSampleEditor(zh: boolean, disabled: boolean) {
     setHost(null);
   }
 
+  function requestLeave(action: () => void) {
+    if (!dirty) return action();
+    resume.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    pending.current = action;
+    setConfirm(true);
+  }
+
   const button = <button ref={trigger} type="button" disabled={disabled} className="pf-sample-entry"
     aria-haspopup="dialog" aria-expanded={!!host}
     onClick={e => {
@@ -39,11 +47,7 @@ export function useSampleEditor(zh: boolean, disabled: boolean) {
     <Icon name="palette" />{title}
   </button>;
   const dialog = <Dialog.Root open={!!host} onOpenChange={open => {
-    if (open) return;
-    if (dirty) {
-      resume.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setConfirm(true);
-    } else close();
+    if (!open) requestLeave(close);
   }}>
     {host && <Dialog.Portal container={host}>
       <Dialog.Overlay className="pf-sample-shade" />
@@ -57,29 +61,42 @@ export function useSampleEditor(zh: boolean, disabled: boolean) {
         <header>
           <div>
             <Dialog.Title>{title}</Dialog.Title>
-            <Dialog.Description>{zh ? "仅在此窗口编辑，无需模型，不写入项目。" : "Local copy only. No model or project changes."}</Dialog.Description>
+            <Dialog.Description>{zh ? "本地样例，无需配置 AI，不写入项目。" : "Local samples. No AI setup or project changes."}</Dialog.Description>
           </div>
           <Dialog.Close type="button" aria-label={zh ? "关闭" : "Close"}><Icon name="close" /></Dialog.Close>
         </header>
-        {Editor ? <Editor zh={zh} onDirty={setDirty} /> : failed ?
+        {Editor ? <Editor zh={zh} onDirty={setDirty} requestLeave={requestLeave} /> : failed ?
           <div className="pf-sample-message" role="alert">
             {zh ? "无法加载编辑器" : "Couldn’t load the editor"}
             <button type="button" onClick={load}>{zh ? "重试" : "Retry"}</button>
           </div> :
           <div className="pf-sample-message" role="status">{zh ? "正在打开样例…" : "Opening sample…"}</div>}
-        <Dialog.Root open={confirm} onOpenChange={setConfirm}>
+        <Dialog.Root open={confirm} onOpenChange={open => {
+          if (!open) pending.current = null;
+          setConfirm(open);
+        }}>
           <Dialog.Portal container={host}>
             <Dialog.Overlay className="pf-sample-shade pf-sample-dim" />
             <Dialog.Content className="pf-sample-window pf-sample-confirm" role="alertdialog" onCloseAutoFocus={e => {
               e.preventDefault();
               if (resume.current?.isConnected) resume.current.focus();
+              else if (host.querySelector(".pf-sample-modes")) {
+                host.querySelector<HTMLButtonElement>(".pf-sample-modes [aria-pressed=true]")?.focus();
+              }
               resume.current = null;
             }}>
               <Dialog.Title>{zh ? "放弃这次修改？" : "Discard these changes?"}</Dialog.Title>
-              <Dialog.Description>{zh ? "修改尚未下载，关闭后无法找回。" : "Closing will lose your changes. You haven’t downloaded this version."}</Dialog.Description>
+              <Dialog.Description>{zh ? "修改尚未下载，放弃后无法找回。" : "You haven’t downloaded this version. Discarding it can’t be undone."}</Dialog.Description>
               <div>
                 <Dialog.Close className="pf-sample-primary" type="button">{zh ? "继续编辑" : "Keep editing"}</Dialog.Close>
-                <button type="button" onClick={close}>{zh ? "放弃修改" : "Discard changes"}</button>
+                <button type="button" onClick={() => {
+                  const leave = pending.current;
+                  pending.current = null;
+                  resume.current = null;
+                  setConfirm(false);
+                  setDirty(false);
+                  leave?.();
+                }}>{zh ? "放弃修改" : "Discard changes"}</button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>
