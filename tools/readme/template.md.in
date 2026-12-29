@@ -92,14 +92,12 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 | {{Home|首页}} | {{Model settings (example values)|模型配置（示例值）}} |
 |:---:|:---:|
-| [![{{Home|首页}}](docs/media/home.png)](docs/media/home.png) | [![{{Model settings (example values)|模型配置（示例值）}}](docs/media/models.png)](docs/media/models.png) |
+| [![{{Create a project from a brief or template|输入需求或从模板开始创建项目}}](docs/media/home.png)](docs/media/home.png) | [![{{Model settings (example values)|模型配置（示例值）}}](docs/media/models.png)](docs/media/models.png) |
 
 | {{Project overview|项目概览}} | {{Agent workbench|Agent 工作台}} |
 |:---:|:---:|
 | [![{{Project overview|项目概览}}](docs/media/workbench.png)](docs/media/workbench.png) | [![{{Agent workbench|Agent 工作台}}](docs/media/agent.png)](docs/media/agent.png) |
 
-| {{Agent studio (preview)|新版 Agent 工作台（试用）}} | {{Local only|仅本地}} | {{In the classic Agent workbench, open New studio to create 2D sprites, animations or voxels. Compare revisions and export the displayed version. Approve validated voxel edits before downloading. On mobile, open Details to return to Classic.|在经典 Agent 工作台点「新版工作台」，新建 2D 精灵、动画或 3D 体素。可对比原版并导出正在查看的版本。体素修改需校验通过并手动采用后才能下载。手机可从「详情」返回经典版。}} |
-| {{Agent canvas (preview)|Agent 画布（试用）}} | {{Local only|仅本地}} | {{Select Canvas on the home page or in the Agent workbench to track generation, edit supported PNGs, compare revisions and preview animation or voxel assets. Switch back to Classic at any time.|在首页或 Agent 工作台选择「画布模式」，跟踪生成进度，编辑支持的 PNG，对比修订，预览动画或体素。可随时切回经典工作台。}} |
 | {{Asset library|资产库}} | {{Asset details and animation frames|素材详情与动画帧}} |
 |:---:|:---:|
 | [![{{Asset library|资产库}}](docs/media/library.png)](docs/media/library.png) | [![{{Asset details and animation frames|素材详情与动画帧}}](docs/media/detail.png)](docs/media/detail.png) |
@@ -114,6 +112,8 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | {{PixelBolt generation|PixelBolt 生成}} | {{1–4 static PNGs per batch, from 16 × 16 to 64 × 64|每批 1–4 张静态 PNG，可选 16、24、32、48、64 像素方图}} | {{Sprites, animation frames and autotiles|精灵、动画帧和自动瓦片}} |
 | {{3D voxels (experimental)|3D 体素（实验）}} | {{Available in the local workspace|需使用本地版}} | {{Stack pixel slices, rotate and export GLB, VOX and PNG|二维切片堆叠、旋转预览，导出 GLB、VOX 和 PNG}} |
 | {{Projects|项目管理}} | {{Create projects, append assets and delete batches|创建项目、追加素材、按批次删除}} | {{Plan batches, check quality, retry tasks and compare revisions|批量规划、质量检查、任务重试、修订对比}} |
+| {{Agent workbench|Agent 工作台}} | {{Local only|仅本地}} | {{Create sprites, animations and voxel assets on the canvas. Open Workflow tools for the six project views, then return with Agent workbench. Approve validated voxel edits before downloading.|直接在画布新建精灵、动画或体素。通过顶栏「工作流工具」进入六个项目页面，点击「Agent 工作台」回到画布。体素修改需校验通过并手动采用后才能下载。}} |
+| {{Canvas and retouch|画布与精修}} | {{Local workspace|本地工作台}} | {{Open Canvas in Agent to arrange project assets on layers and export approved artwork as a transparent PNG. Reference images stay in the browser. Retouch supported sprites or save a single animation frame as a local draft. Review and approve changes before delivery.|在 Agent 工作台打开「画布」，分层摆放项目素材，将已采用的作品合成为透明 PNG。参考图仅在浏览器中显示。「精修」支持绘制静态精灵和保存动画单帧本地草稿。提交修改后须预览并采用候选版本才能交付。}} |
 | {{Advanced tools|进阶制作}} | {{Preview existing animations and effects|预览已有动画和特效}} | {{Aseprite layers, skeletal animation, effects and tilemaps|Aseprite 图层、骨骼动画、技能特效和瓦片地图}} |
 | {{Export and reuse|导出与复用}} | {{Save generated PNGs, download sample recipes and the Godot demo|下载生成的 PNG、示例配方和 Godot 示例工程}} | {{Import recipes, package approved revisions and export eligible scenes to Godot|导入配方、打包已采用的修订、导出符合条件的 Godot 场景}} |
 | {{Storage|数据存储}} | {{IndexedDB in the current browser|当前浏览器的 IndexedDB}} | {{Local SQLite database and asset files|本机 SQLite 数据库和素材文件}} |
@@ -146,12 +146,16 @@ node scripts/pixelforge.mjs setup
 ## {{Create your first asset|生成第一项素材}}
 
 1. {{In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.|在「模型与 Agent」配置兼容 OpenAI 接口的 Chat/Coding 模型，或选择已登录的本地 ACP Agent。Image 模型可选。}}
-2. {{Submit this brief on Home. For lists, use one name and specification per line.|在首页提交以下需求。批量提交时每行填写一个名称和规格。}}
+2. {{On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. Check **Review plan first** to inspect variants before drawing. Planning may incur charges.|在首页「从模板开始」选一幅场景，或输入以下需求。选模板只填入描述，可以继续修改。核对用量提示后点击「创建项目」。想在绘制前检查变体，可勾选「先确认方案」。规划也可能收费。}}
 
    > {{Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.|为俯视奇幻游戏绘制一盏 32×32 铜灯。透明背景，左上受光，提手轮廓清晰，灯芯为暖琥珀色。}}
 
 3. {{Watch the agent plan, render and check results in the workbench. Try “Add verdigris to the base, preserve the handle.” Compare revisions before adopting a candidate.|在工作台查看 Agent 自动规划、生成和质检。试着追问「底座加铜绿，保留提手」。比较新旧修订后再采用候选。}}
 4. {{Inspect results in Review. Download the accepted revision from Delivery as a single file or package. For eligible scenes check placement before exporting to Godot.|在验收页查看结果，在交付页下载采用修订的单文件或资源包。符合条件的场景可先核对摆放再导出到 Godot。}}
+
+{{For an animation or voxel, choose a frame or angle before adding it to the canvas. Existing layers keep their poses. The reference background stays out of the exported transparent PNG.|制作动画或体素场景时，先选好帧或朝向再加入画布。已有图层保留各自的姿态，导出的透明 PNG 不含参考背景。}}
+
+{{If the workbench cannot confirm a submission, check the job history before retrying. With session storage available, reloading the same tab restores the unconfirmed creation brief for that project without sending it again.|工作台提示「提交未确认」时，请先核对任务记录。浏览器允许会话存储时，在同一标签页刷新可恢复该项目未确认的新建需求，不会自动重发。}}
 
 ## {{Experimental 3D voxels|实验性 3D 体素}}
 
@@ -164,7 +168,7 @@ $env:PIXELFORGE_VOXEL = "1"
 node scripts/pixelforge.mjs restart
 ```
 
-{{Choose 3D voxel on Home or in the workbench and describe a single subject. Inspect eight angles in the library, expand Explore slices to rotate and change spacing, or download the voxel ZIP for VOX, GLB, the bottom-first PNG strip, atlas, cover, recipe and metadata. The project ZIP includes only the cover. Existing revisions retain their original files.|在首页或工作台选择「3D 体素」，描述一个主体。在素材库查看八方向，展开「切片分解」旋转并调节层间距。单素材体素 ZIP 包含 VOX、GLB、从底到顶排列的切片 PNG、图集、封面、配方和元数据。项目 ZIP 只含封面。旧修订保留原文件。}}
+{{Choose 3D voxel on Home or in the workbench and describe a single subject. Inspect eight angles in the library, expand Explore slices to rotate and change spacing, or download the voxel ZIP for VOX, GLB, the bottom-first PNG strip, atlas, cover, recipe and metadata. The project ZIP includes only the cover. In Agent, open Slices on an approved editable model, paint or erase on one layer, preview all eight directions and approve the new revision. Existing revisions retain their original files.|在首页或工作台选择「3D 体素」，描述一个主体。在素材库查看八方向，展开「切片分解」旋转并调节层间距。单素材体素 ZIP 包含 VOX、GLB、从底到顶排列的切片 PNG、图集、封面、配方和元数据。项目 ZIP 只含封面。在 Agent 工作台选中可编辑的已采用模型，打开「切片」逐格绘制或擦除，每次修改一层，检查八方向预览后确认采用。旧修订保留原文件。}}
 
 {{Check proportions and details before shipping. Automatic checks cover file integrity and connectivity. Animation, batch creation and scene export remain unsupported. [Workflow and test notes](docs/development/voxel/README.md)|使用前请检查比例与细节。自动检查覆盖文件完整性与结构连通性。当前不支持体素动画、批量生成和场景导出。[工作流和验收记录](docs/development/voxel/README.md)}}
 

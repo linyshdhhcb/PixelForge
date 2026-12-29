@@ -92,14 +92,12 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 | Home | Model settings (example values) |
 |:---:|:---:|
-| [![Home](docs/media/home.png)](docs/media/home.png) | [![Model settings (example values)](docs/media/models.png)](docs/media/models.png) |
+| [![Create a project from a brief or template](docs/media/home.png)](docs/media/home.png) | [![Model settings (example values)](docs/media/models.png)](docs/media/models.png) |
 
 | Project overview | Agent workbench |
 |:---:|:---:|
 | [![Project overview](docs/media/workbench.png)](docs/media/workbench.png) | [![Agent workbench](docs/media/agent.png)](docs/media/agent.png) |
 
-| Agent studio (preview) | Local only | In the classic Agent workbench, open New studio to create 2D sprites, animations or voxels. Compare revisions and export the displayed version. Approve validated voxel edits before downloading. On mobile, open Details to return to Classic. |
-| Agent canvas (preview) | Local only | Select Canvas on the home page or in the Agent workbench to track generation, edit supported PNGs, compare revisions and preview animation or voxel assets. Switch back to Classic at any time. |
 | Asset library | Asset details and animation frames |
 |:---:|:---:|
 | [![Asset library](docs/media/library.png)](docs/media/library.png) | [![Asset details and animation frames](docs/media/detail.png)](docs/media/detail.png) |
@@ -114,6 +112,8 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | PixelBolt generation | 1–4 static PNGs per batch, from 16 × 16 to 64 × 64 | Sprites, animation frames and autotiles |
 | 3D voxels (experimental) | Available in the local workspace | Stack pixel slices, rotate and export GLB, VOX and PNG |
 | Projects | Create projects, append assets and delete batches | Plan batches, check quality, retry tasks and compare revisions |
+| Agent workbench | Local only | Create sprites, animations and voxel assets on the canvas. Open Workflow tools for the six project views, then return with Agent workbench. Approve validated voxel edits before downloading. |
+| Canvas and retouch | Local workspace | Open Canvas in Agent to arrange project assets on layers and export approved artwork as a transparent PNG. Reference images stay in the browser. Retouch supported sprites or save a single animation frame as a local draft. Review and approve changes before delivery. |
 | Advanced tools | Preview existing animations and effects | Aseprite layers, skeletal animation, effects and tilemaps |
 | Export and reuse | Save generated PNGs, download sample recipes and the Godot demo | Import recipes, package approved revisions and export eligible scenes to Godot |
 | Storage | IndexedDB in the current browser | Local SQLite database and asset files |
@@ -146,12 +146,16 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 ## Create your first asset
 
 1. In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.
-2. Submit this brief on Home. For lists, use one name and specification per line.
+2. On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. Check **Review plan first** to inspect variants before drawing. Planning may incur charges.
 
    > Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.
 
 3. Watch the agent plan, render and check results in the workbench. Try “Add verdigris to the base, preserve the handle.” Compare revisions before adopting a candidate.
 4. Inspect results in Review. Download the accepted revision from Delivery as a single file or package. For eligible scenes check placement before exporting to Godot.
+
+For an animation or voxel, choose a frame or angle before adding it to the canvas. Existing layers keep their poses. The reference background stays out of the exported transparent PNG.
+
+If the workbench cannot confirm a submission, check the job history before retrying. With session storage available, reloading the same tab restores the unconfirmed creation brief for that project without sending it again.
 
 ## Experimental 3D voxels
 
@@ -164,7 +168,7 @@ $env:PIXELFORGE_VOXEL = "1"
 node scripts/pixelforge.mjs restart
 ```
 
-Choose 3D voxel on Home or in the workbench and describe a single subject. Inspect eight angles in the library, expand Explore slices to rotate and change spacing, or download the voxel ZIP for VOX, GLB, the bottom-first PNG strip, atlas, cover, recipe and metadata. The project ZIP includes only the cover. Existing revisions retain their original files.
+Choose 3D voxel on Home or in the workbench and describe a single subject. Inspect eight angles in the library, expand Explore slices to rotate and change spacing, or download the voxel ZIP for VOX, GLB, the bottom-first PNG strip, atlas, cover, recipe and metadata. The project ZIP includes only the cover. In Agent, open Slices on an approved editable model, paint or erase on one layer, preview all eight directions and approve the new revision. Existing revisions retain their original files.
 
 Check proportions and details before shipping. Automatic checks cover file integrity and connectivity. Animation, batch creation and scene export remain unsupported. [Workflow and test notes](docs/development/voxel/README.md)
 
