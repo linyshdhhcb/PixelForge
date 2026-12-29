@@ -29,12 +29,23 @@ function unsupported(): never {
 
 /** The publishing step records the six digests after checking the actual model and image formats. */
 export function voxelInventory(revision: RevisionView) {
+  if(revision.status!=="approved")invalid();
+  return validateVoxelInventory(revision);
+}
+
+// Publication validates the entire candidate before the separate review decision.
+export function validateVoxelInventory(revision: RevisionView) {
   const report = revision.technicalReport as {
+    workspaceEdit?: {version?:number;strategy?:string;machinePassed?:boolean;sourceRevisionId?:string};
     engineVersion?: string; recipe?: unknown; voxelDigests?: Record<string, string>;
     spec?: { production?: string; size?: number; voxel?: { grid?: number }; palette?: { colors?: string[] } };
   } | null;
+  const edit=report?.workspaceEdit;
+  const verifiedEdit=revision.origin==="edit" && report?.engineVersion==="3.0.0" &&
+    edit?.strategy==="voxel-selection" && edit.version===1 && edit.machinePassed===true &&
+    !!revision.predecessorId && edit.sourceRevisionId===revision.predecessorId;
   if (report?.spec?.production !== "voxel-static" || (report.engineVersion !== "1.0.0" && report.engineVersion !== "2.0.0" && report.engineVersion !== "3.0.0") ||
-      revision.origin !== "generation" || revision.files.length !== kinds.length ||
+      (revision.origin !== "generation" && !verifiedEdit) || revision.files.length !== kinds.length ||
       Object.keys(report.voxelDigests ?? {}).length !== kinds.length) invalid();
   const size = report.spec.size;
   const recipe = VoxelRecipe.safeParse(report.recipe);

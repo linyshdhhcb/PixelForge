@@ -134,3 +134,16 @@ header img{width:22px}
 .pf-studio-lab .ws-model{width:min(680px,96vw);max-height:90dvh;overflow:auto}
 .pf-studio-lab .item img{border-radius:7px;background:var(--paper)}
 .pf-studio-lab .ws-notice{display:flex;align-items:center;max-width:95%;white-space:normal}.pf-studio-lab .ws-notice button:hover{color:var(--fg)}
+.pf-studio-lab.pf-studio-lab dialog.ws-model{width:min(680px,94vw);max-height:90dvh;overflow:auto}
+.pf-studio-lab .ws-change fieldset{min-width:0}
+.pf-studio-lab .ws-change input{background:var(--paper);border-radius:7px;padding:6px;margin-left:6px}
+.pf-studio-lab .ws-change .ws-result{width:min(190px,24vh);aspect-ratio:1;overflow:hidden;margin:auto}
+.pf-studio-lab .ws-change .ws-result img{max-width:none;width:800%;display:block}
+.pf-studio-lab .ws-angles{overflow:auto;margin-bottom:10px;gap:2px;justify-content:safe center}
+.pf-studio-lab .ws-angles button{padding:6px}
+@media(max-width:780px){
+ .pf-studio-lab.pf-studio-lab .ws-change fieldset .row{gap:4px}
+ .pf-studio-lab.pf-studio-lab .ws-change .ws-result{width:min(148px,20dvh)}
+ .pf-studio-lab.pf-studio-lab .ws-change .ws-angles button{padding:3px;font-size:12px}
+ .pf-studio-lab.pf-studio-lab .ws-change .ws-primary{position:sticky;bottom:0}
+}

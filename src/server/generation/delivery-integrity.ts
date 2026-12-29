@@ -100,7 +100,12 @@ export function voxelRevision(db: Db, project: string, asset: string, revision: 
   const scope = { project, asset, revision };
   const row = db.get<{ report: string }>(`SELECT r.technical_report_json AS report FROM asset_revisions r
     JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
-    WHERE r.id=:revision AND r.project_id=:project AND r.asset_id=:asset AND r.origin='generation'
+    WHERE r.id=:revision AND r.project_id=:project AND r.asset_id=:asset AND (r.origin='generation' OR
+      (r.origin='edit' AND json_extract(r.technical_report_json,'$.engineVersion')='3.0.0'
+       AND json_extract(r.technical_report_json,'$.workspaceEdit.version')=1
+       AND json_extract(r.technical_report_json,'$.workspaceEdit.strategy')='voxel-selection'
+       AND json_type(r.technical_report_json,'$.workspaceEdit.machinePassed')='true'
+       AND json_extract(r.technical_report_json,'$.workspaceEdit.sourceRevisionId')=r.predecessor_id))
       AND r.status='approved' AND a.archived_at IS NULL`, scope);
   if (!row?.report) return null;
   const report = JSON.parse(row.report);

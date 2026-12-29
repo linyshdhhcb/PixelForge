@@ -7,6 +7,8 @@ import { BatchConfirmation, BatchSelection, RevisionPlanInput, WorkspaceQuery, W
 import { StylePayload } from "@/contracts/style";
 import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDelivery } from "../../export/workspace-delivery";
 import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/execution/workspace-batches";
+import {voxelChange,VoxelChange} from "../../project-workspace/voxel-change";
+import {requireLocalVoxel} from "../../voxel-access";
 import { studioEdit, StudioEdit } from "../../project-workspace/studio-edit";
 import { confirmRevision, listRevisionPlans, prepareRevision, manualSource, submitManualRevision } from "../../project-workspace/workspace-revisions";
 import { styleImpact, styleVersions } from "../../project-workspace/workspace-style";
@@ -92,6 +94,11 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   app.post<ProjectRoute>(project + "/style-impact", req => styleImpact(studio.db, req.params.projectId,
     readJson(req, z.strictObject({ from: Id, to: Id.optional(), draft: StylePayload.optional(), planId: Id.optional() }))));
 
+  app.post<AssetRoute>(asset + "/voxel-edits",async(req,reply)=>{
+    requireLocalVoxel(req);
+    const result=await voxelChange(studio,req.params.projectId,req.params.assetId,readJson(req,VoxelChange));
+    return reply.code("id" in result?201:200).send(result);
+  });
   app.post<AssetRoute>(asset + "/studio-edits", async (req,reply)=>{
     localSettingsOnly(publicTrial(req));
     return reply.code(201).send(await studioEdit(studio,req.params.projectId,req.params.assetId,readJson(req,StudioEdit)));

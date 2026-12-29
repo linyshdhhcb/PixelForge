@@ -213,3 +213,40 @@ for (const sample of ["roadster","fighter","cottage"] as const) {
     } finally { await f.close(); }
   });
 }
+
+import {voxelChange} from "../project-workspace/voxel-change";
+import {voxelInventory} from "./voxel-package";
+import {getRevision} from "../catalog/catalog";
+import {voxelRevision} from "../generation/delivery-integrity";
+
+test("W06 verified edits become deliverable only after explicit approval",async()=>{
+ const f=await fixture("roadster");
+ try{
+   const a=f.publish();a.approve();
+   const input={sourceRevisionId:a.rev.id,operation:{kind:"mirror" as const}};
+   const run=(proof?:string)=>voxelChange(f.studio,f.projectId,a.assetId,{...input,proof});
+   const first=await run();
+   if(!("proof" in first))throw Error("Expected preview");
+   expect(first.proof).toBeTruthy();
+   await expect(run("0".repeat(64))).rejects.toThrow();
+   const saved=await run(first.proof);
+   if(!("id" in saved))throw Error("Expected revision");
+   const id=saved.id;
+   const get=()=>getRevision(f.studio.db,f.projectId,id);
+   const lookup=()=>voxelRevision(f.studio.db,f.projectId,a.assetId,id,"Car");
+   expect(lookup()).toBeNull();
+   expect(()=>voxelInventory(get())).toThrow();
+   const url=(kind:VoxelFileKind)=>f.root+"/media/"+get().files.find(x=>x.fileKey===VOXEL_FILES[kind].key)!.id+
+     "/download?format="+VOXEL_FILES[kind].name.split(".").at(-1);
+   for(const kind of kinds){
+     for(const suffix of ["","&candidate="+id])expect((await f.api.inject(url(kind)+suffix)).statusCode).toBeGreaterThanOrEqual(400);
+   }
+   a.rev.files.forEach(file=>expect(get().files.map(x=>x.id)).not.toContain(file.id));
+   reviewRevision(f.studio.db,f.studio.clock,{projectId:f.projectId,assetId:a.assetId,revisionId:id,decision:"approve",reason:null,expectedActiveRevisionId:a.rev.id});
+   expect(lookup()?.revisionId).toBe(id);
+   for(const kind of kinds)expect((await f.api.inject(url(kind))).statusCode).toBe(200);
+   expect(()=>voxelInventory({...get(),predecessorId:null})).toThrow();
+   expect(()=>voxelInventory({...get(),technicalReport:{...get().technicalReport as object,voxelDigests:{}}})).toThrow();
+   await expect(run(first.proof)).rejects.toThrow();
+ }finally{await f.close()}
+});

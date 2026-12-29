@@ -79,7 +79,7 @@ export function StudioWorkbench(p:Props){
  const more=all.length>limit?<button onClick={()=>setLimit(n=>n+40)}>{t("显示更多","Show more")}</button>:null;
  return <StudioLayout project={summary!.project.name} t={t} back={p.back} items={items} selected={selected} choose={choose}
  version={versions.version} versions={versions.versions} compare={versions.compare} onCompare={versions.onCompare}
- quick={versions.editable?composer.quick:undefined} dock={composer.dock} status={composer.status} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
+ quick={versions.editable?composer.quick:undefined} dock={composer.dock} status={<>{composer.status}{versions.popup}</>} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
  stage={stage} timeline={timeline} colors={sheet?.colors}
  meta={cell&&[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")][selected!.type]+"　·　"+cell.rect[2]+" × "+cell.rect[3]+" px"+(sheet!.frames.length>1?"　·　"+sheet!.frames.length+(deg!=null?t(" 方向"," views"):t(" 帧"," frames")):"")}
  tools={<>

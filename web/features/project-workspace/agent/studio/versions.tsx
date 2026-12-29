@@ -1,3 +1,4 @@
+import {VoxelEdit} from "./voxel-edit";
 import type {Thread} from "../edit-thread";
 import {useEffect,useRef,useState} from "react";
 import {post} from "../../../../shared/api-client";
@@ -12,7 +13,16 @@ function projectRevision(a:Artifact,r:Revision){
  const file=r.files.find(f=>f.fileKey==="prop");
  const metadata=r.files.find(f=>f.fileKey==="metadata");
  if(!file)return;
- return {...a,revisionId:r.id,fileId:file.id,sha256:file.sha256,bytes:file.bytes,
+ const ref=(key:string)=>{
+   const f=r.files.find(x=>x.fileKey===key);
+   if(!f)throw Error("Missing version file");
+   return {fileId:f.id,sha256:f.sha256,bytes:f.bytes};
+ };
+ const voxel=a.modelFiles?{
+   modelFiles:a.modelFiles.map(f=>({...f,...ref(f.format==="glb"?"glb-model":f.format==="vox"?"vox-source":"voxel-recipe")})),
+   auxiliary:a.auxiliary?.map(f=>({...f,...ref(f.key)}))
+ }:{};
+ return {...a,...voxel,revisionId:r.id,fileId:file.id,sha256:file.sha256,bytes:file.bytes,
    metadataFileId:metadata?.id,preview:r.technicalReport?.workspaceEdit?.output?.preview??a.preview};
 }
 export function useStudioVersions(a:Artifact|undefined,thread:Thread){
@@ -22,6 +32,7 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  const [view,setView]=useState<{path:string;id:string;compare?:boolean}>();
  const [issue,warn]=useState("");
  const [saving,save]=useState(false);
+ const [request,open]=useState<{id:string;text:string}>();
  const guard=useRef(false);
  const {data}=useRemote<{revisions:Revision[]}>(path?path+"/revisions":null,reload);
  const layered=!!(thread.data?.enabled&&thread.active?.editable&&thread.active.id===a?.revisionId);
@@ -40,10 +51,15 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  const visible=compare?all[0]:selected;
  const artifact=a&&visible&&visible.id!==a.revisionId?projectRevision(a,visible):a;
  const canWrite=localTools&&!offline&&!summary?.running&&!saving&&!thread.working;
- const editable=!!(a&&!a.modelFiles&&canWrite&&current&&visible===current);
+ const editable=!!(a&&canWrite&&current&&visible===current);
  function choose(id:string,compare=false){if(path){setView({path,id,compare});warn("")}}
  async function modify(text:string){
    if(!editable||!path||!a||guard.current)throw Error("readonly");
+   if(a.modelFiles){
+     if(!/暖橙|橙色|冰蓝|蓝色|镜像|amber|ice blue|flip/i.test(text))throw Error("unsupported");
+     open({id:a.revisionId,text});
+     return;
+   }
    if(layered){
      if(thread.selected?.id!==current?.id)throw Error("readonly");
      await thread.submit(text);
@@ -76,6 +92,8 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  {all.map(r=><option key={r.id} value={r.id}>V{r.number}{r.status==="candidate"?t(" 候选"," Draft"):""}</option>)}</select>;
  const review=visible&&visible!==current&&!compare&&<button className="ws-primary" disabled={!canWrite} onClick={adopt}>
  {visible.status==="candidate"?t("采用候选","Approve"):t("恢复版本","Restore")} {version}</button>;
- return {artifact,editable,modify,version,versions,review,issue,compare,candidate:visible?.status==="candidate",
+ const popup=a&&a.revisionId===request?.id?<VoxelEdit a={a} instruction={request.text} close={()=>open(undefined)}
+   done={id=>{open(undefined);choose(id);tick(n=>n+1);refresh()}}/>:null;
+ return {popup,artifact,editable,modify,version,versions,review,issue,compare,candidate:visible?.status==="candidate",
    onCompare:selected&&selected!==all[0]?((value:boolean)=>choose(selected.id,value)):undefined};
 }
