@@ -88,3 +88,21 @@ test("3D 不可用不提交错误类型，未配模型时可直接试改并保�
   await expect(input).toHaveValue("蓝色宝石");
   expect(submitted).toEqual([]);
 });
+
+test("3D 不会误交动画，明确同时要求模型和动画时只提示修改描述", async ({ page }) => {
+  const orders: string[] = [];
+  page.on("request", r => { if (r.method() === "POST" && r.url().includes("/api/")) orders.push(r.url()); });
+  await page.goto("/");
+  await page.getByRole("radio", { name: "3D 体素" }).check();
+  const input = page.getByLabel("描述你的游戏素材需求");
+  await input.fill("制作重装骑士的体素模型和待机动画");
+  await expect(page.locator("#pf-mode-help")).toContainText("3D 暂不支持动画");
+  await page.getByRole("button", { name: "修改描述" }).click();
+  await expect(input).toBeFocused();
+  await input.fill("重装骑士的待机动画");
+  await page.getByRole("button", { name: "切换到 2D" }).click();
+  await expect(page.getByRole("radio", { name: "2D 像素" })).toBeChecked();
+  await expect(input).toHaveValue("重装骑士的待机动画");
+  await expect(page.getByRole("button", { name: /创建项目/ })).toBeEnabled();
+  expect(orders).toEqual([]);
+});

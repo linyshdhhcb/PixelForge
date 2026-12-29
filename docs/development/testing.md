@@ -21,6 +21,6 @@ The default browser tests use isolated fixtures. For the two live rig tests star
 
 The historical export script recreates the earlier benchmark pack only. For a new starter candidate use approved assets, strip session data, verify every dependency and file, update the pinned digest, and test first and second startup in a disposable workspace.
 
-Use `bun run test` for the offline server suite. Its preload replaces the chat endpoint with a loopback fixture and removes the model key in the test process. Set `PIXELFORGE_ASEPRITE_PATH` for native tests. Without Aseprite those tests skip.
+Use `bun run test` for the offline server suite. Its preload replaces the chat endpoint with a loopback fixture and removes the model key in the test process. It clears optional structured still, directed motion, character identity, and local visual reviewer settings in the test process. Tests that need these features enable them explicitly with offline fixtures. Set `PIXELFORGE_ASEPRITE_PATH` for native tests. Without Aseprite those tests skip.
 
 双语首页共用 [模板](../../tools/readme/template.md.in)。修改后运行 `bun run docs:write`，用 `bun run docs:check` 校验。
