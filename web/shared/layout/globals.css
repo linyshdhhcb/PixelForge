@@ -5,6 +5,13 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Noto Sans SC UI";
+  src: url("/fonts/noto-sans-sc-ui.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+3400-9FFF, U+FF01-FF60;
+}
+@font-face {
   font-family: "Pixelify Sans";
   src: url("/fonts/pixelify-sans-latin-700-normal.woff2") format("woff2");
   font-weight: 700;
@@ -16,7 +23,7 @@
   font-display: swap;
 }
 :root {
-  --pf-sans: Inter, "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+  --pf-sans: Inter, "Noto Sans SC UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif;
   --pf-display: "Pixelify Sans", var(--pf-sans);
   --pf-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   color-scheme: dark;

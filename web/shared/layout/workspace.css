@@ -12,9 +12,15 @@
   --pf-type-small: 13px;
   --pf-type-body: 16px;
   --pf-type-heading: 21px;
+  --pf-line: color-mix(in srgb, var(--pf-ink) 11%, transparent);
+  --pf-wash: color-mix(in srgb, var(--pf-ink) 6%, transparent);
+  --pf-active: color-mix(in srgb, var(--pf-cyan) 12%, var(--pf-sidebar));
+  --pf-panel-radius: 18px;
+  --pf-field-radius: 12px;
+  --pf-panel-shadow: 0 2px 4px #060c1a0a, 0 8px 24px #060c1a0a;
   --pf-rail: clamp(218px, 16.9vw, 270px);
-  --pf-shell-gap: 12px;
-  --pf-shell-top: 10px;
+  --pf-shell-gap: clamp(14px, 1.6vw, 28px);
+  --pf-shell-top: 12px;
   --pf-toolbar-height: 57px;
   --pf-toolbar-top: var(--pf-shell-top);
   --pf-top-offset: calc(var(--pf-toolbar-top) + var(--pf-toolbar-height));
@@ -28,15 +34,15 @@
   display: grid;
   grid-template-columns: var(--pf-rail) minmax(0, 1fr);
   column-gap: var(--pf-shell-gap);
-  padding: var(--pf-shell-top) var(--pf-shell-gap) 0;
+  padding: var(--pf-shell-top) var(--pf-shell-gap) 0 var(--pf-shell-top);
 }
 .pf-page-banner {
   --pf-banner-shade: linear-gradient(90deg, #101422fa 0%, #101422ed 28%, #10142262 62%, #10142216 100%);
   min-height: clamp(106px, 9vw, 148px);
   min-width: 0;
   padding: 14px clamp(12px, 1.65vw, 24px);
-  border: 1px solid var(--pf-border);
-  border-radius: 10px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-panel-radius);
   background:
     var(--pf-banner-shade),
     var(--pf-bg) var(--pf-banner-image) center var(--pf-banner-y, 50%) / cover no-repeat;
@@ -49,6 +55,17 @@
   }
 }
 .pf-sidebar a { color: inherit; text-decoration: none; }
+.pf-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  block-size: 2lh;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  font-weight: 600;
+}
 .pf-icon { display: inline-block; width: 22px; height: 22px; flex: 0 0 auto; vertical-align: middle; }
 .pf-sidebar {
   position: sticky;
@@ -57,8 +74,8 @@
   align-self: start;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(147deg, #181c2c, #141626 66%);
-  border: 1px solid #343d53;
+  background: var(--pf-sidebar);
+  border: 1px solid var(--pf-wash);
   border-radius: 12px;
   isolation: isolate;
 }
@@ -68,44 +85,53 @@
   inset: auto 0 0;
   height: 54%;
   border-radius: 0 0 11px 11px;
-  background: linear-gradient(#161827 4%, #16182700 48%), url("/home/sidebar.webp") center bottom / cover no-repeat;
+  background: linear-gradient(var(--pf-sidebar) 4%, transparent 54%), url("/home/sidebar.webp") center bottom / cover no-repeat;
 }
 .pf-sidebar-top { display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 64px; padding: 8px 9px; }
 .pf-brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .pf-brand img { width: 40px; height: 40px; object-fit: contain; flex: 0 0 auto; }
 .pf-brand strong { font-family: var(--pf-display); font-weight: 700; display: flex; align-items: center; gap: 3px; font-size: clamp(19px, 1.48vw, 24px); line-height: 1.12; letter-spacing: -.03em; }
 .pf-brand .pf-icon { width: 12px; height: 12px; color: var(--pf-cyan); align-self: start; }
-.pf-brand small { display: block; color: #d5d9eb; font-size: 13px; margin-top: 4px; }
+.pf-brand small { display: block; color: var(--pf-muted); font-size: 13px; line-height: 18px; margin-top: 3px; }
 .pf-sidebar-toggle {
   display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0;
-  border: 1px solid #46516a; border-radius: 8px; background: #20263a; color: var(--pf-muted);
+  border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--pf-muted);
   cursor: pointer;
 }
 .pf-sidebar-toggle .pf-icon { width: 20px; height: 20px; }
-.pf-sidebar-toggle:hover { border-color: var(--pf-cyan); color: var(--pf-ink); }
 .pf-sidebar-toggle:focus-visible { outline: 2px solid var(--pf-cyan); outline-offset: 2px; }
 .pf-mobile-menu { display: none; }
-.pf-navigation { display: grid; gap: 3px; padding: 6px 10px 10px; overflow: auto; }
+.pf-navigation { display: grid; gap: 4px; padding: 16px 10px 10px; overflow: auto; overscroll-behavior: contain; }
 .pf-navigation > * {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  min-height: 43px;
-  padding: 8px 11px 8px 16px;
+  min-height: 44px;
+  padding: 9px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
-  font-size: var(--pf-type-body);
+  font-size: 15px;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
-.pf-navigation .pf-icon { width: 23px; height: 23px; }
-.pf-navigation a:not([aria-current]):hover { background: #242b40; }
+.pf-navigation .pf-icon { width: 20px; height: 20px; }
 .pf-navigation a[aria-current] {
-  border-color: #71f0df;
-  color: #f2fffc;
-  font-weight: 670;
-  background: linear-gradient(95deg, #154f57, #174847);
-  box-shadow: inset 0 0 18px #66fff31f;
+  color: var(--pf-cyan);
+  font-weight: 550;
+  background: var(--pf-active);
+}
+@media (hover: hover) {
+  .pf-navigation a:not([aria-current]):hover,
+  .pf-sidebar-toggle:hover, .pf-mobile-menu:hover, .pf-toolbar .pf-theme:hover {
+    background: var(--pf-wash);
+    color: var(--pf-ink);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-navigation a:not([aria-current]), .pf-sidebar-toggle, .pf-theme {
+    transition: background-color 130ms ease-out;
+  }
 }
 .pf-navigation .pf-nav-planned { color: #b1b9cf; }
 .pf-nav-planned small {
@@ -119,10 +145,8 @@
   top: var(--pf-toolbar-top);
   z-index: 3;
   height: var(--pf-toolbar-height);
-  border: 1px solid #343d53;
   border-radius: 12px;
-  background: #131725;
-  padding-inline: clamp(20px, 2.48vw, 42px) 24px;
+  background: var(--pf-bg);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -132,8 +156,9 @@
 .pf-toolbar::before {
   content: "";
   position: absolute;
-  inset: auto -1px calc(100% + 1px);
-  height: var(--pf-toolbar-top);
+  inset: auto 0 calc(100% - 12px);
+  height: calc(var(--pf-toolbar-top) + 12px);
+  z-index: -1;
   background: var(--pf-bg);
   pointer-events: none;
 }
@@ -141,28 +166,42 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  width: min(100%, 546px);
+  width: min(100%, 490px);
   min-width: 0;
-  padding: 5px 11px 5px 14px;
-  border: 1px solid #69758e;
-  border-radius: 25px;
-  background: linear-gradient(90deg, #1d2435, #252a3d);
+  min-height: 42px;
+  padding: 5px 10px 5px 15px;
+  border: 1px solid var(--pf-line);
+  border-radius: 999px;
+  background: var(--pf-panel);
+  font-size: 14px;
+  line-height: 20px;
 }
 .pf-search:focus-within { border-color: var(--pf-cyan); outline: 1px solid var(--pf-cyan); }
-.pf-search .pf-icon { width: 19px; height: 19px; }
+.pf-search .pf-icon { width: 17px; height: 17px; }
 .pf-search input { color: var(--pf-ink); width: 100%; min-width: 0; border: 0; background: none; padding: 2px 0; outline: none; }
-.pf-search input::placeholder { color: #c4cadd; }
-.pf-search kbd { white-space: nowrap; font: inherit; font-size: var(--pf-type-small); color: #cdd4e6; border-radius: 5px; padding: 4px 5px; background: #3a435b; }
+.pf-search input::placeholder { color: var(--pf-muted); opacity: 1; }
+.pf-search kbd {
+  white-space: nowrap;
+  font: 450 13px/20px var(--pf-sans);
+  color: var(--pf-muted);
+  border-radius: 6px;
+  padding-inline: 6px;
+  border: 1px solid var(--pf-line);
+  box-shadow: 0 1px var(--pf-line);
+}
 .pf-toolbar-end, .pf-workspace, .pf-languages { display: flex; align-items: center; gap: 12px; }
-.pf-workspace { gap: 7px; padding: 5px 10px; color: #dce8f5; white-space: nowrap; font-size: var(--pf-type-small); }
+.pf-workspace { gap: 7px; padding: 2px 16px 2px 0; border-inline-end: 1px solid var(--pf-line); color: var(--pf-muted); white-space: nowrap; font-size: var(--pf-type-small); }
 .pf-workspace .pf-icon { width: 18px; height: 18px; color: var(--pf-cyan); }
-.pf-github { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 7px; color: var(--pf-ink); }
-.pf-github:hover, .pf-github:focus-visible { color: var(--pf-cyan); background: #295057; }
+.pf-github { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; color: var(--pf-ink); }
+@media (hover: hover) { .pf-github:hover { color: var(--pf-cyan); background: var(--pf-wash); } }
 .pf-github:focus-visible { outline: 2px solid currentColor; }
 .pf-sidebar .pf-github { display: none; }
-.pf-languages { gap: 2px; padding: 2px; border-radius: 7px; background: #1a2032; border: 1px solid #3f4b64; }
-.pf-languages button { border: 0; padding: 5px 8px; background: none; color: #c1c9da; border-radius: 5px; white-space: nowrap; font-size: var(--pf-type-small); }
-.pf-languages button[aria-pressed="true"] { background: #295057; color: #e3fffa; }
+.pf-languages { gap: 1px; padding: 3px; border-radius: 999px; background: var(--pf-wash); }
+.pf-languages button { border: 0; padding: 5px 10px; background: none; color: var(--pf-muted); line-height: 20px; border-radius: inherit; white-space: nowrap; font-size: var(--pf-type-small); }
+.pf-languages button[aria-pressed="true"] { background: var(--pf-panel); color: var(--pf-cyan); font-weight: 550; box-shadow: 0 1px 3px #080c1726; }
+@media (hover: hover) {
+  .pf-languages button[aria-pressed="false"]:hover { color: var(--pf-ink); }
+}
 
 @media (min-width: 851px) {
   .pf-shell[data-sidebar-collapsed="true"] { --pf-rail: 82px; }
@@ -189,13 +228,14 @@
   .pf-sidebar-top { min-height: 0; padding: 0; }
   .pf-brand img { width: 42px; height: 42px; }
   .pf-sidebar-toggle { display: none; }
-  .pf-mobile-menu { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--pf-border); border-radius: 8px; color: var(--pf-ink); background: var(--pf-panel); font-size: var(--pf-type-small); }
+  .pf-mobile-menu { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px; border: 1px solid transparent; border-radius: 999px; color: var(--pf-ink); background: transparent; font-size: 14px; }
   .pf-mobile-menu .pf-icon { width: 18px; height: 18px; }
-  .pf-navigation { display: none; position: absolute; inset-block-start: calc(100% + var(--pf-toolbar-height) + 2 * var(--pf-shell-gap)); inset-inline-end: 0; width: min(320px, calc(100vw - 2 * var(--pf-shell-gap) - 2px)); max-height: calc(100dvh - var(--pf-top-offset) - 12px); padding: 8px; border: 1px solid var(--pf-border); border-radius: 10px; background: #191e30; box-shadow: 0 10px 26px #080c17b3; }
+  .pf-navigation { display: none; position: absolute; inset-block-start: calc(100% + var(--pf-toolbar-height) + 2 * var(--pf-shell-gap)); inset-inline-end: 0; width: min(320px, calc(100vw - 2 * var(--pf-shell-gap) - 2px)); max-height: calc(100dvh - var(--pf-top-offset) - 12px); padding: 8px; border: 1px solid var(--pf-line); border-radius: 16px; background: var(--pf-panel); box-shadow: 0 10px 26px #080c17b3; }
   .pf-navigation[data-open="true"] { display: grid; }
   .pf-navigation > * { min-height: 44px; padding: 7px 10px; gap: 9px; }
   .pf-navigation .pf-icon { width: 19px; height: 19px; }
-  .pf-toolbar { padding-inline: 12px; }
+  .pf-sidebar { border-color: transparent; background: var(--pf-bg); }
+  .pf-toolbar { padding-inline: 4px; }
 }
 @media (max-width: 550px) {
   .pf-shell { --pf-toolbar-height: 51px; }
@@ -210,14 +250,20 @@
   .pf-toolbar .pf-languages button { min-height:34px; min-width:32px; }
   .pf-toolbar .pf-theme { min-height:40px; }
   .pf-sidebar { gap:4px; padding-inline:8px; }
-  .pf-brand small:lang(en) { font-size:12px; }
+  .pf-brand small:lang(en) { font-size:12px; white-space: nowrap; }
   .pf-search input { font-size:16px; }
+}
+
+@media (max-width: 360px) {
+  .pf-sidebar-top .pf-brand { gap: 4px; }
+  .pf-sidebar-top .pf-brand img { width: 34px; height: 34px; }
+  .pf-mobile-menu { padding-inline: 6px; }
 }
 
 /* Shared action hierarchy for authoring and delivery surfaces. */
 .pf-shell {
   --pf-action-size:42px;
-  --pf-action-radius:9px;
+  --pf-action-radius:12px;
   --pf-action-gap:8px;
   --pf-focus:2px solid var(--pf-cyan);
 }
@@ -230,7 +276,7 @@
 .pf-shell :is(button.primary,a.primary,.aw-send,.pf-tools button.primary) {
   background:var(--pf-lime);
   color:#162117;
-  font-weight:700;
+  font-weight:600;
 }
 .pf-shell :is(.primary,.outline,.aw-send,.pf-tool-launch button,.aw-versions button,summary):focus-visible{
   outline:var(--pf-focus);
@@ -246,11 +292,11 @@
 
 .pf-toolbar .pf-theme {
  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
- padding:5px 8px;min-height:34px;border:1px solid var(--pf-border);border-radius:8px;
- color:var(--pf-muted);background:var(--pf-panel);font-size:13px;cursor:pointer;white-space:nowrap;
+ padding:5px 9px;min-height:38px;border:1px solid transparent;border-radius:999px;
+ color:var(--pf-ink);background:transparent;font-size:14px;cursor:pointer;white-space:nowrap;
 }
 .pf-toolbar .pf-theme .pf-icon {width:17px;height:17px}
-.pf-toolbar .pf-theme:is(:hover,:focus-visible){border-color:var(--pf-cyan);color:var(--pf-cyan)}
+
 @media(max-width:1100px){
  .pf-theme span,.pf-toolbar[data-project-detail] .pf-workspace{display:none}
  .pf-toolbar .pf-toolbar-end{gap:5px}
@@ -265,15 +311,7 @@
  --pf-ink:#18263b;--pf-muted:#51637a;--pf-cyan:#086d69;--pf-violet:#733a9c;
  color-scheme:light;
 }
-.pf-shell[data-theme="light"] :is(.pf-sidebar,.pf-toolbar,.pf-navigation,.pf-languages,.pf-sidebar-toggle,.pf-mobile-menu,.pf-search){
- background:var(--pf-panel);border-color:var(--pf-border);color:var(--pf-ink);
-}
-.pf-shell[data-theme="light"] :is(.pf-brand small,.pf-navigation a,.pf-workspace,.pf-languages button,.pf-search input,.pw-crumb,.pw-crumb a){color:var(--pf-muted)}
-.pf-shell[data-theme="light"] :is(.pf-navigation a[aria-current],.pf-navigation a:hover,.pf-languages [aria-pressed=true],.pw-tool-trigger,.pf-github:hover){
- background:#ddf4f0;color:#095e5a;border-color:#8bcfc6;box-shadow:none
-}
-.pf-shell[data-theme="light"] .pf-search input::placeholder{color:#586a80}
-.pf-shell[data-theme="light"] .pf-search kbd{background:#edf3f7;color:var(--pf-muted)}
+.pf-shell[data-theme="light"] :is(.pw-crumb,.pw-crumb a) {color:var(--pf-muted)}
 
 /* Keep the same application surfaces when moving between the canvas and project tools.
    Artwork, model viewers and cover banners keep their original contrast. */
@@ -305,7 +343,7 @@
 }
 .pf-shell[data-theme="light"] :is(.pf-card-body,.pf-card-body strong,.pw-tabs a,.pw-panel h2,.pw-panel h3,.pw-panel strong,.pw-scope-item label,.pw-panel label){color:var(--pf-ink)}
 .pf-shell[data-theme="light"] :is(.pf-card-body small,.pf-card-body p,.pf-card-meta,.pw-panel p,.pw-panel small){color:var(--pf-muted)}
-.pf-shell[data-theme="light"] :is(.pf-project-workspace:not([data-studio]),.pf-library) :is(.outline,.pw-field select,.pw-field input,.pw-field textarea,.pw-segments button,.pw-package-variant,.pw-scope-item button,.pw-style-meta button,.pw-style-meta select,.pw-style-meta label) {
+.pf-shell[data-theme="light"] :is(.pf-project-workspace:not([data-studio]),.pf-library) :is(.outline:not(.pf-library-view .outline),.pw-field select,.pw-field input,.pw-field textarea,.pw-segments button,.pw-package-variant,.pw-scope-item button,.pw-style-meta button,.pw-style-meta select,.pw-style-meta label) {
  background-color:var(--pf-raised);border-color:var(--pf-border);color:var(--pf-ink)
 }
 .pf-shell[data-theme="light"] :is(.pw-tabs a[aria-current],.pw-tabs a:hover,.pw-segments button[aria-pressed="true"],.pw-package-variant[aria-pressed="true"],.pw-scope-item:has(input:checked),.pw-panel .outline:hover){
@@ -314,7 +352,6 @@
 .pf-shell[data-theme="light"] :is(.pw-page-heading,.pw-panel) .pw-state {color:#175b54;background:#daf2ed}
 .pf-shell[data-theme="light"] :is(.pw-page-heading,.pw-panel) .pw-state:is([data-state=blocked],[data-state=failed]){color:#9c2639;background:#ffe4e8}
 .pf-shell[data-theme="light"] .pf-sidebar-art{mask-image:linear-gradient(transparent,#000 65%);opacity:.42}
-.pf-shell[data-theme="light"] .pf-card:hover{border-color:var(--pf-cyan)}
+@media (hover: hover) { .pf-shell[data-theme="light"] .pf-card:hover { border-color:var(--pf-cyan); } }
 
-.pf-shell[data-theme="light"] .pf-home{background:var(--pf-bg)}
 .pf-shell[data-theme="light"] .pf-library-grid a:is(:hover,[aria-current=true]){border-color:var(--pf-cyan)}

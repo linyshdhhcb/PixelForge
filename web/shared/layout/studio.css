@@ -20,9 +20,14 @@
 .pf-studio [id] { scroll-margin-top: calc(var(--pf-top-offset) + 18px); }
 .pf-studio { scroll-margin-top: var(--pf-top-offset); }
 .pf-studio .pf-studio-icon { width: 18px; height: 18px; }
-.pf-studio-main { min-width: 0; width: min(100%, 1320px); padding: 25px clamp(18px, 2.4vw, 40px) 42px; margin-inline: auto; }
+.pf-studio-main {
+  min-width: 0;
+  width: min(100%, 1590px);
+  padding: 12px 0 42px;
+  margin-inline: auto;
+}
 .pf-studio-heading { margin-bottom: 18px; }
-.pf-studio-heading h1 { font-size: clamp(25px, 2.1vw, 32px); line-height: 1.15; letter-spacing: -.035em; }
+.pf-studio-heading h1 { font-size: clamp(25px, 2.1vw, 32px); line-height: 1.2; letter-spacing: -.03em; font-weight: 600; }
 .pf-stage-heading.pf-projects-banner {
   --pf-banner-image: url("/studio/projects-list-banner.webp");
   --pf-banner-y: 58%;
@@ -45,8 +50,8 @@
 .pf-studio :is(.pf-studio-panel, .pf-studio-alert) {
   min-width: 0;
   padding: clamp(16px, 2.15vw, 28px);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-panel-radius);
   background: var(--surface);
 }
 .pf-stage-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 9px 16px; }
@@ -62,7 +67,7 @@
 .pf-stage-actions { justify-content: flex-end; gap: 10px; }
 .pf-project-search-results { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .pf-studio-project-list { list-style: none; padding: 0; margin: 0; }
-.pf-studio-project-list .pf-card { height: 100%; }
+.pf-studio-project-list > li { display: grid; min-width: 0; }
 .pf-studio .primary, .pf-studio .outline {
   display: inline-flex;
   align-items: center;
@@ -70,13 +75,13 @@
   gap: 7px;
   min-height: 37px;
   max-width: 100%;
-  padding: 7px 11px;
-  border: 1px solid var(--control);
-  border-radius: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--pf-line);
+  border-radius: var(--pf-action-radius);
   color: var(--text);
   background: var(--raised);
   font-size: var(--pf-type-small);
-  font-weight: 620;
+  font-weight: 550;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -224,7 +229,7 @@
 .pf-studio-delivery .downloads:not(:empty) { margin-top: 9px; }
 
 @media (max-width: 700px) {
-  .pf-studio-main { padding: 17px 16px 29px; }
+  .pf-studio-main { padding: 10px 0 30px; }
   .pf-studio-heading { margin-bottom: 12px; }
   .pf-studio-heading h1 { font-size: 23px; }
   .pf-delivery-grid { display: flex; flex-direction: column; }
