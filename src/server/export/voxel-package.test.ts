@@ -219,11 +219,14 @@ import {voxelInventory} from "./voxel-package";
 import {getRevision} from "../catalog/catalog";
 import {voxelRevision} from "../generation/delivery-integrity";
 
-test("W06 verified edits become deliverable only after explicit approval",async()=>{
+for(const kind of ["mirror","slice"] as const)
+test("W06 verified "+kind+" edits become deliverable only after explicit approval",async()=>{
  const f=await fixture("roadster");
  try{
    const a=f.publish();a.approve();
-   const input={sourceRevisionId:a.rev.id,operation:{kind:"mirror" as const}};
+   const raw=Buffer.from((a.rev.technicalReport as {recipe:{slices:string}}).recipe.slices,"base64");
+   const offset=raw.findIndex(Boolean);
+   const input={sourceRevisionId:a.rev.id,operation:kind==="mirror"?{kind}:{kind,layer:1+Math.floor(offset/1024),cells:[[offset%1024,0]] as [number,number][]}};
    const run=(proof?:string)=>voxelChange(f.studio,f.projectId,a.assetId,{...input,proof});
    const first=await run();
    if(!("proof" in first))throw Error("Expected preview");

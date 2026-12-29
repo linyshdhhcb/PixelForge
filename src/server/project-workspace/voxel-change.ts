@@ -15,6 +15,8 @@ export const VoxelChange=z.strictObject({
  sourceRevisionId:Id,proof:z.string().regex(/^[a-f0-9]{64}$/).optional(),
  operation:z.discriminatedUnion("kind",[
    z.strictObject({kind:z.literal("mirror")}),
+   z.strictObject({kind:z.literal("slice"),layer:z.int().positive(),
+     cells:z.array(z.tuple([z.int().min(0).max(1023),z.int().min(0).max(255)])).min(1).max(1024)}),
    z.strictObject({kind:z.literal("color"),layers:pair,map:z.array(pair).min(1).max(64)})
  ])
 });
@@ -26,6 +28,16 @@ export function transformSlices(recipe:VoxelRecipe,op:Change["operation"]){
  const next=Buffer.from(raw);
  if(op.kind==="mirror"){
    for(let i=0;i<raw.length;i++)next[i]=raw[i^31]!;
+ }else if(op.kind==="slice"){
+   if(!Number.isInteger(op.layer)||op.layer<1||op.layer>raw.length/1024||raw.length%1024)invalid();
+   const seen=new Set<number>();
+   for(const [offset,index] of op.cells){
+     if(!Number.isInteger(offset)||offset<0||offset>=1024||seen.has(offset)||
+       !Number.isInteger(index)||index<0||index>recipe.palette.length)invalid();
+     seen.add(offset);
+     next[(op.layer-1)*1024+offset]=index;
+   }
+   if(!next.some(Boolean))invalid();
  }else{
    const [first,last]=op.layers;
    if(first>last||last>raw.length/1024||first<1)invalid();
