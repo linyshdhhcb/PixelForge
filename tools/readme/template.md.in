@@ -1,5 +1,7 @@
-<!-- Generated from tools/readme/template.md.in with bun run docs:write -->
-[English](README.md) · [简体中文](README.zh-CN.md) · [{{Documentation|文档}}](docs/README.md) · [{{Tested scope|验收与限制}}](docs/architecture/capabilities.md) · [{{Changelog|更新记录}}](CHANGELOG.md)
+<!-- Generated from tools/readme/template.md.in and tools/readme/translations.json with bun run docs:write -->
+@languages@
+
+[{{Documentation|文档}}](docs/README.md) · [{{Tested scope|验收与限制}}](docs/architecture/capabilities.md) · [{{Changelog|更新记录}}](CHANGELOG.md)
 
 <p align="center">
   <img src="web/public/home/mark.svg" width="104" height="104" alt="PixelForge" />
@@ -292,7 +294,7 @@ node scripts/pixelforge.mjs stop
 
 ## {{Contributing|参与贡献}}
 
-{{Report reproducible prompts, job status and redacted errors. Edit the shared template, then regenerate both languages. When replacing the starter, update its pinned digest and verify first launch and restart with an empty database.|反馈问题请附可复现提示词、任务状态和脱敏错误。修改共用模板后重新生成两种语言。替换初始化包时同步更新锁定摘要，用空库验证首次启动和重启。}}
+{{Report reproducible prompts, job status and redacted errors. Edit the shared template and translations, then regenerate all languages. When replacing the starter, update its pinned digest and verify first launch and restart with an empty database.|反馈问题请附可复现提示词、任务状态和脱敏错误。修改共用模板和译文后，重新生成所有语言版本。替换初始化包时同步更新锁定摘要，用空库验证首次启动和重启。}}
 
 ```sh
 bun run docs:write

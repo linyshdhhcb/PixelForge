@@ -1,5 +1,7 @@
-<!-- Generated from tools/readme/template.md.in with bun run docs:write -->
-[English](README.md) · [简体中文](README.zh-CN.md) · [Documentation](docs/README.md) · [Tested scope](docs/architecture/capabilities.md) · [Changelog](CHANGELOG.md)
+<!-- Generated from tools/readme/template.md.in and tools/readme/translations.json with bun run docs:write -->
+[English](README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md)
+
+[Documentation](docs/README.md) · [Tested scope](docs/architecture/capabilities.md) · [Changelog](CHANGELOG.md)
 
 <p align="center">
   <img src="web/public/home/mark.svg" width="104" height="104" alt="PixelForge" />
@@ -292,7 +294,7 @@ node scripts/pixelforge.mjs stop
 
 ## Contributing
 
-Report reproducible prompts, job status and redacted errors. Edit the shared template, then regenerate both languages. When replacing the starter, update its pinned digest and verify first launch and restart with an empty database.
+Report reproducible prompts, job status and redacted errors. Edit the shared template and translations, then regenerate all languages. When replacing the starter, update its pinned digest and verify first launch and restart with an empty database.
 
 ```sh
 bun run docs:write

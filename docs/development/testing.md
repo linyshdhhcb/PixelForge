@@ -23,4 +23,4 @@ The historical export script recreates the earlier benchmark pack only. For a ne
 
 Use `bun run test` for the offline server suite. Its preload replaces the chat endpoint with a loopback fixture and removes the model key in the test process. It clears optional structured still, directed motion, character identity, and local visual reviewer settings in the test process. Tests that need these features enable them explicitly with offline fixtures. Set `PIXELFORGE_ASEPRITE_PATH` for native tests. Without Aseprite those tests skip.
 
-双语首页共用 [模板](../../tools/readme/template.md.in)。修改后运行 `bun run docs:write`，用 `bun run docs:check` 校验。
+七种语言的 README 共用[模板](../../tools/readme/template.md.in)。修改中英文文案时，以英文原文为键同步更新[其余五种译文](../../tools/readme/translations.json)，保留计数占位符、命令和路径。运行 `bun run docs:write` 生成文档，再用 `bun run docs:check` 校验。
