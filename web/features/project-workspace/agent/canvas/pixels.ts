@@ -28,9 +28,9 @@ export function png(data:BufferRGBA,width:number,height:number){
   for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(text);
 }
-export function paint(data:BufferRGBA,w:number,rect:Box,start:Point,end:Point,rgba:number[],fill=false){
+export function paint(data:BufferRGBA,w:number,rect:Box,start:Point,end:Point,rgba:number[],fill=false,mask?:Uint8Array){
   const [left,top,right,bottom]=rect;
-  const inside=(x:number,y:number)=>x>=left&&x<right&&y>=top&&y<bottom;
+  const inside=(x:number,y:number)=>x>=left&&x<right&&y>=top&&y<bottom&&(!mask||!!mask[y*w+x]);
   const at=(x:number,y:number)=>4*(x+y*w);
   if(fill){
     const origin=data.slice(at(...start),at(...start)+4);
@@ -50,13 +50,33 @@ export function paint(data:BufferRGBA,w:number,rect:Box,start:Point,end:Point,rg
     }
   }
 }
-export function tint(data:BufferRGBA,w:number,[left,top,right,bottom]:Box,mode:number){
+export function tint(data:BufferRGBA,w:number,[left,top,right,bottom]:Box,mode:number,mask?:Uint8Array){
   const next=data.slice();
   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
     const i=4*(x+y*w);
-    if(!data[i+3])continue;
+    if(!data[i+3]||(mask&&!mask[y*w+x]))continue;
     const [r,g,b]=data.subarray(i,i+3);
     next.set(mode===1?[r+30,g+6,b-19]:mode===2?[r-19,g+8,b+30]:[g,b,r],i);
   }
   return next;
+}
+
+// Even-odd scanline coverage at pixel centres. A degenerate loop selects nothing.
+export function lasso(points:Point[],width:number,height:number){
+ const mask=new Uint8Array(width*height);
+ if(points.length<3)return mask;
+ for(let y=0;y<height;y++){
+  const crossings:number[]=[];
+  let [x1,y1]=points.at(-1)!;
+  for(const [x2,y2] of points){
+   if((y1>y)!==(y2>y))crossings.push(x1+(y-y1)*(x2-x1)/(y2-y1));
+   x1=x2;y1=y2;
+  }
+  crossings.sort((a,b)=>a-b);
+  for(let i=0;i+1<crossings.length;i+=2){
+   const left=Math.max(0,Math.ceil(crossings[i]!)),right=Math.min(width,Math.ceil(crossings[i+1]!));
+   if(right>left)mask.fill(1,y*width+left,y*width+right);
+  }
+ }
+ return mask;
 }

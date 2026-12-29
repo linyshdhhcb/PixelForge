@@ -352,12 +352,50 @@ test("P08 失效链接不会修改其他素材，选区配色不调用模型，�
   await click("冷调");await click("应用配色");
   await click("关闭");await click("保留本机草稿");
   await dock.last().click();
+  await expect(dock.last()).toHaveAttribute("aria-pressed","true");
   await click("像素编辑");
   await expect(page.locator(".v2-picks")).toHaveCount(0);
   await click("关闭");
-  await dock.first().click();await click("像素编辑");
+  await dock.first().click();await expect(dock.first()).toHaveAttribute("aria-pressed","true");await click("像素编辑");
   await expect(page.locator(".v2-picks img")).toHaveCount(3);
   await click("撤销");
   await expect(page.getByRole("button",{name:"重做"})).toBeEnabled();
   expect(orders).toEqual([]);
+});
+
+test("R03 AI palette checks region, original and explicit approval",async({page})=>{
+ await canvasFixture(page,1);
+ const source=Uint8Array.from({length:768},(_,i)=>[246,112,156][i%3]!);
+ const png=()=>Buffer.from(encode({width:16,height:16,channels:3,data:source}));
+ const hash=()=>createHash("sha256").update(png()).digest("hex");
+ const original=hash();
+ let submissions=0,reviews=0;
+ await page.route("**/assets/asset_0/revision-imports**",r=>r.fulfill({json:{colors:null,binary:true,sha256:original}}));
+ await page.route("**/assets/asset_0/revision-plans",r=>{
+  if(r.request().method()==="POST"){
+   submissions++;
+   expect(r.request().postDataJSON()).toMatchObject({sourceRevisionId:"rev_0",autoGenerate:true,region:{x:0,y:0,width:5,height:5}});
+   source[0]=9;source[765]=submissions===1?0:246;
+   return r.fulfill({json:{id:"plan1"}});
+  }
+  return r.fulfill({json:{plans:[{id:"plan1",state:"succeeded",sourceRevisionId:"rev_0",candidate:{status:"candidate",id:"candidate",predecessorId:"rev_0",files:[{id:"new_png",mime:"image/png",sha256:hash()}]}}]}});
+ });
+ await page.route("**/media/new_png",r=>r.fulfill({body:png(),contentType:"image/png"}));
+ await page.route("**/assets/asset_0/reviews",r=>{reviews++;return r.fulfill({json:{}})});
+ const click=(name:string)=>page.getByRole("button",{name,exact:true}).click({timeout:10000});
+ await click("像素编辑");await click("框选");
+ const c=page.locator(".pf-retouch canvas"),r=(await c.boundingBox())!;
+ await page.mouse.move(r.x+2,r.y+2);await page.mouse.down();
+ await page.mouse.move(r.x+r.width*.27,r.y+r.height*.27);await page.mouse.up();
+ await page.getByLabel("选区改色指令").fill("高光改为蓝色");
+ await click("AI 选区改色");
+ await expect(page.getByText(/未能验证候选/)).toBeVisible();
+ await expect(page.getByText("采用候选")).toHaveCount(0);
+ await page.getByLabel("选区改色指令").fill("高光改成墨绿");
+ await click("AI 选区改色");
+ await expect(page.getByText("采用候选")).toBeEnabled();
+ expect(reviews).toBe(0);
+ await expect(page.locator(".pf-retouch a[download]")).toHaveCount(0);
+ await click("采用候选");await expect.poll(()=>reviews).toBe(1);
+ expect(submissions).toBe(2);
 });
