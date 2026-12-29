@@ -1,9 +1,11 @@
 "use client";
 
+import { CanvasWorkbench } from "./canvas/canvas-workbench";
+import { canvasEnabled, canvasLink } from "./canvas/policy";
 import {useEditThread,VersionPreview,layered,type Thread} from "./edit-thread";
 import {RevisionSetView,useRevisionSet} from "./revision-set";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { AssetPreview } from "../../../shared/assets/asset-preview";
 import { useAutomaticCreation } from "../../projects/automatic-creation";
@@ -42,6 +44,7 @@ function ActivityStep({ icon, children, tone }: { icon: string; children: ReactN
 
 export function AgentWorkbench() {
   const { projectId, summary, offline, t, locale, date, base, primeBatch } = useProjectWorkspace();
+  const path = usePathname();
   const sets=useRevisionSet(base);
   const search = useSearchParams();
   const router = useRouter();
@@ -164,6 +167,16 @@ export function AgentWorkbench() {
   }
 
   if(sets.open&&sets.available)return <RevisionSetView panel={sets}/>;
+  const composer = <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
+          clearTarget={() => setTarget(null)} />;
+  if (canvasEnabled(search)) return <CanvasWorkbench key={projectId} items={outputs} selected={preview}
+    choose={choose} composer={composer} versions={versions}
+    progress={summary?.running ? progressLabel ?? t("正在生成…","Generating…") : interrupted ? t("任务中断","Interrupted") : ""}
+    details={<>{preview?.artifact && (layered(preview)
+      ? <VersionPreview item={preview} thread={thread}/>
+      : <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={()=>setTarget(preview)}/>)}
+      <WorkbenchReplies />
+      <Link href={canvasLink(path,search,false)}>{t("经典工作台","Classic workbench")}</Link></>} />;
   return <div className="cr-grid cr-work" aria-busy={leaving} inert={leaving}>
     <section className="cr-canvas">
       <header className="aw-header">
@@ -171,6 +184,7 @@ export function AgentWorkbench() {
         {status && <State value={status} />}
         {history.batches[0]&&history.batches[0].id!==summary?.batch?.id&&
           <Link className="aw-latest" href={projectLink(projectId,"production",new URLSearchParams({view:"canvas",batchId:history.batches[0].id}))}>{t("返回最新批次","Latest batch")}</Link>}
+        <Link href={canvasLink(path,search,true)}>{t("画布模式","Canvas mode")}</Link>
         <a className="aw-mobile-assets outline" href="#aw-outputs"><Icon name="layers" />{t("产物", "Outputs")}</a>
       </header>
       <section className="aw-preview" ref={previewRef} tabIndex={-1} aria-labelledby="aw-preview-title">
@@ -214,8 +228,7 @@ export function AgentWorkbench() {
         </div>
       </section>
       <div className="aw-conversation">
-        <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
-          clearTarget={() => setTarget(null)} />
+        {composer}
         <div className="aw-feed">
           <ol className="aw-steps">
             <WorkbenchReplies />
