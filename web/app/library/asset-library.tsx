@@ -2,6 +2,7 @@
 import { online, sampleFile } from "../../shared/demo";
 
 import Link from "next/link";
+import { IntentLink } from "../../shared/ui/intent-link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -101,9 +102,9 @@ export function AssetLibrary() {
   return <main className="pf-studio pf-studio-main pf-library">
     <header className="pf-library-header">
       <h1>{t.title}{filters.has("deliverySet") && (locale==="en"?" · Release":" · 交付版")}</h1>
-      {!online && <Link className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
+      {!online && <IntentLink className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
         <Icon name="upload" />{t.importRig}
-      </Link>}
+      </IntentLink>}
     </header>
     {projects.failed && <div className="pf-library-message"><p role="alert">{t.failed}</p>
       <button className="outline" type="button" onClick={() => setProjectRefresh(value => value + 1)}>{t.retry}</button>

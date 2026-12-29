@@ -1,12 +1,14 @@
 import {WorkspaceIcon as Icon} from "../../shared/ui/workspace-icon";
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
-import {VectorTool} from "./vector-tool";
-import {TerrainTool} from "./terrain-tool";
+import dynamic from "next/dynamic";
 import {post} from "../../shared/api-client";
 import {useRemote} from "../project-workspace/workspace-ui";
 import {media} from "../project-workspace/project-shell";
 import type {ProjectSummary} from "../projects/project-session";
+
+const VectorTool = dynamic(() => import("./vector-tool").then(m => m.VectorTool));
+const TerrainTool = dynamic(() => import("./terrain-tool").then(m => m.TerrainTool));
 
 export const modes={vector:["矢量绘制","Vector art"],terrain:["地形拼装","Terrain"],convert:["像素化","Pixel conversion"],repair:["视觉评审","Visual review"]} as const;
 export type Mode=keyof typeof modes;

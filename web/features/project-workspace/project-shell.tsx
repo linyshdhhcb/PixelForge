@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink as Link } from "../../shared/ui/intent-link";
 import { useRouter, useSelectedLayoutSegment, useSearchParams } from "next/navigation";
 import { Fragment, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";

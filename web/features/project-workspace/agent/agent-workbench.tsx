@@ -1,7 +1,7 @@
 "use client";
 
 import { StudioWorkbench } from "./studio/workbench";
-import { CanvasWorkbench } from "./canvas/canvas-workbench";
+import dynamic from "next/dynamic";
 import { canvasEnabled, canvasLink, studioEnabled } from "./canvas/policy";
 import {useEditThread,VersionPreview,layered,type Thread} from "./edit-thread";
 import {RevisionSetView,useRevisionSet} from "./revision-set";
@@ -32,6 +32,8 @@ import type { EditPlan, Variant } from "../types";
 import { Empty, errorCode, FrameStrip, Notice, profileIcon, profileLabel, projectProgress, scopeQuery, State, Thumb } from "../workspace-ui";
 import { CharacterViews } from "./character-views";
 import { preferredPreview } from "../review/preview-selection";
+
+const CanvasWorkbench = dynamic(() => import("./canvas/canvas-workbench").then(m => m.CanvasWorkbench));
 
 function title(item: Variant) {
   const { name, variant } = item.slot.spec;

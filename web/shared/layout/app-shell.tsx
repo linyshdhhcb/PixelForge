@@ -1,7 +1,7 @@
 "use client";
 import { online } from "../../shared/demo";
 
-import Link from "next/link";
+import { IntentLink as Link } from "../ui/intent-link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";

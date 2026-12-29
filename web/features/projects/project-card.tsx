@@ -3,7 +3,7 @@ import { sampleFile } from "../../shared/demo";
 
 import { useEffect, useState } from "react";
 import { ProjectManagementDialog, type ProjectChange } from "./project-management";
-import Link from "next/link";
+import { IntentLink as Link } from "../../shared/ui/intent-link";
 import { legacyProjectLink } from "./project-workspace-links";
 import { homeCopy } from "../home/home-copy";
 import type { ProjectSummary } from "./project-session";
