@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,useTransition} from "react";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {StudioExport} from "./export";
 import {VoxelDelivery} from "../../../../shared/assets/voxel-delivery";
@@ -19,7 +19,7 @@ function Thumbnail({project,o}:{project:string;o:Variant}){
  <img loading="lazy" width="42" height="42" alt="" src={media(project,a.fileId)} onError={()=>fail(true)}
  style={!rect||!rect[2]||!rect[3]?{objectFit:"contain"}:{maxWidth:"none",width:42*a.width/rect[2],height:42*a.height/rect[3],transform:"translate("+(-42*rect[0]/rect[2])+"px,"+(-42*rect[1]/rect[3])+"px)"}}/></span>;
 }
-type Props={thread:Thread;items:Variant[];selected?:Variant;choose:(item:Variant)=>void;back:string;missing:boolean;prompt?:string|null};
+type Props={drafts:Map<string,string>;thread:Thread;items:Variant[];selected?:Variant;choose:(item:Variant)=>void;back:string;missing:boolean;prompt?:string|null};
 export function StudioWorkbench(p:Props){
  const {projectId,summary,t}=useProjectWorkspace();
  const [limit,setLimit]=useState(40);
@@ -35,8 +35,9 @@ export function StudioWorkbench(p:Props){
  const selected=all.find(o=>o.id===a?.assetId);
  const items=all.slice(0,limit);
  if(selected&&!items.includes(selected))items.unshift(selected);
- const composer=useStudioPrompt(selected,p.missing,versions);
- const choose=(item:StudioItem)=>{composer.finish();p.choose(records.get(item.id)!)};
+ const [switching,switchTo]=useTransition();
+ const composer=useStudioPrompt(selected,p.missing,versions,p.drafts,switching);
+ const choose=(item:StudioItem)=>{switchTo(()=>{composer.finish();p.choose(records.get(item.id)!)})};
  const {sheet,failed,retry}=useSheet(projectId,a);
  const [playing,play]=useState(false);
  const [positions,setPositions]=useState<Record<string,number>>({});
@@ -85,11 +86,17 @@ export function StudioWorkbench(p:Props){
  {sheet.frames.length>1&&<div className="row panel ws-strip">{sheet.frames.map((f,j)=>
  <button key={j} title={f.yaw!=null?f.yaw+"°":t("帧 ","Frame ")+(j+1)} aria-pressed={j===frame} className={j===frame?"active":""} onClick={()=>{play(false);position(j)}}><Cell sheet={sheet} index={j}/></button>)}</div>}</>;
  const [model,showModel]=useState(false);
+ const plans=new Set<string>();
+ const recent=all.filter(item=>{
+   const plan=records.get(item.id)!.planId;
+   if(plans.has(plan))return false;
+   plans.add(plan);return true;
+ }).slice(0,4);
  const more=all.length>limit?<button onClick={()=>setLimit(n=>n+40)}>{t("显示更多","Show more")}</button>:null;
  return <StudioLayout project={summary!.project.name} t={t} back={classic} items={items} selected={selected} choose={choose}
  version={versions.version} versions={versions.versions} compare={versions.compare} onCompare={versions.onCompare}
  quick={versions.editable?composer.quick:undefined} dock={composer.dock} save={a&&sheet&&versions.version&&!versions.candidate?()=>{play(false);openExport(revision)}:undefined}
- status={<>{a&&sheet&&versions.version&&exportId===revision&&!versions.candidate&&<StudioExport artifact={a} sheet={sheet} index={frame} caption={caption} version={versions.version} close={()=>openExport(undefined)}/>}{composer.status}{versions.popup}</>} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
+ status={<>{a&&sheet&&versions.version&&exportId===revision&&!versions.candidate&&<StudioExport artifact={a} sheet={sheet} index={frame} caption={caption} version={versions.version} close={()=>openExport(undefined)}/>}{composer.status}{versions.popup}</>} onNew={composer.start} recent={recent} more={more} plain={!grid}
  stage={stage} timeline={timeline} colors={sheet?.colors}
  meta={cell&&[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")][selected!.type]+"　·　"+cell.rect[2]+" × "+cell.rect[3]+" px"+(sheet!.frames.length>1?"　·　"+sheet!.frames.length+(deg!=null?t(" 方向"," views"):t(" 帧"," frames")):"")}
  tools={<>

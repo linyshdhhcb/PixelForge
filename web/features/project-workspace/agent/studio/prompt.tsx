@@ -8,7 +8,7 @@ import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {poll,type Status} from "../../creation/creation-progress";
 import type {StudioItem} from "./layout";
 
-export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{editable:boolean;modify:(text:string)=>Promise<void>;artifact?:{revisionId:string}}){
+export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{editable:boolean;modify:(text:string)=>Promise<void>;artifact?:{revisionId:string}},drafts:Map<string,string>,switching:boolean){
  const {projectId,t,locale,summary,base,localTools,offline,refresh}=useProjectWorkspace();
  const query=useSearchParams();
  const id=query.get("creationId");
@@ -16,13 +16,17 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  const [problem,report]=useState("");
  const [kind,setKind]=useState(1);
  const [newFor,setNew]=useState<string>();
- const [drafts,write]=useState<Record<string,string>>({});
+ const [,redraw]=useState(0);
  const field=useRef<HTMLTextAreaElement>(null);
  const creating=!item||newFor===item.id;
  const type=creating?kind:item.type;
- const key=creating?"new/"+type:"edit/"+item.id+"/"+edit.artifact?.revisionId;
- const draft=drafts[key]??"";
- const setDraft=(text:string)=>write(d=>({...d,[key]:text}));
+ const editKey=JSON.stringify([projectId,"edit",item?.id,edit.artifact?.revisionId]);
+ const key=creating?JSON.stringify([projectId,"new",type]):editKey;
+ const draft=drafts.get(key)??"";
+ function setDraft(text:string,target=key){
+   if(text)drafts.set(target,text);else drafts.delete(target);
+   redraw(n=>n+1);
+ }
  const voxel=useVoxelAvailability(localTools);
  const {data,error}=useRemote<Status>(id?base+"/jobs/"+encodeURIComponent(id):null,0,poll);
  const job=data?.job.request?.type==="workspace-creation/1"?data.job:undefined;
@@ -51,7 +55,7 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
    if(!receipt.creationId)throw Error("missing_receipt");
    setScope({creationId:receipt.creationId});
  });
- const disabled=!localTools||offline||missing||!!summary?.running||!!id||busy||(!creating&&!edit.editable)||(type===0&&!voxel);
+ const disabled=switching||!localTools||offline||missing||!!summary?.running||!!id||busy||(!creating&&!edit.editable)||(type===0&&!voxel);
  const lock=useRef(false);
  const send=async()=>{
    if(disabled||lock.current||!draft.trim())return;
@@ -81,7 +85,7 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  <button className={creating?"active":""} onClick={()=>start()}>＋ {t("新建","New")}</button><i/>
  <select aria-label={t("素材类型","Type")} disabled={!creating||busy} value={type} onChange={e=>setKind(Number(e.target.value))}>
  {[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")].map((s,i)=><option key={i} value={i}>{s}</option>)}</select></div>
- <textarea ref={field} aria-label={t("创作需求","Prompt")} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
+ <textarea ref={field} aria-label={t("创作需求","Prompt")} value={draft} disabled={busy||switching} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
    if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}
  }} placeholder={creating?t("描述新素材，试试下方示例…","Describe your asset…"):edit.editable?t("输入暖橙、冰蓝或镜像，生成候选版本","Type Amber, Ice blue or Flip"):t("当前版本只读，可新建素材","Read only. Create a new asset.")}/>
  <div className="row">{creating&&<button className="tile" onClick={()=>{setDraft(samples[type]!);field.current?.focus()}}><Icon name="sparkles"/>{samples[type]}</button>}<i/>
@@ -90,8 +94,8 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  </footer>;
  const quick=(text:string)=>{
    setNew(undefined);
-   write(d=>({...d,["edit/"+item?.id+"/"+edit.artifact?.revisionId]:text}));
-   field.current?.focus();
+   setDraft(text,editKey);
+   requestAnimationFrame(()=>field.current?.focus());
  };
  return {dock,status,start,quick,finish:()=>setNew(undefined)};
 }

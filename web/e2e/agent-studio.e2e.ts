@@ -156,3 +156,98 @@ test("W07 export pauses, rechecks access and keeps the chosen frame on retry",as
  const png=readFileSync(await file.path());
  expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([512,512]);
 });
+
+test("W08 keeps drafts separate and restores focus when leaving mobile details",async({page,isMobile})=>{
+ await studioSample(page);
+ const root=page.locator(".pf-studio-lab"), field=root.locator("textarea");
+ await root.locator(".ws-hero").waitFor();
+ await field.fill("木屋草稿");
+ async function select(i:number){
+   if(isMobile)await root.locator(".ws-project").click();
+   await root.locator(".item").nth(i).click();
+ }
+ await select(1);
+ await expect(field).toHaveValue("");
+ await field.fill("动作草稿");
+ await select(0);
+ await expect(field).toHaveValue("木屋草稿");
+ if(isMobile)await root.getByText("详情",{exact:true}).click();
+ await root.getByRole("button",{name:"暖橙",exact:true}).click();
+ await expect(field).toBeFocused();
+ await expect(field).toHaveValue("暖橙");
+ await select(1);
+ await expect(field).toHaveValue("动作草稿");
+});
+
+test("W08 warm asset, direction and send latency",async({page,isMobile})=>{
+ if(isMobile){
+   await studioSample(page);
+   await page.locator(".ws-hero").waitFor();
+   await page.locator(".ws-strip button").last().click();
+   await expect(page.locator(".ws-hero")).toHaveAttribute("data-frame","7");
+   return;
+ }
+ await studioSample(page);
+ await page.route("**/release/intake",r=>r.fulfill({status:503}));
+ await page.locator(".ws-hero").waitFor();
+ const timing=await page.locator(".pf-studio-lab").evaluate(async root=>{
+   const next=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+   const items=root.querySelectorAll<HTMLButtonElement>(".item");
+   const asset:number[]=[],frame:number[]=[],send:number[]=[];
+   for(let i=1;i<=33;i++){
+     const start=performance.now();
+     items[i%3]!.click();
+     do{await next()}while(!root.querySelector(".ws-hero")||items[i%3]!.ariaPressed!=="true");
+     if(i>3)asset.push(performance.now()-start);
+   }
+   for(let i=0;i<30;i++){
+     const start=performance.now();
+     const button=root.querySelectorAll<HTMLButtonElement>(".ws-strip button")[i%8]!;
+     button.click();
+     do{await next()}while(button.ariaPressed!=="true");
+     frame.push(performance.now()-start);
+   }
+   return {asset,frame,send};
+ });
+ const footer=page.locator(".pf-studio-lab footer");
+ await footer.getByText("＋ 新建").click();
+ await footer.locator("select").selectOption("1");
+ for(let i=0;i<30;i++){
+   await footer.locator("textarea").fill("sample "+i);
+   timing.send.push(await footer.locator(".ws-primary").evaluate(async b=>{
+     const start=performance.now();
+     (b as HTMLButtonElement).click();
+     await new Promise(requestAnimationFrame);
+     if(!document.querySelector(".ws-notice"))throw Error("missing feedback");
+     return performance.now()-start;
+   }));
+   await expect(footer.locator(".ws-primary")).toBeEnabled();
+ }
+ const p95=Object.values(timing).map(a=>a.sort((x,y)=>x-y)[28]!);
+ console.log("W08 P95 ms",p95);
+ if(process.env.PIXELFORGE_STUDIO_BENCH==="1")p95.forEach((v,i)=>expect(v).toBeLessThanOrEqual([150,50,100][i]!));
+});
+
+test("W08 a late plan never replaces another asset draft",async({page,isMobile})=>{
+ await studioSample(page);
+ const root=page.locator(".pf-studio-lab");
+ let complete=false;
+ await page.route("**/release/intake",r=>r.fulfill({status:202,json:{creationId:"job_late"}}));
+ await page.route("**/jobs/job_late",r=>r.fulfill({json:{job:{request:{type:"workspace-creation/1"},
+   state:complete?"succeeded":"running",result:complete?{batchId:"batch_late",planId:"plan_late"}:null}}}));
+ await root.locator(".ws-hero").waitFor();
+ await root.locator("footer").getByText("＋ 新建").click();
+ await root.locator("footer select").selectOption("1");
+ const field=root.locator("textarea");
+ await field.fill("宝箱");
+ await field.press("Enter");
+ await expect(page).toHaveURL(/creationId=job_late/);
+ if(isMobile)await root.locator(".ws-project").click();
+ await root.locator(".item").nth(1).click();
+ await field.fill("保留我的动作草稿");
+ complete=true;
+ await expect(root.locator(".ws-notice")).toContainText("计划已就绪");
+ await expect(field).toHaveValue("保留我的动作草稿");
+ await root.locator(".ws-notice button").click();
+ await expect(page).toHaveURL(/batchId=batch_late/);
+});

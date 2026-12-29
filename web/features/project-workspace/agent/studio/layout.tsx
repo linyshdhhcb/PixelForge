@@ -77,7 +77,7 @@ export function StudioLayout(p:LayoutProps){
  <aside {...side("details")}>{dismiss}
  <div className="row"><b style={{overflowWrap:"anywhere"}}>{item?.name??t("新素材","New asset")}</b><i/>{p.version&&<span className="tag">{p.version}</span>}</div><p>{p.meta}</p>
  <label>{t("主要色彩","Palette")}</label><div className="row">{p.colors?.map(k=><div className="swatch" key={k} title={k} style={{backgroundColor:k}}/>)}</div>
- <label>{t("快速修改","Quick edit")}</label><div className="row">{[t("暖橙","Amber"),t("冰蓝","Ice blue"),t("镜像","Flip")].map(s=><button key={s} className="tile" disabled={!p.quick} onClick={()=>p.quick?.(s)}>{s}</button>)}</div>
+ <label>{t("快速修改","Quick edit")}</label><div className="row">{[t("暖橙","Amber"),t("冰蓝","Ice blue"),t("镜像","Flip")].map(s=><button key={s} className="tile" disabled={!p.quick} onClick={()=>{if(drawer)close();p.quick?.(s)}}>{s}</button>)}</div>
  <hr/><div className="row"><b>{t("版本记录","Versions")}</b><i/>{p.versions}</div><hr/>
  <div className="row" style={{color:"var(--accent)"}}><img src="/icons/pixelforge.svg" width="21" alt=""/><b>Forge Agent</b><i/></div>
  <div className="ws-history" aria-live="polite">{p.messages}</div>{p.actions}
