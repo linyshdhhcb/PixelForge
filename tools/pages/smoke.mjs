@@ -71,6 +71,12 @@ try {
     if (r.url() === endpoint) return;
     if (r.url().includes("/api/") || !["GET", "HEAD"].includes(r.method())) failures.push(r.url());
   });
+  async function selectTheme(colorScheme) {
+    await page.emulateMedia({ colorScheme });
+    const shell = page.locator(".pf-shell");
+    if (await shell.getAttribute("data-theme") !== colorScheme) await page.locator(".pf-theme").click();
+    await page.locator(`.pf-shell[data-theme="${colorScheme}"]`).waitFor();
+  }
   async function download(selector) {
     const [file] = await Promise.all([page.waitForEvent("download"), page.locator(selector).first().click()]);
     assert((await stat(await file.path())).size > 0);
@@ -79,8 +85,12 @@ try {
   try {
     await page.goto(url);
     await page.locator(".pf-starter-link").waitFor();
+    await page.locator(".pf-hero-art img").evaluate(image => image.decode());
+    await page.getByRole("button", { name: "农场经营", exact: true }).click();
+    assert.match(await page.locator(".pf-brief textarea").inputValue(), /三枚独立的农场物品图标/);
+    assert.equal(requests, 0);
     for (const colorScheme of ["light", "dark"]) {
-      await page.emulateMedia({ colorScheme });
+      await selectTheme(colorScheme);
       const nav = page.locator(".pf-navigation");
       await nav.screenshot({ path: ".pages-test/" + colorScheme + ".png" });
       assert(
@@ -98,10 +108,19 @@ try {
     }
     await page.locator("button[lang=en]").click();
     await page.getByText("Play Abyss Blade", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Dungeon", exact: true }).click();
+    assert.match(await page.locator(".pf-brief textarea").inputValue(), /Three forest ruin icons/);
+    assert.equal(requests, 0);
     await page.locator(".pf-brief textarea").fill("test brief");
     await links.nth(4).click();
     for (const colorScheme of ["light", "dark"]) {
-      await page.emulateMedia({ colorScheme });
+      await selectTheme(colorScheme);
+      const colors = await page.locator(".pf-browser").evaluate(form => {
+        const style = getComputedStyle(form);
+        return [style.color, getComputedStyle(form.querySelector("input")).backgroundColor];
+      });
+      assert.deepEqual(colors, colorScheme === "light"
+        ? ["rgb(24, 38, 59)", "rgb(238, 243, 247)"] : ["rgb(245, 246, 252)", "rgb(16, 20, 34)"]);
       await page.locator(".pf-browser").screenshot({ path: ".pages-test/model-" + colorScheme + ".png" });
     }
     await page.getByLabel("Base URL").fill("https://chat.example.invalid/v1");
