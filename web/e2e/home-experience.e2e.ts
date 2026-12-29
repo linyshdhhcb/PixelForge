@@ -9,6 +9,25 @@ test.beforeEach(async ({ page }) => {
   } }));
 });
 
+test("延迟返回的体素能力不移动输入框和主按钮", async ({ page }) => {
+  const ready = Promise.withResolvers<void>();
+  await page.route("**/api/v1/generation/capabilities", async route => {
+    await ready.promise;
+    await route.fulfill({ json: { voxel: true } });
+  });
+  await page.goto("/");
+  const input = page.locator(".pf-brief textarea");
+  const submit = page.locator(".pf-brief-submit");
+  await expect(input).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await Promise.all([input.boundingBox(), submit.boundingBox()]);
+  ready.resolve();
+  await expect(page.getByRole("radio", { name: "3D 体素" })).toBeVisible();
+  for (const [index, element] of [input, submit].entries()) {
+    expect(Math.abs((await element.boundingBox())!.y - before[index]!.y)).toBeLessThanOrEqual(1);
+  }
+});
+
 test("空工作区能看见模板，选择、切换和撤回不发送生成任务", async ({ page, isMobile }, info) => {
   const writes: string[] = [];
   page.on("request", request => {

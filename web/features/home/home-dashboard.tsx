@@ -3,7 +3,7 @@ import {characterBudget,type CharacterPreset} from "../../../src/contracts/chara
 import {ToolShelf,detectMode,modes,type Mode} from "./asset-tools";
 import { online } from "../../shared/demo";
 
-import Link from "next/link";
+import { IntentLink as Link } from "../../shared/ui/intent-link";
 import {StarterEntry} from "../starter/entry";
 import type {DraftView} from "../../../src/contracts/recipe-pack";
 import type { RuntimeSettingsView } from "../../../src/contracts/runtime-settings";
@@ -346,7 +346,7 @@ export function HomeDashboard() {
                 </div>}
                 <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                   {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
-                  <div className="pf-brief-heading">
+                  <div className="pf-brief-heading" data-local={localTools && !draft || undefined}>
                     {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={value => {
                       setVoxelChoice(value);
                       setBriefError("");
@@ -514,7 +514,7 @@ export function HomeDashboard() {
                 {filteredGames.map(game => (
                   <a key={game.slug} className="pf-card pf-game" href={`${gamesBase}/games/${game.slug}${online ? "/" : ""}`} target="_blank" rel="noopener noreferrer">
                     <div className="pf-card-art">
-                      <img src={`/home/games/${game.slug}.jpg`} alt="" width="640" height="360" loading="lazy" />
+                      <img src={`/home/games/${game.slug}.webp`} alt="" width="768" height="432" loading="lazy" decoding="async" fetchPriority="low" />
                     </div>
                     <div className="pf-card-body">
                       <h3>{locale === "zh-CN" ? game.zh : game.en}</h3>

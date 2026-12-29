@@ -99,6 +99,11 @@
 }
 .pf-brief textarea::placeholder { color: #b8c5dc; opacity: 1; }
 .pf-brief-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+/* The capability probe fills this slot after hydration. Keep the editor still. */
+.pf-brief .pf-brief-heading[data-local] { min-height: 44px; }
+@media (pointer: coarse) {
+  .pf-brief .pf-brief-heading[data-local] { min-height: 50px; }
+}
 .pf-brief-heading > .pf-brief-hint:only-child { margin-inline: 4px; flex: 1; justify-content: space-between; }
 .pf-brief-hint:only-child .pf-brief-keys { opacity: 1; }
 .pf-brief-hint { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 20px; color: #b5c2d9; padding-inline: 5px; margin-inline-start: auto; }
@@ -623,12 +628,12 @@ body:has(.pf-tools[open]){overflow:hidden}
   .pf-hero .pf-lead { max-width:60%; font-size:13px; margin:6px 0 12px 4px; }
   .pf-brief { padding: 10px; border-radius: 19px; gap: 8px; }
   .pf-brief textarea { font-size:16px; min-height:58px; padding-inline: 4px; }
-  .pf-brief-heading { gap: 4px; }
+  .pf-brief-heading { gap: 4px; min-height: 20px; }
   .pf-launch-mode { gap: 5px; }
   .pf-brief-hint { padding-inline: 2px; }
   .pf-brief-actions .pf-restore-brief, .pf-brief-engine-trigger { font-size:13px; }
   .pf-brief-keys { display:none; }
-  .pf-brief-heading:has(> .pf-brief-hint:only-child) { justify-content: flex-end; min-height: 20px; }
+  .pf-brief-heading:has(> .pf-brief-hint:only-child) { justify-content: flex-end; }
   .pf-brief-heading > .pf-brief-hint:only-child { flex: none; }
   .pf-brief-actions:has(.pf-restore-brief[aria-pressed]) .pf-restore-brief:not([aria-pressed]) { order:-1; flex-basis:100%; }
   .pf-brief-actions .pf-restore-brief, .pf-brief-engine-trigger { padding-inline:7px; gap:5px; }

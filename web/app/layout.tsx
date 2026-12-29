@@ -17,6 +17,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="zh-CN">
+      <head>
+        <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/noto-sans-sc-ui.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+      </head>
       <body>
         <WorkspaceShell localTools={!online && !process.env.PIXELFORGE_WEB_ORIGIN}>{children}</WorkspaceShell>
         <DocumentScrollbars />
