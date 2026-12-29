@@ -159,7 +159,6 @@ def scan(f,seen,hits):
  if 'profileIcons[' in s:keys.update('sparkle person tree grid bolt layers map folder'.split())
  if 'select-chevron.svg' in s:keys.add('chevron-down')
  if '{tag} ×' in s:keys.add('close')
- if f.name=='stage-navigation.tsx':keys.update(re.findall('"([a-z-]+)"',s.split('const steps =')[1].split('as const')[0]))
  if f.name=='workspace-ui.tsx':keys.update(['check-round','alert','clock','layers'])
  for k in keys.intersection(names):hits.setdefault(k,[]).append(f.relative_to(web.resolve()).as_posix())
 routes={}
