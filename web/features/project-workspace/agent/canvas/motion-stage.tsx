@@ -5,7 +5,7 @@ import { studioCopy } from "../../../../shared/copy/studio-copy";
 import { useProjectWorkspace,media } from "../../project-shell";
 import type {Variant} from "../../types";
 
-export function MotionStage({item,items,choose,scene}:{item:Variant;items:Variant[];choose:(v:Variant)=>void;scene:boolean}){
+export function MotionStage({item,items,choose,scene,positions}:{positions:Map<string,number>;item:Variant;items:Variant[];choose:(v:Variant)=>void;scene:boolean}){
   const {projectId,t,locale}=useProjectWorkspace();
   const a=item.artifact!;
   if(a.modelFiles||item.slot.spec.voxel)return <VoxelDelivery mode="preview" projectId={projectId} artifact={a}/>;
@@ -21,7 +21,7 @@ export function MotionStage({item,items,choose,scene}:{item:Variant;items:Varian
       onChange={e=>{const next=group.find(v=>v.artifact?.revisionId===e.target.value);if(next)choose(next)}}>
       {group.map(v=><option key={v.artifact!.revisionId} value={v.artifact!.revisionId}>{v.slot.spec.variant.label}</option>)}
     </select>}
-    <AssetPreview image={{title:item.slot.spec.name,width:a.width,height:a.height}} src={media(projectId,a.fileId)}
+    <AssetPreview positionCache={positions} image={{title:item.slot.spec.name,width:a.width,height:a.height}} src={media(projectId,a.fileId)}
       preview={preview} t={copy[locale]} studio={studioCopy[locale]} autoPlay="all" scrub reviewControls
       maxPreviewSize={240} sceneLabel={scene?t("场景背景","Scene"):undefined}/>
   </>;

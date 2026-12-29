@@ -250,3 +250,114 @@ test("P06 非方形图集变速、暂停、单步、切换和缺帧",async({page
   await expect(page.locator(".v2-motion")).toContainText("帧数据不完整");
   await expect(page.locator(".pf-detail-frames")).toHaveCount(0);
 });
+
+for(const kind of ["2D","动画","3D"])test("P08 首页选择画布启动 "+kind,async({page,isMobile})=>{
+  await mockStudioApi(page,{ready:true});
+  await page.route("**/api/v1/generation/capabilities",r=>r.fulfill({json:{voxel:true}}));
+  await page.goto("/");
+  await page.getByRole("button",{name:"画布模式",exact:true}).click();
+  if(kind==="3D"){
+    const radio=page.getByRole("radio",{name:"3D 体素"});
+    if(isMobile)await radio.tap();else await radio.check();
+  }
+  const prompt=kind==="动画"?"骑士待机四帧动画":kind==="3D"?"红屋顶石头小屋":"蓝色药水瓶";
+  await page.getByRole("textbox",{name:"描述你的游戏素材需求"}).fill(prompt);
+  const sent=page.waitForRequest("**/api/v1/projects/launch");
+  await page.getByRole("button",{name:"创建项目"}).click();
+  const body=(await sent).postDataJSON();
+  expect(body.brief.prompt).toBe(prompt);
+  expect(!!body.brief.voxel).toBe(kind==="3D");
+  await expect(page).toHaveURL(/agent.*workbench=canvas.*batchId=bat_browserchest/,{timeout:12000});
+  await expect(page.locator(".pf-v2")).toBeVisible();
+});
+
+test("P08 中等宽度、抽屉焦点与缓存操作耗时",async({page,isMobile},info)=>{
+  test.skip(isMobile,"Desktop viewport sweep");
+  test.setTimeout(60000);
+  await canvasFixture(page,2);
+  const open=page.locator('.v2-tools button[aria-label="素材库"]');
+  for(const width of [1024,660,1440]){
+    await page.setViewportSize({width,height:width===1024?768:900});
+    await open.focus();await open.press("Enter");
+    await expect(page.locator(".v2-sheet > button").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    await page.screenshot({path:info.outputPath("canvas-"+width+".png")});
+  }
+  const timing=await page.evaluate(async()=>{
+    const frame=()=>new Promise(requestAnimationFrame);
+    const switches:number[]=[],images:number[]=[];
+    const buttons=document.querySelectorAll<HTMLButtonElement>(".v2-dock button[aria-pressed]");
+    for(let i=0;i<32;i++){
+      const start=performance.now();
+      buttons[i%2].click();
+      let image:HTMLImageElement|null;
+      do{
+        await frame();
+        image=document.querySelector<HTMLImageElement>(".v2-art img");
+        if(performance.now()-start>1000)throw Error("wrong revision or switch timeout");
+      }while(!image?.src.endsWith("file_"+i%2));
+      if(buttons[i%2].getAttribute("aria-pressed")!=="true")throw Error("preview and selection differ");
+      if(i>=2)switches.push(performance.now()-start);
+      await image.decode();await frame();
+      if(i>=2)images.push(performance.now()-start);
+    }
+    return {switches,images};
+  });
+  await page.getByRole("button",{name:"像素编辑"}).click();
+  const surface=page.locator(".v2-editor canvas");
+  await surface.evaluate((canvas:HTMLCanvasElement)=>{
+    const values:number[]=[];
+    canvas.addEventListener("pointerdown",()=>{
+      const start=performance.now();
+      requestAnimationFrame(()=>{
+        values.push(performance.now()-start);
+        canvas.dataset.strokes=JSON.stringify(values);
+      });
+    });
+  });
+  const bounds=(await surface.boundingBox())!;
+  for(let i=0;i<32;i++){
+    await page.mouse.click(bounds.x+bounds.width*(i%16+.5)/16,bounds.y+bounds.height*(Math.floor(i/16)+.5)/16);
+  }
+  await expect.poll(async()=>JSON.parse(await surface.getAttribute("data-strokes")??"[]").length).toBe(32);
+  const strokes=JSON.parse((await surface.getAttribute("data-strokes"))!).slice(2);
+  await expect(page.getByRole("button",{name:"撤销"})).toBeEnabled();
+  const p95=(list:number[])=>list.sort((a,b)=>a-b)[28]!;
+  console.log("canvas p95",p95(timing.switches),p95(timing.images),p95(strokes));
+  expect(p95(timing.switches)).toBeLessThanOrEqual(200);
+  expect(p95(timing.images)).toBeLessThanOrEqual(1000);
+  expect(p95(strokes)).toBeLessThanOrEqual(50);
+});
+
+test("P08 失效链接不会修改其他素材，选区配色不调用模型，切换保留历史",async({page})=>{
+  await canvasFixture(page,2);
+  const orders:string[]=[];
+  page.on("request",r=>{if(r.method()==="POST")orders.push(r.url())});
+  await page.goto(page.url()+"&assetId=ast_unknown");
+  await expect(page.locator(".v2-empty")).toContainText("未找到指定素材");
+  await expect(page.locator(".v2-prompt textarea")).toHaveCount(0);
+  const dock=page.locator(".v2-dock button[aria-pressed]");
+  await dock.first().click();
+  const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  await click("像素编辑");
+  await click("框选");
+  const canvas=page.locator(".v2-editor canvas");
+  const r=(await canvas.boundingBox())!;
+  await page.mouse.move(r.x+r.width*.25,r.y+r.height*.25);
+  await page.mouse.down();
+  await page.mouse.move(r.x+r.width*.4,r.y+r.height*.4);
+  await page.mouse.up();
+  await expect(page.locator(".v2-picks img")).toHaveCount(3);
+  await click("冷调");await click("应用配色");
+  await click("关闭");await click("保留本机草稿");
+  await dock.last().click();
+  await click("像素编辑");
+  await expect(page.locator(".v2-picks")).toHaveCount(0);
+  await click("关闭");
+  await dock.first().click();await click("像素编辑");
+  await expect(page.locator(".v2-picks img")).toHaveCount(3);
+  await click("撤销");
+  await expect(page.getByRole("button",{name:"重做"})).toBeEnabled();
+  expect(orders).toEqual([]);
+});

@@ -98,6 +98,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 |:---:|:---:|
 | [![项目概览](docs/media/workbench.png)](docs/media/workbench.png) | [![Agent 工作台](docs/media/agent.png)](docs/media/agent.png) |
 
+| Agent 画布（试用） | 仅本地 | 在首页或 Agent 工作台选择「画布模式」，跟踪生成进度，编辑支持的 PNG，对比修订，预览动画或体素。可随时切回经典工作台。 |
 | 资产库 | 素材详情与动画帧 |
 |:---:|:---:|
 | [![资产库](docs/media/library.png)](docs/media/library.png) | [![素材详情与动画帧](docs/media/detail.png)](docs/media/detail.png) |

@@ -73,6 +73,8 @@ export function HomeDashboard() {
   const [draft,setDraft]=useState<DraftView>();
   const [modelReady,configured]=useState(false);
   const [briefLoading, setBriefLoading] = useState(true);
+  const [canvas,setCanvas]=useState(false);
+  useEffect(()=>{try{setCanvas(localStorage.getItem("pf:use-canvas")==="1")}catch{}},[]);
   const [submitting, setSubmitting] = useState(false);
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
@@ -277,7 +279,7 @@ export function HomeDashboard() {
       if (!autoProduction && !creationId) startProjectPlanning(project.id, brief);
       if(draft){try{sessionStorage.removeItem(draft.draftId)}catch{}}
       else if (!briefTarget) saveNewBrief("");
-      router.push(creationLink(project.id, { creationId, autoProduction }));
+      router.push(creationLink(project.id, { creationId, autoProduction }, localTools && canvas && !manual));
     } catch (error) {
       if (controller.signal.aborted) return;
       setBriefError(error instanceof Error ? error.message : "request");
@@ -361,6 +363,9 @@ export function HomeDashboard() {
                 <div className="pf-brief-actions">
                   {mode&&<><strong className="pf-match">{submitLabel}</strong>
                     <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
+                  {localTools&&!mode&&!manual&&<button className="pf-restore-brief" type="button" aria-pressed={canvas} disabled={blocked}
+                    onClick={()=>{setCanvas(!canvas);try{localStorage.setItem("pf:use-canvas",canvas?"0":"1")}catch{}}}>
+                    <Icon name="layers"/>{locale==="zh-CN"?(canvas?"画布模式 · 开":"画布模式"):(canvas?"Canvas · On":"Canvas")}</button>}
                   {!mode&&showPixelEngine && <HomePixelEnginePicker value={useJoint?"pixelbolt":pixelEngine} available={asepriteAvailable}
                     onChange={setEngineOverride} disabled={blocked||useJoint} zh={locale === "zh-CN"} />}
                   {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {

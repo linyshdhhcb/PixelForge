@@ -16,8 +16,10 @@ export function rememberSubmission(ref: { current: Submission | null }, input: o
   return ref.current.key;
 }
 
-export function creationLink(projectId: string, { creationId, autoProduction }: Receipt) {
+export function creationLink(projectId: string, { creationId, autoProduction }: Receipt, canvas=false) {
   if (creationId || autoProduction) forgetProjectPlanning(projectId);
+  if(canvas && creationId)return projectLink(projectId,"agent",new URLSearchParams({workbench:"canvas",creationId}));
+  if(canvas && autoProduction)return projectLink(projectId,"scope",new URLSearchParams({view:"inventory",workbench:"canvas"}));
   return projectLink(projectId, "scope", creationId ? new URLSearchParams({ creationId })
     : autoProduction ? new URLSearchParams({ view: "inventory" }) : undefined);
 }
@@ -58,10 +60,6 @@ export function useAutomaticCreation(projectId: string, canvas = false) {
       pending.current = false;
     }
     submission.current = null;
-    const classic = creationLink(projectId, receipt);
-    if (!canvas) return router.push(classic);
-    router.push(receipt.creationId
-      ? projectLink(projectId, "agent", new URLSearchParams({ workbench:"canvas", creationId:receipt.creationId }))
-      : classic + "&workbench=canvas");
+    router.push(creationLink(projectId,receipt,canvas));
   };
 }

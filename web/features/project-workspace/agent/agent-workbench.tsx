@@ -99,8 +99,10 @@ export function AgentWorkbench() {
   const latest = summary?.running ? visible.find(item => latestPublished && matches(latestPublished, item) && item.artifact) : undefined;
   const targetKey = search.get("targetKey");
   const focused = targetKey ? preferredPreview(visible.filter(item => item.slot.spec.key === targetKey)) : undefined;
-  const preview = visible.find(item => item.id === selected) ??
-    (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined) ?? focused ?? latest ?? preferredPreview(visible);
+  const requested=visible.find(item => item.id === selected) ??
+    (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined);
+  const missing=canvasEnabled(search) && !!(selected||selectedAsset) && !requested;
+  const preview = missing ? undefined : requested ?? focused ?? latest ?? preferredPreview(visible);
   const thread=useEditThread(preview);
   const ambiguous=visible.filter(item=>item.artifact).length>1&&!selected&&!selectedAsset&&!focused;
   const [source,setSource]=useState<{batch:string;file:string}>();
@@ -170,8 +172,8 @@ export function AgentWorkbench() {
   const composer = <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
           clearTarget={() => setTarget(null)} />;
   if (canvasEnabled(search)) return <CanvasWorkbench thread={layered(preview)?thread:undefined} key={projectId} items={outputs} selected={preview}
-    choose={choose} composer={composer} versions={versions}
-    progress={summary?.running ? progressLabel ?? t("正在生成…","Generating…") : interrupted ? t("任务中断","Interrupted") : ""}
+    choose={choose} composer={missing ? <p role="alert">{t("无法恢复指定素材，请从素材栏重新选择。","Select an available asset to continue.")}</p> : composer} versions={versions}
+    progress={missing?t("未找到指定素材","Asset unavailable"):summary?.running ? progressLabel ?? t("正在生成…","Generating…") : interrupted ? t("任务中断","Interrupted") : ""}
     details={<>{preview?.artifact && (layered(preview)
       ? <VersionPreview item={preview} thread={thread}/>
       : <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={()=>setTarget(preview)}/>)}

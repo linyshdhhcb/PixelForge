@@ -17,13 +17,15 @@ type Props = {
   reviewControls?: boolean;
   scrub?: boolean;
   maxPreviewSize?: number;
+  positionCache?: Map<string,number>;
   onImageError?: () => void;
 };
 
 export function AssetPreview({ image, src, preview, t, studio, sceneLabel, actions, autoPlay = false, stagePicker = true, reviewControls = false, scrub = false,
-    maxPreviewSize = 300, onImageError }: Props) {
-  const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(() => autoPlay && preview?.kind === "animation" &&
+    maxPreviewSize = 300, positionCache, onImageError }: Props) {
+  const [index, setIndex] = useState(()=>positionCache?.get(src)??0);
+  useEffect(()=>{positionCache?.set(src,index)},[src,index,positionCache]);
+  const [playing, setPlaying] = useState(() => autoPlay && !positionCache?.has(src) && preview?.kind === "animation" &&
     (preview.playback === "once" || autoPlay === "all") && preview.frames.length > 1 &&
     typeof window !== "undefined" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [tiled, setTiled] = useState(false);

@@ -87,3 +87,40 @@
 .v2-tabs button{flex:none}
 .v2-sheet .aw-version-pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
 .v2-sheet .aw-version-picture,.v2-sheet .aw-version{min-width:0;max-width:100%}
+.v2-swatches{right:3%;top:38%;transform:translateY(-50%);flex-direction:column;align-items:center;gap:6px;padding:10px}
+.pf-v2 .v2-swatches button{width:26px;min-height:26px;padding:0;border-radius:7px;border:1px solid #8886}
+.v2-swatches button:hover{outline:2px solid var(--blue);outline-offset:1px}
+@media(max-width:760px){.v2-swatches{display:none}.v2-empty h1{font-size:18px;overflow-wrap:anywhere}}
+
+/* Keep the direction controls and frame strip above the composer. */
+@media(min-width:761px){
+  .pf-v2:not([data-panel=command]) .v2-space:has(.v2-motion) .v2-stage{bottom:94px}
+  .v2-space:has(.v2-motion) .v2-prompt{bottom:16px;right:2%;left:auto;transform:none;width:fit-content;padding:7px}
+  .v2-space:has(.v2-motion) .v2-expand{display:flex}
+  .pf-v2:not([data-panel=command]) .v2-space:has(.v2-motion) .v2-prompt form{display:none}
+  .pf-v2[data-panel=command] .v2-space:has(.v2-motion) .v2-prompt{width:min(580px,75%);bottom:84px;max-height:42%}
+  .v2-motion .pf-voxel-viewer{width:min(440px,calc(100dvh - 390px));min-width:min(320px,100%)}
+  .v2-stage:not(:has(.v2-motion)){bottom:calc(34% + 90px)}
+}
+.pf-v2 .v2-motion{
+  --surface:var(--panel);--ground:var(--paper);--text:var(--ink);--muted:var(--pw-muted);
+  --control:var(--border);--accent:var(--blue);--pf-panel:var(--panel);--pf-border:var(--border)
+}
+.pf-v2[data-dark=false] .v2-motion :is(.pf-preview-toolbar,.pf-detail-zoom select,.pf-preview-speed,.pf-slice-stack,.pf-detail-frames button){
+  color:var(--ink);background:var(--panel);border-color:var(--border)
+}
+.pf-v2[data-dark=false] .v2-motion :is(.pf-voxel-stage[data-bg="0"],.pf-detail-preview-surface[data-backdrop="checker"] .pf-detail-preview-viewport){
+  background:repeating-conic-gradient(#e9e4da 0 25%,#f6f3ee 0 50%) 0/24px 24px
+}
+.pf-v2 .v2-stage[data-view=scene] .pf-voxel-stage[data-bg="0"]{background:linear-gradient(#8a9edd,#ffdaac 76%,#7ca571 76%)}
+.pf-v2 .v2-motion .pf-detail-frames button[aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px}
+@media(max-width:760px){.v2-space:has(.v2-motion) .v2-dock{max-width:96%}}
+.v2-edit-stage{position:relative}
+.v2-picks{display:flex;align-items:center;justify-content:center;gap:6px;padding:7px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--border);border-radius:12px}
+.v2-picks img{width:48px;height:48px;object-fit:contain}
+@media(min-width:980px){
+  .v2-picks{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:150px;box-shadow:0 5px 20px #22112215}
+  .v2-picks:before{content:"";position:absolute;right:100%;width:24px;border-top:2px dotted var(--blue)}
+  .v2-picks button{width:100%}
+}
+@media(max-width:600px){.v2-picks img{width:30px;height:30px}.v2-picks strong{width:100%;text-align:center}}

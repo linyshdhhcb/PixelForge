@@ -48,6 +48,7 @@ export function useEditThread(item?: Variant) {
   const [problem, setProblem] = useState("");
   const [pending, setPending] = useState(false);
   const [locks, setLocks] = useState<string[]>([]);
+  const lockCache=useRef(new Map<string,string[]>());
   const [dependents, setDependents] = useState(0);
   const job = useRef("");
   const live = useRef(path);
@@ -120,7 +121,7 @@ export function useEditThread(item?: Variant) {
     };
   }, [path, key, tick, item?.artifact?.revisionId]);
   useEffect(() => {
-    if (selected) setLocks(selected.locked);
+    if (selected) setLocks(lockCache.current.get(path+":"+selected.id)??selected.locked);
   }, [selected?.id]);
   const loading = !!path && !data;
   const working = pending || !!data?.jobs.some((j) => busy(j.state));
@@ -192,7 +193,10 @@ export function useEditThread(item?: Variant) {
     compare,
     setCompare,
     locks,
-    setLocks,
+    setLocks:(next:string[])=>{
+      if(selected)lockCache.current.set(path+":"+selected.id,next);
+      setLocks(next);
+    },
     dependents,
     retry: () => {
       setProblem("");
