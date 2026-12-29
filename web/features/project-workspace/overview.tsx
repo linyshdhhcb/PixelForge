@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../shared/i18n/locale";
 
 import Link from "next/link";
 import { projectLink } from "../projects/project-workspace-links";
@@ -49,9 +50,7 @@ export function Overview() {
       </div>
     </header>
     <Panel title={t("Agent 理解的目标", "Agent’s understanding")} icon="sparkles" className="pw-intent-panel">
-      <p>{summary.history ? t(`项目包含 ${summary.totals.planned} 个变体，已生成 ${summary.totals.generated} 个。`,
-        `Generated ${summary.totals.generated} of ${summary.totals.planned} project variants.`) : summary.wholeProject && inventory ? t(`发布清单包含 ${inventory.expected} 项素材，已规划 ${inventory.planned} 项。`,
-        `The release lists ${inventory.expected} assets, with ${inventory.planned} planned.`) : localized ? description : plan
+      <p>{summary.history ? formatMessage(t("项目包含 {1} 个变体，已生成 {0} 个。", "Generated {0} of {1} project variants."), summary.totals.generated, summary.totals.planned) : summary.wholeProject && inventory ? formatMessage(t("发布清单包含 {0} 项素材，已规划 {1} 项。", "The release lists {0} assets, with {1} planned."), inventory.expected, inventory.planned) : localized ? description : plan
         ? t("当前计划已将需求转换为可执行的资产规格和变体。", "The current plan translates the brief into asset specifications and variants.")
         : t("提交需求后，Agent 会在这里归纳目标并规划资产。", "Once you submit a brief, the Agent will summarize the goals and plan the assets here.")}</p>
       {brief && <details className="pw-secondary-disclosure"><summary>{summary.wholeProject ? t("查看项目需求", "View project brief")
@@ -72,7 +71,7 @@ export function Overview() {
             ? <FrameStrip artifact={representative} count={3} sampleAcrossClip /> : <Thumb fileId={representative?.fileId} icon={profileIcon(group.id)} />}</div>
           <div className="pw-domain-caption"><Icon name={profileIcon(group.id)} /><strong>{profileLabel(group.id, t)}</strong>
             <small>{group.planned} {t("个变体", "variants")}</small></div>
-          {!!names.length && <p>{names.slice(0, 3).join(" · ")}{names.length > 3 && t(` 等 ${names.length} 项`, ` and ${names.length - 3} more`)}</p>}
+          {!!names.length && <p>{names.slice(0, 3).join(" · ")}{names.length > 3 && formatMessage(t(" 等 {1} 项", " and {0} more"), names.length - 3, names.length)}</p>}
         </Link></li>;
       })}</ul> : <Empty message={t("项目还没有资产计划。", "This project has no asset plan yet.")} />}
     </Panel>

@@ -136,9 +136,9 @@
   .pf-project-workspace:not([data-creation]) { --pw-nav-offset: calc(var(--pf-top-offset) + 108px); }
 }
 @media (min-width: 361px) and (max-width: 460px) {
-  .pw-tabs:lang(en) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pw-tabs:lang(en) a { flex-direction: row; gap: 4px; min-height: 44px; font-size: .78rem; }
-  .pf-project-workspace:has(> .pw-tabs:lang(en)) { --pw-nav-offset: calc(var(--pf-top-offset) + 108px); }
+  .pw-tabs:not(:lang(zh)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pw-tabs:not(:lang(zh)) a { flex-direction: row; gap: 4px; min-height: 44px; font-size: .78rem; }
+  .pf-project-workspace:has(> .pw-tabs:not(:lang(zh))) { --pw-nav-offset: calc(var(--pf-top-offset) + 108px); }
 }
 @media (max-height: 540px) {
   .pw-tabs { position: static; }

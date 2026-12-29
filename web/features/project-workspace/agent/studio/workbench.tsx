@@ -130,7 +130,7 @@ export function StudioWorkbench(p:Props){
   if(o.artifact)update({frame,yaw:undefined},keyFor(o.artifact.assetId,o.artifact.revisionId));
   switchTo(()=>{composer.finish();p.choose(o)});
  }
- const sample=useSampleEditor(locale==="zh-CN",!!summary?.running||switching);
+ const sample=useSampleEditor(locale,!!summary?.running||switching);
  const reference=!!(localTools&&versions.editable&&!switching&&!versions.compare&&!versions.candidate&&sheet&&a&&
    a.revisionId===p.selected?.artifact?.revisionId&&p.selected.slot.spec.form==="still"&&!p.selected.slot.spec.character&&
    !a.modelFiles&&!a.preview&&a.width>=2&&a.width<=1024&&a.height>=2&&a.height<=1024);

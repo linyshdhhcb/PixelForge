@@ -125,7 +125,7 @@ async function main() {
     try {
       await page.goto(styleUrl);
       await manager.waitFor();
-      if (mobile) await press(btn("English"));
+      if (mobile) await page.locator(".pf-language-select").selectOption("en");
       const change = btn(pick("替换参考", "Replace reference"));
       await change.waitFor();
       await page.locator(".pw-reference img").evaluate((img) => img.decode());

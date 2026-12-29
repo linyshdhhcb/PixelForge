@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, translator, type Locale, uiText } from "../../shared/i18n/locale";
 
 import dynamic from "next/dynamic";
 import type { Sheet } from "./animation";
@@ -19,14 +20,14 @@ function decodeSample() {
   try { return readSample(); } catch { return null; }
 }
 
-type Props = { zh: boolean; onDirty: (dirty: boolean) => void };
+type Props = { locale: Locale; onDirty: (dirty: boolean) => void };
 
 const Animation = dynamic(() => import("./animation").then(m => m.Animation));
 const Cottage = dynamic(() => import("./cottage").then(m => m.Cottage));
 
 export type SampleMode = "sprite" | "animation" | "voxel";
 
-export function SampleEditor({ zh, onDirty, requestLeave, initialMode }: Props & {
+export function SampleEditor({ locale, onDirty, requestLeave, initialMode }: Props & {
   initialMode: SampleMode;
   requestLeave: (action: () => void) => void;
 }) {
@@ -51,43 +52,43 @@ export function SampleEditor({ zh, onDirty, requestLeave, initialMode }: Props &
   }
 
   return <>
-    <div className="pf-sample-modes" role="group" aria-label={zh ? "样例类型" : "Sample type"}>
+    <div className="pf-sample-modes" role="group" aria-label={uiText(locale, "样例类型", "Sample type")}>
       {modes.map(([id, icon, cn, en]) => id === "animation" && copy ?
         <button key={id} type="button" className="pf-sample-return" onClick={() => select(id)}>
-          <Icon name="chevron-right" />{zh ? "返回动画" : "Back to animation"}
+          <Icon name="chevron-right" />{uiText(locale, "返回动画", "Back to animation")}
         </button> :
         <button key={id} type="button" aria-pressed={mode === id} onClick={() => select(id)}>
-          <Icon name={icon} />{zh ? cn : en}
+          <Icon name={icon} />{uiText(locale, cn, en)}
         </button>)}
     </div>
-    {mode === "sprite" ? <Sprite zh={zh} onDirty={onDirty} /> :
-      mode === "voxel" ? <Cottage zh={zh} /> :
-      copy ? <PixelCopy source={copy} zh={zh} onDirty={onDirty} frame={frame} /> :
-      <Animation zh={zh} sheet={sheet} onLoad={setSheet} initialFrame={frame} restoreFrame={restoreFrame} onEdit={(index, source) => {
+    {mode === "sprite" ? <Sprite locale={locale} onDirty={onDirty} /> :
+      mode === "voxel" ? <Cottage locale={locale} /> :
+      copy ? <PixelCopy source={copy} locale={locale} onDirty={onDirty} frame={frame} /> :
+      <Animation locale={locale} sheet={sheet} onLoad={setSheet} initialFrame={frame} restoreFrame={restoreFrame} onEdit={(index, source) => {
         setFrame(index);
         setCopy(source);
       }} />}
   </>;
 }
 
-function Sprite({ zh, onDirty }: Props) {
+function Sprite({ locale, onDirty }: Props) {
   const [source, setSource] = useState(decodeSample);
   if (!source) return <div className="pf-sample-message" role="alert">
-    {zh ? "样例文件无法打开" : "Couldn’t open this sample"}
-    <button type="button" onClick={() => setSource(decodeSample())}>{zh ? "重试" : "Retry"}</button>
+    {uiText(locale, "样例文件无法打开", "Couldn’t open this sample")}
+    <button type="button" onClick={() => setSource(decodeSample())}>{uiText(locale, "重试", "Retry")}</button>
   </div>;
-  return <PixelCopy source={source} zh={zh} onDirty={onDirty} />;
+  return <PixelCopy source={source} locale={locale} onDirty={onDirty} />;
 }
 
 function draw(canvas: HTMLCanvasElement, data: Uint8ClampedArray) {
   canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0);
 }
 
-function PixelCopy({ source, zh, onDirty, frame }: Props & {
+function PixelCopy({ source, locale, onDirty, frame }: Props & {
   source: Uint8ClampedArray; frame?: number;
 }) {
-  const t = (cn: string, en: string) => zh ? cn : en;
-  const name = frame === undefined ? t("灵水壶", "Watering can") : t(`第 ${frame + 1} 帧副本`, `Frame ${frame + 1} copy`);
+  const t = translator(locale);
+  const name = frame === undefined ? t("灵水壶", "Watering can") : formatMessage(t("第 {0} 帧副本", "Frame {0} copy"), frame + 1);
   const [history, setHistory] = useState(() => newHistory(source));
   const [downloaded, setDownloaded] = useState<Uint8ClampedArray>();
   const [error, setError] = useState(false);

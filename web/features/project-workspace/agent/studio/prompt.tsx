@@ -1,3 +1,4 @@
+import { planLocale } from "../../../../shared/i18n/locale";
 import {useEffect,useId,useMemo,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {useProjectWorkspace} from "../../project-shell";
@@ -108,7 +109,7 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
    if(disabled||lock.current||composing.current||!draft.trim())return;
    lock.current=true;setBusy(true);report("");origin.current=item?.id??"";
    // An interface language change must not turn a retry into a different order.
-   const language=retry?interrupted.locale:locale;
+   const language=retry?interrupted.locale:planLocale(locale);
    const legacy=retry&&interrupted.hintVersion!==2;
    try{
      if(!creating)await edit.modify(draft.trim());
@@ -146,7 +147,7 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
    ready?t("计划已就绪","Plan ready"):id?t("正在准备生成…","Preparing…"):summary?.running?(progress||t("正在生成…","Generating…")):
    busy?t("正在提交…","Submitting…"):!localTools||offline?t("只读","Read only"):type===0&&!voxel?t("本机未启用体素","Voxel unavailable"):"");
  const waiting=!!(!problem&&!error&&!stopped&&!ready&&(id||summary?.running||busy));
- const launch=launchSummary({zh:locale==="zh-CN",manual:false,mode:"agent",...request});
+ const launch=launchSummary({locale,manual:false,mode:"agent",...request});
  const blocked=offline?t("连接中断，请刷新后重试","Offline. Reconnect and refresh."):
    !localTools?t("只读环境，请在本地工作台创作","Read only. Use the local workspace."):
    missing?t("素材不可用，请重新选择","Asset unavailable. Select another one."):

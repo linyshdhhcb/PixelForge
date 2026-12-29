@@ -46,7 +46,7 @@ export function StudioLayout(p:LayoutProps){
      if(document.activeElement===focus[e.shiftKey?0:focus.length-1]){e.preventDefault();focus[e.shiftKey?focus.length-1:0]?.focus()}
    }
  }}>
- <header className="ws-bar" lang={t("zh-CN","en")} inert={!!drawer}>
+ <header className="ws-bar" inert={!!drawer}>
  <h1><Icon name="sparkles"/>{t("Agent 工作台","Agent workspace")}</h1>
  <button className="ws-project" aria-expanded={drawer==="assets"} onClick={e=>open("assets",e.currentTarget)}><Icon name="layers"/>{t("素材","Assets")}</button>
  {item&&<span className="ws-current" title={item.name}>{item.name}</span>}

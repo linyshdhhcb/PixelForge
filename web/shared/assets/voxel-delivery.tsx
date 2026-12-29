@@ -1,4 +1,5 @@
 "use client";
+import { defineCopy } from "../i18n/locale";
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { SlotOutput } from "../../../src/contracts/asset-plan";
@@ -18,7 +19,7 @@ type Revision = {
 type Source = { revision: Revision; title?: string } | { artifact: SlotOutput };
 type Format = VoxelFileKind | "voxel-zip";
 type Delivery = { revisionId: string; size: number; files: Record<VoxelFileKind, string> };
-const labels = {
+const labels = defineCopy({
   "zh-CN": {
     "voxel-zip": "下载单件体素 ZIP", glb: "模型 GLB", vox: "源文件 VOX", cover: "封面 PNG", atlas: "八向图 PNG",
     metadata: "视角 JSON", "voxel-recipe": "配方 JSON", saving: "下载中…", failure: "下载失败，请检查文件后重试。",
@@ -33,7 +34,7 @@ const labels = {
     group: "Voxel files", unavailable: "Voxel files unavailable for this revision. Check the quality report.", local: "Open this asset in the local workspace.",
     warning: "The project ZIP includes only the 2D cover of each voxel asset. Save the voxel ZIP under Individual downloads for the model and recipe.",
   },
-};
+});
 const order = ["glb", "vox", "cover", "atlas", "metadata", "voxel-recipe"] as const;
 
 export function isVoxelRevision(revision?: Revision) {

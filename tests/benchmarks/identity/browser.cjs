@@ -109,7 +109,7 @@ async function main() {
       await page.goto(agent);
       const comparison = page.locator(".aw-turn");
       await comparison.waitFor();
-      if (mobile) await press(btn("English"));
+      if (mobile) await page.locator(".pf-language-select").selectOption("en");
       const compare = (cn, en) => comparison.getByRole("button", { name: pick(cn, en), exact: true });
       await compare("行走", "Walk").waitFor();
       const ready = async () => {

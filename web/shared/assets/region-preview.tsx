@@ -1,18 +1,19 @@
 "use client";
+import { type Locale, uiText } from "../i18n/locale";
 import "./region-preview.css";
 import {useEffect,useRef,useState} from "react";
 
-type Props={src:string|HTMLCanvasElement;rects:readonly (readonly number[])[];kind:"frame"|"tile"|"pixel"|"voxel";zh:boolean};
+type Props={src:string|HTMLCanvasElement;rects:readonly (readonly number[])[];kind:"frame"|"tile"|"pixel"|"voxel";locale: Locale};
 type Point=[number,number];
 export function RegionPreview(props:Props){
   const [open,setOpen]=useState(false);
   if(!props.rects.length||props.rects.length>256)return null;
   return <details onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary>{props.zh?"选区换色预览":"Preview regional recolor"}</summary>
+    <summary>{uiText(props.locale, "选区换色预览", "Preview regional recolor")}</summary>
     {open&&<Editor {...props}/>}
   </details>;
 }
-function Editor({src,rects,kind,zh}:Props){
+function Editor({src,rects,kind,locale}:Props){
   const [sheet,setSheet]=useState<HTMLCanvasElement>();
   const [failed,fail]=useState(false);
   const [first,start]=useState(0),[last,end]=useState(0);
@@ -54,25 +55,25 @@ function Editor({src,rects,kind,zh}:Props){
       ctx.globalCompositeOperation="source-over";
     }
   },[valid,sheet,show,px,py,w,h,x,y,width,height,color]);
-  if(failed||sheet&&!valid)return <p role="alert">{zh?"此图无法安全定位选区":"Region unavailable"}</p>;
+  if(failed||sheet&&!valid)return <p role="alert">{uiText(locale, "此图无法安全定位选区", "Region unavailable")}</p>;
   if(!sheet)return <p role="status">…</p>;
   function point(e:React.PointerEvent<HTMLCanvasElement>):Point{
     const r=e.currentTarget.getBoundingClientRect();
     return [Math.max(0,Math.min(w-1,Math.floor((e.clientX-r.left)*w/r.width))),
       Math.max(0,Math.min(h-1,Math.floor((e.clientY-r.top)*h/r.height)))];
   }
-  const unit=kind==="voxel"?(zh?"切片":"Layer"):kind==="tile"?(zh?"瓦片":"Tile"):(zh?"帧":"Frame");
+  const unit=kind==="voxel"?(uiText(locale, "切片", "Layer")):kind==="tile"?(uiText(locale, "瓦片", "Tile")):(uiText(locale, "帧", "Frame"));
   const choices=rects.map((_,i)=><option key={i} value={i}>{unit} {i+1}</option>);
   return <div className="pf-region">
-    <p>{zh?"拖出矩形或用方向键定位，Shift 扩选。仅预览，不保存或计费。":"Drag or use arrows, Shift to extend. Preview only, no saves or charges."}</p>
+    <p>{uiText(locale, "拖出矩形或用方向键定位，Shift 扩选。仅预览，不保存或计费。", "Drag or use arrows, Shift to extend. Preview only, no saves or charges.")}</p>
     {rects.length>1&&<div>
-      <label>{zh?"起点":"Start"}<select value={first} onChange={e=>{
+      <label>{uiText(locale, "起点", "Start")}<select value={first} onChange={e=>{
         const i=+e.target.value;start(i);end(i);inspect(i);preview(false);
       }}>{choices}</select></label>
-      {kind!=="tile"&&<label>{zh?"终点":"End"}<select value={last} onChange={e=>{end(+e.target.value);inspect(first);preview(false);}}>{choices.slice(first)}</select></label>}
+      {kind!=="tile"&&<label>{uiText(locale, "终点", "End")}<select value={last} onChange={e=>{end(+e.target.value);inspect(first);preview(false);}}>{choices.slice(first)}</select></label>}
     </div>}
     <div style={{position:"relative",width:"100%",maxWidth:320}}>
-      <canvas width={w} height={h} ref={canvas} tabIndex={0} aria-label={zh?"原生选区":"Native region"}
+      <canvas width={w} height={h} ref={canvas} tabIndex={0} aria-label={uiText(locale, "原生选区", "Native region")}
         style={{display:"block",width:"100%",height:"auto",touchAction:"none",imageRendering:"pixelated",cursor:"crosshair"}}
         onPointerDown={e=>{if(!e.isPrimary)return;e.currentTarget.setPointerCapture(e.pointerId);preview(false);anchor(point(e));focus(point(e));}}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))focus(point(e));}}
@@ -86,8 +87,8 @@ function Editor({src,rects,kind,zh}:Props){
       <span style={{position:"absolute",pointerEvents:"none",outline:"1px solid var(--accent)",left:x/w*100+"%",top:y/h*100+"%",width:width/w*100+"%",height:height/h*100+"%"}}/>
     </div>
     <output>X {x} · Y {y} · {width} × {height} · {unit} {first+1}–{last+1}</output>
-    {first!==last&&<label>{zh?"检查":"Inspect"}<select value={plane} onChange={e=>inspect(+e.target.value)}>{choices.slice(first,last+1)}</select></label>}
-    <input aria-label={zh?"预览颜色":"Preview color"} type="color" value={color} onChange={e=>choose(e.target.value)}/>
-    <button type="button" className="outline" onClick={()=>preview(!show)}>{show?(zh?"还原预览":"Reset preview"):(zh?"查看换色":"Preview color")}</button>
+    {first!==last&&<label>{uiText(locale, "检查", "Inspect")}<select value={plane} onChange={e=>inspect(+e.target.value)}>{choices.slice(first,last+1)}</select></label>}
+    <input aria-label={uiText(locale, "预览颜色", "Preview color")} type="color" value={color} onChange={e=>choose(e.target.value)}/>
+    <button type="button" className="outline" onClick={()=>preview(!show)}>{show?(uiText(locale, "还原预览", "Reset preview")):(uiText(locale, "查看换色", "Preview color"))}</button>
   </div>;
 }

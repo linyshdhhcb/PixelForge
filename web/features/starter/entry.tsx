@@ -1,4 +1,5 @@
 "use client";
+import { uiText } from "../../shared/i18n/locale";
 import { online, repository } from "../../shared/demo";
 import Link from "next/link";
 import { useState, useRef } from "react";
@@ -11,7 +12,6 @@ import "./starter.css";
 
 export function StarterEntry({ demo }: { demo: boolean }) {
   const { locale } = useWorkspace(),
-    zh = locale === "zh-CN",
     router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
   const [busy, wait] = useState(false),
@@ -29,12 +29,8 @@ export function StarterEntry({ demo }: { demo: boolean }) {
     } catch (e) {
       fail(
         e instanceof ApiError && e.message === "capability_missing"
-          ? zh
-            ? "已关闭外部配方导入"
-            : "Recipe import is disabled"
-          : zh
-            ? "导入失败。请选择 PixelForge 配方 ZIP（最大 720 KB），检查文件后重试。"
-            : "Import failed. Check your PixelForge recipe ZIP (720 KB max) and try again.",
+          ? uiText(locale, "已关闭外部配方导入", "Recipe import is disabled")
+          : uiText(locale, "导入失败。请选择 PixelForge 配方 ZIP（最大 720 KB），检查文件后重试。", "Import failed. Check your PixelForge recipe ZIP (720 KB max) and try again."),
       );
     } finally {
       wait(false);
@@ -45,12 +41,12 @@ export function StarterEntry({ demo }: { demo: boolean }) {
       {demo && (
         <Link href="/starter" className="pf-starter-link">
           <Icon name="gamepad" />
-          <strong>{zh ? "试玩深渊魔剑" : "Play Abyss Blade"}</strong>
-          <span>{online ? (zh ? "在线试玩 · 无需密钥" : "Play online · No key needed") : zh ? "离线示例 · 无需模型密钥" : "Offline demo · No key needed"}</span>
+          <strong>{uiText(locale, "试玩深渊魔剑", "Play Abyss Blade")}</strong>
+          <span>{online ? (uiText(locale, "在线试玩 · 无需密钥", "Play online · No key needed")) : uiText(locale, "离线示例 · 无需模型密钥", "Offline demo · No key needed")}</span>
           <Icon name="arrow" />
         </Link>
       )}
-      {online ? <a className="pf-recipe-btn" href={repository}>{zh ? "获取本地完整版" : "Get PixelForge"}</a> : <>
+      {online ? <a className="pf-recipe-btn" href={repository}>{uiText(locale, "获取本地完整版", "Get PixelForge")}</a> : <>
       <input
         hidden
         ref={picker}
@@ -64,7 +60,7 @@ export function StarterEntry({ demo }: { demo: boolean }) {
       />
       <button type="button" className="pf-recipe-btn" disabled={busy} onClick={() => picker.current?.click()}>
         <Icon name="upload" />
-        {busy ? (zh ? "正在导入…" : "Importing…") : zh ? "导入配方包" : "Import recipe ZIP"}
+        {busy ? (uiText(locale, "正在导入…", "Importing…")) : uiText(locale, "导入配方包", "Import recipe ZIP")}
       </button></>}
       {error && <p role="alert">{error}</p>}
     </div>

@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, translator, type Locale, uiText } from "../../shared/i18n/locale";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
@@ -8,7 +9,7 @@ import "./editor.css";
 import "./animation.css";
 
 type Props = {
-  zh: boolean;
+  locale: Locale;
   onEdit: (index: number, source: Uint8ClampedArray) => void;
   initialFrame: number;
   restoreFrame: boolean;
@@ -44,26 +45,26 @@ export function Animation({ sheet, onLoad, ...props }: Props & { sheet?: Sheet; 
   }, [attempt, sheet, onLoad]);
 
   if (failed) return <div className="pf-sample-message" role="alert">
-    {props.zh ? "无法打开动画样例" : "Couldn’t open the animation"}
+    {uiText(props.locale, "无法打开动画样例", "Couldn’t open the animation")}
     <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>
-      {props.zh ? "重试" : "Retry"}
+      {uiText(props.locale, "重试", "Retry")}
     </button>
   </div>;
   if (!sheet) return <div className="pf-sample-message" role="status">
-    {props.zh ? "正在加载动画…" : "Loading animation…"}
+    {uiText(props.locale, "正在加载动画…", "Loading animation…")}
   </div>;
   return <Player {...props} sheet={sheet} />;
 }
 
-function Player({ zh, onEdit, initialFrame, restoreFrame, sheet }: Props & { sheet: Sheet }) {
-  const t = (cn: string, en: string) => zh ? cn : en;
+function Player({ locale, onEdit, initialFrame, restoreFrame, sheet }: Props & { sheet: Sheet }) {
+  const t = translator(locale);
   const { frames } = sheet;
   const [index, setIndex] = useState(() => Number.isInteger(initialFrame) && frames[initialFrame] ? initialFrame : 0);
   const [origin, setOrigin] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
   const playing = origin !== null;
   const current = frames[index];
-  const label = (n: number) => t(`第 ${n + 1} 帧`, `Frame ${n + 1}`);
+  const label = (n: number) => formatMessage(t("第 {0} 帧", "Frame {0}"), n + 1);
 
   useEffect(() => {
     if (origin === null) return;

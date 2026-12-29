@@ -1,4 +1,5 @@
-export const copy = {
+import { defineCopy, uiText } from "../../../shared/i18n/locale";
+export const copy = defineCopy({
   "zh-CN": {
     projects: "项目", back: "返回项目", project: "项目执行日志", diagnostics: "运行诊断",
     filters: "筛选日志", level: "级别", source: "来源", traceId: "追踪 ID", requestId: "请求 ID", jobId: "任务 ID",
@@ -25,7 +26,7 @@ export const copy = {
     signals: { worker_unavailable: "No recent worker heartbeat", queue_waiting: "A ready job has been waiting over 30 seconds",
       recent_failures: "At least 3 errors in the past 60 minutes", jobs_need_attention: "Some jobs require operator attention" },
   },
-} as const;
+});
 
 export type LogLocale = keyof typeof copy;
 export type LogCopy = (typeof copy)[LogLocale];
@@ -46,7 +47,8 @@ const eventLabels: Record<string, string> = {
 };
 
 export function eventTitle(name: string, locale: LogLocale) {
-  if (locale === "zh-CN") return eventLabels[name] ?? name;
   const words = name.replace(/[._]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  const title = words.charAt(0).toUpperCase() + words.slice(1);
+  if (!Object.hasOwn(eventLabels, name)) return locale === "zh-CN" ? name : title;
+  return uiText(locale, eventLabels[name], title);
 }

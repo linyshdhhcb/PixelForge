@@ -40,7 +40,7 @@ test("长短项目名混排时，首页和全部项目的封面、信息与操�
     await expectAligned(cards, rows);
     if (path === "/studio") {
       await page.setViewportSize({ width: isMobile ? 320 : 560, height: 844 });
-      await page.getByRole("button", { name: "English", exact: true }).click();
+      await page.locator(".pf-language-select").selectOption("en");
       await expectAligned(cards, [...rows, ".pf-project-tools"]);
     }
   }
@@ -60,7 +60,7 @@ test("资产卡片长名称和所属项目不挤动日期与状态", async ({ pa
     await expect(cards).toHaveCount(assets.length);
     await expect(cards.locator("strong").filter({ hasText: longName })).toHaveAttribute("title", longName);
     for (const language of ["中文", "English"]) {
-      await page.getByRole("button", { name: language, exact: true }).click();
+      await page.locator(".pf-language-select").selectOption(language === "中文" ? "zh-CN" : "en");
       await expectAligned(cards, [".pf-library-art", "strong", "time", "[data-state]"]);
     }
   }

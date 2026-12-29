@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../shared/i18n/locale";
 
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
@@ -20,7 +21,7 @@ export function WorkflowTools({ href, previous }: {
   href: (page: ProjectSection) => string;
   previous: string | null;
 }) {
-  const { summary, locale, t, offline } = useProjectWorkspace();
+  const { summary, t, offline } = useProjectWorkspace();
   const [open, setOpen] = useState(false);
   const id = useId();
   const inventory = summary?.wholeProject ? summary.projectInventory : null;
@@ -43,7 +44,7 @@ export function WorkflowTools({ href, previous }: {
           <div className="pw-tools-meta">
             <span data-warn={offline || blocked}><Icon name={offline || blocked ? "alert" : planning || summary?.running ? "clock" : "layers"} />
               {offline ? t("连接中断", "Offline") : planning ? t("正在规划", "Planning")
-                : expected ? t(`已生成 ${generated} / ${expected}`, `${generated} / ${expected} generated`)
+                : expected ? formatMessage(t("已生成 {0} / {1}", "{0} / {1} generated"), generated, expected)
                 : summary ? t("尚无产物", "No outputs yet") : t("正在加载…", "Loading…")}
             </span>
             {summary && <strong title={summary.project.name}>{summary.project.name}</strong>}
@@ -51,7 +52,7 @@ export function WorkflowTools({ href, previous }: {
         </header>
         <nav aria-label={t("项目导航", "Project navigation")}>
           {projectSections.map(([page, zh, en, icon]) => {
-            const name = locale === "zh-CN" ? zh : en;
+            const name = t(zh, en);
             const badge = page === suggested ? t("推荐", "Next") : page === previous ? t("上次", "Recent") : "";
             const description = id + "-" + page;
             return <Link key={page} href={href(page)} prefetch={false} aria-label={name} aria-describedby={description}

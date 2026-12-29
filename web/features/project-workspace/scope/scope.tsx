@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, planLocale } from "../../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -196,7 +197,7 @@ function PlanScope() {
       {engineStatus === "saved" && <span role="status">{t("已保存，下一份计划生效。", "Saved for the next plan.")}</span>}
       {engineStatus === "failed" && <span role="alert">{t("保存失败，请核对当前选择后重试。", "Save failed. Check the current choice and retry.")}</span>}
       {summary && !creation && !releaseScope && brief && engineStatus === "saved" && <button className="outline" type="button" disabled={planning?.state === "pending"}
-        onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "agent",
+        onClick={() => startProjectPlanning(projectId, { prompt: brief, locale: planLocale(locale), productionMode: "agent",
           ...(summary.latest?.planId && !summary.latest.plan.slots.some(slot => slot.spec.voxel) && { previousPlanId: summary.latest.planId }) })}>
         {t("用新引擎重新规划", "Replan with saved engine")}</button>}
     </form>;
@@ -325,10 +326,7 @@ function PlanScope() {
             </div>}
           </Panel>
           <Panel title={t("下一批生产", "Next production batch")} icon="layers" className="pw-scope-planner">
-            {fullScope && <p className="pw-callout">{t(
-              `已规划 ${fullScope.assetCount} 项素材、${fullScope.requiredVariants} 个必需变体。当前可生产 ${fullScope.requiredVariants - blocked} 个，受阻 ${blocked} 个。`,
-              `Planned ${fullScope.assetCount} assets and ${fullScope.requiredVariants} required variants. ${fullScope.requiredVariants - blocked} are runnable and ${blocked} are blocked.`,
-            )}</p>}
+            {fullScope && <p className="pw-callout">{formatMessage(t("已规划 {0} 项素材、{1} 个必需变体。当前可生产 {2} 个，受阻 {3} 个。", "Planned {0} assets and {1} required variants. {2} are runnable and {3} are blocked."), fullScope.assetCount, fullScope.requiredVariants, fullScope.requiredVariants - blocked, blocked)}</p>}
             {summary?.batch && <NextAction section="production" query={scopeQuery(summary)} primary={false}>
               <Icon name="network" />{t("查看当前批次", "View current batch")}
             </NextAction>}
@@ -363,7 +361,7 @@ function PlanScope() {
             {localTools && !isVoxel && brief && <details className="pw-secondary-disclosure"><summary>{t("其他规划方式", "Other planning modes")}</summary><label className="pw-check"><input type="checkbox" checked={imageMode}
               onChange={event => setImageMode(event.target.checked)} />{t("使用图像模型重新规划", "Replan with the Image model")}</label>
               {imageMode && <><p>{t("仅适用于受支持尺寸的静态道具、界面和环境位图。", "Available for supported static prop, UI, and environment sizes.")}</p>
-                <button type="button" className="outline" onClick={() => startProjectPlanning(projectId, { prompt: brief, locale, productionMode: "image" })}>
+                <button type="button" className="outline" onClick={() => startProjectPlanning(projectId, { prompt: brief, locale: planLocale(locale), productionMode: "image" })}>
                   {t("创建图像计划", "Create Image plan")}</button></>}
             </details>}
           </Panel>

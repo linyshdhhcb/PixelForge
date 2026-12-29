@@ -69,7 +69,7 @@ test("voxel-style sprite remains 2D, explicit model output and animation get gui
     return route.fulfill({ status: 400, json: { code: "validation_failed" } });
   });
   await page.goto(project);
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   const studio = page.locator(".pf-studio-lab");
   const field = studio.getByRole("textbox", { name: "Prompt" });
   const submit = studio.locator("footer .ws-primary");
@@ -120,7 +120,7 @@ test("旧版未确认请求跨语言重试使用原编号和原文，已停止�
   await page.reload();
   const studio = page.locator(".pf-studio-lab");
   await expect(studio.locator(".ws-notice")).toContainText("提交未确认");
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   const field = studio.getByRole("textbox", { name: "Prompt" });
   await expect(field).toHaveValue("体素重装骑士");
   await field.press("Enter");

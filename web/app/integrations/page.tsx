@@ -1,4 +1,5 @@
 "use client";
+import { defineCopy } from "../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -9,7 +10,7 @@ import { useWorkspace } from "../../shared/layout/app-shell";
 import "../../shared/layout/studio.css";
 import "./integrations.css";
 
-const strings = {
+const strings = defineCopy({
   "zh-CN": {
     title: "MCP 接入", intro: "让 Codex 或 Claude Code 使用指定项目的素材生成与交付工具。",
     settings: "连接设置", project: "授权项目", select: "选择项目", directory: "PixelForge 仓库绝对路径",
@@ -34,7 +35,7 @@ const strings = {
     copy: "Copy configuration", copied: "Configuration copied", copyFailed: "Copy failed. Select and copy the configuration manually.", open: "View project runs",
     apply: "Add this configuration to your client’s configuration file, then restart the client.", docs: "Client setup guide",
   },
-} as const;
+});
 
 const clients = {
   codex: { name: "Codex", icon: "/icons/agents/codex.svg", format: "TOML", file: "config.toml", docs: "https://developers.openai.com/codex/mcp" },

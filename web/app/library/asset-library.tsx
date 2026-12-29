@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, uiText } from "../../shared/i18n/locale";
 import { online, sampleFile } from "../../shared/demo";
 
 import Link from "next/link";
@@ -31,15 +32,13 @@ function validProject(value: string | null) {
 
 // Keep the catalog introduction available before the URL filters or sample data load.
 export function SampleLibraryHeader({ counts }: { counts: { projects: number; assets: number; animated: number; cards: number } }) {
-  const zh = useWorkspace().locale === "zh-CN";
+  const { locale } = useWorkspace();
   const { projects, assets, animated, cards } = counts;
   return <header className="pf-library-header pf-library-samples">
     <div>
-      <h1>{zh ? "像素游戏素材库" : "Pixel art game assets"}</h1>
-      <p>{zh
-        ? `${projects} 个示例项目，${assets} 项素材，含 ${animated} 项动画。合并技能阶段后共 ${cards} 张卡片。无需密钥即可下载。`
-        : `${assets} assets across ${projects} projects, including ${animated} animations. Grouping skill stages gives ${cards} cards. No key needed for downloads.`}</p>
-      <IntentLink href="/starter">{zh ? "在 Godot 4.3 示例中查看角色和特效" : "See sprites and effects in the Godot 4.3 demo"}</IntentLink>
+      <h1>{uiText(locale, "像素游戏素材库", "Pixel art game assets")}</h1>
+      <p>{formatMessage(uiText(locale, "{1} 个示例项目，{0} 项素材，含 {2} 项动画。合并技能阶段后共 {3} 张卡片。无需密钥即可下载。", "{0} assets across {1} projects, including {2} animations. Grouping skill stages gives {3} cards. No key needed for downloads."), assets, projects, animated, cards)}</p>
+      <IntentLink href="/starter">{uiText(locale, "在 Godot 4.3 示例中查看角色和特效", "See sprites and effects in the Godot 4.3 demo")}</IntentLink>
     </div>
   </header>;
 }
@@ -116,7 +115,7 @@ export function AssetLibrary() {
 
   return <>
     {!online && <header className="pf-library-header">
-      <h1>{t.title}{filters.has("deliverySet") && (locale==="en"?" · Release":" · 交付版")}</h1>
+      <h1>{t.title}{filters.has("deliverySet") && (uiText(locale, " · 交付版", " · Release"))}</h1>
       <IntentLink className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
         <Icon name="upload" />{t.importRig}
       </IntentLink>
@@ -135,7 +134,7 @@ export function AssetLibrary() {
             <button className="outline" type="submit">{t.search}</button>
           </div>
           {!catalogProject&&availableProjects.some(p=>p.id===last)&&<Link className="pf-last-project" href={libraryHref(new URLSearchParams({project:last}))}>
-            <Icon name="folder"/>{locale==="en"?"Last project":"上次项目"} · {availableProjects.find(p=>p.id===last)?.name}
+            <Icon name="folder"/>{uiText(locale, "上次项目", "Last project")} · {availableProjects.find(p=>p.id===last)?.name}
           </Link>}
           <div className="pf-library-facets">
             <label>{t.project}<select name="project" defaultValue={catalogProject} disabled={!projects.data}>
@@ -152,7 +151,7 @@ export function AssetLibrary() {
               <option value="">{t.all}</option>{(["approved", "candidate", "rejected"] as const).map(status => <option key={status} value={status}>{statusLabel(t, status)}</option>)}
             </select></label>
             <details className="pf-more-filters" open={filters.has("form")||filters.has("tag")||undefined}>
-              <summary>{locale==="en"?"More filters":"更多筛选"}</summary>
+              <summary>{uiText(locale, "更多筛选", "More filters")}</summary>
             <label>{t.form}<select name="form" defaultValue={filters.get("form") ?? ""}>
               <option value="">{t.all}</option>{(["still", "clip", "tile", "layout"] as const).map(form => <option key={form} value={form}>{t[form]}</option>)}
             </select></label>
@@ -165,7 +164,7 @@ export function AssetLibrary() {
           <button className="outline" type="button" onClick={() => setRefresh(value => value + 1)}>{t.retry}</button>
         </div> : !results.data ? <p role="status">{t.loading}</p> : <>
           <div className="pf-library-results-toolbar">
-            <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {online ? (locale === "en" ? "cards" : "张卡片") : t.results}</p>
+            <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {online ? (uiText(locale, "张卡片", "cards")) : t.results}</p>
             {hasFilters && <Link className="pf-library-clear" href={libraryHref(reset)} scroll={false}>{t.clear}</Link>}
             {motionAllowed && results.data.assets.some(asset => asset.coverAnimationFileId) &&
               <button type="button" className="outline pf-library-playback" onClick={() => setPreviewsPaused(value => !value)}>

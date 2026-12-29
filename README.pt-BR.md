@@ -28,6 +28,8 @@
 
 **8 projetos de exemplo e 979 recursos para baixar, incluindo 510 animações e 469 imagens estáticas.** A biblioteca agrupa as etapas de cada habilidade em um só cartão e exibe 911 cartões no total. O [manifesto do pacote inicial](starter/manifest.json) inclui na contagem total 68 recursos das etapas e lista 1969 arquivos de mídia distintos.
 
+**Idioma da interface** · Na versão web e no ambiente local executado a partir do código-fonte, use a barra de ferramentas para escolher entre chinês simplificado, inglês, japonês, coreano, espanhol, português do Brasil e russo. O idioma inicial segue as preferências do navegador. Sua escolha fica salva neste dispositivo. O texto digitado é preservado e os cinco novos idiomas usam a configuração de planejamento em inglês.
+
 ## Preciso de uma chave de API?
 
 Mesmo sem uma chave, você pode [explorar e baixar recursos de exemplo](https://linyshdhhcb.github.io/PixelForge/library/), [experimentar três jogos](#experimente-os-jogos) e [baixar a demo do Godot 4.3](https://linyshdhhcb.github.io/PixelForge/starter/).

@@ -57,6 +57,7 @@ try {
     const schema = crawler.locator('script[type="application/ld+json"]');
     assert.equal(await schema.count(), 1, entry.href);
     const data = JSON.parse(await schema.textContent());
+    if (entry.href === site) assert.deepEqual(data.inLanguage, ["zh-CN", "en", "ja", "ko", "es", "pt-BR", "ru"]);
     assert.equal(data.url, entry.href);
     assert(data.name?.trim() && data.description?.trim(), entry.href);
     assert.equal(data.image, image);
@@ -154,7 +155,15 @@ try {
       await page.locator(".pf-navigation a:nth-child(" + (i + 1) + ")[aria-current=page]").waitFor();
       if (i === 1) await page.locator(".pf-project-tile").first().waitFor();
     }
-    await page.locator("button[lang=en]").click();
+    const picker = page.locator(".pf-language-select");
+    const draft = "Blue lantern · 青いランタン";
+    await page.locator(".pf-brief textarea").fill(draft);
+    for (const [locale, home] of [["ja","ホーム"], ["ko","홈"], ["es","Inicio"], ["pt-BR","Início"], ["ru","Главная"], ["en","Home"]]) {
+      await picker.selectOption(locale);
+      await page.locator('html[lang="' + locale + '"]').waitFor();
+      assert.equal(await links.first().textContent(), home);
+      assert.equal(await page.locator(".pf-brief textarea").inputValue(), draft);
+    }
     await page.getByText("Play Abyss Blade", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Dungeon", exact: true }).click();
     assert.match(await page.locator(".pf-brief textarea").inputValue(), /Three forest ruin icons/);

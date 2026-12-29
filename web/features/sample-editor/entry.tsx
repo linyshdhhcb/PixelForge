@@ -1,4 +1,5 @@
 "use client";
+import { type Locale, uiText } from "../../shared/i18n/locale";
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { useRef, useState } from "react";
@@ -9,7 +10,7 @@ import "./entry.css";
 type Editor = typeof import("./editor").SampleEditor;
 
 // Keep the session alive if a task finishes and replaces the workbench empty state.
-export function useSampleEditor(zh: boolean, disabled: boolean, initialMode: SampleMode = "sprite") {
+export function useSampleEditor(locale: Locale, disabled: boolean, initialMode: SampleMode = "sprite") {
   const trigger = useRef<HTMLButtonElement>(null);
   const resume = useRef<HTMLElement | null>(null);
   const pending = useRef<(() => void) | null>(null);
@@ -18,7 +19,7 @@ export function useSampleEditor(zh: boolean, disabled: boolean, initialMode: Sam
   const [failed, setFailed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const title = zh ? "试改样例" : "Try a sample";
+  const title = uiText(locale, "试改样例", "Try a sample");
 
   function load() {
     setFailed(false);
@@ -62,16 +63,16 @@ export function useSampleEditor(zh: boolean, disabled: boolean, initialMode: Sam
         <header>
           <div>
             <Dialog.Title>{title}</Dialog.Title>
-            <Dialog.Description>{zh ? "本地试改，无需 AI，不写入项目。" : "No AI or project changes."}</Dialog.Description>
+            <Dialog.Description>{uiText(locale, "本地试改，无需 AI，不写入项目。", "No AI or project changes.")}</Dialog.Description>
           </div>
-          <Dialog.Close type="button" aria-label={zh ? "关闭" : "Close"}><Icon name="close" /></Dialog.Close>
+          <Dialog.Close type="button" aria-label={uiText(locale, "关闭", "Close")}><Icon name="close" /></Dialog.Close>
         </header>
-        {Editor ? <Editor zh={zh} initialMode={initialMode} onDirty={setDirty} requestLeave={requestLeave} /> : failed ?
+        {Editor ? <Editor locale={locale} initialMode={initialMode} onDirty={setDirty} requestLeave={requestLeave} /> : failed ?
           <div className="pf-sample-message" role="alert">
-            {zh ? "无法加载编辑器" : "Couldn’t load the editor"}
-            <button type="button" onClick={load}>{zh ? "重试" : "Retry"}</button>
+            {uiText(locale, "无法加载编辑器", "Couldn’t load the editor")}
+            <button type="button" onClick={load}>{uiText(locale, "重试", "Retry")}</button>
           </div> :
-          <div className="pf-sample-message" role="status">{zh ? "正在打开样例…" : "Opening sample…"}</div>}
+          <div className="pf-sample-message" role="status">{uiText(locale, "正在打开样例…", "Opening sample…")}</div>}
         <Dialog.Root open={confirm} onOpenChange={open => {
           if (!open) pending.current = null;
           setConfirm(open);
@@ -85,10 +86,10 @@ export function useSampleEditor(zh: boolean, disabled: boolean, initialMode: Sam
                 ?? host.querySelector<HTMLButtonElement>(".pf-sample-modes [aria-pressed=true]"))?.focus();
               resume.current = null;
             }}>
-              <Dialog.Title>{zh ? "放弃这次修改？" : "Discard these changes?"}</Dialog.Title>
-              <Dialog.Description>{zh ? "修改尚未下载，放弃后无法找回。" : "You haven’t downloaded this version. Discarding it can’t be undone."}</Dialog.Description>
+              <Dialog.Title>{uiText(locale, "放弃这次修改？", "Discard these changes?")}</Dialog.Title>
+              <Dialog.Description>{uiText(locale, "修改尚未下载，放弃后无法找回。", "You haven’t downloaded this version. Discarding it can’t be undone.")}</Dialog.Description>
               <div>
-                <Dialog.Close className="pf-sample-primary" type="button">{zh ? "继续编辑" : "Keep editing"}</Dialog.Close>
+                <Dialog.Close className="pf-sample-primary" type="button">{uiText(locale, "继续编辑", "Keep editing")}</Dialog.Close>
                 <button type="button" onClick={() => {
                   const leave = pending.current;
                   pending.current = null;
@@ -96,7 +97,7 @@ export function useSampleEditor(zh: boolean, disabled: boolean, initialMode: Sam
                   setConfirm(false);
                   setDirty(false);
                   leave?.();
-                }}>{zh ? "放弃修改" : "Discard changes"}</button>
+                }}>{uiText(locale, "放弃修改", "Discard changes")}</button>
               </div>
             </Dialog.Content>
           </Dialog.Portal>

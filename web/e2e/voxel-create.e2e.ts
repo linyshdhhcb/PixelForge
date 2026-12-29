@@ -49,7 +49,7 @@ test("体素创建隐藏二维引擎和角色预设，单件自动生成携带�
 test("manual planning submits the same voxel settings in English", async ({ page }, info) => {
   await workspace(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await page.getByRole("radio", { name: "3D voxel" }).check();
   await page.getByRole("textbox", { name: "Describe your game assets" }).fill("A wooden chest with brass hinges");
   await page.getByRole("button", { name: "Options" }).click();

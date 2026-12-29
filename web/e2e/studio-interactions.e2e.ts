@@ -73,14 +73,14 @@ test("空项目类型、输入法和提交未确认后的恢复保持一致", as
   await page.goto(project);
   await expect(field).toHaveValue(prompt);
   expect(requests).toHaveLength(1);
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(studio.getByRole("status")).toContainText("Submission unconfirmed");
   await expect(studio.getByRole("button", { name: "Dismiss notice" })).toBeInViewport({ ratio: 1 });
   await studio.getByRole("textbox", { name: "Prompt" }).press("Enter");
   await expect(page).toHaveURL(/creationId=job_recovered/);
   expect(requests[0]?.key).toBeTruthy();
   expect(requests).toEqual([requests[0], requests[0]]);
-  await page.getByRole("button", { name: "中文" }).click();
+  await page.locator(".pf-language-select").selectOption("zh-CN");
   await page.goto(project);
   await type.selectOption("2");
   await expect(field).toHaveValue("");

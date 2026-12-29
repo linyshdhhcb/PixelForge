@@ -1,4 +1,5 @@
 "use client";
+import { defineCopy } from "../../../shared/i18n/locale";
 
 import { useRef, useState } from "react";
 import type { RepairPlanView } from "../../../../src/contracts/library-view";
@@ -9,7 +10,7 @@ import type { Slot } from "../production/run-types";
 import type { StudioCopy } from "../../../shared/copy/studio-copy";
 import { post } from "../../../shared/api-client";
 
-const labels = {
+const labels = defineCopy({
   "zh-CN": {
     clear: "未发现阻断问题", preview: "修复此变体", confirm: "确认并开始修复",
     waiting: "处理中…", failure: "无法完成操作，请确认该变体仍可修复。",
@@ -30,7 +31,7 @@ const labels = {
     frame_outside_canvas: "Frame outside canvas", invalid_frame_time: "Invalid frame duration",
     direction_continuity: "Facing has a large silhouette or ground-anchor deviation", seam: "Tile seam does not align",
   },
-} as const;
+});
 
 export function RunQualityDetail({ slot, quality, runUrl, refresh, onRepair, active, t, ui }: {
   slot: Slot; quality: Inspection; runUrl?: string; refresh: () => void; onRepair: (run: RunRef, planId: string) => void;

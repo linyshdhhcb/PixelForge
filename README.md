@@ -28,6 +28,8 @@
 
 **8 sample projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups stages of the same skill together, showing 911 cards in all. The [starter manifest](starter/manifest.json) includes 68 stage assets in the total and lists 1969 distinct media objects.
 
+**Interface language** · Use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. The web app and the local workspace built from source follow your browser preferences and remember your choice on this device. Your text stays unchanged. For the five new languages, generation uses the English planning setting.
+
 ## Do I need an API key?
 
 You can [browse and download sample assets](https://linyshdhhcb.github.io/PixelForge/library/), [play three games](#play-the-games) and [download the Godot 4.3 demo](https://linyshdhhcb.github.io/PixelForge/starter/) without a key.

@@ -8,9 +8,12 @@
 | [性能开发与回归 / Performance checklist](performance.md) | `bun --no-env-file tests/benchmarks/http.ts`。浏览器跟踪、缓存验证和路由覆盖按清单分开执行。 |
 | 浏览器 / Browsers | `bun run --cwd web playwright install chromium webkit` |
 | 桌面和移动 / Desktop and mobile | `bun run --cwd web test:e2e` |
+| 界面语言 / Interface languages | `bun test ./tests/integration/interface-languages.test.ts` · `bun run --cwd web test:e2e languages.e2e.ts` |
 | [本地体素实验 / Static voxels](voxel/README.md) | `bun run --cwd web test:e2e voxel- --workers=2` |
 | 热更新 / Hot reload | `bun run --cwd web test:hmr` |
 | 初始化和配方 / Starter and recipes | `bun test tests/integration/starter/starter.test.ts` |
+
+修改界面文案时，保留组件中的中英文，并同步更新 [五份语言包](../../web/shared/i18n/)。英文原文是查询键，变量用 `{0}`、`{1}` 等占位，翻译后再用 `formatMessage` 填入数据。检查切换、刷新、草稿和浏览器禁用存储的情形。传给本地生成服务的语言使用 `planLocale`，重试时沿用原请求。
 
 The default browser tests use isolated fixtures. For the two live rig tests start a separate API and Worker with an empty database. Set PIXELFORGE_API_ORIGIN to that API. Copy [Fox.glb](../../tests/fixtures/rig-import/Fox.glb) into a writable temporary directory and set PIXELFORGE_RIG_PROOF to its absolute filename. Run `bun run --cwd web test:e2e rig-import-live.e2e.ts`. The test writes evidence alongside that copy.
 

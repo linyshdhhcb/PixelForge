@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, planLocale } from "../../../shared/i18n/locale";
 
 import { StudioWorkbench } from "./studio/workbench";
 import dynamic from "next/dynamic";
@@ -218,7 +219,7 @@ export function AgentWorkbench() {
       items={outputs} choose={choose} canvasHref={canvasLink(path,search,true)} history={batchHistory}
       activity={<>
         {summary.totals.planned>0 && <details><summary>{t("需求与规划","Brief and plan")}</summary>
-          <p>{t("已规划 "+summary.totals.planned+" 个变体",summary.totals.planned+" variants planned")} · {t("已通过","Passed")} {summary.totals.passed}</p>
+          <p>{formatMessage(t("已规划 {0} 个变体", "{0} variants planned"), summary.totals.planned)} · {t("已通过","Passed")} {summary.totals.passed}</p>
           <Link href={projectLink(projectId,"scope",projectOutputs?undefined:scoped)}>{t("查看资产范围","View scope")}</Link>
         </details>}
         <ol className="ws-replies"><WorkbenchReplies /></ol>
@@ -273,9 +274,9 @@ export function AgentWorkbench() {
           ? layered(preview) ? <VersionPreview item={preview} thread={thread}/> : <WorkbenchPreview key={preview.artifact.preview?.kind === "animation" ? preview.artifact.revisionId : "still"} item={preview} onRevise={() => setTarget(preview)} />
           : <CreationStage live={summary?.running} label={!summary ? t("正在读取项目…", "Loading project…")
             : interrupted ? t("任务中断，等待处理", "Interrupted · action needed")
-            : summary.running ? progressLabel ?? (producing ? t(`正在生成 ${title(producing)}`, `Generating ${title(producing)}`) : t("正在生产…", "In production…"))
+            : summary.running ? progressLabel ?? (producing ? formatMessage(t("正在生成 {0}", "Generating {0}"), title(producing)) : t("正在生产…", "In production…"))
             : inventory?.autoRun && inventory.generated < inventory.expected
-              ? t(`已生成 ${inventory.generated} / ${inventory.expected} 项，等待下一组`, `${inventory.generated} / ${inventory.expected} generated · waiting for the next group`)
+              ? formatMessage(t("已生成 {0} / {1} 项，等待下一组", "{0} / {1} generated · waiting for the next group"), inventory.generated, inventory.expected)
             : !plan ? t("写下你想制作的素材", "Describe what you want to create")
             : t("尚未生成此素材", "No output for this variant yet")} />}
         {summary?.running&&original&&targetKey&&<div className="aw-original">
@@ -338,7 +339,7 @@ export function AgentWorkbench() {
             {planning?.state === "pending" ? t("Agent 正在规划资产规格和变体…", "The Agent is planning assets and variants…")
               : offline ? t("正在重新连接任务进度…", "Reconnecting to task updates…")
               : summary?.running && progressLabel && producing ? (preview?.artifact ? `${title(producing)} · ${progressLabel}` : title(producing))
-              : summary?.running ? (producing ? t(`正在生成 ${title(producing)}…`, `Generating ${title(producing)}…`)
+              : summary?.running ? (producing ? formatMessage(t("正在生成 {0}…", "Generating {0}…"), title(producing))
                 : t("等待下一条生产进度…", "Waiting for the next production update…")) : null}
           </div>
           {plan && <details className="cr-history"><summary>{t("需求与规划", "Brief and plan")}</summary>
@@ -350,8 +351,7 @@ export function AgentWorkbench() {
                 <ActivityStep icon="check-round" tone="done">
                   <h2>{t("需求理解", "Brief understood")}</h2>
                   <p>{assetCount != null
-                    ? t(`已识别项目清单中的 ${formatNumber.format(assetCount)} 项素材。`,
-                        `Identified ${formatNumber.format(assetCount)} assets in the project brief.`)
+                    ? formatMessage(t("已识别项目清单中的 {0} 项素材。", "Identified {0} assets in the project brief."), formatNumber.format(assetCount))
                     : plan.intent.summary}</p>
                   {!summary?.wholeProject && plan.intent.questions.map(question => <p key={question}>{question}</p>)}
                 </ActivityStep>
@@ -532,7 +532,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
         return;
       }
       if (!target?.artifact) {
-        await create({ prompt: instruction, locale, ...(voxel && { voxel, productionMode: "agent" }), ...(current && {
+        await create({ prompt: instruction, locale: planLocale(locale), ...(voxel && { voxel, productionMode: "agent" }), ...(current && {
           previousPlanId: current.planId, targetKey: current.slot.spec.key,
         }) },current?.artifact?.fileId);
         if(canvas)setBusy(false);

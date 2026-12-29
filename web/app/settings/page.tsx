@@ -1,4 +1,5 @@
 "use client";
+import { uiText } from "../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -54,7 +55,7 @@ export default function SettingsPage() {
     <header className="pf-settings-heading pf-page-banner">
       <div><h1>{t.title}</h1><p>{t.intro}</p></div>
     </header>
-    {draftLink&&<Link className="outline" href={draftLink}>{locale==="zh-CN"?"返回配方草稿":"Return to recipe draft"}</Link>}
+    {draftLink&&<Link className="outline" href={draftLink}>{uiText(locale, "返回配方草稿", "Return to recipe draft")}</Link>}
     {failure ? <p role="alert">{failure === "capability_missing" ? t.localOnly : t.error}</p>
       : configuration ? <>
         <AgentSettings stored={configuration.agent} mode={mode} onModeChange={setSelectedMode} t={t}

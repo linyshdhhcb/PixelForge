@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../../shared/i18n/locale";
 
 import { useState } from "react";
 import type { ReleaseOverview } from "../../../../src/contracts/release";
@@ -38,12 +39,12 @@ export function ProjectRecovery() {
     {planning.map(group => <button key={group.number} className={numActions === 1 ? "primary" : "outline"} type="button"
       disabled={pending !== undefined} onClick={() => void retry(group.number)}>
       {pending === group.number ? t("正在重新排队…", "Requeuing…") : planning.length === 1 ? t("重试规划", "Retry planning")
-        : t(`重试第 ${group.number} 组规划`, `Retry planning for group ${group.number}`)}
+        : formatMessage(t("重试第 {0} 组规划", "Retry planning for group {0}"), group.number)}
     </button>)}
     {batches.map((batchId, index) => {
       const batch = summary?.batches.find(item => item.id === batchId);
       const label = t("前往批次恢复生产", "Open batch to resume production");
-      const detail = batch ? date(batch.createdAt) : t(`批次 ${index + 1}`, `Batch ${index + 1}`);
+      const detail = batch ? date(batch.createdAt) : formatMessage(t("批次 {0}", "Batch {0}"), index + 1);
       return <NextAction key={batchId} section="production" query={new URLSearchParams({ batchId })} primary={numActions === 1}>
         {batches.length === 1 ? label : `${label} · ${detail}`}
       </NextAction>;

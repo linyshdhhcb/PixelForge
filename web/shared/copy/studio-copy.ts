@@ -1,4 +1,5 @@
-export const studioCopy = {
+import { defineCopy, formatMessage, uiText } from "../i18n/locale";
+export const studioCopy = defineCopy({
   "zh-CN": {
     projectSummary: (assets: number, variants: number) => `${assets.toLocaleString("zh-CN")} 项资产 · ${variants.toLocaleString("zh-CN")} 个变体`,
     locale: "zh-CN", awaitingReview: "待确认", deliverable: "可交付", generating: "正在生成", needsRepair: "待修复",
@@ -57,6 +58,10 @@ export const studioCopy = {
     download: "Download image", downloading: "Preparing download…", downloadError: "Download failed. Try again or choose another format.",
     run: "Choose a run", runPlaceholder: "Select a run…", engine: "Engine", noQuality: "Assets become available to preview and download after quality checks.",
   },
-} as const;
+}, locale => ({
+  locale,
+  projectSummary: (assets, variants) => formatMessage(uiText(locale, "", "Assets: {0} · Variants: {1}"),
+    assets.toLocaleString(locale), variants.toLocaleString(locale)),
+}));
 
 export type StudioCopy = (typeof studioCopy)[keyof typeof studioCopy];

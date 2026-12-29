@@ -1,4 +1,5 @@
 "use client";
+import { translator, type Locale } from "../../shared/i18n/locale";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { ProjectSummary } from "./project-session";
@@ -12,9 +13,9 @@ export function updateProjectList(projects: ProjectSummary[], id: string, name: 
 }
 
 export function ProjectManagementDialog({ project, mode, locale, close, changed }: {
-  project: ProjectSummary; mode: "edit" | "delete"; locale: "zh-CN" | "en"; close: () => void; changed: ProjectChange;
+  project: ProjectSummary; mode: "edit" | "delete"; locale: Locale; close: () => void; changed: ProjectChange;
 }) {
-  const t = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
+  const t = translator(locale);
   const removing = mode === "delete";
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);

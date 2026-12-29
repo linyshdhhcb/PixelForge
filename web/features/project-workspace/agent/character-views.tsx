@@ -129,7 +129,7 @@ export function CharacterViews({
   current: Variant;
   choose: (item: Variant) => void;
 }) {
-  const { t, locale } = useProjectWorkspace();
+  const { t } = useProjectWorkspace();
   const now = current.slot.spec.variant;
   const group = variants.filter(
     (v) => v.planId === current.planId && v.slot.spec.character?.namespace === current.slot.spec.character?.namespace,
@@ -151,7 +151,7 @@ export function CharacterViews({
             const names = titles.get(action as "idle" | "walk" | "cast");
             return (
               <button key={action} type="button" aria-pressed={now.action === action} onClick={() => choose(target)}>
-                {names ? names[locale === "zh-CN" ? 0 : 1] : action}
+                {names ? t(names[0], names[1]) : action}
               </button>
             );
           })}

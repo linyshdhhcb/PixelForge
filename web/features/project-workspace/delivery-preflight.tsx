@@ -60,16 +60,15 @@ export function DeliveryProblems({ problems, names, exclude }: {
 
 export function PackageDetails({ plan, count, godot }: { plan?: AssetPlan; count: number; godot: boolean }) {
   const { t, locale } = useProjectWorkspace();
-  const zh = locale === "zh-CN";
   const rows = [
     { label: t("交付内容", "Contents"), value: godot ? t("Godot 4.3 角色与物件资源", "Godot 4.3 characters and items")
       : t("素材文件、运行依赖和 manifest.json", "Asset files, runtime dependencies and manifest.json") },
   ];
   if (plan) {
     rows.push({ label: t("自动依赖", "Dependencies"), value: String(plan.dependencies.length) },
-      { label: t("源文件", "Source files"), value: plan.files + t(" 个文件 · ", " files · ") + formatBytes(plan.bytes, zh) });
+      { label: t("源文件", "Source files"), value: plan.files + t(" 个文件 · ", " files · ") + formatBytes(plan.bytes, locale) });
   }
-  return <DeliveryDetails zh={zh} rows={rows} note={godot
+  return <DeliveryDetails locale={locale} rows={rows} note={godot
     ? t("仅支持角色基础稿、角色动作与物件。请另行在引擎内验证导入。", "Supports character bases, clips and items. Verify import in the engine.")
     : count > 500
       ? t("每组最多 500 项，逐包确认生成。", "Confirm separate packages of up to 500 selections each.")

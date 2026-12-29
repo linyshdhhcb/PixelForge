@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, uiText } from "../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -51,8 +52,8 @@ function StudioProjects() {
       </header>
       <section aria-labelledby="studio-projects-title">
         {term && matches && <div className="pf-project-search-results">
-          <span role="status">{locale === "zh-CN" ? "匹配项目 " + matches.length + " 个" : "Matching projects " + matches.length}</span>
-          <button type="button" className="outline" onClick={clearSearch}>{locale === "zh-CN" ? "清除搜索" : "Clear search"}</button>
+          <span role="status">{formatMessage(uiText(locale, "匹配项目 {0} 个", "Matching projects {0}"), matches.length)}</span>
+          <button type="button" className="outline" onClick={clearSearch}>{uiText(locale, "清除搜索", "Clear search")}</button>
         </div>}
         {failed ? <div className="pf-stage-empty" role="alert">
           <p>{ui.projectsUnavailable}</p>

@@ -1,4 +1,5 @@
 "use client";
+import { defineCopy } from "../../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,7 +13,7 @@ import { projectIdPattern, type Project } from "../../../features/projects/proje
 import { api, post } from "../../../shared/api-client";
 import { useWorkspace } from "../../../shared/layout/app-shell";
 
-const labels = {
+const labels = defineCopy({
   "zh-CN": {
     title: "导入骨骼模型", back: "返回资产库", project: "项目", chooseProject: "选择项目", sources: "已导入模型", chooseSource: "选择模型",
     uploadTitle: "上传模型", uploadHint: "支持 GLB 和资源内嵌的 glTF 2.0，单个文件上限 16 MB。", file: "模型文件", license: "素材许可",
@@ -51,7 +52,7 @@ const labels = {
     cancelled: "Cancelled",
     directions: { S: "South", E: "East", N: "North", W: "West" },
   },
-} as const;
+});
 
 type BakeJob = { id: string; state: string; result: RigBakeResult | null; error?: { code?: string; details?: { reason?: string } } | null };
 type Note = { reason?: string; code?: string };

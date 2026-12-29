@@ -61,7 +61,7 @@ test("六个项目页面拥有独立地址、选中状态、旧链接映射与�
     await page.goto("/studio?project=" + recentProject.id + "#" + hash, { waitUntil: "commit" });
     await expect(page).toHaveURL(new RegExp(root + "/" + destination + "$"));
   }
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(page.getByRole("navigation", { name: "Project navigation" }).getByRole("link", { name: "Delivery" })).toHaveAttribute("aria-current", "page");
 });
 

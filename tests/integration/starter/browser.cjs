@@ -58,11 +58,12 @@ async function run(mobile) {
     audit.sceneMs = Date.now() - start;
     await fit();
     await shot("scene");
-    await page.locator('button[lang="en"]').click();
+    await page.locator(".pf-language-select").selectOption("en");
     await page.getByText("Download Godot 4.3 project").waitFor();
     await fit();
     await shot("english");
-    await page.locator('button[lang="zh-CN"]').click();
+    await page.locator(".pf-language-select").selectOption("zh-CN");
+    await page.locator('html[lang="zh-CN"]').waitFor();
     await page.locator("canvas").focus();
     await page.keyboard.down("ArrowUp");
     await page.waitForTimeout(540);

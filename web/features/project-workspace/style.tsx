@@ -1,4 +1,5 @@
 "use client";
+import { planLocale } from "../../shared/i18n/locale";
 
 import {WorkflowEditor} from "./workflow-editor";
 import {StyleReferences} from "./style-references";
@@ -163,7 +164,7 @@ export function StyleWorkspace() {
 
   function replan() {
     const latest = summary?.latest;
-    if (latest?.prompt) startProjectPlanning(projectId, { prompt: latest.prompt, locale, previousPlanId: latest.planId,
+    if (latest?.prompt) startProjectPlanning(projectId, { prompt: latest.prompt, locale: planLocale(locale), previousPlanId: latest.planId,
       voxel: voxelFromSpec(latest.plan.slots[0]?.spec) });
   }
 

@@ -1,19 +1,20 @@
+import { type Locale, uiText } from "../i18n/locale";
 import "./delivery-details.css";
 
-export function formatBytes(bytes: number | undefined, zh: boolean) {
-  if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0) return zh ? "未知" : "Unknown";
-  return bytes.toLocaleString(zh ? "zh-CN" : "en-US") + " B";
+export function formatBytes(bytes: number | undefined, locale: Locale) {
+  if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0) return uiText(locale, "未知", "Unknown");
+  return bytes.toLocaleString(locale) + " B";
 }
 
 type Props = {
-  zh: boolean;
+  locale: Locale;
   rows: ReadonlyArray<{ label: string; value: string }>;
   note?: string;
 };
 
-export function DeliveryDetails({ zh, rows, note }: Props) {
+export function DeliveryDetails({ locale, rows, note }: Props) {
   return <div className="pf-delivery-details">
-    <dl aria-label={zh ? "交付预检" : "Delivery preview"}>
+    <dl aria-label={uiText(locale, "交付预检", "Delivery preview")}>
       {rows.map(({ label, value }, index) => <div key={label + index}>
         <dt>{label}</dt>
         <dd>{value}</dd>

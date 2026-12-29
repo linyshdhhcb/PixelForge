@@ -1,4 +1,5 @@
 "use client";
+import { type Locale, uiText } from "../i18n/locale";
 
 import { useEffect, useRef, useState } from "react";
 import { VoxelRecipe, VOXEL_LIMITS } from "../../../src/contracts/voxel";
@@ -38,8 +39,7 @@ async function loadStrip(project:string, recipe:string, signal:AbortSignal) {
   return strip;
 }
 
-export function SliceStack({project,recipe,locale}:{project:string;recipe:string;locale:"en"|"zh-CN"}){
-  const zh=locale==="zh-CN";
+export function SliceStack({project,recipe,locale}:{project:string;recipe:string;locale: Locale}){
   const [open,setOpen]=useState(false), [angle,setAngle]=useState(45), [gap,setGap]=useState(2);
   const [strip,setStrip]=useState<HTMLCanvasElement|null>(), [failed,setFailed]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null);
@@ -67,15 +67,15 @@ export function SliceStack({project,recipe,locale}:{project:string;recipe:string
     }
   },[open,strip,angle,gap]);
   return <details className="pf-slice-stack" onToggle={event=>setOpen(event.currentTarget.open)}>
-    <summary>{zh?"切片分解":"Explore slices"}</summary>
-    {failed?<p role="alert">{zh?"读取失败，收起后重试":"Close and reopen to retry"}</p>:
-      strip===null?<p>{zh?"旧版模型没有切片数据":"Legacy model without slice data"}</p>:
-      !strip?<p role="status">{zh?"加载中…":"Loading…"}</p>:<>
-        <canvas width={256} height={256} ref={canvas} aria-label={zh?"切片堆叠":"Slice stack"}/>
-        <label>{zh?"旋转":"Rotate"} · {angle}°<input type="range" min={0} max={360} value={angle} onChange={e=>setAngle(+e.target.value)}/></label>
-        <label>{zh?"层间距":"Spacing"} · {gap}<input type="range" min={0} max={5} value={gap} onChange={e=>setGap(+e.target.value)}/></label>
-        <RegionPreview src={strip} zh={zh} kind="voxel" rects={Array.from({length:strip.height/32},(_,i)=>[0,i*32,32,32])}/>
-        <a download="slices.png" href={strip.toDataURL()}>{zh?"下载切片 PNG":"Download PNG slices"} · {strip.height/32} {zh?"层":"layers"}</a>
+    <summary>{uiText(locale, "切片分解", "Explore slices")}</summary>
+    {failed?<p role="alert">{uiText(locale, "读取失败，收起后重试", "Close and reopen to retry")}</p>:
+      strip===null?<p>{uiText(locale, "旧版模型没有切片数据", "Legacy model without slice data")}</p>:
+      !strip?<p role="status">{uiText(locale, "加载中…", "Loading…")}</p>:<>
+        <canvas width={256} height={256} ref={canvas} aria-label={uiText(locale, "切片堆叠", "Slice stack")}/>
+        <label>{uiText(locale, "旋转", "Rotate")} · {angle}°<input type="range" min={0} max={360} value={angle} onChange={e=>setAngle(+e.target.value)}/></label>
+        <label>{uiText(locale, "层间距", "Spacing")} · {gap}<input type="range" min={0} max={5} value={gap} onChange={e=>setGap(+e.target.value)}/></label>
+        <RegionPreview src={strip} locale={locale} kind="voxel" rects={Array.from({length:strip.height/32},(_,i)=>[0,i*32,32,32])}/>
+        <a download="slices.png" href={strip.toDataURL()}>{uiText(locale, "下载切片 PNG", "Download PNG slices")} · {strip.height/32} {uiText(locale, "层", "layers")}</a>
       </>}
   </details>;
 }

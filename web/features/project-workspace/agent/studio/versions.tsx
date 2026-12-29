@@ -1,4 +1,5 @@
-import {VoxelEdit} from "./voxel-edit";
+import {VoxelEdit, type VoxelAction} from "./voxel-edit";
+import {matchesCommand} from "../../../../shared/i18n/locale";
 import type {Thread} from "../edit-thread";
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {post} from "../../../../shared/api-client";
@@ -49,7 +50,7 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  const [view,setView]=useState<{path:string;id:string;compare?:boolean}>();
  const [issue,warn]=useState("");
  const [saving,save]=useState(false);
- const [request,open]=useState<{id:string;text:string}>();
+ const [request,open]=useState<{id:string;text:string;action:VoxelAction}>();
  const guard=useRef(false);
  const {data,error}=useRemote<{revisions:Revision[]}>(path?path+"/revisions":null,reload);
  // A → B → A must not accept the first visit's pending review or edit.
@@ -90,9 +91,14 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  function choose(id:string,compare=false){if(path){setView({path,id,compare});warn("")}}
  async function modify(text:string){
    if(!editable||!path||!a||guard.current)throw Error("readonly");
+   const action=matchesCommand(text,"Amber")||/^(暖橙|暖橙色|amber)$/i.test(text)?"amber":
+     matchesCommand(text,"Ice blue")||/^(冰蓝|冰蓝色|ice blue)$/i.test(text)?"ice":
+     matchesCommand(text,"Flip")||/^(水平镜像|镜像|flip)$/i.test(text)?"mirror":null;
    if(a.modelFiles){
-     if(!/暖橙|橙色|冰蓝|蓝色|镜像|amber|ice blue|flip|体素切片|voxel slices/i.test(text))throw Error("unsupported");
-     open({id:a.revisionId,text});
+     const operation=action??(matchesCommand(text,"Voxel slices")||/体素切片|voxel slices/i.test(text)?"slices":
+       /镜像|flip/i.test(text)?"mirror":/冰蓝|蓝色|ice blue/i.test(text)?"ice":/暖橙|橙色|amber/i.test(text)?"amber":null);
+     if(!operation)throw Error("unsupported");
+     open({id:a.revisionId,text,action:operation});
      return;
    }
    if(layered){
@@ -100,8 +106,6 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
      await thread.submit(text);
      return;
    }
-   const action=/^(暖橙|暖橙色|amber)$/i.test(text)?"amber":/^(冰蓝|冰蓝色|ice blue)$/i.test(text)?"ice":
-     /^(水平镜像|镜像|flip)$/i.test(text)?"mirror":null;
    if(!action)throw Error("unsupported");
    guard.current=true;save(true);
    try{
@@ -136,7 +140,7 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  </>;
  const review=artifact&&visible&&visible!==current&&!compare&&<button className="ws-primary" disabled={!canWrite} onClick={adopt}>
  {visible.status==="candidate"?t("采用候选","Approve"):t("恢复版本","Restore")} {version}</button>;
- const popup=a&&a.revisionId===request?.id?<VoxelEdit a={a} instruction={request.text} close={()=>open(undefined)}
+ const popup=a&&a.revisionId===request?.id?<VoxelEdit a={a} action={request.action} instruction={request.text} close={()=>open(undefined)}
    done={()=>{if(live.current===scope){open(undefined);refresh()}}}/>:null;
  return {popup,artifact,editable,modify,version,versions,review,issue,compare,layered,canExport,status,unavailable,retry,
    candidate:visible?.status==="candidate",

@@ -258,12 +258,12 @@ test("工作区导航、项目检索和语言切换", async ({ page, isMobile },
   expect(isMobile ? toolbarBox.y - sidebarBox.y - sidebarBox.height
     : toolbarBox.x - sidebarBox.x - sidebarBox.width).toBeGreaterThanOrEqual(8);
 
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(page.getByRole("textbox", { name: "Describe your game assets" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Describe your game assets" })).toBeVisible();
   await expect(page.locator("#workspace-navigation a")).toHaveText(["Home", "Projects", "Asset library", "MCP Integration", "Models and Agent"]);
-  await page.getByRole("button", { name: "中文" }).click();
+  await page.locator(".pf-language-select").selectOption("zh-CN");
   await expect(prompt).toBeVisible();
 
   if (isMobile) {
@@ -611,7 +611,7 @@ test("英文生成需求保留在编辑页，项目页头显示本地化摘要",
   await prompt.fill(englishBrief);
   await page.getByRole("button", { name: "创建项目" }).click();
   await expect(page.getByRole("heading", { name: "产出范围" })).toBeVisible();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();
   await page.getByRole("button", { name: "Workflow tools", exact: true }).click();
   const tools = page.getByRole("dialog", { name: "Workflow tools" });
@@ -622,7 +622,7 @@ test("英文生成需求保留在编辑页，项目页头显示本地化摘要",
   await expect(page.locator(".pf-studio-lab")).toBeVisible();
   await page.getByRole("link",{name:"Review plan",exact:true}).click();
   await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();
-  await page.getByRole("button", { name: "中文" }).click();
+  await page.locator(".pf-language-select").selectOption("zh-CN");
   await page.getByRole("link", { name: "在首页修改需求" }).click();
   await expect(prompt).toHaveValue(englishBrief);
 });

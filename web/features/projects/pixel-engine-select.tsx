@@ -1,4 +1,5 @@
 "use client";
+import { uiText } from "../../shared/i18n/locale";
 
 import { useEffect, useRef, useState } from "react";
 import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
@@ -31,17 +32,16 @@ export function PixelEngineSelect({ value, onChange, className, disabled = false
   disabled?: boolean;
 }) {
   const { locale } = useWorkspace();
-  const zh = locale === "zh-CN";
   const { available } = useAsepriteAvailability();
   return <label className={className}>
-    {zh ? "像素引擎" : "Pixel engine"}
+    {uiText(locale, "像素引擎", "Pixel engine")}
     <select name="pixelEnginePreference" value={value ?? ""} disabled={disabled || value === undefined}
       onChange={event => onChange(event.target.value as PixelEnginePreference)}>
-      {value === undefined && <option value="" disabled>{zh ? "读取偏好…" : "Loading preference…"}</option>}
-      <option value="auto">{zh ? "自动选择" : "Automatic"}</option>
+      {value === undefined && <option value="" disabled>{uiText(locale, "读取偏好…", "Loading preference…")}</option>}
+      <option value="auto">{uiText(locale, "自动选择", "Automatic")}</option>
       <option value="pixelbolt">Pixelbolt</option>
       <option value="aseprite" disabled={available !== true}>
-        {available === true ? "Aseprite" : zh ? "Aseprite（当前不可用）" : "Aseprite (unavailable)"}
+        {available === true ? "Aseprite" : uiText(locale, "Aseprite（当前不可用）", "Aseprite (unavailable)")}
       </option>
     </select>
   </label>;

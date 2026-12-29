@@ -234,7 +234,7 @@ header img{width:22px}
    .tile{justify-content:center;min-width:36px}
    .tile span{display:none}
  }
- .ws-bar:lang(en):has(>button:nth-of-type(5)){
+ .ws-bar:not(:lang(zh)):has(>button:nth-of-type(5)){
    justify-content:space-between;gap:2px;padding-inline:4px;
    >button{flex:none;min-width:40px;padding-inline:5px}
    >button svg,>i{display:none}

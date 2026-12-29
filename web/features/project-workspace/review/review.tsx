@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../../shared/i18n/locale";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -104,8 +105,7 @@ export function ReviewWorkspace() {
   </div>;
   return <>
     <PageHeading icon="sparkles" title={t("预览与验收", "Preview and review")}>
-      {inventory ? t(`美术验收通过 ${inventory.accepted} / ${inventory.expected} 项素材 · 技术质检通过 ${summary?.totals.passed} / ${summary?.totals.planned} 个变体`,
-        `Art approved for ${inventory.accepted} / ${inventory.expected} assets · Technical QA passed for ${summary?.totals.passed} / ${summary?.totals.planned} variants`)
+      {inventory ? formatMessage(t("美术验收通过 {0} / {1} 项素材 · 技术质检通过 {2} / {3} 个变体", "Art approved for {0} / {1} assets · Technical QA passed for {2} / {3} variants"), inventory.accepted, inventory.expected, summary?.totals.passed, summary?.totals.planned)
         : t("检查实际产物，修复质量问题，或比较 Agent 修改前后的修订。", "Inspect actual outputs, resolve quality findings, and compare Agent revisions.")}
     </PageHeading>
     <MotionLab/>
@@ -300,7 +300,7 @@ function ReviewDetail({ item, drafts }: { item: Variant; drafts: React.RefObject
       setRequest(null);
       if (state) replace({ editId: state.id, revisionId: decision === "approve" ? candidate.id : output.revisionId });
       setMessage(decision === "approve"
-        ? t("候选已采用。受影响依赖数 " + result.affectedDependents.length, "Candidate adopted. Affected dependencies " + result.affectedDependents.length)
+        ? formatMessage(t("候选已采用。受影响依赖数 {0}", "Candidate adopted. Affected dependencies {0}"), result.affectedDependents.length)
         : t("已保留原版。", "Original retained."));
       setVersion(value => value + 1); refresh();
     });

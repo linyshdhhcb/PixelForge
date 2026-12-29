@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, planLocale, type Locale, uiText } from "../../shared/i18n/locale";
 import {characterBudget,type CharacterPreset} from "../../../src/contracts/character-presets";
 import {ToolShelf,detectMode,modes,type Mode} from "./asset-tools";
 import { online } from "../../shared/demo";
@@ -54,24 +55,16 @@ type Production = "agent" | "image";
 const heroIntroKey = "pixelforge:home-hero-intro";
 
 // Only explicit format requests block submission. Ambiguous art styles stay editable.
-function suggestFormat(prompt: string, voxel: boolean, available: boolean, serverRequiresModel: boolean, zh: boolean) {
+function suggestFormat(prompt: string, voxel: boolean, available: boolean, serverRequiresModel: boolean, locale: Locale) {
   const model = serverRequiresModel || requestsVoxelOutput(prompt);
   if (!voxel && !model) return;
   if (animationRequirement(prompt)) {
-    if (model) return { action: "edit", message: zh
-      ? "3D 暂不支持动画。请删去动作要求，或改为描述 2D 动画。"
-      : "3D models are static. Remove the motion request or describe a 2D animation." };
-    return { action: "sprite", message: zh
-      ? "3D 目前只能做静态模型。要做动画，请切换到 2D，或删去动画要求。"
-      : "3D is static. Switch to 2D for animation, or remove the motion request." };
+    if (model) return { action: "edit", message: uiText(locale, "3D 暂不支持动画。请删去动作要求，或改为描述 2D 动画。", "3D models are static. Remove the motion request or describe a 2D animation.") };
+    return { action: "sprite", message: uiText(locale, "3D 目前只能做静态模型。要做动画，请切换到 2D，或删去动画要求。", "3D is static. Switch to 2D for animation, or remove the motion request.") };
   }
   if (voxel) return;
-  if (!available) return { action: "edit", message: zh
-    ? "当前入口无法制作三维模型。可以改写为「2D 体素风精灵图」，或在支持 3D 的本地工作区创建。"
-    : "3D is unavailable here. Try a 2D voxel-style sprite or use a local workspace with 3D enabled." };
-  return { action: "voxel", message: zh
-    ? "你描述的是三维模型。切换后会保留原文，确认创建才会生成。"
-    : "Your brief asks for a 3D model. Switching keeps your text and won’t start generation." };
+  if (!available) return { action: "edit", message: uiText(locale, "当前入口无法制作三维模型。可以改写为「2D 体素风精灵图」，或在支持 3D 的本地工作区创建。", "3D is unavailable here. Try a 2D voxel-style sprite or use a local workspace with 3D enabled.") };
+  return { action: "voxel", message: uiText(locale, "你描述的是三维模型。切换后会保留原文，确认创建才会生成。", "Your brief asks for a 3D model. Switching keeps your text and won’t start generation.") };
 }
 
 export function HomeDashboard() {
@@ -120,7 +113,6 @@ export function HomeDashboard() {
   const [joint,setJoint]=useState<CharacterPreset|"">("");
   const [planFirst,setPlanFirst]=useState(false);
   const [expanded, setExpanded] = useState(false);
-  const zh = locale === "zh-CN";
   const allowTools=localTools&&!draft&&!requestedProject&&!voxel;
   const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
   const briefBusy = submitting || briefLoading;
@@ -135,25 +127,25 @@ export function HomeDashboard() {
   const setupRequired = draft ? !modelReady && !(production === "image" && imageConfigured)
     : hasBrief && !mode && !briefTarget && modelReady === false && production !== "image";
   const suggestion = online || mode || unavailableVoxel ? undefined
-    : suggestFormat(prompt, !!voxel, offerVoxel, briefError === "voxel_opt_in", zh);
+    : suggestFormat(prompt, !!voxel, offerVoxel, briefError === "voxel_opt_in", locale);
   const guidance = suggestion?.message;
   const switchTo3D = suggestion?.action === "voxel";
   const switchTo2D = suggestion?.action === "sprite";
   const sampleMode = voxel || switchTo3D ? "voxel" : useJoint ? "animation" : "sprite";
-  const sample = useSampleEditor(zh, blocked, sampleMode);
+  const sample = useSampleEditor(locale, blocked, sampleMode);
   const summary = (hasBrief || manual) && !guidance && !unavailableVoxel && !online && !mode && !setupRequired
     ? launchSummary({
-        zh: locale === "zh-CN", manual, voxel, joint: useJoint && joint ? joint : undefined,
+        locale, manual, voxel, joint: useJoint && joint ? joint : undefined,
         mode: production ?? (previousPlanId ? "inherit" : "agent"),
       })
     : undefined;
-  const submitLabel = switchTo3D ? (zh ? "切换到 3D" : "Switch to 3D")
-    : switchTo2D ? (zh ? "切换到 2D" : "Switch to 2D")
-    : guidance ? (zh ? "修改描述" : "Edit brief")
-    : setupRequired ? (draft ? t.setup : zh ? "配置模型" : "Set up model")
-    : useJoint ? (locale === "zh-CN" ? "生成角色动画" : "Generate character animations")
-    : mode ? (locale === "zh-CN" ? "打开" + modes[mode][0] : "Open " + modes[mode][1])
-    : online ? (locale === "en" ? "Open PixelBolt" : "进入 PixelBolt 生成")
+  const submitLabel = switchTo3D ? (uiText(locale, "切换到 3D", "Switch to 3D"))
+    : switchTo2D ? (uiText(locale, "切换到 2D", "Switch to 2D"))
+    : guidance ? (uiText(locale, "修改描述", "Edit brief"))
+    : setupRequired ? (draft ? t.setup : uiText(locale, "配置模型", "Set up model"))
+    : useJoint ? (uiText(locale, "生成角色动画", "Generate character animations"))
+    : mode ? formatMessage(uiText(locale, "打开{0}", "Open {0}"), uiText(locale, modes[mode][0], modes[mode][1]))
+    : online ? (uiText(locale, "进入 PixelBolt 生成", "Open PixelBolt"))
     : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
@@ -320,7 +312,7 @@ export function HomeDashboard() {
     setSubmitting(true);
     setBriefError("");
     setCounts(undefined);
-    const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}), prompt: draftPrompt, locale, previousPlanId,
+    const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}), prompt: draftPrompt, locale: planLocale(locale), previousPlanId,
       ...(voxel ? { voxel, productionMode: "agent" as const } : { productionMode: production }) };
 
     try {
@@ -361,24 +353,21 @@ export function HomeDashboard() {
   }
 
   function submissionMessage() {
-    if (briefError === "character_length") return zh ? "请将角色描述缩短至 300 字以内" : "Keep the description under 300 characters.";
-    if (briefError === "revision_conflict") return zh
-      ? "此项目已有发布清单。请在项目中查看进度，或新建项目提交另一份清单。"
-      : "This project already has a release inventory. View its progress or create a project for a different list.";
+    if (briefError === "character_length") return uiText(locale, "请将角色描述缩短至 300 字以内", "Keep the description under 300 characters.");
+    if (briefError === "revision_conflict") return uiText(locale, "此项目已有发布清单。请在项目中查看进度，或新建项目提交另一份清单。", "This project already has a release inventory. View its progress or create a project for a different list.");
     if (briefError === "validation_failed" || briefError === "coverage_incomplete") {
       if (voxel) return voxelCopy[locale].error;
-      if (counts) return zh
-        ? "要求 " + counts.expected + " 项，识别到 " + counts.listed + " 项。请核对数量、编号和每行的名称与规格。"
-        : "Requested " + counts.expected + " items, found " + counts.listed + ". Check the numbering and each item’s name and brief.";
-      return zh ? "这次描述没能提交。请先写明要画的主体，再补充外观或动作。"
-        : "We couldn’t use this brief. Start with the subject, then add its appearance or action.";
+      if (counts) return formatMessage(uiText(locale,
+        "要求 {0} 项，识别到 {1} 项。请核对数量、编号和每行的名称与规格。",
+        "Requested {0} items, found {1}. Check the numbering and each item’s name and brief."), counts.expected, counts.listed);
+      return uiText(locale, "这次描述没能提交。请先写明要画的主体，再补充外观或动作。", "We couldn’t use this brief. Start with the subject, then add its appearance or action.");
     }
     return propCopy[locale].requestError;
   }
 
   const key = query.trim().toLocaleLowerCase(locale);
   const matches = (value: string) => value.toLocaleLowerCase(locale).includes(key);
-  const filteredGames = games.filter(game => matches(Object.values(game).join(" ")));
+  const filteredGames = games.filter(game => matches(Object.values(game).join(" ")) || matches(uiText(locale, game.detail, game.english)));
   const filteredProjects = projects.filter(project => matches(project.name));
   const shownProjects = key ? filteredProjects : filteredProjects.slice(0, 4);
 
@@ -403,16 +392,16 @@ export function HomeDashboard() {
                 <h1 id="pf-title">{online ? t.onlineTitle : <>{t.title}<em>{t.titleAccent}</em></>}</h1>
                 <p className="pf-lead">{online ? t.onlineLead : t.lead}</p>
                 {draft&&<div className="pf-starter-row">
-                  <strong>{locale==="zh-CN"?"配方草稿 · 将创建新项目":"Recipe draft · Creates a new project"}</strong>
-                  {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{locale==="zh-CN"?"配置模型或本地 Agent":"Set up a model or local Agent"}</Link>}
-                  <button type="button" disabled={blocked} className="pf-recipe-btn" onClick={cancelCopy}>{locale==="zh-CN"?"取消草稿":"Discard draft"}</button>
+                  <strong>{uiText(locale, "配方草稿 · 将创建新项目", "Recipe draft · Creates a new project")}</strong>
+                  {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{uiText(locale, "配置模型或本地 Agent", "Set up a model or local Agent")}</Link>}
+                  <button type="button" disabled={blocked} className="pf-recipe-btn" onClick={cancelCopy}>{uiText(locale, "取消草稿", "Discard draft")}</button>
                 </div>}
                 <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                   {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
                   <div className="pf-brief-heading" data-local={localTools && !draft || undefined}>
                     {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={chooseFormat} showSizes={false} />}
                     <div className="pf-brief-hint" id="pf-editor-hint">
-                      <span className="pf-brief-keys">{!guidance && <><kbd>Enter</kbd> {setupRequired ? (zh ? "去设置" : "for setup") : t.submitKey} </>}<kbd>Shift + Enter</kbd> {t.newlineKey}</span>
+                      <span className="pf-brief-keys">{!guidance && <><kbd>Enter</kbd> {setupRequired ? (uiText(locale, "去设置", "for setup")) : t.submitKey} </>}<kbd>Shift + Enter</kbd> {t.newlineKey}</span>
                       <span hidden={offerVoxel && !prompt && !useJoint} data-limit={useJoint && prompt.trim().length > 300 || undefined}>
                         {useJoint ? prompt.trim().length + " / 300" : prompt.length} {t.chars}
                       </span>
@@ -438,10 +427,10 @@ export function HomeDashboard() {
                     }} />
                   <div className="pf-brief-actions">
                     {mode&&<>
-                      <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
+                      <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{uiText(locale, "改用常规生成", "Use standard generation")}</button></>}
                     {localTools && !mode && <button type="button" className="pf-restore-brief" disabled={blocked}
                       aria-expanded={expanded} aria-controls="pf-more-settings" onClick={() => setExpanded(!expanded)}>
-                      <Icon name="settings" />{zh ? "生成设置" : "Options"}<Icon name="chevron-down" />
+                      <Icon name="settings" />{uiText(locale, "生成设置", "Options")}<Icon name="chevron-down" />
                     </button>}
                     {displaced && <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
                       setCustomPrompt(displaced);
@@ -449,7 +438,7 @@ export function HomeDashboard() {
                       setDisplaced(null);
                       setBriefError("");
                       focusBrief();
-                    }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
+                    }}>{uiText(locale, "恢复原输入", "Restore draft")}</button>}
                     <div className="pf-brief-buttons">
                       {(briefTarget || requestedProject) && <span title={t.stopEditing}>
                         <button className="pf-brief-cancel" type="button" aria-label={t.stopEditing} disabled={briefBusy} onClick={stopEditing}>
@@ -475,8 +464,7 @@ export function HomeDashboard() {
                     </div>
                   </div>
                   {unavailableVoxel && <p className="pf-brief-status" role="alert">
-                    {locale==="zh-CN" ? "尚未确认本地 3D 功能可用。请检查服务后刷新，原需求已保留。"
-                      : "Local 3D support is unconfirmed. Check the service and reload. Your brief is preserved."}
+                    {uiText(locale, "尚未确认本地 3D 功能可用。请检查服务后刷新，原需求已保留。", "Local 3D support is unconfirmed. Check the service and reload. Your brief is preserved.")}
                   </p>}
                   {guidance && <p className="pf-mode-help" id="pf-mode-help" role="status">{guidance}</p>}
                   {localTools && !mode && <div className="pf-more-settings" id="pf-more-settings" hidden={!expanded}>
@@ -484,59 +472,59 @@ export function HomeDashboard() {
                       {voxel && <VoxelSizes locale={locale} value={voxel} onChange={setVoxelChoice} disabled={blocked} />}
                       {!manual && <button className="pf-restore-brief" type="button" aria-pressed={canvas} disabled={blocked}
                         onClick={()=>{setCanvas(!canvas);try{localStorage.setItem("pf:use-canvas",canvas?"0":"1")}catch{}}}>
-                        <Icon name={canvas ? "check-round" : "infinity"}/>{locale==="zh-CN"?"画布模式":"Canvas"}</button>}
+                        <Icon name={canvas ? "check-round" : "infinity"}/>{uiText(locale, "画布模式", "Canvas")}</button>}
                       {showPixelEngine && <HomePixelEnginePicker value={useJoint?"pixelbolt":pixelEngine} available={asepriteAvailable}
-                        onChange={setEngineOverride} disabled={blocked||useJoint} zh={locale === "zh-CN"} />}
+                        onChange={setEngineOverride} disabled={blocked||useJoint} locale={locale} />}
                       {!voxel && imageConfigured && <label className="pf-brief-production">
-                        <span>{locale === "zh-CN" ? "生成方式" : "Production mode"}</span>
+                        <span>{uiText(locale, "生成方式", "Production mode")}</span>
                         <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
-                          {previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
-                          <option value={previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>
-                          <option value="image">{locale === "zh-CN" ? "图像模型（静态位图）" : "Image model (still bitmap)"}</option>
+                          {previousPlanId && <option value="">{uiText(locale, "沿用现有方案", "Keep current mode")}</option>}
+                          <option value={previousPlanId ? "agent" : ""}>{uiText(locale, "Agent 绘制", "Agent drawing")}</option>
+                          <option value="image">{uiText(locale, "图像模型（静态位图）", "Image model (still bitmap)")}</option>
                         </select>
                       </label>}
                     </div>
                     <div className="pf-launch-options">
                       {canReview && <label className="pf-launch-mode">
                         <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
-                        {locale==="zh-CN"?"先确认方案":"Review plan first"}
+                        {uiText(locale, "先确认方案", "Review plan first")}
                       </label>}
                       {offerJoint && reviewReady && <label className="pf-launch-mode">
-                        {locale==="zh-CN"?"角色动画":"Character animation"}
+                        {uiText(locale, "角色动画", "Character animation")}
                         <select value={joint} disabled={blocked} onChange={e=>setJoint(e.target.value as CharacterPreset|"")}>
-                          <option value="">{locale==="zh-CN"?"按描述规划":"From brief"}</option>
-                          <option value="idle-four">{locale==="zh-CN"?"四向待机":"Four idle views"}</option>
-                          <option value="idle-eight">{locale==="zh-CN"?"八向待机":"Eight idle views"}</option>
-                          <option value="combat-four">{locale==="zh-CN"?"四向待机、步行、攻击":"Four views · idle, walk, attack"}</option>
+                          <option value="">{uiText(locale, "按描述规划", "From brief")}</option>
+                          <option value="idle-four">{uiText(locale, "四向待机", "Four idle views")}</option>
+                          <option value="idle-eight">{uiText(locale, "八向待机", "Eight idle views")}</option>
+                          <option value="combat-four">{uiText(locale, "四向待机、步行、攻击", "Four views · idle, walk, attack")}</option>
                         </select>
                       </label>}
                       {useJoint && joint && <small>
-                        {locale==="zh-CN"?"单角色 · 64×64 · 含一次返修与复核，最多 "+characterBudget(joint).maxModelRuns+" 次调用":
-                          "One 64×64 actor · "+characterBudget(joint).maxModelRuns+" calls maximum including one repair and review"}
+                        {formatMessage(uiText(locale, "单角色 · 64×64 · 含一次返修与复核，最多 {0} 次调用",
+                          "One 64×64 actor · {0} calls maximum including one repair and review"), characterBudget(joint).maxModelRuns)}
                       </small>}
                       {offerJoint && !reviewReady && <details className="pf-animation-help">
-                        <summary>{locale==="zh-CN"?"角色动画":"Character animation"}<Icon name="chevron-down" /></summary>
-                        <p>{locale==="zh-CN"?"使用四向或八向动作预设，需要本地 Codex 视觉复核。":"Four- and eight-view presets require local Codex visual review."}</p>
-                        <Link href="/settings" className="pf-model-help">{locale==="zh-CN"?"配置视觉复核":"Set up visual review"}<Icon name="chevron-right" /></Link>
+                        <summary>{uiText(locale, "角色动画", "Character animation")}<Icon name="chevron-down" /></summary>
+                        <p>{uiText(locale, "使用四向或八向动作预设，需要本地 Codex 视觉复核。", "Four- and eight-view presets require local Codex visual review.")}</p>
+                        <Link href="/settings" className="pf-model-help">{uiText(locale, "配置视觉复核", "Set up visual review")}<Icon name="chevron-right" /></Link>
                       </details>}
                     </div>
                   </div>}
                   {summary && <details className="pf-launch-summary" id="pf-launch-summary">
                     <summary><strong>{summary.label}</strong> · {summary.cost}
-                      <span>{zh ? "查看详情" : "Details"} <Icon name="chevron-down" /></span>
+                      <span>{uiText(locale, "查看详情", "Details")} <Icon name="chevron-down" /></span>
                     </summary>
                     <div>{summary.output}</div>
                     <div>{summary.uncertainty}</div>
                   </details>}
                   {setupRequired && !draft && !guidance && <p className="pf-mode-help" role="status">
-                    {zh ? "生成新素材需要连接模型。配置后回到首页，继续使用这段描述。" : "Connect a model, then return home to continue with this brief."}
+                    {uiText(locale, "生成新素材需要连接模型。配置后回到首页，继续使用这段描述。", "Connect a model, then return home to continue with this brief.")}
                   </p>}
                 </form>
                 {!online && localTools && !draft && !requestedProject && <div className="pf-sample-start">
                   {sample.button}
                   <span>{sampleMode === "voxel"
-                    ? (zh ? "免费看八向图、下载木屋模型" : "Free 3D preview and download")
-                    : (zh ? "免费改色、试动画，无需配置" : "Free edits, no setup")}</span>
+                    ? (uiText(locale, "免费看八向图、下载木屋模型", "Free 3D preview and download"))
+                    : (uiText(locale, "免费改色、试动画，无需配置", "Free edits, no setup"))}</span>
                 </div>}
                 <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
                 {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
@@ -546,7 +534,7 @@ export function HomeDashboard() {
               </div>
             </section>
             {!online && <div className="pf-quick-actions">
-              {allowTools && <ToolShelf prompt={prompt} projects={projects} mode={tool} choose={openTool} suggested={mode} disabled={blocked} zh={locale==="zh-CN"}/>}
+              {allowTools && <ToolShelf prompt={prompt} projects={projects} mode={tool} choose={openTool} suggested={mode} disabled={blocked} locale={locale}/>}
               {sample.dialog}
               <CreationGuide locale={locale} localTools={localTools}/>
             </div>}
@@ -559,7 +547,7 @@ export function HomeDashboard() {
                 {projects.length > 0 && <Link href="/studio">{t.allProjects}<Icon name="arrow" /></Link>}
               </div>
               {notice && <div className="pf-empty" role="status">{t.backendUnavailable}
-                <button type="button" onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" />{locale === "zh-CN" ? "重试" : "Retry"}</button>
+                <button type="button" onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" />{uiText(locale, "重试", "Retry")}</button>
               </div>}
               {!loaded && !notice && <p className="pf-empty" role="status">{t.projectsLoading}</p>}
               <div className="pf-card-grid">
@@ -574,10 +562,10 @@ export function HomeDashboard() {
                 ))}
               </div>
               {loaded && !key && !projects.length && <p className="pf-empty">
-                {locale === "zh-CN" ? "创建项目后，可以在这里继续创作。" : "Your projects will appear here once you create one."}
+                {uiText(locale, "创建项目后，可以在这里继续创作。", "Your projects will appear here once you create one.")}
               </p>}
               {loaded && key && !shownProjects.length && <div className="pf-empty" role="status">
-                {locale === "zh-CN" ? "未找到匹配的项目" : "No matching projects"}
+                {uiText(locale, "未找到匹配的项目", "No matching projects")}
                 <button type="button" onClick={clearSearch}><Icon name="close"/>{t.clearSearch}</button>
               </div>}
             </section>
@@ -594,24 +582,22 @@ export function HomeDashboard() {
                     </div>
                     <div className="pf-card-body">
                       <h3>{locale === "zh-CN" ? game.zh : game.en}</h3>
-                      <span className="pf-meta">{locale === "zh-CN" ? game.detail : game.english}</span>
-                      <span className="pf-card-action">{locale === "zh-CN" ? "开始游戏" : "Play"}<Icon name="arrow" /></span>
+                      <span className="pf-meta">{uiText(locale, game.detail, game.english)}</span>
+                      <span className="pf-card-action">{uiText(locale, "开始游戏", "Play")}<Icon name="arrow" /></span>
                     </div>
                   </a>
                 ))}
               </div>
-              {key && !filteredGames.length && <p className="pf-empty">{locale === "zh-CN" ? "未找到匹配的游戏" : "No matching games"}</p>}
+              {key && !filteredGames.length && <p className="pf-empty">{uiText(locale, "未找到匹配的游戏", "No matching games")}</p>}
             </section>
             {online && <section className="pf-section pf-home-guide">
-              <h2>{locale === "zh-CN" ? "用 PixelForge 制作游戏素材" : "Creating game assets with PixelForge"}</h2>
-              <p>{locale === "zh-CN"
-                ? "PixelForge 是开源 AI 像素画生成器。在线生成需自备 Chat 模型的 API 密钥。下载示例素材和 Godot 工程无需密钥。"
-                : "PixelForge is an open-source AI pixel art generator. Bring your own Chat API key to generate sprites. Sample assets and the Godot project are available without a key."}</p>
+              <h2>{uiText(locale, "用 PixelForge 制作游戏素材", "Creating game assets with PixelForge")}</h2>
+              <p>{uiText(locale, "PixelForge 是开源 AI 像素画生成器。在线生成需自备 Chat 模型的 API 密钥。下载示例素材和 Godot 工程无需密钥。", "PixelForge is an open-source AI pixel art generator. Bring your own Chat API key to generate sprites. Sample assets and the Godot project are available without a key.")}</p>
               <a href={gamesBase + "/guide/"} lang="zh-CN">中文入门指南</a>
               <a href={gamesBase + "/en/guide/"} lang="en">Pixel art tutorial</a>
-              <Link href="/starter">{locale === "zh-CN" ? "Godot 4.3 示例工程" : "Godot 4.3 project"}</Link>
+              <Link href="/starter">{uiText(locale, "Godot 4.3 示例工程", "Godot 4.3 project")}</Link>
               <a href={gamesBase + (locale === "zh-CN" ? "/voxel/" : "/en/voxel/")}>
-                {locale === "zh-CN" ? "3D 体素模型与八向图集" : "3D voxel models and sprite sheets"}
+                {uiText(locale, "3D 体素模型与八向图集", "3D voxel models and sprite sheets")}
               </a>
             </section>}
           </main>

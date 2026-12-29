@@ -1,4 +1,5 @@
 "use client";
+import { defineCopy, isLocale, languageKey, languages, loadLocale, preferredLocale, type Locale, uiText } from "../i18n/locale";
 import { online } from "../../shared/demo";
 
 import { IntentLink as Link } from "../ui/intent-link";
@@ -6,7 +7,7 @@ import { useParams, usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";
 
-type Locale = "zh-CN" | "en";
+
 type WorkspaceState = { dark: boolean; toggleTheme: () => void; localTools: boolean; locale: Locale; hash: string; query: string; clearSearch: () => void; searchRequested: boolean; finishSearch: () => void };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
@@ -16,7 +17,7 @@ export function useWorkspace() {
   return workspace;
 }
 
-const copy = {
+const copy = defineCopy({
   "zh-CN": {
     product: "AI 游戏资产工厂", home: "首页", projects: "项目",
     mcp: "MCP 接入", library: "资产库", search: "搜索项目或游戏…",
@@ -29,8 +30,8 @@ const copy = {
     language: "Switch language", workspace: "Local workspace", menu: "Menu", settings: "Models and Agent",
     collapseSidebar: "Collapse sidebar", expandSidebar: "Expand sidebar",
   },
-} as const;
-const languageKey = "pixelforge.language";
+});
+
 const sidebarKey = "pixelforge.sidebar";
 
 function watchHash(update: () => void) {
@@ -55,7 +56,10 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
     setDark(!dark);
     try { localStorage.setItem("pf:canvas-theme", dark ? "light" : "dark"); } catch {}
   }
-  const themeLabel = locale === "zh-CN" ? (dark ? "切换到浅色" : "切换到深色") : (dark ? "Switch to light" : "Switch to dark");
+  const themeLabel = dark ? uiText(locale, "切换到浅色", "Switch to light") : uiText(locale, "切换到深色", "Switch to dark");
+  const languageRequest = useRef(0);
+  const [languageError, setLanguageError] = useState(false);
+  const [selection, setSelection] = useState<Locale>(locale);
   const [query, setQuery] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
   const onProjects = pathname === "/studio";
@@ -72,7 +76,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const menuButton = useRef<HTMLButtonElement>(null);
   const hash = useSyncExternalStore(watchHash, () => window.location.hash, () => "");
   const t = copy[locale];
-  const searchLabel = onProjects ? (locale === "zh-CN" ? "搜索项目…" : "Search projects…") : t.search;
+  const searchLabel = onProjects ? (uiText(locale, "搜索项目…", "Search projects…")) : t.search;
   useEffect(() => {
     if (!onProjects) setProjectQuery("");
   }, [onProjects]);
@@ -87,13 +91,12 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   }, [projectId]);
 
   useEffect(() => {
-    let preferred: Locale = navigator.language.startsWith("zh") ? "zh-CN" : "en";
+    let saved: string | null = null;
     try {
-      const saved = localStorage.getItem(languageKey);
-      if (saved === "zh-CN" || saved === "en") preferred = saved;
+      saved = localStorage.getItem(languageKey);
       setPreferredCollapsed(localStorage.getItem(sidebarKey) === "collapsed");
     } catch {}
-    setLocale(preferred);
+    void changeLocale(preferredLocale(saved, navigator.languages?.length ? navigator.languages : [navigator.language]), false);
     const shortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -102,10 +105,16 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
       }
     };
     window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
+    return () => {
+      languageRequest.current++;
+      window.removeEventListener("keydown", shortcut);
+    };
   }, []);
 
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    if (!online) document.title = "PixelForge · " + copy[locale].product;
+  }, [locale]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -125,9 +134,26 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
     };
   }, [menuOpen]);
 
-  function changeLocale(next: Locale) {
+  async function changeLocale(next: string, remember = true) {
+    if (!isLocale(next)) return;
+    const request = ++languageRequest.current;
+    setSelection(next);
+    setLanguageError(false);
+    try {
+      await loadLocale(next);
+    } catch {
+      if (request !== languageRequest.current) return;
+      const fallback = remember ? locale : "en";
+      setSelection(fallback);
+      setLocale(fallback);
+      setLanguageError(true);
+      return;
+    }
+    if (request !== languageRequest.current) return;
     setLocale(next);
-    try { localStorage.setItem(languageKey, next); } catch {}
+    if (remember) {
+      try { localStorage.setItem(languageKey, next); } catch {}
+    }
   }
 
   function toggleSidebar() {
@@ -152,7 +178,7 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   }
 
   const github = <a className="pf-github" href="https://github.com/linyshdhhcb/PixelForge" target="_blank" rel="noopener noreferrer"
-    title="PixelForge · GitHub" aria-label={locale === "en" ? "Open PixelForge on GitHub in a new tab" : "在新标签页打开 PixelForge GitHub 仓库"}>
+    title="PixelForge · GitHub" aria-label={uiText(locale, "在新标签页打开 PixelForge GitHub 仓库", "Open PixelForge on GitHub in a new tab")}>
     <Icon name="github" />
   </a>;
 
@@ -210,13 +236,22 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
               <kbd aria-hidden="true">Ctrl K</kbd>
             </form>
             <div className="pf-toolbar-end">
-              <span className="pf-workspace"><Icon name="folder" />{online ? (locale === "en" ? "Online demo" : "在线体验版") : t.workspace}</span>
+              <span className="pf-workspace"><Icon name="folder" />{online ? (uiText(locale, "在线体验版", "Online demo")) : t.workspace}</span>
               <button type="button" className="pf-theme" title={themeLabel} aria-label={themeLabel} onClick={toggleTheme}>
-                <Icon name="palette" /><span>{locale === "zh-CN" ? (dark ? "浅色" : "深色") : (dark ? "Light" : "Dark")}</span>
+                <Icon name="palette" /><span>{dark ? uiText(locale, "浅色", "Light") : uiText(locale, "深色", "Dark")}</span>
               </button>
-              <div className="pf-languages" role="group" aria-label={t.language}>
-                <button type="button" lang="zh-CN" aria-pressed={locale === "zh-CN"} onClick={() => changeLocale("zh-CN")}>中文</button>
-                <button type="button" lang="en" aria-label="English" aria-pressed={locale === "en"} onClick={() => changeLocale("en")}>EN</button>
+              <div className="pf-languages">
+                <span aria-hidden="true" lang={selection}>{languages[selection]}</span>
+                <span aria-hidden="true" className="pf-language-short">{selection === "zh-CN" ? "中文" : selection.toUpperCase()}</span>
+                <Icon name="chevron-down" />
+                <select className="pf-language-select" aria-label={t.language} title={t.language}
+                  value={selection} aria-busy={selection !== locale} onChange={event => void changeLocale(event.target.value)}>
+                  {Object.entries(languages).map(([tag, name]) =>
+                    <option key={tag} value={tag} lang={tag}>{name}</option>)}
+                </select>
+                {languageError && <span className="pf-language-error" role="alert">
+                  {uiText(locale, "语言包加载失败，请重试。", "Could not load this language. Try again.")}
+                </span>}
               </div>
               {github}
             </div>

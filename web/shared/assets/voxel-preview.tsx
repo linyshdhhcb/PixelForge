@@ -1,13 +1,14 @@
 "use client";
+import { defineCopy, type Locale, uiText } from "../i18n/locale";
 
 import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from "react";
 import { requestApi } from "../api-client";
 import { StudioIcon } from "../ui/studio-icon";
 import "./voxel-preview.css";
 
-type Props = { projectId: string; glbId: string; atlasId: string; size: number; locale: "zh-CN" | "en" };
+type Props = { projectId: string; glbId: string; atlasId: string; size: number; locale: Locale };
 type Scene = Awaited<ReturnType<typeof import("./voxel-scene").openScene>>;
-const copy = {
+const copy = defineCopy({
   "zh-CN": {
     preview: "体素预览", atlas: "八向图", model: "3D 模型", reset: "重置视角",
     previous: "上一个方向", next: "下一个方向", background: ["棋盘格背景", "浅色背景", "深色背景"],
@@ -22,7 +23,7 @@ const copy = {
     loading: "Loading 3D model…", hint: "Drag to rotate, pinch or scroll to zoom", atlasError: "Couldn’t load the 8 views.",
     webgl: "WebGL 2 is unavailable. Showing 8 views.", failed: "Couldn’t open the 3D model. Showing 8 views.",
   },
-};
+});
 
 type Candidate = `/api/v1/projects/${string}/assets/${string}/reference-voxel/${string}`;
 type Model = "cottage" | `/api/v1/projects/${string}/media/${string}/download?format=glb` | `${Candidate}/glb`;
@@ -98,8 +99,8 @@ export function ReferenceVoxelPreview({ projectId, assetId, resultId, size, loca
   }, [path, size, atlasHash, attempt]);
   if (failed) return <p role="alert">{copy[locale].atlasError} <button type="button" onClick={() => {
     fail(false); retry(n => n + 1);
-  }}>{locale === "zh-CN" ? "重试八向图" : "Retry 8 views"}</button></p>;
-  if (!atlas) return <p role="status">{locale === "zh-CN" ? "正在核对八向图…" : "Checking all eight views…"}</p>;
+  }}>{uiText(locale, "重试八向图", "Retry 8 views")}</button></p>;
+  if (!atlas) return <p role="status">{uiText(locale, "正在核对八向图…", "Checking all eight views…")}</p>;
   return <Preview atlas={atlas} model={`${path}/glb`} glbHash={glbHash} size={size} locale={locale} onAtlasReady={onAtlasReady} />;
 }
 
@@ -226,7 +227,7 @@ function Preview({ atlas, model, size, locale, glbHash, onAtlasReady }: ViewProp
           onError={() => { setAtlasError(true); onAtlasReady?.(); }} />
       </div>}
       {model === "cottage" && atlasError && !requested &&
-        <button type="button" onClick={() => { setRetry(n => n + 1); setAtlasError(false); }}>{locale === "zh-CN" ? "重试八向图" : "Retry 8 views"}</button>}
+        <button type="button" onClick={() => { setRetry(n => n + 1); setAtlasError(false); }}>{uiText(locale, "重试八向图", "Retry 8 views")}</button>}
       {requested && <canvas ref={canvas} width="256" height="256" tabIndex={mode === "model" ? 0 : -1}
         role="img" aria-label={t.model} aria-keyshortcuts="ArrowLeft ArrowRight Home + -" />}
     </div>

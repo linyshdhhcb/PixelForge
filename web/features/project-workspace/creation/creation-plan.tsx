@@ -1,3 +1,4 @@
+import { formatMessage, planLocale } from "../../../shared/i18n/locale";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -64,8 +65,7 @@ export function CreationPlan({ plan, planId, brief, selected, toggle, preflight,
   const strings = studioCopy[locale];
   const draft = text ?? (failed ? planning.brief.prompt : brief);
   const original = failed ? planning.brief.prompt : brief;
-  const sizeNote = (size: number) => t(`画布尺寸改为 ${size} × ${size} 像素，以这个尺寸为准。其余设计保持不变。`,
-    `Override canvas size to ${size} × ${size} pixels. Preserve the rest of the design.`);
+  const sizeNote = (size: number) => formatMessage(t("画布尺寸改为 {0} × {1} 像素，以这个尺寸为准。其余设计保持不变。", "Override canvas size to {0} × {1} pixels. Preserve the rest of the design."), size, size);
 
   function suggestSize(size: number) {
     const lines = draft.trimEnd().split("\n");
@@ -88,7 +88,7 @@ export function CreationPlan({ plan, planId, brief, selected, toggle, preflight,
   async function replan() {
     if (!allowed || pending || loadingDraft || !draft.trim()) return;
     const request = failed ? { ...planning.brief, prompt: draft.trim() }
-      : { prompt: draft.trim(), locale, ...(planId && { previousPlanId: planId }),
+      : { prompt: draft.trim(), locale: planLocale(locale), ...(planId && { previousPlanId: planId }),
           ...(spec?.voxel && { voxel: voxelFromSpec(spec), productionMode: "agent" as const }) };
     if (!planning || blocked.length) {
       setSending(true);
@@ -134,15 +134,11 @@ export function CreationPlan({ plan, planId, brief, selected, toggle, preflight,
       <div className="cr-byline"><Icon name="sparkles" />PixelForge Agent</div>
       {ready && plan && <>
         <h2 id="plan-choices">{t("产出范围", "Production scope")}</h2>
-        {plan.projectScope && <p>{t(
-          `已规划 ${plan.projectScope.assetCount} 项素材、${plan.projectScope.requiredVariants} 个必需变体。`,
-          `Planned ${plan.projectScope.assetCount} assets and ${plan.projectScope.requiredVariants} required variants.`)}</p>}
+        {plan.projectScope && <p>{formatMessage(t("已规划 {0} 项素材、{1} 个必需变体。", "Planned {0} assets and {1} required variants."), plan.projectScope.assetCount, plan.projectScope.requiredVariants)}</p>}
         {plan.intent.questions.map((question, index) => <p key={index}>{question}</p>)}
         {blocked.length > 0 && <div className="cr-warning" role="alert">
-          <strong><Icon name="alert" />{t(`${blocked.length} 个必需项无法生成`, `${blocked.length} required variants blocked`)}</strong>
-          {mismatch.length > 0 && <p>{t(
-            `当前 Aseprite 引擎不支持 ${mismatch[0].spec.size} px。可以调整尺寸重新规划，或切换引擎保留原尺寸。`,
-            `The current Aseprite engine doesn't support ${mismatch[0].spec.size} px. Change the size or switch engines to keep it.`)}</p>}
+          <strong><Icon name="alert" />{formatMessage(t("{0} 个必需项无法生成", "{0} required variants blocked"), blocked.length)}</strong>
+          {mismatch.length > 0 && <p>{formatMessage(t("当前 Aseprite 引擎不支持 {0} px。可以调整尺寸重新规划，或切换引擎保留原尺寸。", "The current Aseprite engine doesn't support {0} px. Change the size or switch engines to keep it."), mismatch[0].spec.size)}</p>}
           {mismatch.length === 1 && slots.length === 1 && <div className="cr-options">{asepriteSizes.map(size =>
             <button type="button" className="outline" key={size} disabled={!allowed} onClick={() => suggestSize(size)}>
               {t("改为", "Use")} {size} px</button>)}</div>}
@@ -170,8 +166,7 @@ export function CreationPlan({ plan, planId, brief, selected, toggle, preflight,
             : otherPlan ? <Link className="outline" href={projectLink(projectId, "scope",
               new URLSearchParams({ details: "1", draftId: preview.id }))}>{t("此草稿涉及其他计划，查看全部范围", "View all plans in this draft")}</Link> : <>
             <div className="cr-budget">
-              <strong>{t(`将生成 ${previewItems.length} 个变体，分 ${preview.snapshot.chunks.length} 组`,
-                `Generate ${previewItems.length} variants in ${preview.snapshot.chunks.length} groups`)}</strong>
+              <strong>{formatMessage(t("将生成 {0} 个变体，分 {1} 组", "Generate {0} variants in {1} groups"), previewItems.length, preview.snapshot.chunks.length)}</strong>
               {preview.snapshot.estimatedModelRuns != null && <span>{t("预计模型调用", "Estimated calls")} {preview.snapshot.estimatedModelRuns}</span>}
               <span>{t("模型调用上限", "Model call limit")} {preview.snapshot.reservedModelRuns} · {t("输出预算", "Output budget")} {Math.ceil(preview.snapshot.reservedBytes / 1024)} KiB</span>
               {automatic.length > 0 && <span>{t("已包含依赖", "Includes dependencies")} · {automatic.map(({slot}) => slot.spec.name + " · " + slot.spec.variant.label).join(", ")}</span>}

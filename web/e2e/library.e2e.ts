@@ -301,7 +301,7 @@ test("接入页可以重新检查 API、切换客户端并复制项目配置", a
   });
   await expect(page.getByRole("link", { name: "查看项目任务" })).toHaveAttribute("href", new RegExp(recentProject.id));
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(page.getByRole("heading", { name: "MCP integration" })).toBeVisible();
 });
 

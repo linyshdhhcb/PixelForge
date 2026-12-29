@@ -85,7 +85,7 @@ test("预检保留目标修订、帧及真实字节数，窄屏长文件名换�
   expect(requests).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await trigger.press("Enter");
   await expect(details).toContainText("Known after export");
   await expect(details).toContainText(revision + "-frame-3.png");

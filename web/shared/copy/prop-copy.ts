@@ -1,4 +1,5 @@
-export const copy = {
+import { defineCopy } from "../i18n/locale";
+export const copy = defineCopy({
   "zh-CN": {
     headline: "生成像素素材", lead: "描述你需要的素材，由 AI 拆解资产和变体。确认生成项后即可预览和下载。",
     prompt: "素材需求", placeholder: "例如，两种颜色的 32 像素药水瓶和一只会四方向行走的小猫",
@@ -95,4 +96,4 @@ export const copy = {
     sample: ["Make two 32×32 potion bottle variants, one red and one blue", "Make a 16×16 gold coin", "Make a 32×32 blue key",
       "Make a 32×32 teal harbor treasure chest with metal edging. Show the same chest open and closed."],
   },
-} as const;
+});

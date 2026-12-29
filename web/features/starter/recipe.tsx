@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, uiText } from "../../shared/i18n/locale";
 import { online, samples } from "../../shared/demo";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -10,7 +11,6 @@ import "./starter.css";
 
 export function Recipe({ project, id }: { project: string; id: string }) {
   const { locale } = useWorkspace(),
-    zh = locale === "zh-CN",
     router = useRouter();
   const [data, set] = useState<RecipeInfo>(),
     [open, expand] = useState(false),
@@ -45,11 +45,11 @@ export function Recipe({ project, id }: { project: string; id: string }) {
     <details className="pf-recipe" onToggle={(e) => expand(e.currentTarget.open)}>
       <summary>
         <Icon name="palette" />
-        {zh ? "查看创作配方" : "Inspect recipe"}
+        {uiText(locale, "查看创作配方", "Inspect recipe")}
       </summary>
       {error ? (
         <p role="alert">
-          {zh ? "操作失败" : "Request failed"}{" "}
+          {uiText(locale, "操作失败", "Request failed")}{" "}
           <button
             type="button"
             onClick={() => {
@@ -57,26 +57,22 @@ export function Recipe({ project, id }: { project: string; id: string }) {
               retry((n) => n + 1);
             }}
           >
-            {zh ? "重试" : "Retry"}
+            {uiText(locale, "重试", "Retry")}
           </button>
         </p>
       ) : !item ? (
-        <p role="status">{zh ? "正在校验像素…" : "Checking pixels…"}</p>
+        <p role="status">{uiText(locale, "正在校验像素…", "Checking pixels…")}</p>
       ) : (
         <>
           <p>{item.origin} · MIT</p>
           <p>
             {item.width} × {item.height} px ·{" "}
             {item.frames.length
-              ? zh
-                ? item.frames.length + " 帧"
-                : "Frames " + item.frames.length
-              : zh
-                ? "静态"
-                : "Still"}{" "}
-            · {zh ? "依赖" : "Dependencies"} {data!.manifest.items.length - 1}
+              ? formatMessage(uiText(locale, "{0} 帧", "Frames {0}"), item.frames.length)
+              : uiText(locale, "静态", "Still")}{" "}
+            · {uiText(locale, "依赖", "Dependencies")} {data!.manifest.items.length - 1}
           </p>
-          <div className="pf-recipe-colors" aria-label={zh ? "调色板" : "Palette"}>
+          <div className="pf-recipe-colors" aria-label={uiText(locale, "调色板", "Palette")}>
             {item.colors
               .filter((c) => !c.endsWith("00"))
               .map((c) => (
@@ -93,22 +89,20 @@ export function Recipe({ project, id }: { project: string; id: string }) {
             </p>
           )}
           <p>
-            {zh
-              ? "配方支持离线像素回放。未包含原生工程源码，不能重新执行原绘图引擎。"
-              : "Offline pixel replay. No native drawing source is included for re-rendering."}
+            {uiText(locale, "配方支持离线像素回放。未包含原生工程源码，不能重新执行原绘图引擎。", "Offline pixel replay. No native drawing source is included for re-rendering.")}
           </p>
           <div className="pf-starter-row">
             <a download className="pf-recipe-btn" href={online ? samples + "/recipes/" + id + ".zip" : base + "/download/" + id}>
               <Icon name="download" />
-              {zh ? "下载配方包" : "Download recipe"}
+              {uiText(locale, "下载配方包", "Download recipe")}
             </a>
             {!online && <button type="button" disabled={busy} className="pf-recipe-btn pf-remix" onClick={copy}>
               <Icon name="edit" />
-              {zh ? "基于此素材创作" : "Remix this asset"}
+              {uiText(locale, "基于此素材创作", "Remix this asset")}
             </button>}
           </div>
           {!online && <small>
-            {zh ? "仅复制为草稿，提交后才会调用你的 Agent。" : "Copies a draft. Your Agent runs only after you submit."}
+            {uiText(locale, "仅复制为草稿，提交后才会调用你的 Agent。", "Copies a draft. Your Agent runs only after you submit.")}
           </small>}
         </>
       )}

@@ -28,6 +28,8 @@
 
 **{{@projects@ sample projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个示例项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups stages of the same skill together, showing @cards@ cards in all. The [starter manifest](starter/manifest.json) includes @stages@ stage assets in the total and lists @files@ distinct media objects.|同一技能的不同阶段合并展示，资产库共 @cards@ 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
 
+{{**Interface language** · Use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. The web app and the local workspace built from source follow your browser preferences and remember your choice on this device. Your text stays unchanged. For the five new languages, generation uses the English planning setting.|**界面语言** · 在线版和从源码运行的本地工作台支持简体中文、英语、日语、韩语、西班牙语、巴西葡萄牙语和俄语。首次打开时按浏览器偏好选择语言。在顶部工具栏切换后，浏览器会记住你的选择。输入的原文保持不变，新增五种语言的生成请求沿用英文规划设置。}}
+
 ## {{Do I need an API key?|使用 PixelForge 需要 API 密钥吗？}}
 
 {{You can [browse and download sample assets](https://linyshdhhcb.github.io/PixelForge/library/), [play three games](#play-the-games) and [download the Godot 4.3 demo](https://linyshdhhcb.github.io/PixelForge/starter/) without a key.|无需密钥即可[浏览和下载示例素材](https://linyshdhhcb.github.io/PixelForge/library/)、[试玩三款游戏](#在线试玩)或[下载 Godot 4.3 示例工程](https://linyshdhhcb.github.io/PixelForge/starter/)。}}

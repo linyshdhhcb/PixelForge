@@ -1,4 +1,5 @@
 "use client";
+import { type Locale, uiText } from "../../shared/i18n/locale";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWorkspace } from "../../shared/layout/app-shell";
 
@@ -14,18 +15,18 @@ function position(frames:Frame[],phase:number){
 
 export function RevisionPair({left,right,children}:{left?:Track;right?:Track;children:ReactNode}){
   const {locale}=useWorkspace();
-  const zh=locale==="zh-CN";
+
   const [sync,setSync]=useState(false);
   if(!left || !right || left.kind!==right.kind) return children;
   return <>
     <button type="button" className="outline" aria-pressed={sync} onClick={()=>setSync(!sync)}>
-      {sync?(zh?"独立查看":"Separate views"):(zh?"同步对照":"Sync comparison")}
+      {sync?(uiText(locale, "独立查看", "Separate views")):(uiText(locale, "同步对照", "Sync comparison"))}
     </button>
-    {sync?<Pair left={left} right={right} zh={zh}/>:children}
+    {sync?<Pair left={left} right={right} locale={locale}/>:children}
   </>;
 }
 
-function Pair({left,right,zh}:{left:Track;right:Track;zh:boolean}){
+function Pair({left,right,locale}:{left:Track;right:Track;locale: Locale}){
   const [tick,setTick]=useState(0);
   const [zoom,setZoom]=useState(2);
   const [mode,setMode]=useState("both");
@@ -66,21 +67,21 @@ function Pair({left,right,zh}:{left:Track;right:Track;zh:boolean}){
       }
     }catch{setError(true);}
   },[images,fa,fb,diff]);
-  if(error)return <p role="alert">{zh?"无法读取对照图，请切回独立查看。":"Comparison unavailable. Switch to separate views."}</p>;
+  if(error)return <p role="alert">{uiText(locale, "无法读取对照图，请切回独立查看。", "Comparison unavailable. Switch to separate views.")}</p>;
   const same=fa.rect[2]===fb.rect[2]&&fa.rect[3]===fb.rect[3];
-  return <section className="pf-pair" aria-label={zh?"同步预览":"Shared preview"}>
-    {left.frames.length!==right.frames.length&&<p role="status">{zh?"帧数不同，按各自动画时长的相同比例对齐。":"Different frame counts. Aligned by elapsed percentage."}</p>}
+  return <section className="pf-pair" aria-label={uiText(locale, "同步预览", "Shared preview")}>
+    {left.frames.length!==right.frames.length&&<p role="status">{uiText(locale, "帧数不同，按各自动画时长的相同比例对齐。", "Different frame counts. Aligned by elapsed percentage.")}</p>}
     <div className="pf-pair-tools">
-      <label>{zh?"同步缩放":"Zoom"}<select value={zoom} onChange={e=>setZoom(Number(e.target.value))}>
+      <label>{uiText(locale, "同步缩放", "Zoom")}<select value={zoom} onChange={e=>setZoom(Number(e.target.value))}>
         {[1,2,4,8].map(n=><option key={n} value={n}>{n}×</option>)}</select></label>
-      <label>{zh?"查看方式":"View"}<select value={mode} onChange={e=>setMode(e.target.value)}>
-        <option value="both">{zh?"并排":"Both"}</option>
+      <label>{uiText(locale, "查看方式", "View")}<select value={mode} onChange={e=>setMode(e.target.value)}>
+        <option value="both">{uiText(locale, "并排", "Both")}</option>
         <option value="left">{left.label}</option><option value="right">{right.label}</option>
-        <option disabled={!same} value="diff">{zh?"差异层":"Difference"}</option></select></label>
+        <option disabled={!same} value="diff">{uiText(locale, "差异层", "Difference")}</option></select></label>
     </div>
-    {left.kind!=="still"&&<label>{voxel?(zh?"同步方向":"Direction"):(zh?"同步进度":"Progress")} · {voxel?tick*45+"°":Math.round(tick/10)+"%"}
+    {left.kind!=="still"&&<label>{voxel?(uiText(locale, "同步方向", "Direction")):(uiText(locale, "同步进度", "Progress"))} · {voxel?tick*45+"°":Math.round(tick/10)+"%"}
       <input type="range" min={0} max={voxel?7:1000} value={tick} onChange={e=>setTick(Number(e.target.value))}/></label>}
-    {diff&&<p>{!same?(zh?"尺寸不同，无法逐像素比较":"Frame sizes differ"):(zh?"粉色标出像素变化":"Pink marks changed pixels")}</p>}
+    {diff&&<p>{!same?(uiText(locale, "尺寸不同，无法逐像素比较", "Frame sizes differ")):(uiText(locale, "粉色标出像素变化", "Pink marks changed pixels"))}</p>}
     <div className="pf-pair-images">
       {[left,right].map((track,i)=><figure key={i} hidden={i===0?mode==="right":diff||mode==="left"}>
         <figcaption>{track.label} {track.kind==="animation"&&" · "+((i?b:a)+1)+"/"+track.frames.length}</figcaption>

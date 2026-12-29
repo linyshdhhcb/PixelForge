@@ -1,3 +1,4 @@
+import { translator, type Locale, uiText } from "../../shared/i18n/locale";
 import {WorkspaceIcon as Icon} from "../../shared/ui/workspace-icon";
 import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
@@ -49,8 +50,8 @@ function restore():Tickets{
     }));
   }catch{return {}}
 }
-export function ToolShelf({prompt,mode,suggested,choose,projects,zh,disabled}:{
-  prompt:string;mode?:Mode;suggested?:Mode;choose:(m?:Mode)=>void;projects:ProjectSummary[];zh:boolean;disabled:boolean
+export function ToolShelf({prompt,mode,suggested,choose,projects,locale,disabled}:{
+  prompt:string;mode?:Mode;suggested?:Mode;choose:(m?:Mode)=>void;projects:ProjectSummary[];locale: Locale;disabled:boolean
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   const [selected,select]=useState("");
@@ -61,11 +62,11 @@ export function ToolShelf({prompt,mode,suggested,choose,projects,zh,disabled}:{
   const [created,add]=useState<{id:string;name:string}>();
   const [newFailed,showFailure]=useState(false);
   const [busy,setBusy]=useState(false);
-  const t=(cn:string,en:string)=>zh?cn:en;
+  const t = translator(locale);
   const items=created?[created,...projects]:projects;
   const current=tickets[mode??"repair"];
   const project=selected||items[0]?.id;
-  const title=(key:Mode)=>modes[key][zh?0:1];
+  const title=(key:Mode)=>uiText(locale, modes[key][0], modes[key][1]);
   useEffect(()=>{
     const saved=restore();
     latest.current=saved;setTickets(saved);
@@ -94,14 +95,14 @@ export function ToolShelf({prompt,mode,suggested,choose,projects,zh,disabled}:{
   async function createProject(){
     setBusy(true);
     try{
-      const {project}=await post<{project:{id:string;name:string}}>("/api/v1/projects",{name:zh?"矢量素材":"Vector assets"});
+      const {project}=await post<{project:{id:string;name:string}}>("/api/v1/projects",{name:uiText(locale, "矢量素材", "Vector assets")});
       add(project);select(project.id);
     }catch{showFailure(true)}finally{setBusy(false)}
   }
   const tab=(m:Mode,inside=false)=><button type="button" key={m} data-tool={m}
     aria-pressed={inside?mode===m:undefined} data-suggested={!inside&&m===suggested||undefined}
     disabled={disabled||busy} onClick={()=>{remember(tickets[m]);choose(m)}}>
-    <Icon name={icons[m]}/>{!inside && !zh && m === "convert" ? "Pixelate" : title(m)}
+    <Icon name={icons[m]}/>{!inside && m === "convert" ? t("像素化", "Pixelate") : title(m)}
     {tickets[m]&&<span className="pf-task-dot" aria-label={t("有任务","Task available")}/>}
   </button>;
   return <>

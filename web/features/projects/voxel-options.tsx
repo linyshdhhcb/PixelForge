@@ -1,3 +1,4 @@
+import { defineCopy, formatMessage, uiText } from "../../shared/i18n/locale";
 import { useEffect, useState } from "react";
 import type { AssetSpec, VoxelRequest } from "../../../src/contracts/asset-plan";
 import { api } from "../../shared/api-client";
@@ -5,7 +6,7 @@ import { online } from "../../shared/demo";
 import { WorkspaceIcon } from "../../shared/ui/workspace-icon";
 import styles from "./voxel-options.module.css";
 
-export const voxelCopy = {
+export const voxelCopy = defineCopy({
   "zh-CN": {
     format: "素材类型", flat: "2D 像素", model: "3D 体素", grid: "体素网格", cell: "单格尺寸",
     hint: "生成一个静态角色或物件，包含 VOX、GLB 和八向图集。",
@@ -18,7 +19,7 @@ export const voxelCopy = {
     placeholder: "For example, an oak chest with an arched lid, brass lock and two rear hinges…",
     error: "Describe one static asset. Remove animation and asset lists.",
   },
-};
+});
 
 export function voxelFromSpec(spec?: AssetSpec): VoxelRequest | undefined {
   if (spec?.voxel && (spec.size === 64 || spec.size === 128)) return { grid: spec.voxel.grid, cellPx: spec.size };
@@ -87,8 +88,6 @@ export function VoxelSizes({ locale, value, onChange, disabled }: {
         </select>
       </label>
     </div>
-    <p className={styles.hint}>{locale === "zh-CN"
-      ? `最多 ${value.grid === 48 ? 40 : 32} 层。单格尺寸只影响图片分辨率。`
-      : `Up to ${value.grid === 48 ? 40 : 32} layers. Frame size controls the resolution of each view.`}</p>
+    <p className={styles.hint}>{formatMessage(uiText(locale, "最多 {0} 层。单格尺寸只影响图片分辨率。", "Up to {0} layers. Frame size controls the resolution of each view."), value.grid === 48 ? 40 : 32)}</p>
   </div>;
 }

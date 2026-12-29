@@ -121,7 +121,7 @@ test("创作指南归还焦点，项目读取失败可独立重试，搜索无�
 test("英文和浅色在不同视口下保持提交入口和项目位置可见", async ({ page, isMobile }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "切换到浅色" }).click();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   const submit = page.locator(".pf-brief-submit");
   await expect(submit).toHaveText("Create project");
   for (const width of isMobile ? [320, 390] : [1024, 1280, 1440]) {

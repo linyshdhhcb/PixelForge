@@ -1,8 +1,9 @@
+import { defineCopy, uiText } from "../../shared/i18n/locale";
 import { useEffect, useState } from "react";
 import { api } from "../../shared/api-client";
 
 export type Labels = typeof copy["en"] | typeof copy["zh-CN"];
-export const copy = {
+export const copy = defineCopy({
   "zh-CN": {
     title: "资产库", project: "所属项目", allProjects: "全部项目", name: "资产名称或 ID", family: "类别",
     status: "状态", tag: "标签", form: "产物形态", all: "全部", search: "检索资产", results: "项资产",
@@ -47,7 +48,7 @@ export const copy = {
     revisionOptions: "Revisions and comparison", noOlderRevision: "Only one revision", tags: "Manage tags",
     stages: "Animation range", frameUnit: "frames", stageUnavailable: "Could not load the source revision for this stage.",
   },
-} as const;
+});
 export const families = ["character", "item", "equipment", "vfx", "texture", "tileset", "ui", "portrait", "font", "audio", "map"] as const;
 const familyNames: Record<string, [string, string]> = {
   character: ["角色", "Characters"], item: ["道具", "Items"], equipment: ["装备", "Equipment"],
@@ -57,7 +58,7 @@ const familyNames: Record<string, [string, string]> = {
 };
 
 export function familyLabel(family: string, locale: keyof typeof copy) {
-  return familyNames[family]?.[locale === "zh-CN" ? 0 : 1] ?? family;
+  return familyNames[family] ? uiText(locale, ...familyNames[family]) : family;
 }
 
 export function formLabel(t: Labels, form: string | null) {

@@ -17,7 +17,8 @@ function suggest(palette:string[],warm:boolean){
    return i===-1?0:targets[Math.round((i+1)*targets.length/sources.length)-1]?.index??0;
  });
 }
-export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:string;close:()=>void;done:(id:string)=>void}){
+export type VoxelAction = "slices" | "mirror" | "ice" | "amber";
+export function VoxelEdit({a,action,instruction,close,done}:{a:Artifact;action:VoxelAction;instruction?:string;close:()=>void;done:(id:string)=>void}){
  const {projectId,t,base}=useProjectWorkspace();
  const dialog=useRef<HTMLDialogElement>(null);
  const [options,load]=useState<Selection>();
@@ -26,7 +27,7 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
  const [message,say]=useState("");
  const [angle,turn]=useState(1);
  const [busy,lock]=useState(false);
- const slice=/体素切片|voxel slices/i.test(instruction);
+ const slice=action==="slices";
  const grid=useRef<HTMLCanvasElement>(null);
  const [layer,choose]=useState(1),[ink,paint]=useState(1);
  const [cells,patch]=useState(new Map<number,number>());
@@ -63,7 +64,7 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
      return next;
    });
  }
- const mirror=/镜像|flip/i.test(instruction);
+ const mirror=action==="mirror";
  const path=base+"/assets/"+a.assetId;
  useEffect(()=>{
    const ctrl=new AbortController();
@@ -76,12 +77,12 @@ export function VoxelEdit({a,instruction,close,done}:{a:Artifact;instruction:str
      if(data.version!=="voxel-recipe/3")throw Error();
      const height=atob(data.slices).length/1024;
      if(!Number.isInteger(height)||height<1||!data.palette.length)throw Error();
-     load({raw:atob(data.slices),height,palette:data.palette,map:suggest(data.palette,!/蓝|ice/i.test(instruction))});
+     load({raw:atob(data.slices),height,palette:data.palette,map:suggest(data.palette,action!=="ice")});
      setRange([1,height]);
    }
    read().catch(()=>{if(!ctrl.signal.aborted)say(t("缺少可重放切片，此版本只读","No editable slices"))});
    return ()=>{ctrl.abort();node.close()};
- },[a.revisionId]);
+ },[a.revisionId,action]);
  const map=options?.map.flatMap((to,i)=>to?[[i+1,to]]:[]);
  async function submit(){
    if(busy)return;

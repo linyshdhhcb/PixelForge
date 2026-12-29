@@ -1,4 +1,5 @@
-export const settingsCopy = {
+import { defineCopy } from "../../shared/i18n/locale";
+export const settingsCopy = defineCopy({
   "zh-CN": {
     title: "模型与 Agent 设置", intro: "选择 PixelForge 如何理解需求、绘制素材和调用生图服务。设置应用于此后创建的计划。",
     agent: "任务执行 Agent", builtin: "内置 Agent", local: "本地 Agent",
@@ -49,7 +50,7 @@ export const settingsCopy = {
     localOnly: "Settings are available in the local workspace.", rejected: "Unexpected result. Check the model, login, or compatibility.",
     connection: "Check that the model service is reachable, or that the local Agent is signed in and permits MCP tools.",
   },
-} as const;
+});
 export type SettingsCopy = (typeof settingsCopy)[keyof typeof settingsCopy];
 
 export function settingsError(error: unknown, t: SettingsCopy) {

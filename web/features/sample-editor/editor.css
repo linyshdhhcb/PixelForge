@@ -13,7 +13,7 @@
 @media (max-width: 440px) {
   .pf-sample-modes { margin-top: 10px; }
   .pf-sample-modes button { font-size: 13px; gap: 4px; }
-  .pf-sample-modes:lang(en) .pf-icon { display: none; }
+  .pf-sample-modes:not(:lang(zh)) .pf-icon { display: none; }
 }
 @media (max-width: 365px) { .pf-sample-modes .pf-icon { display: none; } }
 .pf-sample-editor {

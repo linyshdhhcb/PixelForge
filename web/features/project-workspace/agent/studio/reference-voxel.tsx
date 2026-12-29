@@ -152,7 +152,7 @@ export function ReferenceVoxelStudio({ preview, endpoint, setWorking, refresh }:
         </div> : <>
           <button type="button" className="ws-primary full" onClick={() => edit(true)}>{t("编辑体素切片", "Edit voxel slices")}</button>
           <VoxelDelivery mode="downloads" projectId={projectId} artifact={artifact} />
-          {editing && <VoxelEdit a={artifact} instruction="voxel slices" close={() => edit(false)}
+          {editing && <VoxelEdit a={artifact} action="slices" close={() => edit(false)}
             done={next => { edit(false); update(undefined); choose(); setEdited(next); }} />}
         </>}
         <button type="button" className="tile full" disabled={busy} onClick={() => choose()}>{t("调整后另做一份", "Adjust and make another")}</button>

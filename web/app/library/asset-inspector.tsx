@@ -1,4 +1,5 @@
 "use client";
+import { uiText } from "../../shared/i18n/locale";
 import { online, sampleFile } from "../../shared/demo";
 
 import Link from "next/link";
@@ -205,7 +206,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           {statusLabel(t, selected.status)}
         </span>}
       </header>
-      {params.get("revision") && !selected && <p role="alert">{locale==="zh-CN"?"此修订不可用。":"Revision unavailable."}
+      {params.get("revision") && !selected && <p role="alert">{uiText(locale, "此修订不可用。", "Revision unavailable.")}
         <button type="button" className="outline" onClick={()=>changeRevision("revision","")}>{t.activeInput}</button></p>}
       {sequence && <nav className="pf-library-stages" aria-label={t.stages}>
         <Link href={stageHref()} scroll={false} aria-current={!stage || undefined}>{phases.sequence}</Link>
@@ -216,7 +217,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
       </nav>}
       {stage ? <StageInspector key={stage.revisionId} prefix={prefix} stage={stage} title={title + " · " + phases[stage.stage]} t={t} />
         : selected ? <>
-        {compared && <p className="pf-library-spec">{locale==="zh-CN"?"正在查看":"Viewing"} #{selected.number} · {data.asset.approvedRevisionId?
+        {compared && <p className="pf-library-spec">{uiText(locale, "正在查看", "Viewing")} #{selected.number} · {data.asset.approvedRevisionId?
           t.activeInput+" #"+(data.revisions.find(r=>r.id===data.asset.approvedRevisionId)?.number??"—"):t.unapprovedInput}</p>}
         <RevisionPair key={JSON.stringify([prefix,id,selected.id,compared?.id,refresh])} left={track(selected,currentMedia)} right={track(compared,comparedMedia)}>
         <div className="pf-library-revisions" data-comparing={Boolean(compared)}>
@@ -228,16 +229,16 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         </RevisionPair>
         {!online && localTools && !compared && !sequence && !isVoxelRevision(selected) && selected.status==="approved" &&
           currentMedia.file && !currentMedia.failed && !currentMedia.loading && currentMedia.preview?.kind!=="layers" &&
-          <RegionPreview key={selected.id} zh={locale==="zh-CN"} src={prefix+"/media/"+encodeURIComponent(currentMedia.file.id)}
+          <RegionPreview key={selected.id} locale={locale} src={prefix+"/media/"+encodeURIComponent(currentMedia.file.id)}
             kind={currentMedia.preview?.kind==="tiles"?"tile":currentMedia.preview?"frame":"pixel"}
             rects={currentMedia.preview?.frames.map(f=>f.rect)??[[0,0,currentMedia.width,currentMedia.height]]}/>}
         {(online || localTools) && selected.status==="approved" && Boolean(recipeReport?.example||recipeReport?.recipeImport)&&
           <Recipe key={"recipe-"+selected.id} id={selected.id} project={projectId}/>}
         {selected.status==="approved"&&<details className="pf-library-disclosure">
-          <summary>{locale==="zh-CN"?"复用此修订":"Reuse revision"} #{selected.number}</summary>
-          <p>{locale==="zh-CN"?"链接固定到此版本，引用保留来源关系。下载文件为独立副本，不跟随更新。":"The link pins this source revision. A downloaded copy is independent."}</p>
+          <summary>{uiText(locale, "复用此修订", "Reuse revision")} #{selected.number}</summary>
+          <p>{uiText(locale, "链接固定到此版本，引用保留来源关系。下载文件为独立副本，不跟随更新。", "The link pins this source revision. A downloaded copy is independent.")}</p>
           <Link prefetch={false} href={"/library?"+referenceQuery(params.toString(),projectId,id,selected.id)}>
-            {title} · #{selected.number} · {locale==="zh-CN"?"固定版本链接":"Pinned link"}</Link>
+            {title} · #{selected.number} · {uiText(locale, "固定版本链接", "Pinned link")}</Link>
         </details>}
         {sequence && downloads}
         <div className="pf-library-revision-options" role="group" aria-label={t.revisionOptions}>
@@ -289,7 +290,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         <details className="pf-library-disclosure"><summary>{t.parameters}</summary><pre>{JSON.stringify(selected.payload, null, 2)}</pre></details>
         <details className="pf-library-disclosure"><summary>{t.details}</summary>
           <p>{title} · v{selected.number} · {Number(drawWidth)||"—"} × {Number(drawHeight)||"—"} px · {statusLabel(t,selected.status)}</p>
-          <details><summary>{locale==="en"?"Raw data":"原始数据"}</summary>
+          <details><summary>{uiText(locale, "原始数据", "Raw data")}</summary>
           <pre>{JSON.stringify({ origin: selected.origin, styleRevision: selected.styleRevisionId,
             digest: selected.payloadDigest, report: selected.technicalReport }, null, 2)}</pre></details>
         </details>
@@ -339,7 +340,7 @@ function RevisionDownloads({ title, prefix, revision, media, t, preferGif = fals
       {media.metadata && <a download={online || undefined} href={online ? sampleFile(media.metadata.id,"json") : prefix + "/media/" + media.metadata.id + "/download?format=json&name=" + revision.id}>{t.metadata}</a>}
       {revision.files.filter(file => file.role === "editable-source" && file.fileKey === "aseprite-source").map(file =>
         <SourceDownload key={file.id} media={prefix + "/media/" + file.id} revisionId={revision.id} t={studioCopy[locale]}
-          label={locale === "zh-CN" ? "下载 Aseprite 源文件" : "Download Aseprite source"} />)}
+          label={uiText(locale, "下载 Aseprite 源文件", "Download Aseprite source")} />)}
       {revision.files.filter(file => file.role === "atlas" || file.role === "layers").map(file => <a key={file.id}
         href={prefix + "/media/" + file.id + "/download?format=png&name=" + revision.id + "-" + file.role}>
         {file.role === "atlas" ? t.atlas : t.layers}

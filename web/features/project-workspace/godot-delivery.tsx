@@ -136,11 +136,11 @@ function SceneDelivery({ setId, onSelect, onSubmit, restore }: Props & { restore
               ))}
             </select>
           </label>
-          {!problem && <DeliveryDetails zh={locale === "zh-CN"} rows={[
+          {!problem && <DeliveryDetails locale={locale} rows={[
             { label: t("目标", "Target"), value: plan.profile },
             { label: t("完整修订", "Revisions"), value: String(plan.revisionIds.length) },
             { label: t("其中随包依赖", "Included dependencies"), value: String(plan.dependencies.length) },
-            { label: t("源文件", "Source files"), value: plan.files + " · " + formatBytes(plan.bytes, locale === "zh-CN") },
+            { label: t("源文件", "Source files"), value: plan.files + " · " + formatBytes(plan.bytes, locale) },
             { label: t("工程入口", "Project files"), value: "project.godot · Main.tscn" },
             { label: t("动画与清单", "Animations and index"), value: "animations/*.tres · scene-manifest.json" },
           ]} note={t("已核对场景和源文件。ZIP 大小以打包结果为准，尚未在 Godot 中导入复核。",

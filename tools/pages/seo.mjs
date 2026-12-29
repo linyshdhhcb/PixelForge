@@ -16,7 +16,7 @@ const routes = {
     description: "用自己的 Chat 模型将文字生成透明 PNG 像素精灵。无需密钥即可浏览素材、试玩三款游戏，下载 Godot 4.3 工程和 3D 体素示例。",
     image: site + "previews/banner.png", alt: "PixelForge 像素工坊、农场、机甲和地牢骑士",
     schema: { ...app, applicationCategory: "DesignApplication", operatingSystem: "Web browser",
-      inLanguage: ["zh-CN", "en"], license: source + "/blob/main/LICENSE", sameAs: source,
+      inLanguage: ["zh-CN", "en", "ja", "ko", "es", "pt-BR", "ru"], license: source + "/blob/main/LICENSE", sameAs: source,
       softwareHelp: site + "guide/", featureList: ["文字生成透明 PNG", "像素动画预览", "示例素材下载"] },
   },
   library: {

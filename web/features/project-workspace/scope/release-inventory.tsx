@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, planLocale } from "../../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -50,7 +51,7 @@ export function ReleaseInventory({ brief, onInventory }: { brief: string; onInve
     const values = new FormData(event.currentTarget);
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const action = submitter?.value === "outline" ? "outline" : "save";
-    const input = { expectedCount: Number(values.get("count")), brief: values.get("inventory"), locale, productionMode: values.get("mode") };
+    const input = { expectedCount: Number(values.get("count")), brief: values.get("inventory"), locale: planLocale(locale), productionMode: values.get("mode") };
     void perform(action, async () => {
       if (action === "outline") {
         const result = await post<{ brief: string }>(release + "/outline", input);
@@ -90,8 +91,7 @@ export function ReleaseInventory({ brief, onInventory }: { brief: string; onInve
       </form> : <div className="pw-release-body">
         <div className="pw-release-progress">
           <p role="status">{data.autoRun || completed === data.groups.length
-            ? t(`已完成 ${completed}/${data.groups.length} 组 · ${data.counts.blocked} 项受阻`,
-              `${completed}/${data.groups.length} groups generated · ${data.counts.blocked} blocked items`)
+            ? formatMessage(t("已完成 {0}/{1} 组 · {2} 项受阻", "{0}/{1} groups generated · {2} blocked items"), completed, data.groups.length, data.counts.blocked)
             : t("旧清单待启动。启动后会继续生产剩余组。", "Start this saved inventory to produce the remaining groups.")}</p>
           <progress value={data.counts.generated} max={data.counts.expected} aria-label={t("全清单生成进度", "Inventory production progress")} />
         </div>
@@ -106,7 +106,7 @@ export function ReleaseInventory({ brief, onInventory }: { brief: string; onInve
             <select name="group" value={number} disabled={Boolean(pending)} onChange={event => {
               setProblem(""); setNumber(Number(event.target.value));
             }}>{data.groups.map(row => <option key={row.number} value={row.number}>
-              {t("第 " + row.number + " 组", "Group " + row.number)} · {row.generated}/{row.expected}
+              {formatMessage(t("第 {0} 组", "Group {0}"), row.number)} · {row.generated}/{row.expected}
             </option>)}</select>
           </label>
           {!data.autoRun && completed < data.groups.length && <button type="button" className="primary" disabled={Boolean(pending)}
@@ -118,7 +118,7 @@ export function ReleaseInventory({ brief, onInventory }: { brief: string; onInve
         {group && <>
           <p className="pw-actions"><span className="pw-state" data-state={group.state === "generated" ? "succeeded" :
             group.state === "planning" || group.state === "producing" ? "running" : group.state}>{state[group.state]}</span>
-            {t(`阻塞 ${group.blocked} 项 · 待返工 ${group.rework} 项`, `${group.blocked} blocked · ${group.rework} need rework`)}</p>
+            {formatMessage(t("阻塞 {0} 项 · 待返工 {1} 项", "{0} blocked · {1} need rework"), group.blocked, group.rework)}</p>
           {group.error && !problem && <p role="status">{group.state === "queued"
             ? t("暂时受限，后台会重试。", "Temporarily limited. The worker will try again.")
             : t("本组规划或入队遇到问题。", "This group could not be planned or queued.")} <code>{group.error}</code></p>}
@@ -142,7 +142,7 @@ export function ReleaseInventory({ brief, onInventory }: { brief: string; onInve
             <strong className="pw-fill">{row.name}</strong>
             <span>{row.blocked ? t("受阻", "Blocked") : row.rework ? t("待返工", "Rework") :
               row.required === 0 ? t("待规划", "Unplanned") :
-              t(`产出 ${row.generated}/${row.required} · 美术 ${row.accepted}/${row.required}`, `Output ${row.generated}/${row.required} · Art ${row.accepted}/${row.required}`)}</span>
+              formatMessage(t("产出 {0}/{1} · 美术 {2}/{3}", "Output {0}/{1} · Art {2}/{3}"), row.generated, row.required, row.accepted, row.required)}</span>
           </li>)}</ul>}
         </>}
       </div>}

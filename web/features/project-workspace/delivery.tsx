@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../shared/i18n/locale";
 
 import Link from "next/link";
 import { GodotDelivery } from "./godot-delivery";
@@ -249,7 +250,7 @@ export function Delivery() {
               if (next.has(profile)) next.delete(profile);
               else next.add(profile);
               return next;
-            })}>{expanded ? t("收起变体", "Show fewer variants") : t("查看全部 " + ordered.length + " 个变体", "Show all " + ordered.length + " variants")}</button>}
+            })}>{expanded ? t("收起变体", "Show fewer variants") : formatMessage(t("查看全部 {0} 个变体", "Show all {0} variants"), ordered.length)}</button>}
           </section>;
         })}</div> : <Empty image="delivery-empty" message={summary ? t("选择已通过的素材后即可预检打包。", "Select approved assets to prepare a package.") :
           offline ? t("交付数据暂不可用。", "Delivery data unavailable.") : t("正在读取交付信息…", "Loading delivery…")}>

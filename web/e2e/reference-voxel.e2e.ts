@@ -106,7 +106,7 @@ async function setup(page: Page, mobile: boolean, corrupt = false) {
     enabled = true;
     await page.reload();
     await page.locator(".pf-theme").click();
-    await page.getByRole("button", { name: "English" }).click();
+    await page.locator(".pf-language-select").selectOption("en");
   }
   if (mobile) await root.getByRole("button", { name: corrupt ? "Details" : "详情", exact: true }).tap();
   await expect(root.getByRole("button", { name: /制作待机动画|Make idle animation/ })).toHaveCount(0);

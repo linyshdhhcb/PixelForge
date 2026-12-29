@@ -1,17 +1,18 @@
 "use client";
+import { translator, type Locale } from "../../shared/i18n/locale";
 
 import { useState } from "react";
 import { CottagePreview } from "../../shared/assets/voxel-preview";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import "./cottage.css";
 
-export function Cottage({ zh }: { zh: boolean }) {
+export function Cottage({ locale }: { locale: Locale }) {
   const [atlas, setAtlas] = useState<string>();
-  const t = (cn: string, en: string) => zh ? cn : en;
+  const t = translator(locale);
   const png = t("下载八向图 PNG", "Download 8-view PNG");
 
   return <div className="pf-sample-cottage">
-    <CottagePreview locale={zh ? "zh-CN" : "en"} onAtlasReady={setAtlas} />
+    <CottagePreview locale={locale} onAtlasReady={setAtlas} />
     <div className="pf-cottage-guide">
       <div>
         <h3>{t("青瓦小屋", "Teal-roof cottage")}</h3>

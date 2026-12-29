@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../../shared/i18n/locale";
 
 import { useEffect, useRef, useState } from "react";
 import { api, post } from "../../../shared/api-client";
@@ -354,7 +355,7 @@ export function VersionPreview({ item, thread: h }: { item: Variant; thread: Thr
       )}
       {h.dependents > 0 && (
         <p role="status">
-          {t(`有 ${h.dependents} 个依赖版本需要复核。`, `Review ${h.dependents} dependent versions.`)}
+          {formatMessage(t("有 {0} 个依赖版本需要复核。", "Review {0} dependent versions."), h.dependents)}
         </p>
       )}
       {h.problem && <Notice code={h.problem} />}

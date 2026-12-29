@@ -119,7 +119,7 @@ async function main() {
       }
       await page.goto(agent);
       await btn("整套修改").waitFor();
-      if (mobile) await press(btn("English"));
+      if (mobile) await page.locator(".pf-language-select").selectOption("en");
       await press(btn(pick("整套修改", "Edit set")));
       const panel = page.locator(".aw-set");
       await panel.scrollIntoViewIfNeeded();

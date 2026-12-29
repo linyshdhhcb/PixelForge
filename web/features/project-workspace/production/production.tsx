@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage, type Locale, uiText } from "../../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -95,7 +96,7 @@ export function Production() {
     const additional = action === "retry" ? retryEstimate(selected) : 0;
     const charge = action === "retry" && (uncertain || (batch?.chargeRisk ? (selected ? selected.some(id => chargeRisk.has(id)) : chargeRisk.size > 0) :
       current?.actions.retryMayCharge !== false));
-    const confirmBudget = additional ? t(`为所选未完成项追加 ${additional} 次模型调用？`, `Allow ${additional} additional model calls for the selected unfinished items?`) : "";
+    const confirmBudget = additional ? formatMessage(t("为所选未完成项追加 {0} 次模型调用？", "Allow {0} additional model calls for the selected unfinished items?"), additional) : "";
     const confirmCharge = charge ? t("上次模型调用可能已计费。确认重试？", "The previous model call may have been charged. Retry?") : "";
     if ((additional || charge) && !window.confirm([confirmBudget, confirmCharge].filter(Boolean).join("\n"))) return;
     setBusy(true);
@@ -156,7 +157,7 @@ export function Production() {
           <Icon name="clock" /><span>{durationLabel}</span><Elapsed timing={timing} locale={locale} />
         </div>}
         </div>
-        {running && <p role="status">{t(`正在生产 ${working} 项 · 等待上游 ${waiting} 项`, `${working} producing · ${waiting} waiting for inputs`)}</p>}
+        {running && <p role="status">{formatMessage(t("正在生产 {0} 项 · 等待上游 {1} 项", "{0} producing · {1} waiting for inputs"), working, waiting)}</p>}
         {inventory && localTools && !offline && <ProjectRecovery />}
         {(batch || job) && <div className="pw-run-meta"><small style={{overflowWrap:"anywhere"}}>{batchView ? t("批次","Batch") : t("任务","Task")} · {batchView ? batch.id : job?.id}</small>
           <span>{offline ? t("正在核对原任务，暂不可操作","Checking original task. Actions paused.") :
@@ -165,10 +166,10 @@ export function Production() {
         {!offline && (canCancel || canRetry) && <div className="pw-actions">
           {canCancel && <button className="outline" type="button" disabled={busy} onClick={() => void act("cancel")}>{t("取消生产", "Cancel production")}</button>}
           {canRetry && safeJobs.length > 0 && chargeRisk.size > 0 && <button className="outline" type="button" disabled={busy}
-            onClick={() => void act("retry", safeJobs)}>{t(`仅恢复安全子任务（${safeJobs.length}）`, `Resume safe runs (${safeJobs.length})`)}</button>}
+            onClick={() => void act("retry", safeJobs)}>{formatMessage(t("仅恢复安全子任务（{0}）", "Resume safe runs ({0})"), safeJobs.length)}</button>}
           {canRetry && <button className="outline" type="button" disabled={busy} onClick={() => void act("retry")}>{t("恢复生产", "Resume production")}</button>}
         </div>}
-        {canRetry && additionalNeeded > 0 && <p>{t(`所选未完成项需追加最多 ${additionalNeeded} 次模型调用。`, `The selected unfinished items need up to ${additionalNeeded} additional model calls.`)}</p>}
+        {canRetry && additionalNeeded > 0 && <p>{formatMessage(t("所选未完成项需追加最多 {0} 次模型调用。", "The selected unfinished items need up to {0} additional model calls."), additionalNeeded)}</p>}
         {recoveryError && <Notice code={recoveryError} />}
     </div>}
     {wrongScope && summary ? null : !summary ? (offline ? null : <p role="status">{t("正在读取生产状态…", "Loading production…")}</p>)
@@ -177,7 +178,7 @@ export function Production() {
           <NextAction section="scope">{t("查看范围", "View scope")}</NextAction>
         </Empty></Panel> : <>
         <div className="pw-split pw-production-grid">
-          <Panel title={t("生产队列", "Production queue")} icon="layers" description={t(summary.groups.length + " 个资产组", summary.groups.length + " asset groups")}
+          <Panel title={t("生产队列", "Production queue")} icon="layers" description={formatMessage(t("{0} 个资产组", "{0} asset groups"), summary.groups.length)}
             className="pw-queue" aside={<label className="pw-field">{t("状态", "Status")}
             <select name="queue-status" value={filter} onChange={event => setFilter(event.target.value)}>
               <option value="all">{t("全部", "All")}</option><option value="queued">{t("排队", "Queued")}</option>
@@ -208,7 +209,7 @@ export function Production() {
                     <p>{[item.slot.spec.name !== item.slot.spec.variant.label && item.slot.spec.variant.label,
                       item.slot.engine ? pixelEngineName(item.slot.engine.id)
                         : item.slot.requestedPixelEngine && pixelEngineName(item.slot.requestedPixelEngine),
-                      item.artifact?.preview?.kind === "animation" && t(`${item.artifact.preview.frames.length} 帧`, `${item.artifact.preview.frames.length} frames`),
+                      item.artifact?.preview?.kind === "animation" && formatMessage(t("{0} 帧", "{0} frames"), item.artifact.preview.frames.length),
                     ].filter(Boolean).join(" · ")}</p>
                     <ReviewNote artifact={item.artifact} /></div>
                   {item.waitingFor && <small>{t("上游", "Input")} · {variantNames.get(wholeProject && !summary.history ? item.waitingFor : item.planId + "/" + item.waitingFor) ?? item.waitingFor}</small>}
@@ -264,7 +265,7 @@ export function Production() {
   </>;
 }
 
-function Elapsed({ timing, locale }: { timing: ExecutionTiming; locale: string }) {
+function Elapsed({ timing, locale }: { timing: ExecutionTiming; locale: Locale }) {
   const [now, setNow] = useState<number | null>(null);
   const { activeSince, activeUntil, durationMs } = timing;
   useEffect(() => {
@@ -274,14 +275,13 @@ function Elapsed({ timing, locale }: { timing: ExecutionTiming; locale: string }
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
   }, [activeSince]);
-  const zh = locale === "zh-CN";
-  if (durationMs === null) return <span>{zh ? "待开始" : "Not started"}</span>;
+  if (durationMs === null) return <span>{uiText(locale, "待开始", "Not started")}</span>;
   const end = activeUntil ? Math.min(now ?? 0, Date.parse(activeUntil)) : now ?? 0;
   const ms = durationMs + (activeSince ? Math.max(0, end - Date.parse(activeSince)) : 0);
   const seconds = Math.floor(ms / 1000);
   const h = Math.floor(seconds / 3600);
   const m = Math.floor(seconds / 60) % 60;
   const s = seconds % 60;
-  const parts = [h ? (zh ? `${h} 小时` : `${h}h`) : "", m ? (zh ? `${m} 分` : `${m}m`) : "", zh ? `${s} 秒` : `${s}s`];
+  const parts = [h ? (formatMessage(uiText(locale, "{0} 小时", "{0}h"), h)) : "", m ? (formatMessage(uiText(locale, "{0} 分", "{0}m"), m)) : "", formatMessage(uiText(locale, "{0} 秒", "{0}s"), s)];
   return <time dateTime={`PT${ms / 1000}S`}>{!activeSince && ms > 0 && ms < 1000 ? `${ms} ms` : parts.filter(Boolean).join(" ")}</time>;
 }

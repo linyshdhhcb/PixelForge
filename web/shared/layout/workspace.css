@@ -196,11 +196,26 @@
 @media (hover: hover) { .pf-github:hover { color: var(--pf-cyan); background: var(--pf-wash); } }
 .pf-github:focus-visible { outline: 2px solid currentColor; }
 .pf-sidebar .pf-github { display: none; }
-.pf-languages { gap: 1px; padding: 3px; border-radius: 999px; background: var(--pf-wash); }
-.pf-languages button { border: 0; padding: 5px 10px; background: none; color: var(--pf-muted); line-height: 20px; border-radius: inherit; white-space: nowrap; font-size: var(--pf-type-small); }
-.pf-languages button[aria-pressed="true"] { background: var(--pf-panel); color: var(--pf-cyan); font-weight: 550; box-shadow: 0 1px 3px #080c1726; }
+.pf-languages {
+  position: relative; gap: 7px; flex: none; min-height: 40px; padding: 0 12px;
+  border-radius: 999px; background: var(--pf-wash); color: var(--pf-cyan);
+  font-size: var(--pf-type-small); font-weight: 550; white-space: nowrap;
+}
+.pf-language-select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.pf-languages:focus-within { outline: 2px solid var(--pf-cyan); outline-offset: 2px; }
+.pf-languages .pf-icon { width: 14px; height: 14px; }
+.pf-language-short { display: none; }
+.pf-language-error {
+  position: absolute; top: calc(100% + 6px); right: 0; padding: 10px 14px; width: min(17rem,70vw);
+  border: 1px solid var(--pf-line); border-radius: 12px; background: var(--pf-panel); color: var(--pf-ink); white-space: normal;
+}
 @media (hover: hover) {
-  .pf-languages button[aria-pressed="false"]:hover { color: var(--pf-ink); }
+  .pf-languages:hover { color: var(--pf-ink); }
+}
+@media (max-width: 1100px) {
+  .pf-languages span[lang] { display: none; }
+  .pf-language-short { display: inline; }
+  .pf-languages { padding-inline: 10px; gap: 5px; min-height: 44px; }
 }
 
 @media (min-width: 851px) {
@@ -241,16 +256,14 @@
   .pf-shell { --pf-toolbar-height: 51px; }
   .pf-toolbar { gap: 6px; }
   .pf-search input:placeholder-shown { text-overflow: ellipsis; }
-  .pf-search input:lang(en)::placeholder { font-size: var(--pf-type-small); }
+  .pf-search input:not(:lang(zh))::placeholder { font-size: var(--pf-type-small); }
   .pf-workspace, .pf-search kbd { display: none; }
-  .pf-toolbar-end, .pf-languages { gap: 1px; }
-  .pf-languages button { padding: 4px 5px; }
+  .pf-toolbar-end { gap: 1px; }
   .pf-sidebar .pf-github { display:grid; margin-left:auto; height:44px; }
   .pf-toolbar .pf-github { display:none; }
-  .pf-toolbar .pf-languages button { min-height:34px; min-width:32px; }
   .pf-toolbar .pf-theme { min-height:40px; }
   .pf-sidebar { gap:4px; padding-inline:8px; }
-  .pf-brand small:lang(en) { font-size:12px; white-space: nowrap; }
+  .pf-brand small:not(:lang(zh)) { font-size:12px; }
   .pf-search input { font-size:16px; }
 }
 

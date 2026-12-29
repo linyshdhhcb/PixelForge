@@ -1,4 +1,5 @@
 "use client";
+import { uiText } from "../../../shared/i18n/locale";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -265,7 +266,7 @@ export function PropWorkbench({ projectId }: { projectId: string }) {
         <div className="pf-detail-hero-actions">
           {localTools && <Link className="outline" href={"/studio/logs?" + new URLSearchParams({ project: projectId,
             ...(stage === "run" && job && { jobId: job.id }) })}><StudioIcon name="pipeline" />
-            {locale === "zh-CN" ? "执行日志" : "Execution logs"}</Link>}
+            {uiText(locale, "执行日志", "Execution logs")}</Link>}
           {stage === "review" ? <>
             {!waitingForPlan && <Link className="outline" href={editBriefUrl}><StudioIcon name="edit" />{ui.editBrief}</Link>}
             {reviewPlan && <button type="button" className="primary" disabled={Boolean(busy || active) || !selection.size} onClick={() => void generate()}>

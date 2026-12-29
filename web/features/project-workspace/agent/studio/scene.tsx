@@ -1,4 +1,5 @@
 "use client";
+import { formatMessage } from "../../../../shared/i18n/locale";
 import {memo,type ReactNode,useEffect,useLayoutEffect,useRef,useState,type PointerEvent as Pointer} from "react";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {downloadIssue} from "../../../../shared/assets/download-file";
@@ -319,7 +320,7 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  </div>
  </dialog>
  {editing&&<PixelEditor asset={editing.item.artifact} sessions={sessions} ink="#1946ee"
-  title={editing.item.slot.spec.name+(editing.item.artifact.preview?.kind==="animation"?t(" · 第 "+(editing.layer.frame+1)+" 帧"," · Frame "+(editing.layer.frame+1)):"")}
+  title={editing.item.slot.spec.name+(editing.item.artifact.preview?.kind==="animation"?formatMessage(t(" · 第 {0} 帧", " · Frame {0}"), editing.layer.frame + 1):"")}
   frame={editing.item.artifact.preview?.kind==="animation"?editing.layer.frame:undefined}
   unavailable={!source(editing.layer)||!available}
   onAdopted={()=>warn(t("已采用新版，原图层未替换。请在图层中检查，或从素材添加新版。","New version approved. Check Layers or add it from Assets. Existing layers are unchanged."))}

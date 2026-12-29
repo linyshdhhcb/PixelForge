@@ -1,3 +1,4 @@
+import { formatMessage } from "../../../shared/i18n/locale";
 import type { CorrectionReason } from "../../../../src/contracts/submission-diagnostics";
 import type { WorkspaceSummary, Variant } from "../types";
 
@@ -59,9 +60,9 @@ export function reviewLabel(info: { status: string; reason: string; elapsedMs: n
   const reason = Object.hasOwn(reviewReasons, info.reason) ? t(...reviewReasons[info.reason]) : "";
   const defect = info.defect && Object.hasOwn(defects, info.defect) ? t(...defects[info.defect]) : "";
   const scope = info.frame && info.endFrame && info.endFrame > 1 ?
-    t(`第 ${info.frame} 至 ${info.endFrame} 帧`, `Frames ${info.frame} to ${info.endFrame}`) : "";
+    formatMessage(t("第 {0} 至 {1} 帧", "Frames {0} to {1}"), info.frame, info.endFrame) : "";
   const time = info.elapsedMs > 0 ? Math.ceil(info.elapsedMs / 100) / 10 : 0;
-  return [text, reason, defect, scope, time ? t(`${time} 秒`, `${time}s`) : ""].filter(Boolean).join(" · ");
+  return [text, reason, defect, scope, time ? formatMessage(t("{0} 秒", "{0}s"), time) : ""].filter(Boolean).join(" · ");
 }
 
 export function activityLabel(event: Activity, t: (zh: string, en: string) => string) {
@@ -77,7 +78,7 @@ export function activityLabel(event: Activity, t: (zh: string, en: string) => st
   const details = event.details as { round?: number; reason?: CorrectionReason } | null;
   if (!details?.round || !Number.isSafeInteger(details.round) || details.round < 1) return label;
   const reason = details.reason && Object.hasOwn(reasons, details.reason) ? reasons[details.reason] : reasons.structure;
-  return [label, t(`第 ${details.round} 次`, `attempt ${details.round}`), t(...reason)].join(" · ");
+  return [label, formatMessage(t("第 {0} 次", "attempt {0}"), details.round), t(...reason)].join(" · ");
 }
 
 export function matches(event: Activity, item: Variant) {

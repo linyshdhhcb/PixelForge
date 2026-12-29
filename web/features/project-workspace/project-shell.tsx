@@ -1,4 +1,5 @@
 "use client";
+import { translator, uiText } from "../../shared/i18n/locale";
 
 import { IntentLink as Link } from "../../shared/ui/intent-link";
 import { useRouter, useSelectedLayoutSegment, useSearchParams } from "next/navigation";
@@ -32,7 +33,7 @@ export function useProjectWorkspace() {
   const value = useContext(Scope);
   if (!value) throw new Error("Project workspace layout is missing");
   const { locale, localTools, dark, toggleTheme } = useWorkspace();
-  const t = (zh: string, en: string) => locale === "zh-CN" ? zh : en;
+  const t = translator(locale);
   const date = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
   return { ...value, locale, localTools, dark, toggleTheme, t, date };
 }
@@ -72,7 +73,6 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => setVersion(value => value + 1), []);
   const { locale } = useWorkspace();
-  const zh = locale === "zh-CN";
   const base = `/api/v1/projects/${encodeURIComponent(projectId)}`;
   useEffect(() => {
     setLocationSlot(document.getElementById("workspace-project-location"));
@@ -187,37 +187,37 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
   const workbenchHref = pendingCreation
     ? projectLink(projectId, "agent", new URLSearchParams({ creationId: summary.creation!.id }))
     : href("agent");
-  const switcher = <nav className="pw-view-switch" aria-label={zh ? "项目视图" : "Project view"}>
+  const switcher = <nav className="pw-view-switch" aria-label={uiText(locale, "项目视图", "Project view")}>
     {creation ? <WorkflowTools href={href} previous={search.get("workflow")} />
-      : <Link href={workbenchHref} className="pw-tool-trigger" aria-label={zh ? "Agent 工作台" : "Agent Workbench"}
+      : <Link href={workbenchHref} className="pw-tool-trigger" aria-label={uiText(locale, "Agent 工作台", "Agent Workbench")}
           onNavigate={() => window.scrollTo({ top: 0, behavior: "instant" })}>
-        <Icon name="sparkles" /><span>{zh ? "Agent 工作台" : "Agent Workbench"}</span><span className="pw-short">Agent</span>
+        <Icon name="sparkles" /><span>{uiText(locale, "Agent 工作台", "Agent Workbench")}</span><span className="pw-short">Agent</span>
       </Link>}
   </nav>;
   return <Scope.Provider value={{ projectId, base, summary, studioDrafts, primeBatch, lastSummary: record?.data ?? null, offline: Boolean(problem), refresh, creation }}>
     <main className="pf-studio pf-project-workspace" data-studio={inStudio || undefined} data-section={section} data-creation={creation || undefined}>
-      <a className="pf-detail-skip" href="#project-content">{zh ? "跳到项目内容" : "Skip to project content"}</a>
-      {locationSlot && createPortal(<div className="pw-location-bar"><nav className="pw-crumb" aria-label={zh ? "当前位置" : "Breadcrumb"}>
-        <Link href="/studio" aria-label={zh ? "项目" : "Projects"}><Icon name="folder" />{zh ? "项目" : "Projects"}</Link>
-        <Icon name="chevron-right" /><span title={record?.data.project.name}>{record?.data.project.name ?? (zh ? "项目工作区" : "Project workspace")}</span>
+      <a className="pf-detail-skip" href="#project-content">{uiText(locale, "跳到项目内容", "Skip to project content")}</a>
+      {locationSlot && createPortal(<div className="pw-location-bar"><nav className="pw-crumb" aria-label={uiText(locale, "当前位置", "Breadcrumb")}>
+        <Link href="/studio" aria-label={uiText(locale, "项目", "Projects")}><Icon name="folder" />{uiText(locale, "项目", "Projects")}</Link>
+        <Icon name="chevron-right" /><span title={record?.data.project.name}>{record?.data.project.name ?? (uiText(locale, "项目工作区", "Project workspace"))}</span>
       </nav>{switcher}</div>, locationSlot)}
-      {!creation && <nav className="pw-tabs" lang={locale} aria-label={zh ? "项目导航" : "Project navigation"}>
+      {!creation && <nav className="pw-tabs" lang={locale} aria-label={uiText(locale, "项目导航", "Project navigation")}>
         {projectSections.map(([page, chinese, english, icon]) => <Link key={page} data-tool={page} href={href(page)}
           onNavigate={() => window.scrollTo({ top: 0, behavior: "instant" })}
-          aria-current={page === section ? "page" : undefined}><Icon name={icon} />{zh ? chinese : english}</Link>)}
+          aria-current={page === section ? "page" : undefined}><Icon name={icon} />{uiText(locale, chinese, english)}</Link>)}
       </nav>}
       <div id="project-content" tabIndex={-1} className="pw-content">
         {!creation && section !== "production" && summary && summary.batches.length > 1 && <div className="pw-actions pw-pipeline-controls">
-          <label className="pw-field">{zh ? "查看范围" : "View scope"}
+          <label className="pw-field">{uiText(locale, "查看范围", "View scope")}
             <select name="workspace-batch" value={batch ?? summary.batch?.id ?? ""} onChange={event => {
               const id = event.target.value;
               const params = new URLSearchParams();
               if (id) params.set("batchId", id);
               router.push(projectLink(projectId, section as ProjectSection, params));
             }}>
-              <option value="">{zh ? "整个项目" : "Entire project"}</option>
+              <option value="">{uiText(locale, "整个项目", "Entire project")}</option>
               {summary.batches.map((item, index) => <option key={item.id} value={item.id}>
-                {zh ? "批次" : "Batch"} {summary.batches.length - index} · {new Date(item.createdAt).toLocaleString(locale)} · {item.count} {zh ? "项" : "items"}
+                {uiText(locale, "批次", "Batch")} {summary.batches.length - index} · {new Date(item.createdAt).toLocaleString(locale)} · {item.count} {uiText(locale, "项", "items")}
               </option>)}
             </select>
           </label>
@@ -225,15 +225,15 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         {summary?.creation && !search.has("creationId") &&
           <Link className="pw-notice" href={projectLink(projectId, "scope", new URLSearchParams({ creationId: summary.creation.id }))}>
             <Icon name="sparkles" />{["queued", "running"].includes(summary.creation.state)
-              ? (zh ? "Agent 正在规划，查看进度" : "Agent is planning · View progress")
-              : (zh ? "上次规划未完成，查看原因并重试" : "Planning stopped · Inspect and retry")}
+              ? (uiText(locale, "Agent 正在规划，查看进度", "Agent is planning · View progress"))
+              : (uiText(locale, "上次规划未完成，查看原因并重试", "Planning stopped · Inspect and retry"))}
           </Link>}
         {problem && <p className="pw-notice" role="alert">{problem === "not_found" || problem === "http_404"
-          ? (zh ? "找不到该项目或深链接记录。" : "This project or linked record could not be found.")
+          ? (uiText(locale, "找不到该项目或深链接记录。", "This project or linked record could not be found."))
           : problem === "forbidden" || problem === "http_403"
-            ? (zh ? "无权读取此任务，请检查项目权限。" : "Access denied. Check project permissions.")
-            : (zh ? "读取失败，正在尝试恢复连接。" : "Connection lost. Retrying…")}
-          <button type="button" className="outline" onClick={() => setVersion(value => value + 1)}>{zh ? "重新读取" : "Reload"}</button>
+            ? (uiText(locale, "无权读取此任务，请检查项目权限。", "Access denied. Check project permissions."))
+            : (uiText(locale, "读取失败，正在尝试恢复连接。", "Connection lost. Retrying…"))}
+          <button type="button" className="outline" onClick={() => setVersion(value => value + 1)}>{uiText(locale, "重新读取", "Reload")}</button>
         </p>}
         <Fragment key={section === "delivery" ? scopeKey : section}>{children}</Fragment>
       </div>

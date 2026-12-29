@@ -152,7 +152,7 @@ test("320 px 英文浅色下仍可操作样例并用键盘返回", async ({ page
   await page.goto("/");
   await page.getByRole("button", { name: "切换到浅色" }).click();
   await expect(page.locator(".pf-shell")).toHaveAttribute("data-theme", "light");
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   const start = page.locator(".pf-sample-start");
   const trigger = start.getByRole("button", { name: "Try a sample", exact: true });
   const hint = start.locator(":scope > span");

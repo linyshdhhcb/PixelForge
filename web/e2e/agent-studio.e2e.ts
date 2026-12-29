@@ -7,7 +7,7 @@ test("320px 英文画布保留完整的工具和可读的浅色项目导航", as
   const shell = page.locator(".pf-studio-lab");
   await expect(shell).toBeVisible();
   await page.locator(".pf-theme").click();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(shell.locator(".ws-project")).toHaveText("Assets");
   await expect(shell.locator(".ws-bar .ws-primary")).toHaveText("Export");
   await page.evaluate(() => document.fonts.ready);
@@ -509,7 +509,7 @@ test("W01 320px 英文五项工具栏与体素提交说明完整可见",async({p
  const studio=page.locator(".pf-studio-lab");
  await studio.locator(".ws-hero").waitFor();
  await page.locator(".pf-theme").click();
- await page.getByRole("button",{name:"English"}).click();
+ await page.locator(".pf-language-select").selectOption("en");
  await studio.locator("footer").getByRole("button",{name:/New/}).click();
  await studio.locator("footer select").first().selectOption("0");
  await expect(studio.locator(".ws-launch-details")).toContainText("VOX / GLB");

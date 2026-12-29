@@ -29,7 +29,7 @@ test("首页按确认方式与实际选项说明交付，不从提示词猜尺�
   await page.locator("[name=voxelCellPx]").selectOption("128");
   await expect(details).toContainText("单格 128 px · 预计 VOX / GLB / 八向图");
   await expect(details).toContainText("金额未知");
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await expect(details).toContainText("Grid preset 48");
   await expect(details).toContainText("Visibility unconfirmed");
   expect(writes).toEqual([]);
@@ -115,4 +115,19 @@ test("已选版本的本地快捷词给出目标与成本，填写期间不提�
   await expect(studio.locator("textarea")).toHaveValue("暖橙");
   await expect(studio.locator("textarea")).toBeFocused();
   expect(writes).toEqual([]);
+  await page.locator(".pf-language-select").selectOption("ko");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+  if (isMobile) await studio.locator(".ws-bar .mobile").click();
+  await studio.getByRole("button", { name: "호박색", exact: true }).click();
+  await expect(studio.locator("textarea")).toHaveValue("호박색");
+  await page.locator(".pf-language-select").selectOption("ja");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  expect(writes).toEqual([]);
+  const edits: unknown[] = [];
+  await page.route("**/assets/ast_closed/studio-edits", route => {
+    edits.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: "rev_candidate" } });
+  });
+  await studio.locator("footer .ws-primary").click();
+  await expect.poll(() => edits).toEqual([{ sourceRevisionId: "rev_closed", action: "amber" }]);
 });

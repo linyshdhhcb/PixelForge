@@ -117,7 +117,7 @@ test("home passes the explicit still-image mode when an Image model is configure
     return route.fulfill({ status: 404, json: { code: "not_found" } });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   await page.getByRole("button", { name: "Options" }).click();
   const picker = page.getByRole("combobox", { name: "Production mode" });
   await expect(picker).toBeVisible();
@@ -127,7 +127,7 @@ test("home passes the explicit still-image mode when an Image model is configure
   const buttonBox = (await button.boundingBox())!;
   expect(pickerBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height);
   expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  await page.getByRole("button", { name: "中文" }).click();
+  await page.locator(".pf-language-select").selectOption("zh-CN");
   const mode = page.getByLabel("生成方式");
   await expect(mode).toBeVisible();
   await mode.selectOption("image");

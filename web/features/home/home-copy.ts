@@ -1,7 +1,8 @@
+import { defineCopy } from "../../shared/i18n/locale";
 export const themes = ["farm", "fantasy", "dungeon", "island"] as const;
 export type Theme = typeof themes[number];
 
-export const homeCopy = {
+export const homeCopy = defineCopy({
   "zh-CN": {
     title: "一句话生成", titleAccent: "整套游戏素材",
     lead: "说说你想画的角色、道具或场景。", brief: "描述你的游戏素材需求",
@@ -90,4 +91,4 @@ export const homeCopy = {
       { name: "Racing", prompt: "Create a top-down 32-pixel teal racer tire part and a 32-pixel yellow speed boost icon in a consistent pixel style." },
     ],
   },
-} as const;
+});

@@ -150,7 +150,7 @@
 }
 .pf-library-card-meta [data-state] { flex: none; }
 @container library-copy (max-width: 250px) {
-  .pf-library-card-meta:lang(en) { flex-direction: column; }
+  .pf-library-card-meta:not(:lang(zh)) { flex-direction: column; }
 }
 @container library-copy (max-width: 128px) {
   .pf-library-card-meta { flex-direction: column; }

@@ -1,23 +1,24 @@
+import { type Locale, uiText } from "../../shared/i18n/locale";
 import * as Select from "@radix-ui/react-select";
 import { useState } from "react";
 import type { PixelEnginePreference } from "../../../src/contracts/asset-plan";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 
-export function HomePixelEnginePicker({ value, available, disabled, onChange, zh }: {
+export function HomePixelEnginePicker({ value, available, disabled, onChange, locale }: {
   value?: PixelEnginePreference;
   available?: boolean;
   disabled: boolean;
   onChange: (preference: PixelEnginePreference) => void;
-  zh: boolean;
+  locale: Locale;
 }) {
   const [pointerOpen, setPointerOpen] = useState(false);
-  const label = zh ? "像素引擎" : "Pixel engine";
-  const checking = zh ? "检测中…" : "Checking…";
+  const label = uiText(locale, "像素引擎", "Pixel engine");
+  const checking = uiText(locale, "检测中…", "Checking…");
   const options = [
-    { id: "aseprite", name: available === false ? (zh ? "Aseprite（当前不可用）" : "Aseprite (unavailable)") : "Aseprite",
+    { id: "aseprite", name: available === false ? (uiText(locale, "Aseprite（当前不可用）", "Aseprite (unavailable)")) : "Aseprite",
       disabled: available !== true },
     { id: "pixelbolt", name: "Pixelbolt" },
-    { id: "auto", name: zh ? "自动选择" : "Automatic" },
+    { id: "auto", name: uiText(locale, "自动选择", "Automatic") },
   ] as const;
   const current = options.find(option => option.id === value)?.name ?? checking;
   return <Select.Root value={value ?? ""} disabled={disabled} onValueChange={next => onChange(next as PixelEnginePreference)}>

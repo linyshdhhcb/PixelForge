@@ -1,3 +1,4 @@
+import { formatMessage } from "../../../../shared/i18n/locale";
 import {useLayoutEffect,useRef,useState} from "react";
 import {requestApi} from "../../../../shared/api-client";
 import {DownloadError,downloadFile,downloadIssue} from "../../../../shared/assets/download-file";
@@ -23,14 +24,12 @@ function gifIssue(a:Artifact,sheet:Sheet,t:Translate){
    return t("动画超出 GIF 转换上限。请下载 PNG 和 JSON。","GIF conversion limit exceeded. Download PNG and JSON.");
  try{
    const {shortFrame}=animationClock(frames.map(f=>f.durationMs??100));
-   if(shortFrame>=0)return t(`第 ${shortFrame+1} 帧不足 10 ms。请下载 PNG 和 JSON 保留时序。`,
-     `Frame ${shortFrame+1} is shorter than 10 ms. Use PNG and JSON to preserve timing.`);
+   if(shortFrame>=0)return formatMessage(t("第 {0} 帧不足 10 ms。请下载 PNG 和 JSON 保留时序。", "Frame {0} is shorter than 10 ms. Use PNG and JSON to preserve timing."), shortFrame+1);
  }catch{return t("帧时长无效，请检查时序元数据。","Invalid frame duration. Check the timing metadata.")}
 }
 
 export function StudioExport({artifact:a,sheet,index,caption,version,status,close}:{artifact:Artifact;sheet:Sheet;index:number;caption:string;version:string;status?:string;close:()=>void}){
  const {projectId,t,locale,localTools}=useProjectWorkspace();
- const zh=locale==="zh-CN";
  const ref=useRef<HTMLDialogElement>(null);
  const pending=useRef<AbortController|null>(null);
  const [choice,pick]=useState<string>();
@@ -76,9 +75,9 @@ export function StudioExport({artifact:a,sheet,index,caption,version,status,clos
  const derived=current?.rect||current?.format==="gif"||current?.format==="voxel-zip";
  const rows=[
    {label:t("文件名","Filename"),value:filename},
-   {label:t("文件大小","File size"),value:derived?t("导出后可知","Known after export"):formatBytes(current?.bytes,zh)},
+   {label:t("文件大小","File size"),value:derived?t("导出后可知","Known after export"):formatBytes(current?.bytes, locale)},
  ];
- if(current?.rect&&current.bytes!==undefined)rows.push({label:t("源文件大小","Source size"),value:formatBytes(current.bytes,zh)});
+ if(current?.rect&&current.bytes!==undefined)rows.push({label:t("源文件大小","Source size"),value:formatBytes(current.bytes, locale)});
  if(a.preview?.kind==="animation"&&frame&&current?.name.startsWith("frame-"))
    rows.push({label:t("帧时长","Duration"),value:(frame.durationMs??100)+" ms"});
  if(current?.name==="original.png")rows.push({label:t("尺寸","Size"),value:a.width+" × "+a.height+" px"});
@@ -143,7 +142,7 @@ export function StudioExport({artifact:a,sheet,index,caption,version,status,clos
  {options.map(o=><option value={o.name} key={o.name}>{o.title}</option>)}</select>
  {current?.rect&&<><label>{t("输出倍率","Scale")} · {current.rect[2]!*scale} × {current.rect[3]!*scale} px</label>
  <select aria-label={t("输出倍率","Scale")} className="full" value={scale} onChange={e=>setScale(+e.target.value)}>{[1,2,4].map(s=><option value={s} key={s}>{s}×</option>)}</select></>}
- {current&&<DeliveryDetails zh={zh} rows={rows} note={note}/>}
+ {current&&<DeliveryDetails locale={locale} rows={rows} note={note}/>}
  {(blocked||sizeIssue||failure)&&<p role="alert">{blocked||sizeIssue||failure}</p>}
  <button type="button" className="ws-primary full" disabled={!ready||busy} onClick={download}>{busy?t("下载中…","Downloading…"):t("下载 ","Download ")+(extension??"")}</button>
  </dialog>

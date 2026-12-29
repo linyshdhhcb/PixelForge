@@ -126,7 +126,7 @@ test("R01 选择、放大、拒绝、移除与锁定只核对本地参考", asyn
   await button("关闭").click();
   if (isMobile) await page.keyboard.press("Escape");
   await page.locator(".pf-theme").click();
-  await page.getByRole("button", { name: "English" }).click();
+  await page.locator(".pf-language-select").selectOption("en");
   if (isMobile) await page.locator(".pf-studio-lab").getByRole("button", { name: "Details", exact: true }).tap();
   await page.getByRole("button", { name: "Make idle animation" }).click();
   const translated = page.getByRole("dialog", { name: "Make idle animation" });
