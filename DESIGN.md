@@ -18,7 +18,7 @@ typography:
   pf-type-small:
     fontSize: 13px
   pf-type-body:
-    fontFamily: 'Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif'
+    fontFamily: 'Inter, "Noto Sans SC UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", system-ui, sans-serif'
     fontSize: 16px
   pf-type-heading:
     fontSize: 21px
@@ -40,7 +40,8 @@ PixelForge 帮助独立开发者和非专业素材作者从文字需求出发，
 
 ## Typography
 
-- 共用界面无衬线字体和中英文回退字体。像素风通过插画、品牌图形和素材呈现，输入、状态与操作标签保持清晰易读。
+- 英文与数字用 Inter，中文用本地 Noto Sans SC 可变字重子集，未收录的用户输入回退到系统中文字体。改动中文文案后可用[字库脚本](tools/design/typography/subset-ui.py)重新生成。像素字体用于品牌字标，首页标题、输入和操作标签用无衬线体。
+- 桌面导航 15px，常规字重 400，选中 550。首页需求输入桌面 17px、窄屏 16px，行高 25px。区块标题字重 600，提示说明用 13px。
 - 正文和常用操作使用共享正文字号，区块标题使用共享标题字号，状态说明、日期和辅助信息使用小字号。首页主标题使用首页的展示层级。
 - 中英文界面文案按同一套语言键维护。随界面语言格式化日期与数字，在计数和时间读数中保持数字列对齐。为长项目名和英文状态保留换行空间。
 
@@ -69,8 +70,10 @@ PixelForge 帮助独立开发者和非专业素材作者从文字需求出发，
 
 ## Shapes
 
-- 内容面板、卡片和操作控件使用适度圆角。大圆角用于首页需求输入区域。胶囊形用于简短的类型选择与搜索。
+- 面板用 `--pf-panel-radius`（18px），表单字段用 `--pf-field-radius`（12px）。首页输入区桌面 24px、窄屏 19px。搜索框、单行模式选择和提交按钮用胶囊形，图标和文字共用对齐中线。
+- 结构分隔用 `--pf-line`。悬停用 `--pf-wash`，选中配合字重和 `--pf-active`。交互边线只在需要反馈时强调。焦点、已选项和错误状态在键盘操作及减少动画模式下保持可见。
 - 对齐标题、媒体和操作区域的边线。资源缩略图在卡片内保持完整比例，透明素材使用统一的棋盘格底面。
+- 首页最近项目、项目列表和资产库各自保持跨行等高。名称固定预留两行，超长显示省略号，保留全文供悬停或读屏查看。所属项目只占一行，日期、状态和操作的位置不随名称长度变化。
 
 ## Components
 
