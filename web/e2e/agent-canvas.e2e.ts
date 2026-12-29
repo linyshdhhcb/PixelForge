@@ -34,6 +34,7 @@ test("P01 原工作台、范围、生产和素材库可直达，刷新不发单"
 });
 
 import { fixtureSummary, plan, recentProject } from "./studio-fixture";
+import { createHash } from "node:crypto";
 import { encode } from "fast-png";
 import type { Page } from "@playwright/test";
 
@@ -41,12 +42,13 @@ async function canvasFixture(page:Page, count:number){
   await mockStudioApi(page);
   const project = {...recentProject,id:createdProjectId};
   const base="/api/v1/projects/"+project.id;
+  const sample=Buffer.from(encode({width:16,height:16,channels:3,data:Uint8Array.from({length:768},(_,i)=>[246,112,156][i%3]!)}));
   const variants=Array.from({length:count},(_,i)=>{
     const slot=plan.slots[0]!;
     const name="Palette "+i;
     return {id:"item/"+i,planId:"plan_canvas",slot:{...slot,id:"id"+i,spec:{...slot.spec,name}},
       runId:"job_canvas",automatic:false,status:"passed" as const,
-      artifact:{assetId:"asset_"+i,revisionId:"rev_"+i,fileId:"file_"+i,sha256:"a".repeat(64),bytes:200,width:16,height:16,title:name},
+      artifact:{assetId:"asset_"+i,revisionId:"rev_"+i,fileId:"file_"+i,sha256:createHash("sha256").update(sample).digest("hex"),bytes:200,width:16,height:16,title:name},
       originalRevisionId:"rev_"+i,hasCandidate:false,error:null};
   });
   const data=fixtureSummary(project,{variants,totals:{planned:count,generated:count,passed:count,pending:0,failed:0}});
@@ -54,7 +56,7 @@ async function canvasFixture(page:Page, count:number){
   await page.route("**"+base+"/generation/workspace-activity**",route=>route.fulfill({
     contentType:"text/event-stream",body:"retry: 5000\ndata: "+JSON.stringify(data)+"\n\n"}));
   await page.route("**"+base+"/media/file_*",route=>route.fulfill({contentType:"image/png",
-    body:Buffer.from(encode({width:16,height:16,channels:3,data:Uint8Array.from({length:768},(_,i)=>[246,112,156][i%3]!)}))}));
+    body:sample}));
   await page.goto("/studio/projects/"+project.id+"/agent?workbench=canvas");
   await expect(page.locator(".pf-v2")).toBeVisible();
 }
@@ -168,4 +170,60 @@ test("P04 断流后从只读摘要恢复，终态移除中间稿",async({page})=
   ended=true;
   await expect(page.locator(".v2-draft")).toHaveCount(0,{timeout:10000});
   expect(orders).toBe(0);
+});
+
+import { point, paint, tint, pixels } from "../features/project-workspace/agent/canvas/pixels";
+test("P05 反算边界、四邻域和选区",()=>{
+  for(const dpr of [1,2])for(const scale of [.5,1,4]){
+    const size=256*scale/dpr;
+    const r={left:-17,top:19,width:size,height:size};
+    for(let i=0;i<=16;i++)for(let j=0;j<=16;j++)
+      expect(point(r.left+i*size/16,r.top+j*size/16,r,16,16)).toEqual([Math.min(15,i),Math.min(15,j)]);
+  }
+  const data=new Uint8ClampedArray(64);
+  paint(data,4,[1,1,3,3],[0,0],[3,3],[10,20,30,255]);
+  paint(data,4,[1,1,3,3],[1,2],[1,2],[99,0,0,255],true);
+  expect(data[4*6+3]).toBe(0);
+  for(const mode of [1,2,3]){
+    const result=tint(data,4,[1,1,2,2],mode);
+    expect(result.slice(0,20)).toEqual(data.slice(0,20));
+    expect(result.slice(24)).toEqual(data.slice(24));
+  }
+});
+test("P05 一笔撤销、恢复本地草稿与候选采用",async({page})=>{
+  await canvasFixture(page,1);
+  const calls:string[]=[];
+  await page.route("**/assets/asset_0/revision-imports**",async r=>{
+    if(r.request().method()==="GET"){
+      const sample=encode({width:16,height:16,channels:3,data:Uint8Array.from({length:768},(_,i)=>[246,112,156][i%3]!)});
+      return r.fulfill({json:{colors:null,binary:true,sha256:createHash("sha256").update(sample).digest("hex")}});
+    }
+    const {sourceRevisionId,png}=r.request().postDataJSON();
+    const data=pixels(Buffer.from(png,"base64"),16,16);
+    expect(data.filter((v,i)=>i%4===0&&v===25).length).toBeGreaterThan(4);
+    calls.push(sourceRevisionId);
+    return r.fulfill({status:201,json:{id:"rev_candidate"}});
+  });
+  await page.route("**/assets/asset_0/reviews",r=>{
+    calls.push(r.request().postDataJSON().revisionId);
+    return r.fulfill({json:{}});
+  });
+  page.on("request",r=>{if(r.url().endsWith("release/intake"))calls.push("order")});
+  const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  await click("像素编辑");
+  const surface=page.locator(".v2-editor canvas");
+  await expect(surface).toBeVisible();
+  const b=(await surface.boundingBox())!;
+  await page.mouse.move(b.x+2,b.y+2);await page.mouse.down();
+  await page.mouse.move(b.x+b.width-3,b.y+2);await page.mouse.up();
+  await click("撤销");
+  await expect(page.getByRole("button",{name:"撤销"})).toBeDisabled();
+  await click("重做");
+  await page.reload();await click("像素编辑");await click("恢复");
+  await click("保存候选");
+  await expect(page.getByText(/候选已保存/)).toBeVisible();
+  expect(calls).toEqual(["rev_0"]);
+  await click("采用候选");
+  await expect(surface).toHaveCount(0);
+  expect(calls).toEqual(["rev_0","rev_candidate"]);
 });

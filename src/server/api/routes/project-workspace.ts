@@ -7,7 +7,7 @@ import { BatchConfirmation, BatchSelection, RevisionPlanInput, WorkspaceQuery, W
 import { StylePayload } from "@/contracts/style";
 import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDelivery } from "../../export/workspace-delivery";
 import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/execution/workspace-batches";
-import { confirmRevision, listRevisionPlans, prepareRevision, submitManualRevision } from "../../project-workspace/workspace-revisions";
+import { confirmRevision, listRevisionPlans, prepareRevision, manualSource, submitManualRevision } from "../../project-workspace/workspace-revisions";
 import { styleImpact, styleVersions } from "../../project-workspace/workspace-style";
 import {conversationHistory} from "../../project-workspace/revision-chain";
 import { workspaceSummary } from "../../project-workspace/workspace-summary";
@@ -106,6 +106,12 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   app.post<RevisionPlanRoute>(asset + "/revision-plans/:revisionPlanId/confirm", (req, reply) => {
     const { projectId, assetId, revisionPlanId } = req.params;
     return reply.code(202).send(confirmRevision(studio, projectId, assetId, revisionPlanId, readJson(req, BatchConfirmation).digest, publicTrial(req)));
+  });
+  app.get<AssetRoute>(asset + "/revision-imports",req=>{
+    localSettingsOnly(publicTrial(req));
+    const {sourceRevisionId}=queryOf(z.strictObject({sourceRevisionId:Id}),req.query);
+    const {colors,binary,frame}=manualSource(studio,req.params.projectId,req.params.assetId,sourceRevisionId);
+    return {colors,binary,sha256:frame.sha256};
   });
   app.post<AssetRoute>(asset + "/revision-imports", async (req, reply) => {
     localSettingsOnly(publicTrial(req));

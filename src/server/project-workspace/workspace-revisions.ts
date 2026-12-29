@@ -366,7 +366,7 @@ export async function executeWorkspaceRevision(ctx: HandlerContext, payload: unk
   });
 }
 
-export async function submitManualRevision(studio: WorkerDeps, projectId: string, assetId: string, sourceRevisionId: string, encoded: string) {
+export function manualSource(studio:WorkerDeps, projectId:string, assetId:string, sourceRevisionId:string) {
   const source = sourceFor(studio.db, projectId, assetId, sourceRevisionId);
   const { frame, width, height } = availableImage(source);
   if(readArt((source.technicalReport as {recipe?:unknown}|null)?.recipe))return unsupported();
@@ -375,12 +375,17 @@ export async function submitManualRevision(studio: WorkerDeps, projectId: string
       source.files.some(file => file.fileKey !== frame.fileKey && file.mime !== "application/json") || !["item", "ui", "portrait", "texture"].includes(getAsset(studio.db, projectId, assetId).family)) {
     throw new DomainFailure("capability_missing", "Manual replacement currently accepts standalone static PNG assets only.");
   }
+  const style = source.styleRevisionId ? getStyleRevision(studio.db,projectId,source.styleRevisionId).payload : null;
+  const colors = style?.palette.policy === "strict" ? style.palette.colors.map(c=>c.hex) : null;
+  return {source, frame, width, height, colors, binary:style?.transparency==="binary"};
+}
+
+export async function submitManualRevision(studio: WorkerDeps, projectId: string, assetId: string, sourceRevisionId: string, encoded: string) {
+  const {source, frame, width, height, colors, binary:binaryAlpha} = manualSource(studio,projectId,assetId,sourceRevisionId);
   if (!await studio.blobs.verify(frame.sha256)) throw new DomainFailure("validation_failed", "The original image failed its checksum.");
   const original = await readPng(await studio.blobs.read(frame.sha256), width, height);
   const changed = await readPng(Buffer.from(encoded, "base64"), width, height);
-  const style = source.styleRevisionId ? getStyleRevision(studio.db, projectId, source.styleRevisionId).payload : null;
-  const allowed = style?.palette.policy === "strict" && new Set(style.palette.colors.map(color => color.hex.toLowerCase()));
-  const binaryAlpha = style?.transparency === "binary";
+  const allowed = colors && new Set(colors.map(color=>color.toLowerCase()));
   let foreground = 0;
   for (let index = 0; index < changed.length; index += 4) {
     if (!changed[index + 3]) continue;

@@ -7,6 +7,7 @@ import { media, useProjectWorkspace } from "../../project-shell";
 import type { Variant } from "../../types";
 import { canvasLink, documentKey } from "./policy";
 import "./canvas.css";
+import { PixelEditor } from "./pixel-editor";
 import { CanvasJob } from "./canvas-job";
 
 type Props = {
@@ -15,7 +16,8 @@ type Props = {
 };
 
 export function CanvasWorkbench({items, selected, choose, composer, details, progress, versions}: Props) {
-  const { projectId, summary, t } = useProjectWorkspace();
+  const [editing,setEditing]=useState("");
+  const { projectId, summary, t, localTools } = useProjectWorkspace();
   const path = usePathname(), query = useSearchParams();
   const [dark,setDark] = useState(false);
   const [panel,setPanel] = useState<"details"|"assets"|"command"|null>(null);
@@ -83,7 +85,10 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
           onError={()=>setHidden(ref.previewId)}/>
         <figcaption>{t("中间稿 · 未定稿","Work in progress")}</figcaption>
       </figure>}
+      {editing && editing===key && a && <PixelEditor asset={a} close={()=>setEditing("")}/>}
       <div className="v2-float v2-tools">
+        {localTools && a && selected?.slot.spec.form==="still" && !selected.slot.spec.voxel &&
+          <button aria-label={t("像素编辑","Pixel editor")} onClick={()=>setEditing(key)}><Icon name="edit"/></button>}
         <button aria-label={t("素材库","Assets")} onClick={()=>toggle("assets")}><Icon name="layers"/></button>
         <button aria-label={t("适应窗口","Fit")} onClick={()=>zoom(1)}><Icon name="scan"/></button>
         <button aria-label={t("网格","Grid")} aria-pressed={grid} onClick={()=>setGrid(!grid)}><Icon name="grid"/></button>
