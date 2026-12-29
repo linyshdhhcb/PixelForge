@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import {requestApi} from "../../../../shared/api-client";
-import {downloadFile} from "../../../../shared/assets/download-file";
+import {DownloadError,downloadFile,downloadIssue} from "../../../../shared/assets/download-file";
 import {media,useProjectWorkspace} from "../../project-shell";
 import type {Artifact,Sheet} from "./sheet";
 
@@ -12,7 +12,7 @@ export function StudioExport({artifact:a,sheet,index,caption,version,close}:{art
  const [choice,pick]=useState(0);
  const [scale,setScale]=useState(1);
  const [busy,lock]=useState(false);
- const [failed,fail]=useState(false);
+ const [failure,fail]=useState("");
  const frame=sheet.frames[index]!;
  const atlas=a.modelFiles?a.auxiliary?.find(f=>f.key==="atlas")?.fileId:a.fileId;
  const options:Choice[]=[];
@@ -38,7 +38,7 @@ export function StudioExport({artifact:a,sheet,index,caption,version,close}:{art
    const controller=new AbortController();
    pending.current=controller;
    const {signal}=controller;
-   lock(true);fail(false);
+   lock(true);fail("");
    try{
      const url=media(projectId,current.file)+"/download?format="+current.format;
      const filename=a.revisionId+"-"+current.name;
@@ -47,7 +47,8 @@ export function StudioExport({artifact:a,sheet,index,caption,version,close}:{art
        const [x,y,w,h]=current.rect as [number,number,number,number];
        if(w*h*scale*scale>16777216||Math.max(w,h)*scale>8192)throw Error("size");
        const res=await requestApi(url,{signal,mode:"same-origin",redirect:"error"});
-       if(!res.ok||!res.headers.get("content-type")?.startsWith("image/png"))throw Error("unavailable");
+       if(!res.ok)throw new DownloadError(res.status);
+       if(!res.headers.get("content-type")?.startsWith("image/png"))throw Error("unavailable");
        const bitmap=await createImageBitmap(await res.blob());
        const canvas=document.createElement("canvas");
        try{
@@ -64,18 +65,24 @@ export function StudioExport({artifact:a,sheet,index,caption,version,close}:{art
        link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
      }
      if(!signal.aborted)close();
-   }catch{if(!signal.aborted)fail(true)}
+   }catch(error){
+     if(!signal.aborted)fail(downloadIssue(error,t)??(
+       error instanceof Error&&error.message==="size"
+         ?t("图片尺寸超限，请降低输出倍率或只导出当前帧。","Image too large. Reduce the scale or export only the current frame.")
+         :t("下载失败，请重试或刷新项目后重新选择版本。","Download failed. Retry or refresh the project and select a revision again.")
+     ));
+   }
    finally{pending.current=null;if(!signal.aborted)lock(false)}
  }
  return <dialog ref={ref} className="ws-export" aria-label={t("导出素材","Export asset")} onCancel={e=>{e.preventDefault();close()}}>
  <div className="row"><b>{t("导出素材","Export asset")}</b><i/><button onClick={close} aria-label={t("关闭","Close")}>✕</button></div>
  <p>{a.title} · {version} · {caption}</p>
- <select className="full" disabled={busy} value={choice} aria-label={t("文件格式","File format")} onChange={e=>{pick(+e.target.value);fail(false)}}>
+ <select className="full" disabled={busy} value={choice} aria-label={t("文件格式","File format")} onChange={e=>{pick(+e.target.value);fail("")}}>
  {options.map((o,i)=><option value={i} key={o.name}>{o.title}</option>)}</select>
  {current.rect&&<><label>{t("输出倍率","Scale")} · {current.rect[2]!*scale} × {current.rect[3]!*scale} px</label>
- <select aria-label={t("输出倍率","Scale")} className="full" disabled={busy} value={scale} onChange={e=>setScale(+e.target.value)}>{[1,2,4].map(s=><option value={s} key={s}>{s}×</option>)}</select></>}
+ <select aria-label={t("输出倍率","Scale")} className="full" disabled={busy} value={scale} onChange={e=>{setScale(+e.target.value);fail("")}}>{[1,2,4].map(s=><option value={s} key={s}>{s}×</option>)}</select></>}
  <p>{a.modelFiles?t("完整模型请下载单件体素 ZIP，项目包仅含封面。","Use the voxel ZIP for models. Project ZIP includes only the cover."):t("按所选版本下载","Download the selected revision")}</p>
- {failed&&<p role="alert">{t("下载失败，请检查文件或降低输出倍率后重试。","Download failed. Check the file or reduce scale.")}</p>}
+ {failure&&<p role="alert">{failure}</p>}
  <button className="ws-primary full" disabled={busy} onClick={download}>{busy?t("下载中…","Downloading…"):t("下载 ","Download ")+current.name.split(".").pop()!.toUpperCase()}</button>
  </dialog>
 }

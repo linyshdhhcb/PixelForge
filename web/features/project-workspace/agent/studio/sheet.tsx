@@ -23,7 +23,7 @@ function palette(img:HTMLImageElement,frame:Frame){
  }
  return [...counts].sort((a,b)=>b[1]-a[1]).slice(0,7).map(([rgb])=>"#"+rgb.toString(16).padStart(6,"0"));
 }
-async function load(project:string,a:Artifact,signal:AbortSignal):Promise<Sheet>{
+export async function loadSheet(project:string,a:Artifact,signal:AbortSignal):Promise<Sheet>{
  const kind=category(a);
  const file=kind===0?a.auxiliary?.find(f=>f.key==="atlas")?.fileId:a.fileId;
  if(!file)throw Error("atlas");
@@ -58,7 +58,7 @@ export function useSheet(project:string,a?:Artifact){
  useEffect(()=>{
    if(!a)return;
    const controller=new AbortController();
-   load(project,a,controller.signal).then(sheet=>{if(!controller.signal.aborted)set({key,sheet})},
+   loadSheet(project,a,controller.signal).then(sheet=>{if(!controller.signal.aborted)set({key,sheet})},
      ()=>{if(!controller.signal.aborted)set({key,failed:true})});
    return ()=>controller.abort();
  },[key,refresh]);
