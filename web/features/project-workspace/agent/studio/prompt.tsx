@@ -8,7 +8,7 @@ import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {poll,type Status} from "../../creation/creation-progress";
 import type {StudioItem} from "./layout";
 
-export function useStudioPrompt(item?:StudioItem,missing=false){
+export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{editable:boolean;modify:(text:string)=>Promise<void>;artifact?:{revisionId:string}}){
  const {projectId,t,locale,summary,base,localTools,offline,refresh}=useProjectWorkspace();
  const query=useSearchParams();
  const id=query.get("creationId");
@@ -20,7 +20,7 @@ export function useStudioPrompt(item?:StudioItem,missing=false){
  const field=useRef<HTMLTextAreaElement>(null);
  const creating=!item||newFor===item.id;
  const type=creating?kind:item.type;
- const key=creating?"new/"+type:"edit/"+item.id;
+ const key=creating?"new/"+type:"edit/"+item.id+"/"+edit.artifact?.revisionId;
  const draft=drafts[key]??"";
  const setDraft=(text:string)=>write(d=>({...d,[key]:text}));
  const voxel=useVoxelAvailability(localTools);
@@ -51,17 +51,18 @@ export function useStudioPrompt(item?:StudioItem,missing=false){
    if(!receipt.creationId)throw Error("missing_receipt");
    setScope({creationId:receipt.creationId});
  });
- const disabled=!localTools||offline||missing||!!summary?.running||!!id||busy||!creating||(type===0&&!voxel);
+ const disabled=!localTools||offline||missing||!!summary?.running||!!id||busy||(!creating&&!edit.editable)||(type===0&&!voxel);
  const lock=useRef(false);
  const send=async()=>{
    if(disabled||lock.current||!draft.trim())return;
    lock.current=true;setBusy(true);report("");origin.current=item?.id??"";
    const hint=type===2?t("单件逐帧动画精灵。","One animated sprite clip."):type===1?t("单件静态二维精灵。","One static 2D sprite."):"";
    try{
-     await create({prompt:hint+draft.trim(),locale,productionMode:"agent",
+     if(!creating)await edit.modify(draft.trim());
+     else await create({prompt:hint+draft.trim(),locale,productionMode:"agent",
        ...(type===0?{voxel:{grid:48,cellPx:128}}:{requestedForm:type===2?"clip":"still"})});
      setDraft("");
-   }catch{report(t("提交未确认，请检查任务记录。相同需求重试沿用原提交编号。","Check job history before retrying the same request."))}
+   }catch(e){report(!creating?(e instanceof Error&&e.message==="unsupported"?t("支持暖橙、冰蓝或镜像。其他修改请用经典版。","Use Amber, Ice blue or Flip."):t("修改未完成，请核对版本和素材限制","Check version and asset restrictions")):t("提交未确认，请检查任务记录。相同需求重试沿用原提交编号。","Check job history before retrying the same request."))}
    finally{setBusy(false);lock.current=false}
  };
  const samples=[t("生成一栋青瓦小屋","Create a cottage"),t("生成金色宝箱","Create a treasure chest"),t("生成火苗循环动画","Create a looping flame")];
@@ -82,10 +83,15 @@ export function useStudioPrompt(item?:StudioItem,missing=false){
  {[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")].map((s,i)=><option key={i} value={i}>{s}</option>)}</select></div>
  <textarea ref={field} aria-label={t("创作需求","Prompt")} value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
    if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}
- }} placeholder={creating?t("描述新素材，试试下方示例…","Describe your asset…"):t("当前版本只读，可新建素材","Read only. Create a new asset.")}/>
+ }} placeholder={creating?t("描述新素材，试试下方示例…","Describe your asset…"):edit.editable?t("输入暖橙、冰蓝或镜像，生成候选版本","Type Amber, Ice blue or Flip"):t("当前版本只读，可新建素材","Read only. Create a new asset.")}/>
  <div className="row">{creating&&<button className="tile" onClick={()=>{setDraft(samples[type]!);field.current?.focus()}}><Icon name="sparkles"/>{samples[type]}</button>}<i/>
  <small>{type===0&&creating?"48³ · 128px":""}</small>
  <button className="ws-primary" onClick={send} disabled={disabled||!draft.trim()}>{creating?t("生成 ↑","Create ↑"):t("修改 ↑","Edit ↑")}</button></div>
  </footer>;
- return {dock,status,start,finish:()=>setNew(undefined)};
+ const quick=(text:string)=>{
+   setNew(undefined);
+   write(d=>({...d,["edit/"+item?.id+"/"+edit.artifact?.revisionId]:text}));
+   field.current?.focus();
+ };
+ return {dock,status,start,quick,finish:()=>setNew(undefined)};
 }

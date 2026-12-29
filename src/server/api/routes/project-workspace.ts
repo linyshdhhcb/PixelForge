@@ -7,6 +7,7 @@ import { BatchConfirmation, BatchSelection, RevisionPlanInput, WorkspaceQuery, W
 import { StylePayload } from "@/contracts/style";
 import { DeliveryConfirmation, DeliverySelection, previewDelivery, submitDelivery } from "../../export/workspace-delivery";
 import { changeBatch, confirmBatch, createBatch, listBatches, readBatch } from "../../generation/execution/workspace-batches";
+import { studioEdit, StudioEdit } from "../../project-workspace/studio-edit";
 import { confirmRevision, listRevisionPlans, prepareRevision, manualSource, submitManualRevision } from "../../project-workspace/workspace-revisions";
 import { styleImpact, styleVersions } from "../../project-workspace/workspace-style";
 import {conversationHistory} from "../../project-workspace/revision-chain";
@@ -91,6 +92,10 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   app.post<ProjectRoute>(project + "/style-impact", req => styleImpact(studio.db, req.params.projectId,
     readJson(req, z.strictObject({ from: Id, to: Id.optional(), draft: StylePayload.optional(), planId: Id.optional() }))));
 
+  app.post<AssetRoute>(asset + "/studio-edits", async (req,reply)=>{
+    localSettingsOnly(publicTrial(req));
+    return reply.code(201).send(await studioEdit(studio,req.params.projectId,req.params.assetId,readJson(req,StudioEdit)));
+  });
   app.get<AssetRoute>(asset + "/edit-history", ({params,query}) => conversationHistory(studio.db,params.projectId,params.assetId,
     queryOf(z.strictObject({revisionId:Id.optional()}),query).revisionId));
   app.get<AssetRoute>(asset + "/revision-plans", ({ params }) => ({

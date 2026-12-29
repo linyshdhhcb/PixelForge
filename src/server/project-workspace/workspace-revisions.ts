@@ -47,7 +47,7 @@ type RevisionPlanRow = {
   snapshot_json: string; job_id: string | null; created_at: string;
 };
 
-function availableImage(revision: ReturnType<typeof getRevision>) {
+export function availableImage(revision: ReturnType<typeof getRevision>) {
   const rasters = revision.files.filter(file => file.mime.startsWith("image/"));
   const frame = rasters.find(file => file.role === "normalized") ?? rasters[0];
   if (!frame || frame.mime !== "image/png" || rasters.length !== 1) {
@@ -60,7 +60,7 @@ function availableImage(revision: ReturnType<typeof getRevision>) {
   return { frame, width, height };
 }
 
-function sourceFor(db: Db, projectId: string, assetId: string, revisionId: string) {
+export function sourceFor(db: Db, projectId: string, assetId: string, revisionId: string) {
   const asset = getAsset(db, projectId, assetId);
   const revision = getRevision(db, projectId, revisionId);
   if (revision.assetId !== assetId) throw new DomainFailure("not_found", "The source revision is not part of this asset.");
@@ -73,14 +73,14 @@ function sourceFor(db: Db, projectId: string, assetId: string, revisionId: strin
   return revision;
 }
 
-function outputFor(db: Db, projectId: string, revision: ReturnType<typeof getRevision>) {
+export function outputFor(db: Db, projectId: string, revision: ReturnType<typeof getRevision>) {
   const rows = db.get<{ output_json: string }>("SELECT output_json FROM asset_plan_outputs WHERE project_id = :p AND revision_id = :r LIMIT 1",
     { p: projectId, r: revision.id });
   const prior = (revision.technicalReport as { workspaceEdit?: { output?: SlotOutput } } | null)?.workspaceEdit?.output;
   return prior ?? parseJson<SlotOutput>(rows?.output_json);
 }
 
-function sourceEdges(db: Db, projectId: string, revisionId: string) {
+export function sourceEdges(db: Db, projectId: string, revisionId: string) {
   return db.all<{ toRevisionId: string; role: string; ordinal: number; runtime: number }>(`SELECT to_revision_id AS toRevisionId, role, ordinal, runtime
     FROM revision_edges WHERE from_revision_id = :id AND project_id = :p ORDER BY ordinal`, { id: revisionId, p: projectId })
     .map(edge => ({ ...edge, runtime: edge.runtime === 1 }));
@@ -203,7 +203,7 @@ function regionPixels(width: number, regions: PreviewFrame["rect"][]) {
   return indices;
 }
 
-async function readPng(png: Uint8Array, width: number, height: number) {
+export async function readPng(png: Uint8Array, width: number, height: number) {
   try {
     const image = sharp(png, { limitInputPixels: PIXEL_LIMIT });
     const meta = await image.metadata();

@@ -4,6 +4,8 @@ import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {VoxelDelivery} from "../../../../shared/assets/voxel-delivery";
 import {media,useProjectWorkspace} from "../../project-shell";
 import type {Variant} from "../../types";
+import type {Thread} from "../edit-thread";
+import {useStudioVersions} from "./versions";
 import {useStudioPrompt} from "./prompt";
 import {StudioLayout,type StudioItem} from "./layout";
 import {category,Cell,useSheet} from "./sheet";
@@ -16,13 +18,14 @@ function Thumbnail({project,o}:{project:string;o:Variant}){
  <img loading="lazy" width="42" height="42" alt="" src={media(project,a.fileId)} onError={()=>fail(true)}
  style={!rect||!rect[2]||!rect[3]?{objectFit:"contain"}:{maxWidth:"none",width:42*a.width/rect[2],height:42*a.height/rect[3],transform:"translate("+(-42*rect[0]/rect[2])+"px,"+(-42*rect[1]/rect[3])+"px)"}}/></span>;
 }
-type Props={items:Variant[];selected?:Variant;choose:(item:Variant)=>void;back:string;missing:boolean;prompt?:string|null};
+type Props={thread:Thread;items:Variant[];selected?:Variant;choose:(item:Variant)=>void;back:string;missing:boolean;prompt?:string|null};
 export function StudioWorkbench(p:Props){
  const {projectId,summary,t}=useProjectWorkspace();
  const [limit,setLimit]=useState(40);
  const records=new Map<string,Variant>();
  for(const o of p.items)if(o.artifact&&!records.has(o.artifact.assetId))records.set(o.artifact.assetId,o);
- const a=p.selected?.artifact??undefined;
+ const versions=useStudioVersions(p.selected?.artifact??undefined,p.thread);
+ const a=versions.artifact;
  if(a&&p.selected)records.set(a.assetId,p.selected);
  const all=Array.from(records.values(),o=>({
    id:o.artifact!.assetId,name:o.slot.spec.name,type:category(o.artifact!),
@@ -31,7 +34,7 @@ export function StudioWorkbench(p:Props){
  const selected=all.find(o=>o.id===a?.assetId);
  const items=all.slice(0,limit);
  if(selected&&!items.includes(selected))items.unshift(selected);
- const composer=useStudioPrompt(selected,p.missing);
+ const composer=useStudioPrompt(selected,p.missing,versions);
  const choose=(item:StudioItem)=>{composer.finish();p.choose(records.get(item.id)!)};
  const {sheet,failed,retry}=useSheet(projectId,a);
  const [playing,play]=useState(false);
@@ -75,7 +78,8 @@ export function StudioWorkbench(p:Props){
  const [model,showModel]=useState(false);
  const more=all.length>limit?<button onClick={()=>setLimit(n=>n+40)}>{t("显示更多","Show more")}</button>:null;
  return <StudioLayout project={summary!.project.name} t={t} back={p.back} items={items} selected={selected} choose={choose}
- dock={composer.dock} status={composer.status} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
+ version={versions.version} versions={versions.versions} compare={versions.compare} onCompare={versions.onCompare}
+ quick={versions.editable?composer.quick:undefined} dock={composer.dock} status={composer.status} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
  stage={stage} timeline={timeline} colors={sheet?.colors}
  meta={cell&&[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")][selected!.type]+"　·　"+cell.rect[2]+" × "+cell.rect[3]+" px"+(sheet!.frames.length>1?"　·　"+sheet!.frames.length+(deg!=null?t(" 方向"," views"):t(" 帧"," frames")):"")}
  tools={<>
@@ -83,7 +87,7 @@ export function StudioWorkbench(p:Props){
  <button onClick={()=>zoomBy(-.25)}>−</button><small>{Math.round(100*zoom)}%</small><button onClick={()=>zoomBy(.25)}>＋</button>
  <button aria-label={t("重置画布","Reset")} onClick={reset}><Icon name="scan"/></button>
  </>}
- messages={p.prompt&&<div className="bubble">{p.prompt}</div>}
+ messages={<>{versions.review}{versions.issue}{p.thread.working?t("正在修改…","Editing…"):p.thread.problem}{p.prompt&&<div className="bubble">{p.prompt}</div>}</>}
  actions={a&&selected?.type===0&&<><button onClick={()=>{play(false);showModel(true);dialog.current?.showModal()}}>{t("3D 模型与切片","3D model and slices")}</button>
  <dialog className="ws-model" ref={dialog} onClose={()=>showModel(false)}><button onClick={()=>dialog.current?.close()}>{t("关闭","Close")}</button>
  {model&&<VoxelDelivery projectId={projectId} artifact={a} mode="preview"/>}</dialog></>}/>;
