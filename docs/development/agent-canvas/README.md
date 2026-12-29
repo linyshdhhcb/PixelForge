@@ -1,8 +1,17 @@
 # PixelForge 画布式 Agent 工作台接入方案
 
-状态：V2 浮动画布执行基线，逐批记录见 [执行目录](agent-canvas/)。依据 main 的 e20327b 和用户认可的第二版交互原型。本文的 P01–P08 是新计划，指标为验收门槛，执行结果以各批记录为准。
+> 本文保留 P01–P08 阶段的原始方案。当前入口和旧书签的兼容行为见[工作台默认入口](../agent-studio/default.md)。
 
-**本机试用入口**　首页常规自动创建选择「画布模式」，或在已有项目的 Agent 工作台切换布局。默认保留经典版。分批实现范围、开关、实测记录和未交付项见 [P08 联合验收](agent-canvas/P08.md)。下文描述方案基线，不能将拟议的 region/1 能力当作已发布功能。
+V2 浮动画布以 main 的 e20327b 和用户认可的第二版交互原型为基线。P01–P08 中的指标为验收门槛，执行结果见下表中的各批记录。
+
+**本机试用入口**　首页常规自动创建选择「画布模式」，或在已有项目的 Agent 工作台切换布局。默认保留经典版。分批实现范围、开关、实测记录和未交付项见 [P08 联合验收](P08.md)。下文描述方案基线，不能将拟议的 region/1 能力当作已发布功能。
+
+| 阶段 | 实施和验收记录 |
+| --- | --- |
+| 进入项目 | [P01 兼容基线](P01.md) · [P02 项目画布](P02.md) |
+| 生成素材 | [P03 真实订单](P03.md) · [P04 阶段图](P04.md) |
+| 编辑素材 | [P05 2D 编辑](P05.md) · [P06 时间轴和体素](P06.md) |
+| 交付 | [P07 受控修改](P07.md) · [P08 联合验收](P08.md) |
 
 ## 1. 产品决策
 
@@ -26,15 +35,15 @@
 
 | 已核对的代码 | 当前行为 | 接入方式 |
 |---|---|---|
-| [Agent 入口](../../web/app/studio/projects/%5BprojectId%5D/agent/page.tsx)、[范围页](../../web/features/project-workspace/scope/scope.tsx) | agent 独立路由与 scope 的 inventory 分支均渲染 AgentWorkbench | 从共用入口选择新旧工作台。范围页保留 ReleaseInventory，独立路由使用全高画布 |
-| [工作台](../../web/features/project-workspace/agent/agent-workbench.tsx) | 批次历史、预览选择、修订、风格和输入框耦合，输入框按素材重新挂载 | 抽取控制器供两种布局使用，草稿提升到标签级。保存用户明确选中的修订 |
-| [自动创建](../../web/features/projects/automatic-creation.ts)、[创建进度](../../web/features/project-workspace/creation/creation-progress.tsx) | release/intake 返回回执后跳 scope，完成后按 batchId / planId 再导航 | 拆分请求与导航。默认行为保持，画布消费相同回执与只读进度，不重复发单 |
-| [项目外壳](../../web/features/project-workspace/project-shell.tsx) | agent、production canvas 通过 EventSource 接收 WorkspaceSummary，其他分支有摘要轮询 | 保持每个作用域一个订阅。补齐断流兜底，不能把摘要当像素流 |
-| [编辑线程](../../web/features/project-workspace/agent/edit-thread.tsx)、[路由](../../src/server/api/routes/project-workspace.ts) | 普通修订、parts/1 部件锁、审核及提升已有独立语义 | 复用现有计划、确认与审核服务，保留旧配方能力判断 |
-| [手工修订](../../src/server/project-workspace/workspace-revisions.ts)、[审核页](../../web/features/project-workspace/review/review.tsx) | revision-imports 接收原修订 ID 与 PNG，返回 candidate | 复用校验及候选注册，禁止覆盖原图 |
-| [选区预览](../../web/shared/assets/region-preview.tsx)、[版本对比](../../web/app/library/revision-pair.tsx) | 选区预览和修订对照已有实现 | 提取坐标与帧同步逻辑，区分预览、提交与采用 |
-| [体素场景](../../web/shared/assets/voxel-scene.ts)、[切片](../../web/shared/assets/slice-stack.tsx) | 已有 GLB 静态检查、正交相机、旋转缩放与切片查看 | 按需挂载单场景，保留安全校验与八向降级 |
-| [模型会话](../../src/agent/pi-session.ts)、[评测记录](../../src/agent/draft-evidence.ts) | reviewDraft 有拒绝、待定与评审分支，评测记录只在隔离作用域内收集 | 新增可选的生产预览回调，禁止把评测记录或模型原始输出直接发给浏览器 |
+| [Agent 入口](../../../web/app/studio/projects/%5BprojectId%5D/agent/page.tsx)、[范围页](../../../web/features/project-workspace/scope/scope.tsx) | agent 独立路由与 scope 的 inventory 分支均渲染 AgentWorkbench | 从共用入口选择新旧工作台。范围页保留 ReleaseInventory，独立路由使用全高画布 |
+| [工作台](../../../web/features/project-workspace/agent/agent-workbench.tsx) | 批次历史、预览选择、修订、风格和输入框耦合，输入框按素材重新挂载 | 抽取控制器供两种布局使用，草稿提升到标签级。保存用户明确选中的修订 |
+| [自动创建](../../../web/features/projects/automatic-creation.ts)、[创建进度](../../../web/features/project-workspace/creation/creation-progress.tsx) | release/intake 返回回执后跳 scope，完成后按 batchId / planId 再导航 | 拆分请求与导航。默认行为保持，画布消费相同回执与只读进度，不重复发单 |
+| [项目外壳](../../../web/features/project-workspace/project-shell.tsx) | agent、production canvas 通过 EventSource 接收 WorkspaceSummary，其他分支有摘要轮询 | 保持每个作用域一个订阅。补齐断流兜底，不能把摘要当像素流 |
+| [编辑线程](../../../web/features/project-workspace/agent/edit-thread.tsx)、[路由](../../../src/server/api/routes/project-workspace.ts) | 普通修订、parts/1 部件锁、审核及提升已有独立语义 | 复用现有计划、确认与审核服务，保留旧配方能力判断 |
+| [手工修订](../../../src/server/project-workspace/workspace-revisions.ts)、[审核页](../../../web/features/project-workspace/review/review.tsx) | revision-imports 接收原修订 ID 与 PNG，返回 candidate | 复用校验及候选注册，禁止覆盖原图 |
+| [选区预览](../../../web/shared/assets/region-preview.tsx)、[版本对比](../../../web/app/library/revision-pair.tsx) | 选区预览和修订对照已有实现 | 提取坐标与帧同步逻辑，区分预览、提交与采用 |
+| [体素场景](../../../web/shared/assets/voxel-scene.ts)、[切片](../../../web/shared/assets/slice-stack.tsx) | 已有 GLB 静态检查、正交相机、旋转缩放与切片查看 | 按需挂载单场景，保留安全校验与八向降级 |
+| [模型会话](../../../src/agent/pi-session.ts)、[评测记录](../../../src/agent/draft-evidence.ts) | reviewDraft 有拒绝、待定与评审分支，评测记录只在隔离作用域内收集 | 新增可选的生产预览回调，禁止把评测记录或模型原始输出直接发给浏览器 |
 
 ## 3. 交互与状态设计
 
@@ -185,7 +194,7 @@ P07 先交付已有部件锁、局部手动换色和版本差异。任意矩形 
 
 - 实施：通过内部开关从开发环境到本机试用，再决定正式默认值。旧入口至少保留一个回退周期。完整新用户路径从首页进入，已有用户从历史任务或素材库进入。
 - 验收：完成下方矩阵。无未解决的数据丢失、误扣费、跨项目访问、错误修订、错误导出或主路径阻塞。真实验收、美术评审、自动化结果分列。P01–P07 已承诺的能力逐项标记，隐藏功能不算通过。已知限制可见且经过评审后才能默认启用。
-- 回退：切回旧工作台，验证原项目、修订、下载和在途任务仍可使用。交付按[功能交付清单](feature-delivery.md)单独判断，不自动发布。
+- 回退：切回旧工作台，验证原项目、修订、下载和在途任务仍可使用。交付按[功能交付清单](../feature-delivery.md)单独判断，不自动发布。
 
 ## 7. 测试矩阵与执行预算
 
@@ -199,7 +208,7 @@ P07 先交付已有部件锁、局部手动换色和版本差异。任意矩形 
 | 性能 | 固定本机与浏览器版本，预热后按同一脚本记录至少 30 个样本 | 已缓存标签切换 P95 ≤200ms，笔触到显示 P95 ≤50ms，静态预览可用到显示 P95 ≤1s。冷启动、模型耗时和网络分列，不以测量推断用户满意度 |
 | 数据兼容 | 空库、旧项目、无模型、离线、旧配方、无 WebGL、切项目、双窗口 | 原项目可读、草稿来源明确、无错误写入，缺少能力时有明确原因和返回路径 |
 
-**测试顺序**：先做变更模块单测和接口正反例，再运行对应 Playwright 用例。每批按仓库规则完成适用的双视口验收，交付前跑 bun run check、bun run --cwd web test:e2e。骨骼真实导入用隔离 API、Worker 与 Fox.glb 按[验证指南](testing.md)补测。按同一提交和输入复用有效结果，CPU 密集构建与浏览器回归错峰，失败只补受影响项。真实模型与本地回放分开记录，测试数据库和生成素材不提交。
+**测试顺序**：先做变更模块单测和接口正反例，再运行对应 Playwright 用例。每批按仓库规则完成适用的双视口验收，交付前跑 bun run check、bun run --cwd web test:e2e。骨骼真实导入用隔离 API、Worker 与 Fox.glb 按[验证指南](../testing.md)补测。按同一提交和输入复用有效结果，CPU 密集构建与浏览器回归错峰，失败只补受影响项。真实模型与本地回放分开记录，测试数据库和生成素材不提交。
 
 **建议新增测试文件**：web/e2e/agent-canvas.e2e.ts、agent-canvas-recovery.e2e.ts、agent-canvas-edit.e2e.ts。扩展现有 agent-workbench、voxel-preview、revision-pair、workspace-recovery 相关回归；后端覆盖 preview sink 乱序、候选校验、跨项目及幂等场景。单条证据记录环境、提交号、前置条件、输入摘要、预期、实测、证据、结论。
 

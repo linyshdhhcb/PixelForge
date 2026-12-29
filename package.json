@@ -20,6 +20,7 @@
     "audit:demos": "bun scripts/audit-demo-motion.ts",
     "test:motion": "bun run preview:motion && bun run --cwd web playwright test --config ../tools/motion-preview/playwright.config.cjs",
     "docs:write": "node tools/readme/render.mjs --write",
+    "docs:links": "node tools/readme/check-links.mjs",
     "docs:check": "node tools/readme/render.mjs --check",
     "check": "bun run docs:check && bun run typecheck && bun run test",
     "worker": "bun src/worker/main.ts",
