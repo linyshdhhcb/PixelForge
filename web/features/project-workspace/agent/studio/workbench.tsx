@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
+import {StudioExport} from "./export";
 import {VoxelDelivery} from "../../../../shared/assets/voxel-delivery";
 import {media,useProjectWorkspace} from "../../project-shell";
 import type {Variant} from "../../types";
@@ -39,7 +40,15 @@ export function StudioWorkbench(p:Props){
  const {sheet,failed,retry}=useSheet(projectId,a);
  const [playing,play]=useState(false);
  const [positions,setPositions]=useState<Record<string,number>>({});
- const key=a?.revisionId??"";
+ const key=a?.assetId??"";
+ const [exportId,openExport]=useState<string>();
+ const revision=a?.revisionId;
+ useEffect(()=>{openExport(undefined);play(false);dialog.current?.close()},[revision]);
+ const query=new URLSearchParams(p.back.split("?")[1]);
+ query.delete("layout");
+ const classic=p.back.split("?")[0]+"?"+query;
+ query.set("workbench","canvas");
+ const canvas=p.back.split("?")[0]+"?"+query;
  const frame=sheet?(positions[key]??sheet.start)%sheet.frames.length:0;
  const position=(n:number)=>setPositions(old=>({...old,[key]:n}));
  const [zoom,scale]=useState(1);
@@ -77,9 +86,10 @@ export function StudioWorkbench(p:Props){
  <button key={j} title={f.yaw!=null?f.yaw+"°":t("帧 ","Frame ")+(j+1)} aria-pressed={j===frame} className={j===frame?"active":""} onClick={()=>{play(false);position(j)}}><Cell sheet={sheet} index={j}/></button>)}</div>}</>;
  const [model,showModel]=useState(false);
  const more=all.length>limit?<button onClick={()=>setLimit(n=>n+40)}>{t("显示更多","Show more")}</button>:null;
- return <StudioLayout project={summary!.project.name} t={t} back={p.back} items={items} selected={selected} choose={choose}
+ return <StudioLayout project={summary!.project.name} t={t} back={classic} items={items} selected={selected} choose={choose}
  version={versions.version} versions={versions.versions} compare={versions.compare} onCompare={versions.onCompare}
- quick={versions.editable?composer.quick:undefined} dock={composer.dock} status={<>{composer.status}{versions.popup}</>} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
+ quick={versions.editable?composer.quick:undefined} dock={composer.dock} save={a&&sheet&&versions.version&&!versions.candidate?()=>{play(false);openExport(revision)}:undefined}
+ status={<>{a&&sheet&&versions.version&&exportId===revision&&!versions.candidate&&<StudioExport artifact={a} sheet={sheet} index={frame} caption={caption} version={versions.version} close={()=>openExport(undefined)}/>}{composer.status}{versions.popup}</>} onNew={composer.start} recent={all.filter((item,j)=>all.findIndex(i=>records.get(i.id)?.planId===records.get(item.id)?.planId)===j).slice(0,4)} more={more} plain={!grid}
  stage={stage} timeline={timeline} colors={sheet?.colors}
  meta={cell&&[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")][selected!.type]+"　·　"+cell.rect[2]+" × "+cell.rect[3]+" px"+(sheet!.frames.length>1?"　·　"+sheet!.frames.length+(deg!=null?t(" 方向"," views"):t(" 帧"," frames")):"")}
  tools={<>
@@ -88,7 +98,7 @@ export function StudioWorkbench(p:Props){
  <button aria-label={t("重置画布","Reset")} onClick={reset}><Icon name="scan"/></button>
  </>}
  messages={<>{versions.review}{versions.issue}{p.thread.working?t("正在修改…","Editing…"):p.thread.problem}{p.prompt&&<div className="bubble">{p.prompt}</div>}</>}
- actions={a&&selected?.type===0&&<><button onClick={()=>{play(false);showModel(true);dialog.current?.showModal()}}>{t("3D 模型与切片","3D model and slices")}</button>
+ actions={<><details><summary>{t("高级工具","Advanced tools")}</summary><a target="_blank" rel="noopener" href={canvas}>{t("手绘与场景 ↗","Paint and scenes ↗")}</a><br/><a target="_blank" rel="noopener" href={classic}>{t("经典工作台与风格 ↗","Classic and styles ↗")}</a><br/><a target="_blank" rel="noopener" href={"/library?"+new URLSearchParams({project:projectId,...(a?{asset:a.assetId,revision:a.revisionId}:{})})}>{t("素材库 ↗","Library ↗")}</a><br/><a target="_blank" rel="noopener" href={"/library/import?project="+encodeURIComponent(projectId)}>{t("导入骨骼 ↗","Import rig ↗")}</a></details>{a&&selected?.type===0&&<><button onClick={()=>{play(false);showModel(true);dialog.current?.showModal()}}>{t("3D 模型与切片","3D model and slices")}</button>
  <dialog className="ws-model" ref={dialog} onClose={()=>showModel(false)}><button onClick={()=>dialog.current?.close()}>{t("关闭","Close")}</button>
- {model&&<VoxelDelivery projectId={projectId} artifact={a} mode="preview"/>}</dialog></>}/>;
+ {model&&<VoxelDelivery projectId={projectId} artifact={a} mode="preview"/>}</dialog></>}</>}/>;
 }

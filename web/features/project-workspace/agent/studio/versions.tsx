@@ -13,6 +13,7 @@ function projectRevision(a:Artifact,r:Revision){
  const file=r.files.find(f=>f.fileKey==="prop");
  const metadata=r.files.find(f=>f.fileKey==="metadata");
  if(!file)return;
+ if(a.modelFiles&&["glb-model","vox-source","voxel-recipe",...(a.auxiliary??[]).map(f=>f.key)].some(k=>!r.files.some(f=>f.fileKey===k&&f.id)))return;
  const ref=(key:string)=>{
    const f=r.files.find(x=>x.fileKey===key);
    if(!f)throw Error("Missing version file");

@@ -39,6 +39,7 @@ import type {Page} from "@playwright/test";
 
 export async function studioSample(page:Page){
  await mockStudioApi(page);
+ await page.route("**/assets/asset_0/revisions",r=>r.fulfill({json:{revisions:[{id:"rev_0",status:"approved",number:1}]}}));
  const base="/api/v1/projects/"+createdProjectId;
  const project={...recentProject,id:createdProjectId,name:"像素冒险岛"};
  const unpack=(file:string)=>execFileSync("tar",["-xOf","../docs/media/voxel/cottage.zip",file]);
@@ -136,4 +137,22 @@ test("W04 new clip retries reuse a key and a refresh only reads the original job
  expect(forms).toEqual(["clip","clip"]);
  expect(keys[0]).toBeTruthy();
  expect(keys).toEqual([keys[0],keys[0]]);
+});
+
+test("W07 export pauses, rechecks access and keeps the chosen frame on retry",async({page})=>{
+ const files=await studioSample(page);
+ let denied=true;
+ await page.route("**/media/atlas/download?format=png",r=>denied?r.fulfill({status:403}):r.fulfill({body:files.atlas,contentType:"image/png"}));
+ await page.locator(".ws-strip button").nth(2).click();
+ await page.getByRole("button",{name:"导出",exact:true}).click();
+ const dlg=page.locator(".ws-export");
+ await expect(dlg).toContainText("V1");
+ await dlg.locator("select").last().selectOption("4");
+ await dlg.locator("button.full").click();
+ await expect(dlg.getByRole("alert")).toBeVisible();
+ denied=false;
+ const [file]=await Promise.all([page.waitForEvent("download"),dlg.locator("button.full").click()]);
+ expect(file.suggestedFilename()).toBe("rev_0-frame-3.png");
+ const png=readFileSync(await file.path());
+ expect([png.readUInt32BE(16),png.readUInt32BE(20)]).toEqual([512,512]);
 });
