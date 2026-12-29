@@ -57,7 +57,7 @@ test("空工作区能看见模板，选择、切换和撤回不发送生成任�
   await page.getByRole("radio", { name: "3D 体素" }).check();
   await expect(input).toHaveValue("方形绿宝石");
   await expect(farm).toHaveCount(0);
-  await expect(page.locator(".pf-brief-submit")).toContainText("创建项目");
+  await expect(page.locator(".pf-brief-submit")).toContainText("配置模型");
   expect(writes).toEqual([]);
 });
 

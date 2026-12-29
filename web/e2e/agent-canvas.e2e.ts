@@ -258,6 +258,7 @@ for(const kind of ["2D","动画","3D"])test("P08 首页选择画布启动 "+kind
   await mockStudioApi(page,{ready:true});
   await page.route("**/api/v1/generation/capabilities",r=>r.fulfill({json:{voxel:true}}));
   await page.goto("/");
+  await page.getByRole("button", { name: "生成设置" }).click();
   await page.getByRole("button",{name:"画布模式",exact:true}).click();
   if(kind==="3D"){
     const radio=page.getByRole("radio",{name:"3D 体素"});

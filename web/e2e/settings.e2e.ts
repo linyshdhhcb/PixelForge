@@ -118,14 +118,15 @@ test("home passes the explicit still-image mode when an Image model is configure
   });
   await page.goto("/");
   await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("button", { name: "Options" }).click();
   const picker = page.getByRole("combobox", { name: "Production mode" });
   await expect(picker).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const button = page.locator(".pf-brief-submit");
   const pickerBox = (await picker.boundingBox())!;
   const buttonBox = (await button.boundingBox())!;
-  if (isMobile) expect(pickerBox.y + pickerBox.height).toBeLessThanOrEqual(buttonBox.y);
-  else expect(Math.abs(pickerBox.y - buttonBox.y)).toBeLessThan(2);
+  expect(pickerBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height);
+  expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.getByRole("button", { name: "中文" }).click();
   const mode = page.getByLabel("生成方式");
   await expect(mode).toBeVisible();

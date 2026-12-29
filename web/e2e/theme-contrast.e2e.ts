@@ -30,7 +30,7 @@ async function readable(element: Locator) {
 test.beforeEach(async ({ page }) => {
   await mockStudioApi(page);
   await page.route("**/api/v1/settings", route => route.fulfill({
-    json: { revision: null, chat: null, image: null, agent: { mode: "builtin" } },
+    json: { revision: null, chat: { modelId: "fixture" }, image: null, agent: { mode: "builtin" } },
   }));
   await page.goto("/");
   await expect(page.getByRole("link", { name: new RegExp(recentProject.name) })).toBeVisible();
@@ -106,6 +106,9 @@ test("浅色资产库的状态、筛选和视图切换可辨认", async ({ page 
 });
 
 test("浅色配置中的已选状态、错误提示和预览可读", async ({ page }, info) => {
+  await page.route("**/api/v1/settings", route => route.fulfill({
+    json: { revision: null, chat: null, image: null, agent: { mode: "builtin" } },
+  }));
   await page.goto("/settings");
   await readable(page.locator('.pf-config-state[data-active="true"]'));
   await readable(page.locator(".pf-config-modes label:has(input:checked)"));

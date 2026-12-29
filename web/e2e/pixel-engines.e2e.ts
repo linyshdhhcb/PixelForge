@@ -42,6 +42,7 @@ test("选择下一份计划的像素引擎，并下载当前修订的 Aseprite �
   });
 
   await page.goto("/");
+  await page.getByRole("button", { name: "生成设置" }).click();
   const enginePicker = page.getByRole("combobox", { name: "像素引擎" });
   await expect(enginePicker).toHaveText("Aseprite");
   await expect(enginePicker).toHaveAttribute("title", "像素引擎 · Aseprite");
@@ -81,6 +82,7 @@ test("首页检测不到 Aseprite 时回退为自动选择，可以改用 Pixelb
   await page.route("**/api/v1/generation/pixel-engines", route =>
     route.fulfill({ json: { aseprite: { available: false } } }));
   await page.goto("/");
+  await page.getByRole("button", { name: "生成设置" }).click();
   const enginePicker = page.getByRole("combobox", { name: "像素引擎" });
   await expect(enginePicker).toHaveText("自动选择");
   if (isMobile) await enginePicker.tap();

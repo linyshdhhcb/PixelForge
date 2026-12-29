@@ -28,6 +28,8 @@ test("体素创建隐藏二维引擎和角色预设，单件自动生成携带�
   for (const name of ["生成方式", "角色动画", "像素引擎"]) await expect(page.getByRole("combobox", { name })).toHaveCount(0);
   await expect(page.getByText(/VOX、GLB 和八向图集/)).toBeVisible();
   const grid = page.getByRole("combobox", { name: "体素网格" });
+  await expect(grid).toBeHidden();
+  await page.getByRole("button", { name: "生成设置" }).click();
   const cell = page.getByRole("combobox", { name: "单格尺寸" });
   await expect(grid).toHaveValue("32");
   await expect(cell).toHaveValue("64");
@@ -50,6 +52,7 @@ test("manual planning submits the same voxel settings in English", async ({ page
   await page.getByRole("button", { name: "English" }).click();
   await page.getByRole("radio", { name: "3D voxel" }).check();
   await page.getByRole("textbox", { name: "Describe your game assets" }).fill("A wooden chest with brass hinges");
+  await page.getByRole("button", { name: "Options" }).click();
   await page.getByRole("checkbox", { name: /Review plan first/ }).check();
   await expect(page.getByText(/an eight-view sprite sheet/)).toBeVisible();
   await fits(page);
@@ -70,7 +73,7 @@ test("从二维项目追加体素时不沿用平面计划", async ({ page }) => 
   await page.route("**/release/intake", route => route.fulfill({ status: 202, json: { creationId: "job_creation" } }));
   await page.goto("/?project=" + recentProject.id);
   await page.getByRole("radio", { name: "3D 体素" }).check();
-  await expect(page.getByText(/逐层绘制二维切片/)).toBeVisible();
+  await expect(page.getByText(/生成一个静态角色或物件/)).toBeVisible();
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(prompt);
   const intake = page.waitForRequest("**/release/intake");
   await page.getByRole("button", { name: "更新资产计划" }).click();
@@ -103,6 +106,7 @@ test("开关关闭或代理不允许时保留原二维提交路径", async ({ pa
     await page.goto("/");
     expect((await response).status()).toBe(proxy ? 403 : 200);
     await expect(page.getByRole("radio", { name: "3D 体素" })).toHaveCount(0);
+    await page.getByRole("button", { name: "生成设置" }).click();
     await expect(page.getByRole("combobox", { name: "像素引擎" })).toBeVisible();
   }
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill("铜边宝箱");

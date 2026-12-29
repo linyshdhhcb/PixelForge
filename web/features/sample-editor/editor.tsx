@@ -24,11 +24,15 @@ type Props = { zh: boolean; onDirty: (dirty: boolean) => void };
 const Animation = dynamic(() => import("./animation").then(m => m.Animation));
 const Cottage = dynamic(() => import("./cottage").then(m => m.Cottage));
 
-type Mode = "sprite" | "animation" | "voxel";
+export type SampleMode = "sprite" | "animation" | "voxel";
 
-export function SampleEditor({ zh, onDirty, requestLeave }: Props & { requestLeave: (action: () => void) => void }) {
-  const [mode, setMode] = useState<Mode>("sprite");
+export function SampleEditor({ zh, onDirty, requestLeave, initialMode }: Props & {
+  initialMode: SampleMode;
+  requestLeave: (action: () => void) => void;
+}) {
+  const [mode, setMode] = useState<SampleMode>(initialMode);
   const [frame, setFrame] = useState(0);
+  const [restoreFrame, setRestoreFrame] = useState(false);
   const [sheet, setSheet] = useState<Sheet>();
   const [copy, setCopy] = useState<Uint8ClampedArray>();
   const modes = [
@@ -37,9 +41,10 @@ export function SampleEditor({ zh, onDirty, requestLeave }: Props & { requestLea
     ["voxel", "layers", "3D 体素", "3D voxel"],
   ] as const;
 
-  function select(next: Mode) {
+  function select(next: SampleMode) {
     if (next === mode && !copy) return;
     requestLeave(() => {
+      setRestoreFrame(!!copy && next === "animation");
       setCopy(undefined);
       setMode(next);
     });
@@ -47,15 +52,18 @@ export function SampleEditor({ zh, onDirty, requestLeave }: Props & { requestLea
 
   return <>
     <div className="pf-sample-modes" role="group" aria-label={zh ? "样例类型" : "Sample type"}>
-      {modes.map(([id, icon, cn, en]) =>
+      {modes.map(([id, icon, cn, en]) => id === "animation" && copy ?
+        <button key={id} type="button" className="pf-sample-return" onClick={() => select(id)}>
+          <Icon name="chevron-right" />{zh ? "返回动画" : "Back to animation"}
+        </button> :
         <button key={id} type="button" aria-pressed={mode === id} onClick={() => select(id)}>
           <Icon name={icon} />{zh ? cn : en}
         </button>)}
     </div>
     {mode === "sprite" ? <Sprite zh={zh} onDirty={onDirty} /> :
       mode === "voxel" ? <Cottage zh={zh} /> :
-      copy ? <PixelCopy source={copy} zh={zh} onDirty={onDirty} frame={frame} back={() => select("animation")} /> :
-      <Animation zh={zh} sheet={sheet} onLoad={setSheet} initialFrame={frame} onEdit={(index, source) => {
+      copy ? <PixelCopy source={copy} zh={zh} onDirty={onDirty} frame={frame} /> :
+      <Animation zh={zh} sheet={sheet} onLoad={setSheet} initialFrame={frame} restoreFrame={restoreFrame} onEdit={(index, source) => {
         setFrame(index);
         setCopy(source);
       }} />}
@@ -75,8 +83,8 @@ function draw(canvas: HTMLCanvasElement, data: Uint8ClampedArray) {
   canvas.getContext("2d")?.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0);
 }
 
-function PixelCopy({ source, zh, onDirty, frame, back }: Props & {
-  source: Uint8ClampedArray; frame?: number; back?: () => void;
+function PixelCopy({ source, zh, onDirty, frame }: Props & {
+  source: Uint8ClampedArray; frame?: number;
 }) {
   const t = (cn: string, en: string) => zh ? cn : en;
   const name = frame === undefined ? t("灵水壶", "Watering can") : t(`第 ${frame + 1} 帧副本`, `Frame ${frame + 1} copy`);
@@ -98,6 +106,9 @@ function PixelCopy({ source, zh, onDirty, frame, back }: Props & {
     draw(canvas.current!, current);
     setError(false);
   }, [current]);
+  useLayoutEffect(() => {
+    if (frame !== undefined) canvas.current?.focus();
+  }, [frame]);
   useEffect(() => {
     const dialog = canvas.current?.closest<HTMLElement>('[role="dialog"]');
     function shortcut(e: KeyboardEvent) {
@@ -221,9 +232,10 @@ function PixelCopy({ source, zh, onDirty, frame, back }: Props & {
           <button type="button" disabled={original} onClick={() => setHistory(h => change(h,source.slice()))}>{t("恢复原图", "Reset")}</button>
           <button type="button" className="pf-sample-primary" onClick={download}><Icon name="download" />{t("下载 PNG", "Download PNG")}</button>
         </div>
-        {back && <button type="button" className="pf-sample-return" onClick={back}>{t("返回动画", "Back to animation")}</button>}
         <small role="status">{error ? t("无法下载，请重试", "Download failed. Try again.") :
-          saved ? t("已请求下载原尺寸 PNG", "PNG download requested") : t("保留原尺寸和透明背景", "Original size with transparency")}</small>
+          saved ? t("已请求下载原尺寸 PNG", "PNG download requested") :
+          frame !== undefined ? t("仅下载这一帧，原动画保持不变", "Single frame only. Animation unchanged.") :
+          t("保留原尺寸和透明背景", "Original size with transparency")}</small>
       </div>
     </fieldset>
   </div>;

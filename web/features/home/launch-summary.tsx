@@ -34,5 +34,6 @@ export function launchSummary({zh,manual,voxel,joint,mode,requestedForm}: Launch
       : mode === "inherit" ? (zh ? "沿用原方案" : "Current mode") : (zh ? "2D 像素" : "2D pixel art");
     output = medium + (zh ? " · 数量待规划 · 尺寸与透明度待确认" : " · Count, size and transparency pending");
   }
-  return { label, output, usage:usage+(zh ? "，金额未知 · 公开范围待确认" : " · Price unknown · Visibility unconfirmed") };
+  const uncertainty = zh ? "金额未知 · 公开范围待确认" : "Price unknown · Visibility unconfirmed";
+  return { label, output, cost: usage, uncertainty, usage: usage + (zh ? "，" : " · ") + uncertainty };
 }

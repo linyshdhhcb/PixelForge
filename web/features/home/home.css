@@ -91,12 +91,15 @@
   caret-color: var(--pf-cyan);
   outline: none;
   resize: vertical;
-  min-height: 64px;
+  field-sizing: content;
+  min-height: 77px;
+  max-height: max(160px, 38dvh);
   scroll-margin-block: calc(var(--pf-top-offset) + 16px) 140px;
   line-height: 25px;
   font-size: 17px;
   width: 100%;
 }
+.pf-brief .pf-output-hint { font-size: 14px; line-height: 1.5; margin: 0 5px; color: #cbd7ed; }
 .pf-brief textarea::placeholder { color: #b8c5dc; opacity: 1; }
 .pf-brief-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 /* The capability probe fills this slot after hydration. Keep the editor still. */
@@ -561,23 +564,43 @@ body:has(.pf-tools[open]){overflow:hidden}
 .pf-launch-mode:has(select) { flex-wrap:wrap; }
 .pf-launch-mode select:has(option:checked:not([value=""])) { width:auto; max-width:100%; }
 .pf-launch-mode select:focus-visible { outline:2px solid var(--pf-cyan);outline-offset:2px; }
-.pf-launch-summary {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 3px 12px;
-  margin-inline: 5px;
-  padding-top: 11px;
-  border-top: 1px solid #ffffff1a;
+.pf-brief .pf-mode-help, .pf-launch-summary, .pf-more-settings {
+  margin: 0 4px;
+  padding-top: 9px;
+  border-top: 1px solid #ffffff1f;
   font-size: 13px;
-  line-height: 1.5;
-  color: #c1cde1;
+  line-height: 1.55;
+  color: #cbd7ed;
 }
-.pf-launch-summary span:first-child { color: #f0f6ff; }
-.pf-launch-summary strong { color: var(--pf-cyan); font-weight: 550; }
-.pf-launch-summary span:last-child { margin-inline-start: auto; }
-@media (max-width: 620px) {
-  .pf-launch-summary span:last-child { flex-basis: 100%; }
+.pf-brief .pf-mode-help { color: #b4f4ed; font-size: 14px; }
+.pf-more-settings:not([hidden]) { display: grid; gap: 6px; }
+.pf-more-settings .pf-launch-options { margin: 0 2px; }
+.pf-brief-actions .pf-restore-brief[aria-expanded=true] { color: var(--pf-cyan); background: #62e4d618; }
+.pf-brief-actions [aria-expanded=true] .pf-icon:last-child,
+.pf-launch-summary[open] summary .pf-icon { transform: rotate(180deg); }
+.pf-launch-summary summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pf-launch-summary summary::-webkit-details-marker { display: none; }
+.pf-launch-summary summary:focus-visible { outline: 2px solid var(--pf-cyan); outline-offset: 3px; border-radius: 6px; }
+.pf-launch-summary strong { color: #eef4ff; font-weight: 550; }
+.pf-launch-summary summary span { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--pf-cyan); }
+.pf-launch-summary .pf-icon { width: 14px; height: 14px; }
+.pf-launch-summary div { padding-top: 4px; }
+.pf-sample-start { display: flex; align-items: center; gap: 12px; margin: 14px 0 -6px; color: #dce7fa; font-size: 14px; }
+.pf-shell .pf-sample-start .pf-sample-entry { min-height: 44px; flex: none; background: #172e38; color: #80f9e9; }
+@media (hover:hover) {
+  .pf-shell .pf-sample-start .pf-sample-entry:hover { background: #204349; border-color: #80f9e9; }
+}
+@container (max-width: 640px) {
+  .pf-sample-start { gap: 9px; font-size: 13px; margin: 10px 2px 0; }
+  .pf-shell .pf-sample-start .pf-sample-entry { font-size: 13px; padding-inline: 12px; }
 }
 /* Keep template titles within reach on short laptop displays. */
 @media (min-width: 1100px) and (max-height: 820px) {
@@ -585,7 +608,7 @@ body:has(.pf-tools[open]){overflow:hidden}
   .pf-hero { padding-block: 20px; }
   .pf-hero .pf-lead { margin-block: 8px 16px; }
   .pf-brief { gap: 8px; }
-  .pf-brief textarea { height: 56px; min-height: 56px; }
+  .pf-brief textarea { min-height: 56px; }
   .pf-quick-actions { margin-top: 10px; }
   .pf-section { margin-top: 20px; }
   .pf-section-heading { margin-bottom: 8px; }
@@ -627,7 +650,7 @@ body:has(.pf-tools[open]){overflow:hidden}
   .pf-hero h1:lang(en) { font-size: clamp(21px, 6.4cqi, 28px); }
   .pf-hero .pf-lead { max-width:60%; font-size:13px; margin:6px 0 12px 4px; }
   .pf-brief { padding: 10px; border-radius: 19px; gap: 8px; }
-  .pf-brief textarea { font-size:16px; min-height:58px; padding-inline: 4px; }
+  .pf-brief textarea { font-size:16px; min-height:77px; padding-inline: 4px; }
   .pf-brief-heading { gap: 4px; min-height: 20px; }
   .pf-launch-mode { gap: 5px; }
   .pf-brief-hint { padding-inline: 2px; }

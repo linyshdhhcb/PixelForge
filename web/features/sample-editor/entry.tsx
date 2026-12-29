@@ -3,12 +3,13 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { useRef, useState } from "react";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
+import type { SampleMode } from "./editor";
 import "./entry.css";
 
 type Editor = typeof import("./editor").SampleEditor;
 
 // Keep the session alive if a task finishes and replaces the workbench empty state.
-export function useSampleEditor(zh: boolean, disabled: boolean) {
+export function useSampleEditor(zh: boolean, disabled: boolean, initialMode: SampleMode = "sprite") {
   const trigger = useRef<HTMLButtonElement>(null);
   const resume = useRef<HTMLElement | null>(null);
   const pending = useRef<(() => void) | null>(null);
@@ -61,11 +62,11 @@ export function useSampleEditor(zh: boolean, disabled: boolean) {
         <header>
           <div>
             <Dialog.Title>{title}</Dialog.Title>
-            <Dialog.Description>{zh ? "本地样例，无需配置 AI，不写入项目。" : "Local samples. No AI setup or project changes."}</Dialog.Description>
+            <Dialog.Description>{zh ? "本地试改，无需 AI，不写入项目。" : "No AI or project changes."}</Dialog.Description>
           </div>
           <Dialog.Close type="button" aria-label={zh ? "关闭" : "Close"}><Icon name="close" /></Dialog.Close>
         </header>
-        {Editor ? <Editor zh={zh} onDirty={setDirty} requestLeave={requestLeave} /> : failed ?
+        {Editor ? <Editor zh={zh} initialMode={initialMode} onDirty={setDirty} requestLeave={requestLeave} /> : failed ?
           <div className="pf-sample-message" role="alert">
             {zh ? "无法加载编辑器" : "Couldn’t load the editor"}
             <button type="button" onClick={load}>{zh ? "重试" : "Retry"}</button>
@@ -80,9 +81,8 @@ export function useSampleEditor(zh: boolean, disabled: boolean) {
             <Dialog.Content className="pf-sample-window pf-sample-confirm" role="alertdialog" onCloseAutoFocus={e => {
               e.preventDefault();
               if (resume.current?.isConnected) resume.current.focus();
-              else if (host.querySelector(".pf-sample-modes")) {
-                host.querySelector<HTMLButtonElement>(".pf-sample-modes [aria-pressed=true]")?.focus();
-              }
+              else (host.querySelector<HTMLButtonElement>(".pf-frame-strip [aria-pressed=true]")
+                ?? host.querySelector<HTMLButtonElement>(".pf-sample-modes [aria-pressed=true]"))?.focus();
               resume.current = null;
             }}>
               <Dialog.Title>{zh ? "放弃这次修改？" : "Discard these changes?"}</Dialog.Title>

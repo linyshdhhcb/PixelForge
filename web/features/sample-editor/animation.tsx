@@ -11,6 +11,7 @@ type Props = {
   zh: boolean;
   onEdit: (index: number, source: Uint8ClampedArray) => void;
   initialFrame: number;
+  restoreFrame: boolean;
 };
 export type Sheet = Awaited<ReturnType<typeof loadIdle>>;
 
@@ -31,10 +32,14 @@ export function Animation({ sheet, onLoad, ...props }: Props & { sheet?: Sheet; 
     if (sheet) return;
     const controller = new AbortController();
     const { signal } = controller;
-    loadIdle(signal, attempt > 0).then(
-      data => { if (!signal.aborted) onLoad(data); },
-      () => { if (!signal.aborted) setFailed(true); },
-    );
+    // A same-turn unmount (including Strict Mode replay) must not start a second fetch.
+    queueMicrotask(() => {
+      if (signal.aborted) return;
+      loadIdle(signal, attempt > 0).then(
+        data => { if (!signal.aborted) onLoad(data); },
+        () => { if (!signal.aborted) setFailed(true); },
+      );
+    });
     return () => controller.abort();
   }, [attempt, sheet, onLoad]);
 
@@ -50,7 +55,7 @@ export function Animation({ sheet, onLoad, ...props }: Props & { sheet?: Sheet; 
   return <Player {...props} sheet={sheet} />;
 }
 
-function Player({ zh, onEdit, initialFrame, sheet }: Props & { sheet: Sheet }) {
+function Player({ zh, onEdit, initialFrame, restoreFrame, sheet }: Props & { sheet: Sheet }) {
   const t = (cn: string, en: string) => zh ? cn : en;
   const { frames } = sheet;
   const [index, setIndex] = useState(() => Number.isInteger(initialFrame) && frames[initialFrame] ? initialFrame : 0);
@@ -109,7 +114,7 @@ function Player({ zh, onEdit, initialFrame, sheet }: Props & { sheet: Sheet }) {
       <div className="pf-sample-row">
         <div>
           <h3>{t("待机动作", "Idle animation")}</h3>
-          <small>32 × 32 px · {frameMs} ms</small>
+          <small>32 × 32 px</small>
         </div>
         <div className="pf-sample-tools">
           <button type="button" aria-label={prev} title={prev} onClick={() => seek(index - 1)}>
@@ -125,10 +130,11 @@ function Player({ zh, onEdit, initialFrame, sheet }: Props & { sheet: Sheet }) {
         </div>
       </div>
       <div>
-        <h4>{t("序列帧", "Frames")}<small>{index + 1} / {frames.length}</small></h4>
+        <h4>{t("序列帧", "Frames")}<small>{frameMs} {t("ms / 帧", "ms per frame")} · {index + 1} / {frames.length}</small></h4>
         <div className="pf-frame-strip">
           {frames.map((data, i) =>
-            <button type="button" key={i} aria-label={label(i)} aria-pressed={i === index} onClick={() => seek(i)}>
+            <button type="button" key={i} autoFocus={restoreFrame && i === initialFrame}
+              aria-label={label(i)} aria-pressed={i === index} onClick={() => seek(i)}>
               <Bitmap data={data} />
               <span>{i + 1}</span>
             </button>

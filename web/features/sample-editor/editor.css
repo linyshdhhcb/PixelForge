@@ -7,8 +7,9 @@
   background: var(--pf-bg);
 }
 .pf-sample-modes button { color: var(--pf-muted); border-color: transparent; padding-inline: 4px; }
-.pf-sample-modes button[aria-pressed=true] { color: var(--pf-cyan); background: var(--pf-raised); border-color: var(--pf-line); }
-.pf-sample-controls .pf-sample-return { float: left; color: var(--pf-cyan); margin-top: 4px; padding: 4px 0; border: none; min-height: 32px; }
+.pf-sample-modes :is(button[aria-pressed=true], .pf-sample-return) { color: var(--pf-cyan); background: var(--pf-raised); border-color: var(--pf-line); }
+.pf-sample-modes .pf-sample-return { padding-block: 2px; }
+.pf-sample-return .pf-icon { transform: rotate(180deg); }
 @media (max-width: 440px) {
   .pf-sample-modes { margin-top: 10px; }
   .pf-sample-modes button { font-size: 13px; gap: 4px; }
@@ -55,4 +56,14 @@
   .pf-sample-controls h4 { margin-bottom: 4px; }
   .pf-sample-controls > div:last-child { padding-top: 12px; }
   .pf-sample-controls .pf-sample-primary { padding-inline: 10px; }
+}
+@media (max-width: 650px) and (max-height: 740px) {
+  .pf-sample-modes { margin-top: 6px; }
+  .pf-sample-editor { margin-top: 8px; gap: 8px; }
+  .pf-sample-bitmap { width: min(100%, 35dvh, max(128px, 100dvh - 428px)); }
+  .pf-sample-controls { gap: 8px; }
+  .pf-sample-controls h3 { font-size: 16px; }
+  .pf-sample-controls h4 { margin-bottom: 2px; }
+  .pf-sample-controls > div:last-child { padding-top: 8px; }
+  .pf-sample-controls [role=status] { margin-top: 4px; }
 }

@@ -118,6 +118,7 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
   const genre = page.getByRole("button", { name: "经典像素 RPG", exact: true });
 
   await expect(root).toHaveClass(/seen-pf-hero-settle/);
+  await page.getByRole("button", { name: "生成设置" }).click();
   await expect(engine).toHaveText("自动选择");
   await engine.press("ArrowDown");
   await expect(page.getByRole("listbox", { name: "像素引擎" })).toBeVisible();
@@ -143,12 +144,14 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
   await expectNoHorizontalOverflow(page);
 
   await page.reload();
+  await page.getByRole("button", { name: "生成设置" }).click();
   await expect(engine).toHaveText("自动选择");
   await expect(root).not.toHaveClass(/seen-pf-hero-settle/);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
+  await page.getByRole("button", { name: "生成设置" }).click();
   await expect(engine).toHaveText("自动选择");
   if (isMobile) await engine.tap();
   else await engine.click();

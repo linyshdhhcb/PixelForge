@@ -67,13 +67,14 @@ for (const home of [true, false]) {
     const writes = await setup(page);
     await page.goto(home ? "/" : "/studio/projects/" + createdProjectId + "/agent");
     const prompt = page.getByRole("textbox", { name: home ? "描述你的游戏素材需求" : "创作需求" });
-    const trigger = page.locator(home ? ".pf-quick-actions" : ".ws-empty")
+    const trigger = page.locator(home ? ".pf-sample-start" : ".ws-empty")
       .getByRole("button", { name: "试改样例", exact: true });
     const dialog = page.getByRole("dialog", { name: "试改样例" });
     const confirm = page.getByRole("alertdialog", { name: "放弃这次修改？" });
     const canvas = dialog.locator("canvas");
     const button = (name: string) => dialog.getByRole("button", { name, exact: true });
     const draft = "给我的冒险者画一盏灯";
+    if (home) await expect(trigger).toBeInViewport({ ratio: 1 });
     await prompt.fill(draft);
     const url = page.url();
     if (isMobile) await trigger.tap();
@@ -152,10 +153,20 @@ test("320 px 英文浅色下仍可操作样例并用键盘返回", async ({ page
   await page.getByRole("button", { name: "切换到浅色" }).click();
   await expect(page.locator(".pf-shell")).toHaveAttribute("data-theme", "light");
   await page.getByRole("button", { name: "English" }).click();
-  const trigger = page.getByRole("button", { name: "Try a sample", exact: true });
-  const guide = page.locator(".pf-quick-actions .pf-guide-trigger");
-  expect(Math.abs((await trigger.boundingBox())!.width - (await guide.boundingBox())!.width)).toBeLessThanOrEqual(1);
-  await trigger.press("Enter");
+  const start = page.locator(".pf-sample-start");
+  const trigger = start.getByRole("button", { name: "Try a sample", exact: true });
+  const hint = start.locator(":scope > span");
+  await expect(hint).toContainText("no setup");
+  await expect(start).toBeInViewport({ ratio: 1 });
+  expect(await start.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const buttonBox = (await trigger.boundingBox())!;
+  const hintBox = (await hint.boundingBox())!;
+  expect(buttonBox.height).toBeGreaterThanOrEqual(44);
+  expect(buttonBox.x + buttonBox.width).toBeLessThan(hintBox.x);
+  expect(Math.abs(buttonBox.y + buttonBox.height / 2 - hintBox.y - hintBox.height / 2)).toBeLessThanOrEqual(1);
+  await trigger.focus();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Try a sample" });
   await checkCanvas(dialog.locator("canvas"), original);
   for (const name of ["Amber", "Ice blue", "Undo", "Redo", "Reset", "Download PNG", "Close"]) {

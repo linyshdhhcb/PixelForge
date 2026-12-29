@@ -18,6 +18,9 @@ test("首页按确认方式与实际选项说明交付，不从提示词猜尺�
   await expect(details).toContainText("数量待规划");
   await expect(details).toContainText("尺寸与透明度待确认");
   await expect(details).not.toContainText("17");
+  await details.locator("summary").click();
+  await expect(details.getByText(/尺寸与透明度待确认/)).toBeVisible();
+  await page.getByRole("button", { name: "生成设置" }).click();
   await page.getByRole("checkbox", { name: /先确认方案/ }).check();
   await expect(details).toContainText("规划可能收费，确认后再绘制");
   await page.getByRole("radio", { name: "3D 体素" }).check();

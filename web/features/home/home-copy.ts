@@ -4,11 +4,11 @@ export type Theme = typeof themes[number];
 export const homeCopy = {
   "zh-CN": {
     title: "一句话生成", titleAccent: "整套游戏素材",
-    lead: "描述角色、场景或道具，Agent 负责绘制和质检。", brief: "描述你的游戏素材需求",
-    placeholder: "画一个 32×32 的木宝箱，配黄铜锁扣，打开和合上各一张…",
+    lead: "说说你想画的角色、道具或场景。", brief: "描述你的游戏素材需求",
+    placeholder: "例如，画个带黄铜锁扣的木宝箱…",
     tryTemplate: "从模板开始", templateHint: "选一个模板，改成你的想法", guide: "创作指南",
     submitKey: "提交", newlineKey: "换行", chars: "字", clearSearch: "清除搜索",
-    setup: "配置模型或本地 Agent", setupHint: "生成前请先配置模型", close: "关闭指南",
+    setup: "配置模型或本地 Agent", close: "关闭指南",
     onlineTitle: "一句话生成像素素材", onlineLead: "连接 Chat 模型，在浏览器里绘制 1–4 张透明 PNG。",
     onlineTemplates: [
       ["农场经营", "木桶、胡萝卜和铁锹", "画三枚独立的农场物品图标，木桶、胡萝卜和铁锹，透明背景，暖色像素风。"],
@@ -48,11 +48,11 @@ export const homeCopy = {
   },
   en: {
     title: "Game art ", titleAccent: "from one prompt.",
-    lead: "Describe your assets. Your agent draws and checks them.", brief: "Describe your game assets",
-    placeholder: "Try a 32×32 oak chest with a brass latch, both open and closed…",
+    lead: "Describe a character, prop or scene.", brief: "Describe your game assets",
+    placeholder: "Try an oak chest with a brass latch…",
     tryTemplate: "Start with a template", templateHint: "Select a brief to edit it", guide: "Quick guide",
     submitKey: "to submit", newlineKey: "for a new line", chars: "chars", clearSearch: "Clear search",
-    setup: "Set up a model or local agent", setupHint: "Set up a model before generating", close: "Close guide",
+    setup: "Set up a model or local agent", close: "Close guide",
     onlineTitle: "Create pixel art from a prompt", onlineLead: "Connect a chat model to draw 1–4 transparent PNGs in your browser.",
     onlineTemplates: [
       ["Farming", "Barrel, carrot and shovel", "Three separate farm icons in a warm palette. Draw a barrel, carrot and shovel with transparent backgrounds."],

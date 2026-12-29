@@ -134,6 +134,8 @@ test("复制第 3 帧改色并下载，返回保留帧号和原始序列", async
   checkFrame(await download(page, button("下载当前帧 PNG")), original);
   await page.screenshot({ path: info.outputPath("sample-frame-3.png"), scale: "css", animations: "disabled" });
   await button("复制当前帧编辑").click();
+  await expect(dialog.locator("canvas")).toBeFocused();
+  await expect(dialog.getByRole("status")).toContainText("仅下载这一帧");
   await button("暖橙").click();
   const amber = new Uint8ClampedArray(original);
   for (let i = 0; i < amber.length; i += 4) {
@@ -145,11 +147,41 @@ test("复制第 3 帧改色并下载，返回保留帧号和原始序列", async
   checkFrame(await download(page, button("下载 PNG")), Buffer.from(amber));
   await button("返回动画").click();
   await expect(third).toHaveAttribute("aria-pressed", "true");
+  await expect(third).toBeFocused();
   await expect(button("播放")).toBeVisible();
   await expect(dialog.locator(".pf-sample-animation canvas[data-frame]")).toHaveAttribute("data-frame", "2");
   checkFrame(await download(page, button("下载当前帧 PNG")), original);
   expect(resources.filter(path => path === "/samples/idle.png")).toHaveLength(1);
   expect((await download(page, button("下载序列图 PNG"))).equals(idle)).toBe(true);
+  expect(denied).toEqual([]);
+});
+
+test("320 × 568 首屏能复制和下载，取消或放弃修改后焦点回到当前操作", async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { dialog, mode, button, denied } = await openSamples(page);
+  await mode("动画");
+  for (const name of ["复制当前帧编辑", "下载当前帧 PNG", "下载序列图 PNG"]) {
+    await expect(button(name)).toBeInViewport({ ratio: 1 });
+  }
+  await button("第 3 帧").press("Enter");
+  await button("复制当前帧编辑").press("Enter");
+  const back = button("返回动画");
+  await expect(dialog.locator("canvas")).toBeFocused();
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await expect(button("下载 PNG")).toBeInViewport({ ratio: 1 });
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  await page.screenshot({ path: info.outputPath("sample-frame-copy-short.png"), scale: "css", animations: "disabled" });
+  await page.keyboard.press("Space");
+  await expect(button("撤销")).toBeEnabled();
+  await back.press("Enter");
+  const confirm = page.getByRole("alertdialog");
+  await confirm.getByRole("button", { name: "继续编辑" }).press("Enter");
+  await expect(back).toBeFocused();
+  await expect(button("撤销")).toBeEnabled();
+  await back.press("Enter");
+  await confirm.getByRole("button", { name: "放弃修改" }).press("Enter");
+  await expect(button("第 3 帧")).toBeFocused();
+  checkFrame(await download(page, button("下载当前帧 PNG")), frame(2));
   expect(denied).toEqual([]);
 });
 
