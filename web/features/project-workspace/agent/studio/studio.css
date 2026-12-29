@@ -128,3 +128,8 @@ header img{width:22px}
 
 
 .pf-studio-lab .ws-empty button{display:inline-flex;margin:4px}.pf-studio-lab .ws-empty h2{margin-bottom:16px}
+.pf-studio-lab .ws-stage{container-type:size}
+.pf-studio-lab .ws-transform{display:grid;place-items:center;position:absolute;inset:0;pointer-events:none}
+.pf-studio-lab .ws-transform canvas{width:min(100cqw,100cqh);height:min(100cqw,100cqh);object-fit:contain}
+.pf-studio-lab .ws-model{width:min(680px,96vw);max-height:90dvh;overflow:auto}
+.pf-studio-lab .item img{border-radius:7px;background:var(--paper)}

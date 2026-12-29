@@ -7,7 +7,7 @@ type Translate=(cn:string,en:string)=>string;
 export type StudioItem={id:string;name:string;type:number;thumb:ReactNode};
 export type LayoutProps={
   t:Translate; project:string; back:string; items:StudioItem[]; selected?:StudioItem;
-  recent?:StudioItem[]; choose?:(item:StudioItem)=>void;
+  recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
   stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
   version?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
   quick?:(text:string)=>void; save?:()=>void; dock?:ReactNode; onNew?:()=>void;
@@ -60,10 +60,10 @@ export function StudioLayout(p:LayoutProps){
  <button className="full ws-primary" onClick={()=>{if(drawer)close();p.onNew?.();entry.current?.focus()}}>＋　{t("新建素材","New asset")}</button>
  <label>{t("项目素材","Assets")}</label>
  {p.items.map(o=><button key={o.id} title={o.name} aria-pressed={item?.id===o.id} className={"item"+(item?.id===o.id?" active":"")} onClick={()=>pick(o)}>{o.thumb}<span>{o.name}<small>{types[o.type]}</small></span></button>)}
- <hr/><label>{t("最近会话","Recent conversations")}</label>
+ {p.more}<hr/><label>{t("最近会话","Recent conversations")}</label>
  {p.recent?.map(o=><button key={o.id} className="ws-target" style={{maxWidth:"100%"}} onClick={()=>pick(o)}><Icon name="clock"/> {o.name}</button>)}
  </aside>
- <section inert={!!drawer}><nav><div className="row panel">
+ <section className={p.plain?"plain":""} inert={!!drawer}><nav><div className="row panel">
  <button className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
  <button disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
  </div><i/><div className="row panel">{p.tools??<><button disabled><Icon name="grid"/></button><button disabled>−</button><small>100%</small><button disabled>＋</button><button disabled><Icon name="scan"/></button></>}</div></nav>
