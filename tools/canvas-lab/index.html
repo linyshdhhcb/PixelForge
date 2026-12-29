@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PixelForge · 自由画布原型</title><link rel="stylesheet" href="style.css">
+<header><img src="/mark.svg" width="30" alt="PixelForge"><strong>PixelForge</strong><span class="wide"> / </span><b>自由画布</b><small>原型</small><i></i><div id="history"></div><button id="theme" data-icon="palette" title="切换主题"></button><button id="focusMode" data-icon="scan" title="专注模式 Tab"></button><div id="delivery"></div></header>
+<main><aside id="left"><div class="row"><b>素材</b><i></i><button id="mini" data-icon="list" title="缩略模式"></button><button data-close="left" data-icon="close" title="收起素材"></button></div><div id="library"></div><div class="resize"></div></aside>
+<section id="stage" aria-label="自由画布"><canvas id="board"></canvas>
+<div class="float" id="openers"><button id="assets" data-icon="folder">素材</button></div>
+<div class="float" id="view"><button id="minus" title="缩小">−</button><button id="percent" title="聚焦 F">100%</button><button id="plus" title="放大">＋</button><button id="details" data-icon="settings" title="属性"></button></div>
+<button class="float" id="exit" data-icon="scan" title="退出专注"></button>
+<div class="float" id="prompt"><img src="/mark.svg" width="24" alt=""><textarea rows="1" placeholder="描述想修改的部分…" aria-label="修改需求"></textarea><div id="send"></div></div>
+</section>
+<aside id="right"><div class="row"><b>属性</b><i></i><button data-close="right" data-icon="close" title="收起属性"></button></div><div id="properties"></div><div class="resize"></div></aside></main>
+<script src="lab.js"></script></html>
