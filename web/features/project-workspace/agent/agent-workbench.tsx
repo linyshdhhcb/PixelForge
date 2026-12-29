@@ -1,5 +1,6 @@
 "use client";
 
+import { StudioLayout } from "./studio/layout";
 import { CanvasWorkbench } from "./canvas/canvas-workbench";
 import { canvasEnabled, canvasLink } from "./canvas/policy";
 import {useEditThread,VersionPreview,layered,type Thread} from "./edit-thread";
@@ -171,6 +172,7 @@ export function AgentWorkbench() {
   if(sets.open&&sets.available)return <RevisionSetView panel={sets}/>;
   const composer = <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
           clearTarget={() => setTarget(null)} />;
+  if (canvasEnabled(search) && search.get("layout")==="studio") return !summary ? <div role="status">{t("加载项目…","Loading project…")}</div> : <StudioLayout key={projectId} project={summary.project.name} t={t} items={[]} back={canvasLink(path,search,false)} />;
   if (canvasEnabled(search)) return <CanvasWorkbench thread={layered(preview)?thread:undefined} key={projectId} items={outputs} selected={preview}
     choose={choose} composer={missing ? <p role="alert">{t("无法恢复指定素材，请从素材栏重新选择。","Select an available asset to continue.")}</p> : composer} versions={versions}
     progress={missing?t("未找到指定素材","Asset unavailable"):summary?.running ? progressLabel ?? t("正在生成…","Generating…") : interrupted ? t("任务中断","Interrupted") : ""}
