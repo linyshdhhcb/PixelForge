@@ -5,6 +5,7 @@ import { getAsset, getProject, getRevision } from "../catalog/catalog";
 import { DomainFailure } from "../errors";
 import { observe } from "../observability";
 import type { Studio } from "../studio";
+import { invalidFiles } from "./verify-inventory";
 import { requestExport } from "./exports";
 import { buildPortablePackage, resolveClosure } from "./package";
 
@@ -16,23 +17,27 @@ export async function previewDelivery(studio: Studio, projectId: string, input: 
   const revisionIds = [...new Set(input.revisionIds)].sort();
   const closure = resolveClosure(studio.db, projectId, revisionIds);
   const problems = closure.problems.map(problem => ({ code: problem.code, revisionId: problem.revisionId, requiredBy: problem.requiredBy }));
-  for (const revisionId of revisionIds) {
-    if (problems.some(problem => problem.revisionId === revisionId)) continue;
+  const snapshots = [];
+  const selected = new Set(revisionIds);
+  const rejected = new Set(problems.map(p => p.revisionId));
+  const files = new Map<string, { revisions: Set<string> }>();
+  for (const revisionId of closure.revisionIds) {
+    if (rejected.has(revisionId)) continue;
     const revision = getRevision(studio.db, projectId, revisionId);
     const asset = getAsset(studio.db, projectId, revision.assetId);
-    if (asset.archivedAt || asset.approvedRevisionId !== revision.id) problems.push({ code: "not_approved", revisionId, requiredBy: null });
-  }
-  const snapshots = [];
-  const corrupt = new Set<string>();
-  for (const revisionId of closure.revisionIds) {
-    try {
-      const revision = getRevision(studio.db, projectId, revisionId);
-      if (!(await Promise.all(revision.files.map(file => studio.blobs.verify(file.sha256).catch(() => false)))).every(Boolean)) corrupt.add(revisionId);
-    } catch (error) {
-      if (!(error instanceof DomainFailure) || error.code !== "not_found") throw error;
+    if (asset.archivedAt || (selected.has(revisionId) && asset.approvedRevisionId !== revision.id)) {
+      problems.push({ code: "not_approved", revisionId, requiredBy: null });
+      continue;
+    }
+    for (const file of revision.files) {
+      const item = files.get(file.sha256) ?? { revisions: new Set<string>() };
+      item.revisions.add(revisionId);
+      files.set(file.sha256, item);
     }
   }
-  for (const revisionId of corrupt) problems.push({ code: "not_found", revisionId, requiredBy: null });
+  for (const revisionId of await invalidFiles(studio.blobs, files)) {
+    problems.push({ code: "not_found", revisionId, requiredBy: null });
+  }
   if (problems.length) return { revisionIds, digest: null, partitions: [], problems };
   for (let index = 0; index < revisionIds.length; index += 500) {
     const selection = revisionIds.slice(index, index + 500);

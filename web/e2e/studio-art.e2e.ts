@@ -103,9 +103,14 @@ test("工作台区分尺寸、授权及文件错误，重试保留选择", async
   const save = dialog.getByRole("button", { name: "下载 PNG" });
   await format.selectOption({ label: "完整序列图 PNG" });
   await scale.selectOption("4");
-  await save.click();
+  await expect(save).toBeDisabled();
+  await save.evaluate(button => (button as HTMLButtonElement).click());
   await expect(alert).toContainText("尺寸超限");
   expect(transport.requests).toBe(0);
+  await scale.selectOption("2");
+  await expect(save).toBeEnabled();
+  await expect(alert).toHaveCount(0);
+  await scale.selectOption("4");
   await format.selectOption({ label: "原图 PNG" });
   transport.status = 404;
   await save.click();

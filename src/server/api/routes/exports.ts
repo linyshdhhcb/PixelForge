@@ -1,4 +1,6 @@
 import {SceneCommit,ScenePrepare,target} from "@/contracts/godot-scene";
+import { z } from "zod";
+import { currentGodotSelection, previewGodot } from "../../export/godot-preflight";
 import {localSettingsOnly} from "../../runtime-settings";
 import {prepareScene,confirmScene} from "../../export/targets/scene/prepare";
 import { createReadStream } from "node:fs";
@@ -12,6 +14,8 @@ import type { Studio } from "../../studio";
 import { readJson } from "../../http";
 import type { ExportRoute, ProjectRoute } from "./types";
 
+const GodotSelection = CreateExportInput.extend({ profile: z.literal("godot-v1") });
+
 async function hasPackage(path: string, expectedBytes: number | null) {
   const file = await stat(path).catch(() => null);
   return Boolean(file?.isFile() && file.size === expectedBytes);
@@ -20,6 +24,14 @@ async function hasPackage(path: string, expectedBytes: number | null) {
 export function registerExportRoutes(app: FastifyInstance, studio: Studio): void {
   const project = "/api/v1/projects/:projectId";
   const exportItem = `${project}/exports/:exportId`;
+  app.post<ProjectRoute>(`${project}/exports/godot-preview`, async req => {
+    localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    const { revisionIds } = readJson(req, GodotSelection);
+    const plan = await previewGodot(studio, req.params.projectId, revisionIds);
+    observe("export.preflight", { projectId: req.params.projectId, exportProfile: "godot-v1",
+      slots: plan.revisionIds.length, blocked: plan.problems.length, references: plan.dependencies.length });
+    return plan;
+  });
   app.post<ProjectRoute>(`${project}/exports/scene-preview`,async req=>{
     localSettingsOnly(req.headers["x-pixelforge-public-proxy"]==="1");
     const result=await prepareScene(studio,req.params.projectId,readJson(req,ScenePrepare));
@@ -38,15 +50,27 @@ export function registerExportRoutes(app: FastifyInstance, studio: Studio): void
   app.get<ProjectRoute>(`${project}/exports`, ({ params }) => ({
     exports: listExports(studio.db, params.projectId),
   }));
-  app.post<ProjectRoute>(`${project}/exports`, (req, reply) => {
-    const body = readJson(req, CreateExportInput);
+  app.post<ProjectRoute>(`${project}/exports`, async (req, reply) => {
+    const active = req.headers["x-pixelforge-selection"] === "active";
+    if (active) localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    const body = active ? readJson(req, GodotSelection) : readJson(req, CreateExportInput);
     const key = req.headers["idempotency-key"];
-    const result = requestExport(
-      studio,
-      req.params.projectId,
-      body,
-      typeof key === "string" ? key.trim() || undefined : undefined,
-    );
+    const idempotency = typeof key === "string" ? key.trim() || undefined : undefined;
+    const projectId = req.params.projectId;
+    const enqueue = () => requestExport(studio, projectId, body, idempotency);
+    // The workspace selects the active revisions. Existing clients may still pin approved history.
+    if (active) {
+      const checked = await previewGodot(studio, projectId, body.revisionIds);
+      if (checked.problems.length)
+        throw new DomainFailure("revision_conflict", "Check the current Godot selection.", { problems: checked.problems });
+    }
+    const result = !active ? enqueue() : studio.db.transaction(() => {
+      if (!currentGodotSelection(studio.db, projectId, body.revisionIds))
+        throw new DomainFailure("revision_conflict", "The active Godot selection changed.");
+      return enqueue();
+    });
+    observe("export.confirmed", { projectId, exportId: result.export.id, exportProfile: body.profile,
+      slots: body.revisionIds.length, created: result.created });
     return reply.code(202)
       .header("location", `/api/v1/projects/${req.params.projectId}/exports/${result.export.id}`)
       .send(result);

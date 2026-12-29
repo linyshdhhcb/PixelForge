@@ -1,0 +1,30 @@
+.pf-delivery-details {
+  min-width: 0;
+  margin-block: 14px;
+  font: 400 13px/1.5 var(--pf-sans, system-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pf-delivery-details dl {
+  display: grid;
+  gap: 7px;
+  padding-block: 12px;
+  margin: 0;
+  border-block: 1px solid var(--line, var(--pw-line, var(--pf-line)));
+}
+.pf-delivery-details dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 27%) minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+}
+.pf-delivery-details dt,
+.pf-delivery-details dd { margin: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.pf-delivery-details dd { font-weight: 500; }
+.pf-delivery-details dt,
+.pf-delivery-details.pf-delivery-details p {
+  color: var(--mut, var(--pw-muted, var(--pf-muted)));
+}
+.pf-delivery-details.pf-delivery-details p { margin: 9px 0 0; font: inherit; }

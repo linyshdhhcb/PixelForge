@@ -192,6 +192,12 @@ for (const sample of ["roadster","fighter","cottage"] as const) {
       expect(preview.partitions[0]?.warnings).toContain("voxel_cover_only");
       const pkg = await buildPortablePackage(f.studio.db,f.studio.blobs,f.projectId,ids);
       const project = readZip(encodeZip(pkg.files));
+      const part = preview.partitions[0]!;
+      expect(part.manifest.profile).toBe("portable-v1");
+      expect(part.files).toEqual(pkg.files.map(({ path, bytes }) => ({ path, bytes: bytes.byteLength })));
+      expect(part.contentBytes).toBe(project.paths.reduce((sum, path) => sum + project.read(path).length, 0));
+      expect(part.manifest.entries.map(e => e.revisionId)).toEqual(ids);
+      expect(preview.problems).toEqual([]);
       const cover = pkg.manifest.files[0]!;
       expect(project.paths.slice().sort()).toEqual(["manifest.json",cover.path].sort());
       expect(sha256Hex(project.read(cover.path))).toBe(item.file("cover").sha256);
@@ -203,6 +209,9 @@ for (const sample of ["roadster","fighter","cottage"] as const) {
       for(const k of kinds) expect(sha256Hex(single.read(VOXEL_FILES[k].name))).toBe(item.file(k).sha256);
       const original = readZip(await Bun.file("docs/media/voxel/"+sample+".zip").bytes());
       expect(single.read("slices.png")).toEqual(original.read("slices.png"));
+      for (const path of single.paths) expect(path).toMatch(/^[a-z0-9_-]+\.[a-z0-9]+$/);
+      expect(JSON.stringify(JSON.parse(Buffer.from(single.read("manifest.json")).toString())))
+        .not.toMatch(/https?:\/\/|api[_-]?key|authorization|prompt|rawResponse|referenceImage/i);
       const model = JSON.parse(Buffer.from(single.read("recipe.json")).toString());
       verifyVox(model,Buffer.from(single.read("model.vox")));
       const glb = Buffer.from(single.read("model.glb"));

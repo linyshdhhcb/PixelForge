@@ -3,7 +3,7 @@ import { MAX_RIG_SOURCE_BYTES } from "../../../../../src/contracts/rig-import";
 import { workspaceActivity } from "./workspace-activity";
 
 const localHost = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?$/i;
-const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match", "x-pixelforge-planning-activity"];
+const requestHeaders = ["accept", "accept-language", "content-type", "idempotency-key", "if-none-match", "x-pixelforge-planning-activity", "x-pixelforge-selection"];
 const responseHeaders = [
   "content-type", "content-length", "content-disposition", "content-security-policy", "x-content-type-options",
   "etag", "cache-control", "location", "x-pixelforge-trace-id", "x-pixelforge-request-id",

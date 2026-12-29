@@ -17,7 +17,7 @@ import { workspaceSummary } from "../../project-workspace/workspace-summary";
 import { readAgentReplies } from "../../generation/agent-replies";
 import { HttpError, readJson } from "../../http";
 import { getProject } from "../../catalog/catalog";
-import { measure } from "../../observability";
+import { measure, observe } from "../../observability";
 import { localSettingsOnly } from "../../runtime-settings";
 import type { Studio } from "../../studio";
 import type { AssetRoute, ProjectRoute } from "./types";
@@ -143,7 +143,12 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
     const { sourceRevisionId, png } = readJson(req, ManualRevisionBody);
     return reply.code(201).send(await submitManualRevision(studio, req.params.projectId, req.params.assetId, sourceRevisionId, png));
   });
-  app.post<ProjectRoute>(project + "/exports/preview", req => previewDelivery(studio, req.params.projectId, readJson(req, DeliverySelection)));
+  app.post<ProjectRoute>(project + "/exports/preview", async req => {
+    const plan = await previewDelivery(studio, req.params.projectId, readJson(req, DeliverySelection));
+    observe("export.preflight", { projectId: req.params.projectId, exportProfile: "portable-v1",
+      slots: plan.revisionIds.length, blocked: plan.problems.length, group: plan.partitions.length });
+    return plan;
+  });
   app.post<ProjectRoute>(project + "/exports/confirm", async (req, reply) => {
     return reply.code(202).send(await submitDelivery(studio, req.params.projectId, readJson(req, DeliveryConfirmation)));
   });

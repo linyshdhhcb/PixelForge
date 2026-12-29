@@ -37,11 +37,11 @@ export async function prepareScene(ctx: WorkerDeps, p: string, query: z.infer<ty
     if (isVoxelRevision(rev)) throw new DomainFailure("coverage_incomplete", "Download the voxel ZIP separately for 3D models.",
       { reason: "voxel_target_unsupported", revisionId: e.id });
     checkKind(asset.family, asset.kind, e.id);
-    if (rev.status !== "approved")
-      throw new DomainFailure("coverage_incomplete", "Revision is not approved.", { revisionId: e.id });
+    if (asset.archivedAt || rev.status !== "approved")
+      throw new DomainFailure("coverage_incomplete", "Revision is not approved.", { revisionId: e.id, reason: "not_approved" });
     for (const f of e.files) {
       if (!["image/png", "application/json"].includes(f.mime))
-        throw new DomainFailure("coverage_incomplete", "Unsupported file.", { revisionId: e.id });
+        throw new DomainFailure("coverage_incomplete", "Unsupported file.", { revisionId: e.id, reason: "unsupported_scene_file" });
       try {
         await read(ctx, rev, f.fileKey);
       } catch {

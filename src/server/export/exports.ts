@@ -2,7 +2,7 @@ import { type LocalizedText, tx } from "@/i18n/locales";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { Id, parseRevisionPayload } from "@/contracts";
+import { Id } from "@/contracts";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { validateManifest } from "@/domain/manifest/validate";
 import { sha256Hex, verifyManifestFiles } from "@/domain/manifest/verify-files";
@@ -21,6 +21,7 @@ import {SceneCommit,target as sceneProfile,type Commit} from "@/contracts/godot-
 import {confirmScene} from "./targets/scene/prepare";
 import {projectFiles,verifyProject} from "./targets/scene/project";
 import { godotTarget } from "./targets/godot";
+import { godotEntry } from "./godot-preflight";
 
 const TARGETS: Record<Exclude<ExportProfileId, "portable-v1" | typeof sceneProfile>, ExportTarget> = {
   "godot-v1": godotTarget,
@@ -122,17 +123,12 @@ export function requestExport(
     throw new DomainFailure("coverage_incomplete", "Download the voxel ZIP separately for 3D models.", { reason: "voxel_target_unsupported" });
   }
   if (input.profile === "godot-v1") {
-    const profile = EXPORT_PROFILES[input.profile];
-    const target = TARGETS[input.profile];
     const problems: { revisionId: string; message: LocalizedText }[] = [];
     for (const revisionId of revisionIds) {
       const revision = getRevision(deps.db, projectId, revisionId);
       const asset = getAsset(deps.db, projectId, revision.assetId);
-      const entry = parseRevisionPayload(asset.family, asset.kind, revision.payload);
-      const reason = !profile.kinds[asset.family]?.includes(asset.kind)
-        ? tx("tipo não suportado pelo formato", "asset type not supported by the format")
-        : entry.success ? target.problem({ ...entry.entry, revisionId, assetId: asset.id, name: asset.name }) : tx("revisão inválida", "invalid revision");
-      if (reason) problems.push({ revisionId, message: tx(`${asset.name} r${revision.number}: ${reason["pt-BR"]}`, `${asset.name} r${revision.number}: ${reason.en}`) });
+      const result = godotEntry(asset, revision, true);
+      if ("message" in result) problems.push({ revisionId, message: result.message });
     }
     if (problems.length) {
       throw new DomainFailure("coverage_incomplete", tx("Parte da seleção não é compatível com o formato escolhido", "Part of the selection is not supported by the chosen format"), { problems });

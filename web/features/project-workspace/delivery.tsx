@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { GodotDelivery } from "./godot-delivery";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DeliveryProblems, matchesPreview, PackageDetails, selectionKey, type AssetPlan, type DeliveryPreview } from "./delivery-preflight";
 import type { SlotOutput } from "../../../src/contracts/asset-plan";
 import { AssetCheckbox } from "./scope/asset-plan-panel";
 import { studioCopy } from "../../shared/copy/studio-copy";
 import { ImageDownloads } from "../../shared/assets/image-downloads";
 import { SourceDownload } from "../../shared/assets/source-download";
 import { VoxelCoverWarning, VoxelDelivery } from "../../shared/assets/voxel-delivery";
-import { post } from "../../shared/api-client";
+import { api, post } from "../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
 import { preferredPreview } from "./review/preview-selection";
 import { media, useProjectWorkspace } from "./project-shell";
@@ -23,15 +24,21 @@ type ExportView = {
 function VerifiedArchive({archive,url}:{archive:ExportView;url:string}) {
   const {t}=useProjectWorkspace();
   const [state,setState]=useState<"idle"|"checking"|"failed">("idle");
+  const transfer=useRef<AbortController|null>(null);
+  useEffect(()=>()=>transfer.current?.abort(),[url]);
   async function save(){
+    if(transfer.current)return;
+    const controller=new AbortController();
+    transfer.current=controller;
     setState("checking");
     try{
-      const response=await fetch(url,{headers:{Accept:"application/octet-stream"},cache:"no-store"});
+      const response=await fetch(url,{headers:{Accept:"application/octet-stream"},cache:"no-store",signal:controller.signal,mode:"same-origin",redirect:"error"});
       if(response.status!==200)throw Error("download");
       const bytes=await response.arrayBuffer();
       if(!bytes.byteLength||bytes.byteLength!==archive.bytes)throw Error("size");
       const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
       if(Array.from(hash,n=>n.toString(16).padStart(2,"0")).join("")!==archive.zipSha256)throw Error("checksum");
+      controller.signal.throwIfAborted();
       const a=document.createElement("a");
       a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));
       a.download=archive.fileName||"PixelForge.zip";
@@ -40,23 +47,19 @@ function VerifiedArchive({archive,url}:{archive:ExportView;url:string}) {
       a.remove();
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
       setState("idle");
-    }catch{setState("failed")}
+    }catch{if(!controller.signal.aborted)setState("failed")}
+    finally{if(transfer.current===controller)transfer.current=null}
   }
   return <><button className="primary" disabled={state==="checking"} onClick={save}>
     <Icon name="download"/>{state==="checking"?t("校验中…","Verifying…"):t("下载 ZIP","Download ZIP")}</button>
     {state==="failed"&&<p role="alert">{t("未能获取完整文件，请重试下载。","Incomplete download. Please retry.")}</p>}</>;
 }
-type DeliveryPreview = {
-  revisionIds: string[]; digest: string | null;
-  problems: { code: string; revisionId: string; requiredBy: string | null }[];
-  partitions: { revisionIds: string[]; dependencies: string[]; contentBytes: number; warnings?: string[];
-    files: { path: string; bytes: number }[]; manifest: { entries: { revisionId: string; name: string }[] } }[];
-};
 
 export function Delivery() {
-  const { t, locale, base, summary, projectId, offline, date } = useProjectWorkspace();
+  const { t, locale, base, summary, projectId, offline, date, localTools } = useProjectWorkspace();
   const { query, replace } = useProjectQuery();
   const native = query.get("format") === "godot-scene-v1";
+  const godot = localTools && query.get("format") === "godot-v1";
   const linked = query.get("revisionId");
   const archive = query.get("exportId");
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -70,7 +73,11 @@ export function Delivery() {
   },[focusPackage,archive]);
   const [preflight, setPreflight] = useState<DeliveryPreview>();
   const [problem, setProblem] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [assetPlan, setAssetPlan] = useState<AssetPlan>();
+  const request = useRef<AbortController | null>(null);
+  const [phase, setPhase] = useState<"preview" | "submit">();
+  const busy = !!phase;
+  const locked = phase === "submit";
   const [version, setVersion] = useState(0);
   const [entry, setEntry] = useState<string>();
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
@@ -105,6 +112,26 @@ export function Delivery() {
   const sizes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const fmt = (size: number) => size < 1024 ? sizes.format(size) + " B" : sizes.format(size / 1024) + " KiB";
 
+  const selection = selectionKey(revisionIds);
+  const limit = godot ? 500 : 2000;
+  const canPreview = !offline && !busy && revisionIds.length > 0 && revisionIds.length <= limit;
+  const names = new Map(chosen.map(item => [item.artifact.revisionId, item.slot.spec.name]));
+  const issues = (godot ? assetPlan : preflight)?.problems ?? [];
+  function clearPlan() { setAssetPlan(undefined); setPreflight(undefined); }
+  function cancel() {
+    request.current?.abort();
+    request.current = null;
+  }
+  useLayoutEffect(() => {
+    clearPlan(); setPhase(undefined); setProblem("");
+    return cancel;
+  }, [base, native, godot, selection, linked, archive, offline]);
+
+  function target(format: string | null) {
+    cancel(); clearPlan(); setPhase(undefined); setProblem("");
+    replace({ format, sceneSet: null, exportId: null });
+  }
+
   function toggle(ids: string[], checked: boolean) {
     setSelectAll(true);
     setExcluded(previous => {
@@ -112,23 +139,72 @@ export function Delivery() {
       for (const id of ids) { if (checked) active.delete(id); else active.add(id); }
       return active;
     });
-    setPreflight(undefined);
+    clearPlan();
   }
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true); setProblem("");
-    try { await action(); } catch (error) { setProblem(errorCode(error)); } finally { setBusy(false); }
+  async function run(action: (signal: AbortSignal) => Promise<void>, preview = false) {
+    if (request.current || offline) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPhase(preview ? "preview" : "submit"); setProblem("");
+    try { await action(controller.signal); }
+    catch (error) {
+      if (!controller.signal.aborted) {
+        setProblem(errorCode(error));
+        if (errorCode(error) === "revision_conflict") clearPlan();
+      }
+    } finally {
+      if (request.current === controller) { request.current = null; setPhase(undefined); }
+    }
   }
 
-  async function build(preflight:DeliveryPreview,index:number) {
-      if(!preflight.digest||preflight.problems.length)return;
-      const { export: next } = await post<{ export: ExportView }>(base + "/exports/confirm", {
-        revisionIds: preflight.revisionIds, digest: preflight.digest, partition: index,
+  function submitted(id: string) {
+    replace({ exportId: id });
+    setVersion(value => value + 1);
+    clearPlan();
+    setFocusPackage(id);
+  }
+
+  async function build(plan: DeliveryPreview, index: number, signal: AbortSignal) {
+    if (godot || native || !plan.digest || plan.problems.length || !plan.partitions[index] ||
+      !matchesPreview(plan, projectId, selection)) return;
+    setPhase("submit");
+    const result = await post<{ export: ExportView }>(base + "/exports/confirm", {
+      revisionIds: plan.revisionIds, digest: plan.digest, partition: index,
+    }, undefined, signal);
+    if (!signal.aborted) submitted(result.export.id);
+  }
+
+  function preview(alsoBuild: boolean) {
+    if (!canPreview || request.current) return;
+    clearPlan();
+    void run(async signal => {
+      if (godot) {
+        const plan = await post<AssetPlan>(base + "/exports/godot-preview",
+          { profile: "godot-v1", revisionIds }, undefined, signal);
+        if (signal.aborted) return;
+        if (selectionKey(plan.revisionIds) !== selection) { setProblem("revision_conflict"); return; }
+        setAssetPlan(plan);
+        return;
+      }
+      const plan = await post<DeliveryPreview>(base + "/exports/preview", { revisionIds }, undefined, signal);
+      if (signal.aborted) return;
+      if (!matchesPreview(plan, projectId, selection)) { setProblem("revision_conflict"); return; }
+      if (alsoBuild && plan.digest && plan.partitions.length === 1 &&
+        (includesVoxel || !plan.partitions[0]?.warnings?.includes("voxel_cover_only"))) await build(plan, 0, signal);
+      else setPreflight(plan);
+    }, true);
+  }
+
+  function buildAssets() {
+    if (!godot || !assetPlan || assetPlan.problems.length || selectionKey(assetPlan.revisionIds) !== selection) return;
+    void run(async signal => {
+      const result = await api<{ export: ExportView }>(base + "/exports", {
+        method: "POST", signal, headers: { "content-type": "application/json", "x-pixelforge-selection": "active" },
+        body: JSON.stringify({ profile: "godot-v1", revisionIds: assetPlan.revisionIds }),
       });
-      replace({ exportId: next.id });
-      setVersion(value => value + 1);
-      setPreflight(undefined);
-      setFocusPackage(next.id);
+      if (!signal.aborted) submitted(result.export.id);
+    });
   }
 
   return <>
@@ -137,8 +213,9 @@ export function Delivery() {
       {t("核对采用的修订和依赖，下载素材单文件或完整资源包。", "Verify approved revisions and dependencies, then download individual files or a package.")}
     </PageHeading>
     <div className="pw-segments" role="group" aria-label={t("交付目标","Delivery target")}>
-      <button type="button" aria-pressed={!native} onClick={() => replace({format:null,sceneSet:null,exportId:null})}><Icon name="package"/>{t("通用素材包","Portable assets")}</button>
-      <button type="button" aria-pressed={native} onClick={() => replace({format:"godot-scene-v1",exportId:null})}><Icon name="play"/>{t("Godot 可运行工程","Playable Godot project")}</button>
+      <button type="button" aria-pressed={!native && !godot} onClick={() => target(null)}><Icon name="package"/>{t("通用素材包","Portable assets")}</button>
+      {localTools && <button type="button" aria-pressed={godot} onClick={() => target("godot-v1")}><Icon name="layers"/>{t("Godot 角色与物件","Godot characters and items")}</button>}
+      <button type="button" aria-pressed={native} onClick={() => target("godot-scene-v1")}><Icon name="play"/>{t("Godot 可运行工程","Playable Godot project")}</button>
     </div>
     {native ? <GodotDelivery setId={query.get("sceneSet") ?? undefined} onSelect={sceneSet => replace({sceneSet,exportId:null})}
       onSubmit={(exportId,sceneSet) => { replace({exportId,sceneSet}); setVersion(n=>n+1); }} /> : <>
@@ -180,9 +257,9 @@ export function Delivery() {
         </Empty>}
         </Panel>
         {unique.length > 0 && <Panel title={t("交付范围", "Delivery scope")} icon="list-check" className="pw-delivery-scope" aside={<div className="pw-actions">
-        <button type="button" className="outline" disabled={busy || chosen.length === unique.length}
-          onClick={() => { setSelectAll(true); setExcluded(new Set()); setPreflight(undefined); }}>{t("全选可交付项", "Select all deliverables")}</button>
-        <button type="button" className="outline" disabled={busy || !chosen.length}
+        <button type="button" className="outline" disabled={locked || chosen.length === unique.length}
+          onClick={() => { setSelectAll(true); setExcluded(new Set()); clearPlan(); }}>{t("全选可交付项", "Select all deliverables")}</button>
+        <button type="button" className="outline" disabled={locked || !chosen.length}
           onClick={() => toggle(unique.map(item => item.artifact.revisionId), false)}>{t("清空选择", "Clear selection")}</button>
       </div>}>
           {[...grouped].map(([profile, variants]) => {
@@ -190,7 +267,7 @@ export function Delivery() {
             const count = groupIds.filter(id => selectedRevisions.has(id)).length;
             return <div className="pw-delivery-item" data-profile={profile} key={profile}>
               <div className="pw-delivery-checkbox"><AssetCheckbox label={t("选择领域 ", "Select domain ") + profileLabel(profile, t)}
-                selected={count === variants.length} partial={count > 0 && count < variants.length} disabled={busy}
+                selected={count === variants.length} partial={count > 0 && count < variants.length} disabled={locked}
                 onChange={checked => toggle(groupIds, checked)} /></div>
               <details className="pw-unit">
               <summary><Icon name={profileIcon(profile)} /><strong className="pw-fill">{profileLabel(profile, t)}</strong>
@@ -198,7 +275,7 @@ export function Delivery() {
               <div className="pw-unit-body">
                 {variants.map(item => <div className="pw-row" key={item.id}>
                   <label className="pw-check pw-fill"><input type="checkbox" form={formId} name="revision"
-                    disabled={busy} checked={selectedRevisions.has(item.artifact.revisionId)} onChange={event => toggle([item.artifact.revisionId], event.target.checked)} />
+                    disabled={locked} checked={selectedRevisions.has(item.artifact.revisionId)} onChange={event => toggle([item.artifact.revisionId], event.target.checked)} />
                     <Thumb fileId={item.artifact.fileId} /><span>{item.slot.spec.name} · {item.slot.spec.variant.label}</span></label>
                   <button type="button" className="outline" aria-pressed={selected?.id === item.id} onClick={() => setEntry(item.artifact.revisionId)}>
                     {t("文件", "Files")}</button>
@@ -211,19 +288,25 @@ export function Delivery() {
       {unique.length > 0 && <Panel title={t("输出配置", "Output settings")} icon="settings" id="delivery-output" className="pw-output-rail">
         <form className="pw-form" id={formId} onSubmit={event => {
           event.preventDefault();
-          void run(async () => setPreflight(await post<DeliveryPreview>(base + "/exports/preview", { revisionIds })));
+          preview(false);
         }}>
-          <div className="pw-export-selection" aria-live="polite"><Icon name="package" /><strong>{revisionIds.length}</strong><span>{t("个修订已选", "revisions selected")}</span><small>portable-v1 ZIP</small></div>
-          {includesVoxel && <VoxelCoverWarning />}
-          <button type="button" className="primary" disabled={busy||!revisionIds.length} onClick={()=>void run(async()=>{
-            const plan=await post<DeliveryPreview>(base+"/exports/preview",{revisionIds});
-            if(plan.digest&&!plan.problems.length&&plan.partitions.length===1&&
-              (includesVoxel || !plan.partitions[0]?.warnings?.includes("voxel_cover_only")))await build(plan,0);
-            else setPreflight(plan);
-          })}><Icon name="package"/>{includesVoxel ? t("打包项目 ZIP（体素仅封面）","Build project ZIP (voxel covers only)") : t("预检并打包 ZIP","Check and build ZIP")}</button>
-          <button className="outline" type="submit" disabled={busy || !revisionIds.length}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
-          {preflight && (preflight.digest ? <a className="pw-inline-link" href="#package-manifest">{t("查看清单并生成 ZIP", "Check manifest and build ZIP")}<Icon name="arrow" /></a>
-            : <a className="pw-inline-link" href="#package-manifest">{t("查看预检问题", "View preflight issues")}<Icon name="arrow" /></a>)}
+          <div className="pw-export-selection" aria-live="polite"><Icon name="package" /><strong>{revisionIds.length}</strong><span>{t("个修订已选", "revisions selected")}</span><small>{godot ? "godot-v1" : "portable-v1"} ZIP</small></div>
+          <PackageDetails count={revisionIds.length} godot={godot} plan={assetPlan} />
+          {revisionIds.length > limit && <p role="alert">{t("已超出选择上限，请减少到 ", "Reduce the selection to ")}{limit}{t(" 项以内。", " items or fewer.")}</p>}
+          {offline && <p role="status">{t("重新连接后可预检和打包。", "Reconnect to preview and build.")}</p>}
+          {!godot && includesVoxel && <VoxelCoverWarning />}
+          {godot ? <>
+            <button className="outline" type="submit" disabled={!canPreview}><Icon name="scan" />{t("预检 Godot 资源", "Preview Godot assets")}</button>
+            {assetPlan && !issues.length && <button type="button" className="primary" disabled={busy} onClick={buildAssets}>
+              <Icon name="package" />{t("生成 Godot 资源包", "Build Godot assets")}</button>}
+          </> : <>
+            <button type="button" className="primary" disabled={!canPreview} onClick={()=>preview(true)}>
+              <Icon name="package"/>{includesVoxel ? t("打包项目 ZIP（体素仅封面）","Build project ZIP (voxel covers only)") : t("预检并打包 ZIP","Check and build ZIP")}</button>
+            <button className="outline" type="submit" disabled={!canPreview}><Icon name="scan" />{t("预检交付包", "Preview package")}</button>
+          </>}
+          {phase === "preview" && <p role="status">{t("正在核对版本、文件与依赖…", "Checking revisions, files and dependencies…")}</p>}
+          {issues.length > 0 && <DeliveryProblems problems={issues} names={names} exclude={id => toggle([id], false)} />}
+          {preflight?.digest && <a className="pw-inline-link" href="#package-manifest">{t("查看清单并生成 ZIP", "Check manifest and build ZIP")}<Icon name="arrow" /></a>}
           {archive && <a className="pw-inline-link" href="#package-status">{t("查看资源包状态", "View package status")}<Icon name="arrow" /></a>}
         </form>
         {selected && <div className="pw-divider pw-single-download"><h3>{t("单素材下载", "Individual downloads")}</h3>
@@ -256,16 +339,20 @@ export function Delivery() {
       </Panel>}
     </div>
     {problem && <Notice code={problem} />}
-    {preflight && <Panel title={t("文件与清单", "Files and manifest")} icon="folder" id="package-manifest">
-      {preflight && preflight.problems.length > 0 && <ul className="pw-rows">{preflight.problems.map((item, index) => <li className="pw-row" key={item.revisionId + index}>
-        <code className="pw-fill">{item.revisionId}</code><Notice code={item.code} /></li>)}</ul>}
-      {preflight?.partitions.map((part, index) => <section className="pw-divider" key={part.revisionIds[0]}>
+    {preflight?.digest && <Panel title={t("文件与清单", "Files and manifest")} icon="folder" id="package-manifest">
+      {preflight.partitions.map((part, index) => {
+        const dependencies = new Map(part.manifest.entries.map(e => [e.revisionId, e.name]));
+        return <section className="pw-divider" key={part.revisionIds[0]}>
         {part.warnings?.includes("voxel_cover_only") && <VoxelCoverWarning />}
         <div className="pw-row"><div className="pw-fill"><strong>{part.revisionIds.length} {t("个修订", "revisions")} · {part.files.length} {t("个文件", "files")}</strong>
           <p>{t("自动依赖", "Dependencies")} {part.dependencies.length} · {t("未压缩", "Uncompressed")} {fmt(part.contentBytes)}</p></div>
-          <button type="button" className="primary" disabled={busy} onClick={() => void run(()=>build(preflight,index))}>
+          <button type="button" className="primary" disabled={busy} onClick={() => void run(signal=>build(preflight,index,signal))}>
             <Icon name="download" />{part.warnings?.includes("voxel_cover_only") ? t("生成项目 ZIP（体素仅封面）","Build project ZIP (voxel covers only)") : t("生成 ZIP", "Build ZIP")}{preflight.partitions.length > 1 ? " " + (index + 1) : ""}</button>
         </div>
+        {part.dependencies.length > 0 && <details>
+          <summary>{t("查看运行依赖", "View runtime dependencies")} · {part.dependencies.length}</summary>
+          <ul>{part.dependencies.map(id => <li key={id}>{dependencies.get(id)} <code>{id}</code></li>)}</ul>
+        </details>}
         <div className="pw-split pw-delivery-files">
           <table><thead><tr><th scope="col">{t("名称", "Name")}</th><th scope="col">{t("大小", "Size")}</th></tr></thead><tbody>
             {part.files.slice(0, 12).map(file => <tr key={file.path}><td><Icon name="folder" /><code>{file.path}</code></td><td>{fmt(file.bytes)}</td></tr>)}
@@ -276,7 +363,8 @@ export function Delivery() {
         {part.files.length > 12 && <details><summary>{t("其余文件", "More files")} · {part.files.length - 12}</summary>
           <ul className="pw-rows">{part.files.slice(12).map(file => <li className="pw-row" key={file.path}><code className="pw-fill">{file.path}</code><span>{fmt(file.bytes)}</span></li>)}</ul>
         </details>}
-      </section>)}
+      </section>;
+      })}
     </Panel>}
     </>}
     {archive && <Panel title={t("资源包状态", "Package status")} icon="download" id="package-status" accent>
@@ -289,8 +377,9 @@ export function Delivery() {
           <VerifiedArchive key={result.id} archive={result} url={base + "/exports/" + result.id + "/download"}/>
         </div>}
         {result.state === "failed" && <><Notice code={errorCode(result.error) || "export_failed"} />
-          {result.jobId && <button type="button" className="outline" disabled={busy} onClick={() => void run(async () => {
-            await post(base + "/jobs/" + result.jobId + "/retry", {}); setVersion(value => value + 1);
+          {result.jobId && <button type="button" className="outline" disabled={busy} onClick={() => void run(async signal => {
+            await post(base + "/jobs/" + result.jobId + "/retry", {}, undefined, signal);
+            if (!signal.aborted) setVersion(value => value + 1);
           })}>{t("重试打包", "Retry package")}</button>}</>}
       </>}
     </Panel>}
@@ -298,7 +387,7 @@ export function Delivery() {
       <ul className="pw-rows">{history.exports.map(item => {
         const next = new URLSearchParams(query);
         next.set("exportId", item.id);
-        if (item.profile === "godot-scene-v1") next.set("format", item.profile);
+        if (item.profile === "godot-scene-v1" || (localTools && item.profile === "godot-v1")) next.set("format", item.profile);
         else next.delete("format");
         if (item.sceneSet) next.set("sceneSet", item.sceneSet);
         else next.delete("sceneSet");
