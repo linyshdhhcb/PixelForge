@@ -7,12 +7,11 @@
   font-size: var(--pf-type-small, 13px);
   color: var(--pw-muted, var(--pf-muted));
 }
-.options { margin-bottom: 8px; }
 .modes {
   display: inline-flex;
   padding: 3px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--pw-ink, var(--pf-ink)) 7%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pw-ink, var(--pf-ink)) 6%, transparent);
 }
 .modes label { position: relative; cursor: pointer; }
 .modes input[type=radio] {
@@ -31,14 +30,15 @@
   gap: 6px;
   padding: 0 12px;
   min-height: 38px;
-  border-radius: 7px;
-  font-weight: 600;
+  border-radius: 999px;
+  font-weight: 500;
 }
 .modes svg { width: 17px; height: 17px; }
 .modes input:checked + span {
   color: var(--pw-cyan, var(--pf-cyan));
-  background: color-mix(in srgb, currentColor 13%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 46%, transparent);
+  background: var(--pw-panel, var(--pf-panel));
+  box-shadow: 0 1px 4px #080c1729;
+  font-weight: 600;
 }
 .modes input:focus-visible + span, .sizes select:focus-visible {
   outline: 2px solid var(--pw-cyan, var(--pf-cyan));
@@ -56,13 +56,16 @@
   color: var(--pw-ink, var(--pf-ink));
   background: var(--pw-panel, var(--pf-panel));
   border: 1px solid var(--pf-border);
-  border-radius: 8px;
+  border-radius: 12px;
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
 .options .hint { flex-basis: 100%; margin: 0; font-size: inherit; line-height: 1.55; }
 @media (hover: hover) and (pointer: fine) {
   .modes input:not(:disabled,:checked):hover + span { color: var(--pw-ink, var(--pf-ink)); }
+}
+@media (forced-colors: active) {
+  .modes input:checked + span { outline: 2px solid Highlight; outline-offset: -3px; }
 }
 @media (pointer: coarse) {
   .options .sizes select, .modes span { min-height: 44px; }

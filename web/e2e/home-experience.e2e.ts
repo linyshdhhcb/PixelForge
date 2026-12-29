@@ -42,6 +42,34 @@ test("空工作区能看见模板，选择、切换和撤回不发送生成任�
   expect(writes).toEqual([]);
 });
 
+test("创作区加载本地中文字体，输入时保留焦点和操作位置", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const editor = page.getByLabel("描述你的游戏素材需求");
+  const count = page.locator(".pf-brief-hint > span:last-child");
+  await expect(page.getByRole("radio", { name: "2D 像素" })).toBeChecked();
+  await expect(count).toBeHidden();
+  await expect(editor).toHaveCSS("font-family", /Noto Sans SC UI/);
+  // WebKit returns only the first face when load() receives a fallback list.
+  // Inspect the fonts loaded by the page itself without requesting extra ones.
+  const faces = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return Array.from(document.fonts).filter(face => face.status === "loaded").map(face => face.family);
+  });
+  expect(faces.some(family => family.includes("Noto Sans SC UI"))).toBe(true);
+  await expect(editor).toHaveCSS("font-size", isMobile ? "16px" : "17px");
+  const submit = page.locator(".pf-brief-submit");
+  const original = (await submit.boundingBox())!;
+  await editor.fill("星光提灯");
+  await expect(count).toHaveText("4 字");
+  await expect(editor).toBeFocused();
+  await expect(submit).toBeEnabled();
+  expect(Math.abs((await submit.boundingBox())!.y - original.y)).toBeLessThanOrEqual(1);
+  if (!isMobile) await expect(page.locator(".pf-brief-keys")).toHaveCSS("opacity", "1");
+  await editor.fill("");
+  await expect(count).toBeHidden();
+  await expect(submit).toBeDisabled();
+});
+
 test("创作指南归还焦点，项目读取失败可独立重试，搜索无结果可以清除", async ({ page }) => {
   let offline = true;
   await page.route("**/api/v1/projects", route => offline

@@ -346,20 +346,28 @@ export function HomeDashboard() {
                 </div>}
                 <form className="pf-brief" aria-busy={briefBusy} onSubmit={event => { event.preventDefault(); if(mode){openTool(mode);return} void create(prompt, typeof genre === "string" ? genre : undefined); }}>
                   {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
-                  {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={value => {
-                    setVoxelChoice(value);
-                    setBriefError("");
-                    if (value) {
-                      setJoint("");
-                      setProduction(undefined);
-                      if (genre !== null && customPrompt === null) {
-                        setCustomPrompt(displaced ?? "");
-                        if (!requestedProject) saveNewBrief(displaced ?? "");
-                        setDisplaced(null);
+                  <div className="pf-brief-heading">
+                    {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={value => {
+                      setVoxelChoice(value);
+                      setBriefError("");
+                      if (value) {
+                        setJoint("");
+                        setProduction(undefined);
+                        if (genre !== null && customPrompt === null) {
+                          setCustomPrompt(displaced ?? "");
+                          if (!requestedProject) saveNewBrief(displaced ?? "");
+                          setDisplaced(null);
+                        }
+                        setGenre(null);
                       }
-                      setGenre(null);
-                    }
-                  }} />}
+                    }} />}
+                    <div className="pf-brief-hint" id="pf-editor-hint">
+                      <span className="pf-brief-keys"><kbd>Enter</kbd> {t.submitKey} <kbd>Shift + Enter</kbd> {t.newlineKey}</span>
+                      <span hidden={offerVoxel && !prompt && !useJoint} data-limit={useJoint && prompt.trim().length > 300 || undefined}>
+                        {useJoint ? prompt.trim().length + " / 300" : prompt.length} {t.chars}
+                      </span>
+                    </div>
+                  </div>
                   <textarea ref={input} aria-label={t.brief} name="brief" aria-describedby="pf-editor-hint" placeholder={voxel ? voxelCopy[locale].placeholder : t.placeholder} value={prompt} rows={3} disabled={blocked} enterKeyHint="send"
                     onKeyDown={event => {
                       if (event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -376,12 +384,6 @@ export function HomeDashboard() {
                       if(draft){try{sessionStorage.setItem(draft.draftId,value)}catch{}}
                       else if (!requestedProject && !briefTarget) saveNewBrief(value);
                     }} />
-                  <div className="pf-brief-hint" id="pf-editor-hint">
-                    <span>{t.shortcuts}</span>
-                    <span data-limit={useJoint && prompt.trim().length > 300 || undefined}>
-                      {useJoint ? prompt.trim().length + " / 300" : prompt.length} {t.chars}
-                    </span>
-                  </div>
                   <div className="pf-brief-actions">
                     {mode&&<>
                       <button type="button" className="pf-restore-brief" onClick={()=>setRegular(prompt)}>{locale==="zh-CN"?"改用常规生成":"Use standard generation"}</button></>}
@@ -398,7 +400,7 @@ export function HomeDashboard() {
                       focusBrief();
                     }}>{locale === "zh-CN" ? "恢复原输入" : "Restore draft"}</button>}
                     {!mode&&!voxel&&imageConfigured && <label className="pf-brief-production">
-                      {locale === "zh-CN" ? "生成方式" : "Production mode"}
+                      <span>{locale === "zh-CN" ? "生成方式" : "Production mode"}</span>
                       <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
                         {previousPlanId && <option value="">{locale === "zh-CN" ? "沿用现有方案" : "Keep current mode"}</option>}
                         <option value={previousPlanId ? "agent" : ""}>{locale === "zh-CN" ? "Agent 绘制" : "Agent drawing"}</option>

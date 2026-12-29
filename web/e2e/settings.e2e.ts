@@ -100,7 +100,7 @@ test("configures models and a local ACP launcher through the workspace UI", asyn
   await page.screenshot({ path: testInfo.outputPath("settings.png"), fullPage: true });
 });
 
-test("home passes the explicit still-image mode when an Image model is configured", async ({ page }) => {
+test("home passes the explicit still-image mode when an Image model is configured", async ({ page, isMobile }) => {
   let selected: unknown;
   await page.route("**/api/v1/**", async route => {
     const request = route.request();
@@ -117,6 +117,16 @@ test("home passes the explicit still-image mode when an Image model is configure
     return route.fulfill({ status: 404, json: { code: "not_found" } });
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "English" }).click();
+  const picker = page.getByRole("combobox", { name: "Production mode" });
+  await expect(picker).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const button = page.locator(".pf-brief-submit");
+  const pickerBox = (await picker.boundingBox())!;
+  const buttonBox = (await button.boundingBox())!;
+  if (isMobile) expect(pickerBox.y + pickerBox.height).toBeLessThanOrEqual(buttonBox.y);
+  else expect(Math.abs(pickerBox.y - buttonBox.y)).toBeLessThan(2);
+  await page.getByRole("button", { name: "中文" }).click();
   const mode = page.getByLabel("生成方式");
   await expect(mode).toBeVisible();
   await mode.selectOption("image");
