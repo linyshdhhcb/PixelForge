@@ -1,6 +1,6 @@
 import { online, readSample } from "../shared/demo";
 export class ApiError extends Error {
-  constructor(code: string, readonly details?: { expected?: number; listed?: number }) {
+  constructor(code: string, readonly details?: { expected?: number; listed?: number; reason?: string }, readonly status?: number) {
     super(code);
   }
 }
@@ -19,7 +19,7 @@ export async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await requestApi(url, init);
   if (!response.ok) {
     const failure = await response.json().catch(() => null);
-    throw new ApiError(failure?.code ?? `http_${response.status}`, failure?.details);
+    throw new ApiError(failure?.code ?? `http_${response.status}`, failure?.details, response.status);
   }
   return response.json();
 }

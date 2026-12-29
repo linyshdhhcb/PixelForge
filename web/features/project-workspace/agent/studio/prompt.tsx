@@ -1,18 +1,20 @@
-import {useEffect,useId,useRef,useState} from "react";
+import {useEffect,useId,useMemo,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import {useProjectWorkspace} from "../../project-shell";
 import {useRemote} from "../../workspace-ui";
 import {useAutomaticCreation} from "../../../projects/automatic-creation";
 import {useVoxelAvailability} from "../../../projects/voxel-options";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
+import {ApiError} from "../../../../shared/api-client";
 import {poll,type Status} from "../../creation/creation-progress";
 import {launchSummary} from "../../../home/launch-summary";
 import type {StudioItem} from "./layout";
 import type {useStudioVersions} from "./versions";
+import {creationGuidance,modeConflict,rejectionMessage,studioPrompt,type Rejection} from "./prompt-intent";
 import "./prompt.css";
 
-type InterruptedDraft={kind:number;resolution:string;text:string;locale:"zh-CN"|"en"};
-type PromptIssue=""|"unsupported"|"modify"|"unconfirmed"|"storage";
+type InterruptedDraft={kind:number;resolution:string;text:string;locale:"zh-CN"|"en";hintVersion?:2};
+type PromptIssue=""|"unsupported"|"modify"|"unconfirmed"|"storage"|Rejection;
 function readInterrupted(key:string):InterruptedDraft|undefined{
  try{
    const value=JSON.parse(sessionStorage.getItem(key)??"null");
@@ -43,15 +45,19 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
    ? {voxel:resolution==="32"?{grid:32,cellPx:64} as const:{grid:48,cellPx:128} as const}
    : {requestedForm:type===2?"clip":"still"} as const;
  const editKey=JSON.stringify([projectId,"edit",item?.id,edit.artifact?.revisionId]);
- const key=creating?JSON.stringify([projectId,"new",type]):editKey;
+ const newKey=(value:number)=>JSON.stringify([projectId,"new",value]);
+ const key=creating?newKey(type):editKey;
  const recovering=creating&&interrupted?.kind===kind;
  const draft=drafts.get(key)??(recovering?interrupted.text:"");
+ const retry=recovering&&interrupted.text===draft&&(kind!==0||resolution===interrupted.resolution);
+ const conflict=useMemo(()=>creating&&!retry?modeConflict(type,draft):undefined,[creating,retry,type,draft]);
  function clearInterrupted(){
    try{sessionStorage.removeItem(storageKey)}catch{}
    setInterrupted(undefined);
  }
  function setDraft(text:string,target=key){
    if(recovering&&target===key){clearInterrupted();report("")}
+   else if(typeof issue==="object")report("");
    if(text)drafts.set(target,text);else drafts.delete(target);
    redraw(n=>n+1);
  }
@@ -83,29 +89,40 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
    if(origin.current!==null&&origin.current!==(item?.id??""))setReady(true);
    else view();
  },[id,result?.planId]);
+ const submitted=useRef<{id:string;key:string;text:string}|null>(null);
  const create=useAutomaticCreation(projectId,true,receipt=>{
    if(!receipt.creationId)throw Error("missing_receipt");
+   submitted.current={id:receipt.creationId,key,text:draft};
    setScope({creationId:receipt.creationId});
  });
+ function dismissStopped(){
+   const last=submitted.current;
+   if(last&&last.id===id&&!drafts.has(last.key))setDraft(last.text,last.key);
+   submitted.current=null;
+   setScope({});
+ }
  const readonly=!creating&&(!edit.editable||edit.compare||edit.candidate||!edit.version);
- const disabled=switching||!localTools||offline||missing||!!summary?.running||!!id||busy||readonly||(type===0&&!voxel);
+ const disabled=switching||!localTools||offline||missing||!!summary?.running||!!id||busy||readonly||(type===0&&!voxel)||!!conflict;
  const lock=useRef(false);
  const send=async()=>{
    if(disabled||lock.current||composing.current||!draft.trim())return;
    lock.current=true;setBusy(true);report("");origin.current=item?.id??"";
    // An interface language change must not turn a retry into a different order.
-   const language=recovering&&interrupted.text===draft&&(kind!==0||resolution===interrupted.resolution)?interrupted.locale:locale;
-   const hint=type===2?(language==="zh-CN"?"单件逐帧动画精灵。":"One animated sprite clip."):
-     type===1?(language==="zh-CN"?"单件静态二维精灵。":"One static 2D sprite."):"";
+   const language=retry?interrupted.locale:locale;
+   const legacy=retry&&interrupted.hintVersion!==2;
    try{
      if(!creating)await edit.modify(draft.trim());
-     else await create({prompt:hint+draft.trim(),locale:language,productionMode:"agent",...request});
+     else await create({prompt:studioPrompt(type,draft,language,legacy),locale:language,productionMode:"agent",...request});
      setDraft("");
    }catch(e){
      if(!creating){
        report(e instanceof Error&&e.message==="unsupported"?"unsupported":"modify");
+     }else if(e instanceof ApiError&&e.status&&e.status>=400&&e.status<500&&e.status!==408&&e.message!=="submission_uncertain"){
+       // A definitive validation error resolves an interrupted retry. Keep the input editable.
+       if(retry&&(e.status===400||e.status===422))setDraft(draft);
+       report({code:e.message,details:e.details});
      }else{
-       const pending={kind,resolution,text:draft,locale:language};
+       const pending:InterruptedDraft={kind,resolution,text:draft,locale:language,hintVersion:legacy?undefined:2};
        setInterrupted(pending);
        try{
          sessionStorage.setItem(storageKey,JSON.stringify(pending));
@@ -119,12 +136,13 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
  };
  const samples=[t("生成一栋青瓦小屋","Create a cottage"),t("生成金色宝箱","Create a treasure chest"),t("生成火苗循环动画","Create a looping flame")];
  const start=(next?:number)=>{setNew(item?.id);setKind(next??item?.type??kind);report("");requestAnimationFrame(()=>field.current?.focus())};
- const problem=issue==="unconfirmed"?t("提交未确认，请先检查任务记录。相同需求重试沿用原提交编号。","Submission unconfirmed. Check job history before retrying the same request."):
+ const problem=typeof issue==="object"?rejectionMessage(issue,t)??t("提交被拒绝，请核对需求和项目权限。","Request rejected. Check the prompt and project access."):
+   issue==="unconfirmed"?t("提交未确认，请先检查任务记录。相同需求重试沿用原提交编号。","Submission unconfirmed. Check job history before retrying the same request."):
    issue==="storage"?t("提交未确认，请先检查任务记录。浏览器无法保存草稿，刷新前请复制需求。","Submission unconfirmed. Check job history and copy the prompt before reloading. Storage unavailable."):
    issue==="unsupported"?t("支持暖橙、冰蓝或镜像。其他修改请用 Agent 指令。","Use Amber, Ice blue or Flip."):
    issue==="modify"?t("修改未完成，请核对版本和素材限制","Check version and asset restrictions"):"";
  const message=problem||(error?t("连接中断，正在核对原任务","Checking the existing job"):stopped?
-   t("任务已停止","Task stopped")+" · "+(job?.error?.code??job?.state??""):
+   t("任务已停止","Task stopped")+" · "+(job?.error?rejectionMessage(job.error,t)??job.error.code:job?.state??""):
    ready?t("计划已就绪","Plan ready"):id?t("正在准备生成…","Preparing…"):summary?.running?(progress||t("正在生成…","Generating…")):
    busy?t("正在提交…","Submitting…"):!localTools||offline?t("只读","Read only"):type===0&&!voxel?t("本机未启用体素","Voxel unavailable"):"");
  const waiting=!!(!problem&&!error&&!stopped&&!ready&&(id||summary?.running||busy));
@@ -141,26 +159,40 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
    edit.layered?t("提交 Agent 修改指令","Send an Agent edit"):
    t("改色或镜像生成候选版本","Tint or flip to create a candidate");
  const modelEdit=type!==0&&edit.layered;
+ const guidance=!blocked&&conflict;
+ const target=guidance?guidance.target:undefined;
+ const targetDraft=target===undefined?undefined:drafts.get(newKey(target))??(interrupted?.kind===target?interrupted.text:undefined);
+ // A suggested switch copies the request only into an empty draft. Manual selection still
+ // restores each mode's own text, including unconfirmed submissions.
+ const transfer=target!==undefined&&(target!==0||voxel)&&(!targetDraft||targetDraft===draft);
+ const types=[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")];
  const details=<div id={detailsId} className="ws-launch-details">
    {creating?<span>{launch.label} · {launch.output}</span>:<span className="ws-launch-target">
      <b title={item?.name}>{item?.name}</b>
      {edit.version&&<span>{edit.version} · {edit.status}</span>}
      {edit.artifact&&type!==0&&<span>{type===2?t("图集 ","Sheet "):""}{edit.artifact.width} × {edit.artifact.height} px</span>}
    </span>}
-   <span>{blocked||(creating?launch.usage:action+" · "+(modelEdit?launch.usage:t("不调用模型","No model call")))}</span>
+   {guidance?<div role="status" className="ws-prompt-guide">
+     <span>{target===0&&!voxel?t("需要 3D 体素，本机暂未启用。请检查本地服务。","3D voxel is unavailable. Check the local service."):
+       creationGuidance(guidance.reason,t)}</span>
+     {transfer&&<button type="button" onClick={()=>{
+       if(!targetDraft)setDraft(draft,newKey(target));
+       start(target);
+     }}>{t("切换到","Switch to ")+types[target]}</button>}
+   </div>:<span>{blocked||(creating?launch.usage:action+" · "+(modelEdit?launch.usage:t("不调用模型","No model call")))}</span>}
  </div>;
  // Persistent capability hints are already next to the action. Keep the artwork unobscured.
  const status=message&&!waiting&&(problem||error||stopped||ready)?<div className="ws-notice" role="status"><span>{message}</span>
  {ready&&<button onClick={view}>{t("查看","View")}</button>}
- {stopped&&<button onClick={()=>setScope({})}>{t("关闭","Dismiss")}</button>}
+ {stopped&&<button onClick={dismissStopped}>{t("关闭","Dismiss")}</button>}
  {problem&&<button aria-label={t("关闭提示","Dismiss notice")} onClick={()=>report("")}><Icon name="close"/></button>}</div>:null;
  const dock=<footer>
  <div className="row">
  {item&&!scene&&<button className={"ws-target"+(!creating?" active":"")} aria-pressed={!creating} disabled={busy} title={item.name} onClick={()=>{setNew(undefined);report("")}}>{t("修改 · ","Edit · ")+item.name}</button>}
  <button className={creating?"active":""} aria-pressed={creating} disabled={busy} onClick={()=>start()}>＋ {t("新建","New")}</button><i/>
  <select aria-label={t("素材类型","Type")} disabled={!creating||busy} value={type} onChange={e=>{setKind(Number(e.target.value));report("")}}>
- {[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")].map((s,i)=><option key={i} value={i}>{s}</option>)}</select></div>
- <textarea ref={field} aria-label={t("创作需求","Prompt")} aria-describedby={detailsId} enterKeyHint="send" value={draft}
+ {types.map((s,i)=><option key={i} value={i}>{s}</option>)}</select></div>
+ <textarea ref={field} aria-label={t("创作需求","Prompt")} aria-describedby={detailsId} aria-invalid={guidance?true:undefined} enterKeyHint="send" value={draft}
    disabled={busy||switching} onChange={e=>setDraft(e.target.value)}
    onCompositionStart={()=>{composing.current=true}} onCompositionEnd={()=>{composing.current=false}}
    onBlur={()=>{composing.current=false}} onKeyDown={e=>{

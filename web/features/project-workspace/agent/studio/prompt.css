@@ -26,4 +26,22 @@
   font-weight: 550;
 }
 .ws-launch-target span { white-space: nowrap; }
+.ws-prompt-guide {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  color: var(--fg);
+  text-wrap: pretty;
+}
+.pf-studio-lab .ws-prompt-guide button {
+  flex: none;
+  margin-inline-start: auto;
+  min-height: 36px;
+  color: var(--accent);
+  background: var(--soft);
+  font: inherit;
+  font-weight: 550;
+}
 .sc-dock .ws-launch-details { margin-bottom: 6px; }
