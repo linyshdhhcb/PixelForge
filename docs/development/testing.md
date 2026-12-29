@@ -5,6 +5,7 @@
 | 验证 / Check | 操作 / Command |
 | --- | --- |
 | 后端与类型 / Server and types | `bun run check` |
+| [性能开发与回归 / Performance checklist](performance.md) | `bun --no-env-file tests/benchmarks/http.ts`。浏览器跟踪、缓存验证和路由覆盖按清单分开执行。 |
 | 浏览器 / Browsers | `bun run --cwd web playwright install chromium webkit` |
 | 桌面和移动 / Desktop and mobile | `bun run --cwd web test:e2e` |
 | [本地体素实验 / Static voxels](voxel/README.md) | `bun run --cwd web test:e2e voxel- --workers=2` |
