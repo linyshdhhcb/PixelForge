@@ -8,22 +8,42 @@ import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {poll,type Status} from "../../creation/creation-progress";
 import type {StudioItem} from "./layout";
 
-export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{editable:boolean;modify:(text:string)=>Promise<void>;artifact?:{revisionId:string}},drafts:Map<string,string>,switching:boolean){
+type InterruptedDraft={kind:number;resolution:string;text:string;locale:"zh-CN"|"en"};
+type PromptIssue=""|"unsupported"|"modify"|"unconfirmed"|"storage";
+function readInterrupted(key:string):InterruptedDraft|undefined{
+ try{
+   const value=JSON.parse(sessionStorage.getItem(key)??"null");
+   if(value&&[0,1,2].includes(value.kind)&&["32","48"].includes(value.resolution)
+      &&["zh-CN","en"].includes(value.locale)&&typeof value.text==="string"&&value.text.trim())return value;
+ }catch{/* The in-memory editor remains available when storage is blocked. */}
+}
+
+export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{editable:boolean;modify:(text:string)=>Promise<void>;artifact?:{revisionId:string}},drafts:Map<string,string>,switching:boolean,progress?:string|null,scene=false){
  const {projectId,t,locale,summary,base,localTools,offline,refresh}=useProjectWorkspace();
  const query=useSearchParams();
  const id=query.get("creationId");
+ // Only an unconfirmed creation is recoverable. Ordinary typing and edits stay in memory.
+ const storageKey="pf:studio:interrupted:1:"+projectId;
+ const [interrupted,setInterrupted]=useState(()=>localTools&&!id&&!missing?readInterrupted(storageKey):undefined);
  const [busy,setBusy]=useState(false);
- const [problem,report]=useState("");
- const [kind,setKind]=useState(1);
- const [newFor,setNew]=useState<string>();
+ const [issue,report]=useState<PromptIssue>(interrupted?"unconfirmed":"");
+ const [resolution,setResolution]=useState(interrupted?.resolution??"48");
+ const [kind,setKind]=useState(interrupted?.kind??1);
+ const [newFor,setNew]=useState(interrupted?item?.id:undefined);
  const [,redraw]=useState(0);
  const field=useRef<HTMLTextAreaElement>(null);
- const creating=!item||newFor===item.id;
+ const creating=scene||!item||newFor===item.id;
  const type=creating?kind:item.type;
  const editKey=JSON.stringify([projectId,"edit",item?.id,edit.artifact?.revisionId]);
  const key=creating?JSON.stringify([projectId,"new",type]):editKey;
- const draft=drafts.get(key)??"";
+ const recovering=creating&&interrupted?.kind===kind;
+ const draft=drafts.get(key)??(recovering?interrupted.text:"");
+ function clearInterrupted(){
+   try{sessionStorage.removeItem(storageKey)}catch{}
+   setInterrupted(undefined);
+ }
  function setDraft(text:string,target=key){
+   if(recovering&&target===key){clearInterrupted();report("")}
    if(text)drafts.set(target,text);else drafts.delete(target);
    redraw(n=>n+1);
  }
@@ -36,7 +56,11 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  const [ready,setReady]=useState(false);
  const setScope=(values:Record<string,string>,clear=false)=>{
    const url=new URL(location.href);
-   if(clear)url.search=new URLSearchParams({workbench:"canvas",layout:"studio"}).toString();
+   if(clear){
+     const view=url.searchParams.get("view");
+     url.search=new URLSearchParams({workbench:"canvas",layout:"studio"}).toString();
+     if(view==="canvas"||view==="inventory")url.searchParams.set("view",view);
+   }
    url.searchParams.delete("creationId");
    for(const [k,v] of Object.entries(values))url.searchParams.set(k,v);
    window.history.replaceState(null,"",url);
@@ -60,36 +84,61 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
  const send=async()=>{
    if(disabled||lock.current||!draft.trim())return;
    lock.current=true;setBusy(true);report("");origin.current=item?.id??"";
-   const hint=type===2?t("单件逐帧动画精灵。","One animated sprite clip."):type===1?t("单件静态二维精灵。","One static 2D sprite."):"";
+   // An interface language change must not turn a retry into a different order.
+   const language=recovering&&interrupted.text===draft&&(kind!==0||resolution===interrupted.resolution)?interrupted.locale:locale;
+   const hint=type===2?(language==="zh-CN"?"单件逐帧动画精灵。":"One animated sprite clip."):
+     type===1?(language==="zh-CN"?"单件静态二维精灵。":"One static 2D sprite."):"";
    try{
      if(!creating)await edit.modify(draft.trim());
-     else await create({prompt:hint+draft.trim(),locale,productionMode:"agent",
-       ...(type===0?{voxel:{grid:48,cellPx:128}}:{requestedForm:type===2?"clip":"still"})});
+     else await create({prompt:hint+draft.trim(),locale:language,productionMode:"agent",
+       ...(type===0?{voxel:resolution==="32"?{grid:32,cellPx:64}:{grid:48,cellPx:128}}:{requestedForm:type===2?"clip":"still"})});
      setDraft("");
-   }catch(e){report(!creating?(e instanceof Error&&e.message==="unsupported"?t("支持暖橙、冰蓝或镜像。其他修改请用经典版。","Use Amber, Ice blue or Flip."):t("修改未完成，请核对版本和素材限制","Check version and asset restrictions")):t("提交未确认，请检查任务记录。相同需求重试沿用原提交编号。","Check job history before retrying the same request."))}
+   }catch(e){
+     if(!creating){
+       report(e instanceof Error&&e.message==="unsupported"?"unsupported":"modify");
+     }else{
+       const pending={kind,resolution,text:draft,locale:language};
+       setInterrupted(pending);
+       try{
+         sessionStorage.setItem(storageKey,JSON.stringify(pending));
+         report("unconfirmed");
+       }catch{
+         report("storage");
+       }
+     }
+   }
    finally{setBusy(false);lock.current=false}
  };
  const samples=[t("生成一栋青瓦小屋","Create a cottage"),t("生成金色宝箱","Create a treasure chest"),t("生成火苗循环动画","Create a looping flame")];
  const start=(next?:number)=>{setNew(item?.id);setKind(next??item?.type??kind);report("");requestAnimationFrame(()=>field.current?.focus())};
+ const problem=issue==="unconfirmed"?t("提交未确认，请先检查任务记录。相同需求重试沿用原提交编号。","Submission unconfirmed. Check job history before retrying the same request."):
+   issue==="storage"?t("提交未确认，请先检查任务记录。浏览器无法保存草稿，刷新前请复制需求。","Submission unconfirmed. Check job history and copy the prompt before reloading. Storage unavailable."):
+   issue==="unsupported"?t("支持暖橙、冰蓝或镜像。其他修改请用 Agent 指令。","Use Amber, Ice blue or Flip."):
+   issue==="modify"?t("修改未完成，请核对版本和素材限制","Check version and asset restrictions"):"";
  const message=problem||(error?t("连接中断，正在核对原任务","Checking the existing job"):stopped?
    t("任务已停止","Task stopped")+" · "+(job?.error?.code??job?.state??""):
-   ready?t("计划已就绪","Plan ready"):id?t("正在准备生成…","Preparing…"):summary?.running?t("正在生成…","Generating…"):
+   ready?t("计划已就绪","Plan ready"):id?t("正在准备生成…","Preparing…"):summary?.running?(progress||t("正在生成…","Generating…")):
    busy?t("正在提交…","Submitting…"):!localTools||offline?t("只读","Read only"):type===0&&!voxel?t("本机未启用体素","Voxel unavailable"):"");
- const status=message?<div className="ws-notice" role="status">{message}
+ const waiting=!!(!problem&&!error&&!stopped&&!ready&&(id||summary?.running||busy));
+ const status=message&&!waiting?<div className="ws-notice" role="status"><span>{message}</span>
  {ready&&<button onClick={view}>{t("查看","View")}</button>}
  {stopped&&<button onClick={()=>setScope({})}>{t("关闭","Dismiss")}</button>}
- {problem&&<button onClick={()=>report("")}>×</button>}</div>:null;
+ {problem&&<button aria-label={t("关闭提示","Dismiss notice")} onClick={()=>report("")}><Icon name="close"/></button>}</div>:null;
  const dock=<footer>
  <div className="row">
- {item&&<button className={"ws-target"+(!creating?" active":"")} title={item.name} onClick={()=>setNew(undefined)}>{t("修改 · ","Edit · ")+item.name}</button>}
- <button className={creating?"active":""} onClick={()=>start()}>＋ {t("新建","New")}</button><i/>
- <select aria-label={t("素材类型","Type")} disabled={!creating||busy} value={type} onChange={e=>setKind(Number(e.target.value))}>
+ {item&&!scene&&<button className={"ws-target"+(!creating?" active":"")} aria-pressed={!creating} disabled={busy} title={item.name} onClick={()=>{setNew(undefined);report("")}}>{t("修改 · ","Edit · ")+item.name}</button>}
+ <button className={creating?"active":""} aria-pressed={creating} disabled={busy} onClick={()=>start()}>＋ {t("新建","New")}</button><i/>
+ <select aria-label={t("素材类型","Type")} disabled={!creating||busy} value={type} onChange={e=>{setKind(Number(e.target.value));report("")}}>
  {[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")].map((s,i)=><option key={i} value={i}>{s}</option>)}</select></div>
- <textarea ref={field} aria-label={t("创作需求","Prompt")} value={draft} disabled={busy||switching} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
-   if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}
+ <textarea ref={field} aria-label={t("创作需求","Prompt")} enterKeyHint="send" value={draft} disabled={busy||switching} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{
+   if(e.key!=="Enter"||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return;
+   e.preventDefault();
+   if(!e.repeat)void send();
  }} placeholder={creating?t("描述新素材，试试下方示例…","Describe your asset…"):edit.editable?t("输入暖橙、冰蓝或镜像，生成候选版本","Type Amber, Ice blue or Flip"):t("当前版本只读，可新建素材","Read only. Create a new asset.")}/>
- <div className="row">{creating&&<button className="tile" onClick={()=>{setDraft(samples[type]!);field.current?.focus()}}><Icon name="sparkles"/>{samples[type]}</button>}<i/>
- <small>{type===0&&creating?"48³ · 128px":""}</small>
+ <div className="row">{creating&&<button className="tile" disabled={busy} onClick={()=>{setDraft(samples[type]!);field.current?.focus()}}><Icon name="sparkles"/>{samples[type]}</button>}<i/>
+ {type===0&&creating&&<select aria-label={t("体素规格","Voxel resolution")} value={resolution} disabled={busy} onChange={e=>setResolution(e.target.value)}>
+   <option value="32">32³ · 64px</option><option value="48">48³ · 128px</option>
+ </select>}
  <button className="ws-primary" onClick={send} disabled={disabled||!draft.trim()}>{creating?t("生成 ↑","Create ↑"):t("修改 ↑","Edit ↑")}</button></div>
  </footer>;
  const quick=(text:string)=>{
@@ -97,5 +146,5 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:{ed
    setDraft(text,editKey);
    requestAnimationFrame(()=>field.current?.focus());
  };
- return {dock,status,start,quick,finish:()=>setNew(undefined)};
+ return {dock,status,kind,waiting:waiting?message:null,start,quick,finish:()=>setNew(undefined)};
 }
