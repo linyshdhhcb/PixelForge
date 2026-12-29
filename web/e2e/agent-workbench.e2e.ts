@@ -185,7 +185,7 @@ test("视觉评审超时后，生产与 Agent 工作台均显示该修订的回�
   await page.screenshot({ path: testInfo.outputPath("production-review.png"), scale: "css" });
 });
 
-test("连续修订按资产隔离草稿，锁定部件只提交给选中候选，撤销重做不重发", async ({page})=>{
+async function layeredProject(page:import("@playwright/test").Page){
   await mockStudioApi(page);
   const project={...recentProject,id:createdProjectId};
   const base="/api/v1/projects/"+project.id,planId="plan_browserchest",runId="job_browserchest";
@@ -213,6 +213,32 @@ test("连续修订按资产隔离草稿，锁定部件只提交给选中候选�
     await route.fulfill({json:{id:"edit_next"}});
   });
   const url="/studio/projects/"+project.id+"/agent?runId="+runId+"&assetId=ast_";
+  return {url,count:()=>writes};
+}
+
+test("P07 画布锁定、候选对比与差异不重新下单",async({page,isMobile})=>{
+  const {url,count}=await layeredProject(page);
+  await page.goto(url+"0&workbench=canvas");
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("部件与版本").click();
+  await page.locator(".aw-version-lock summary").click();
+  await page.getByRole("checkbox",{name:"frame"}).check();
+  await page.locator(".v2-sheet>button").first().click();
+  if(isMobile)await page.locator(".v2-expand").click();
+  const field=page.getByRole("textbox",{name:"工作台提示词"});
+  await field.fill("只修改玻璃颜色");
+  await field.press("Enter");
+  await expect(page.locator(".v2-tabs")).toContainText("候选");
+  await button("对比").click();
+  await expect(page.locator(".v2-art img")).toHaveCount(2);
+  await button("差异").click();
+  await expect(page.locator(".v2-art")).toHaveAttribute("data-diff","true");
+  await expect(page.locator(".v2-art img").last()).toHaveAttribute("src",/file_new/);
+  expect(count()).toBe(1);
+});
+
+test("连续修订按资产隔离草稿，锁定部件只提交给选中候选，撤销重做不重发", async ({page})=>{
+  const {url,count}=await layeredProject(page);
   await page.goto(url+"0");
   const field=page.getByRole("textbox",{name:"工作台提示词"});
   await page.locator(".aw-version-picture").waitFor();
@@ -233,7 +259,7 @@ test("连续修订按资产隔离草稿，锁定部件只提交给选中候选�
   await expect(candidate).toHaveCount(0);
   await page.getByRole("button",{name:"重做"}).click();
   await expect(candidate).toBeVisible();
-  expect(writes).toBe(1);
+  expect(count()).toBe(1);
 });
 
 for(const sameAsset of [true,false])test(sameAsset?"同一素材跨批次保留版本，支持后退与对照":"追加后保留旧批次的产物和需求，同名槽位仍能回到各自批次", async ({ page }) => {

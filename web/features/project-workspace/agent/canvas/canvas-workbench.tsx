@@ -11,12 +11,15 @@ import { MotionStage } from "./motion-stage";
 import { PixelEditor } from "./pixel-editor";
 import { CanvasJob } from "./canvas-job";
 
+import type { Thread } from '../edit-thread';
+
 type Props = {
+  thread?:Thread;
   items: Variant[]; selected?: Variant; choose: (item: Variant) => void;
   composer: ReactNode; details: ReactNode; progress: string; versions: Variant[];
 };
 
-export function CanvasWorkbench({items, selected, choose, composer, details, progress, versions}: Props) {
+export function CanvasWorkbench({thread,items, selected, choose, composer, details, progress, versions}: Props) {
   const [editing,setEditing]=useState("");
   const { projectId, summary, t, localTools } = useProjectWorkspace();
   const path = usePathname(), query = useSearchParams();
@@ -42,6 +45,11 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
   const index = outputs.findIndex(i=>i.artifact?.revisionId===a?.revisionId);
   const start = Math.max(0,Math.min(outputs.length-5,index - 2));
   const prev = versions.find(i=>i.artifact && i.artifact.revisionId!==a?.revisionId);
+  const revision=thread?.selected;
+  const displayed=revision?.files.find(f=>f.fileKey==="prop")?.id??a?.fileId;
+  const other=thread && revision ? (thread.active?.id===revision.id?thread.parent:thread.active) : undefined;
+  const reference=other?.files.find(f=>f.fileKey==="prop")?.id??prev?.artifact?.fileId;
+  const [difference,setDifference]=useState(false);
   const name = selected?.slot.spec.name ?? t("新素材","New asset");
   const toggle = (value:typeof panel)=>setPanel(p=>p===value?null:value);
   useEffect(()=>{
@@ -51,6 +59,7 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
     return ()=>window.removeEventListener("keydown",close);
   },[]);
   function select(item:Variant){
+    setDifference(false);
     choose(item);setPanel(null);setView("canvas");
   }
   const tile = (item:Variant,long=false)=> <button key={item.id+item.artifact!.revisionId}
@@ -72,14 +81,16 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
       <div className="v2-ruler" aria-hidden="true"/>
       <div className="v2-float v2-tabs">
         {(["canvas","compare","scene"] as const).map((v,i)=><button key={v} aria-pressed={view===v}
-          disabled={v==="compare"&&!prev} onClick={()=>setView(v)}>{[t("画布","Canvas"),t("对比","Compare"),t("场景","Scene")][i]}</button>)}
+          disabled={v==="compare"&&!reference} onClick={()=>setView(v)}>{[t("画布","Canvas"),t("对比","Compare"),t("场景","Scene")][i]}</button>)}
+        {view==="compare"&&reference&&<button aria-pressed={difference} onClick={()=>setDifference(!difference)}>{t("差异","Diff")}</button>}
+        {revision&&<button onClick={()=>toggle("details")}>V{revision.number} · {revision.active?t("当前","Active"):revision.status==="candidate"?t("候选","Draft"):t("历史","History")}</button>}
       </div>
       <div className="v2-stage" data-view={view} data-grid={grid}>
         {motion && selected && panel!=="details" && view!=="compare" ?
-          <div className="v2-motion" key={key+view}><MotionStage item={selected} items={outputs} choose={select} scene={view==="scene"}/></div>
-          : a ? <div key={key} className="v2-art" style={{transform:"scale("+scale+")"}}>
-          {view==="compare"&&prev?.artifact&&<img alt={t("其他版本","Other version")} src={media(projectId,prev.artifact.fileId)}/>}
-          <img src={media(projectId,a.fileId)} alt={name} onError={e=>{e.currentTarget.alt=t("预览不可用，请打开详情","Preview unavailable. Open details")}}/>
+          <div className="v2-motion" key={key+view+displayed}><MotionStage item={revision && a && displayed ? {...selected,artifact:{...a,fileId:displayed,revisionId:revision.id}} : selected} items={outputs} choose={select} scene={view==="scene"}/></div>
+          : a ? <div key={key} className="v2-art" data-diff={view==="compare"&&!!reference&&difference} style={{transform:"scale("+scale+")"}}>
+          {view==="compare"&&reference&&<img alt={t("其他版本","Other version")} src={media(projectId,reference)}/>}
+          <img src={media(projectId,displayed!)} alt={name} onError={e=>{e.currentTarget.alt=t("预览不可用，请打开详情","Preview unavailable. Open details")}}/>
         </div> : <div className="v2-empty"><Icon name="sparkles"/><h1>{progress||t("想画点什么？","What would you like to make?")}</h1></div>}
       </div>
       {query.get("creationId") ? <CanvasJob key={query.get("creationId")} id={query.get("creationId")!}/> : progress&&a&&<output className="v2-progress">{progress}</output>}
@@ -91,7 +102,8 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
       </figure>}
       {editing && editing===key && a && <PixelEditor asset={a} close={()=>setEditing("")}/>}
       <div className="v2-float v2-tools">
-        {localTools && a && selected?.slot.spec.form==="still" && !selected.slot.spec.voxel &&
+        {thread && <button aria-label={t("部件与版本","Parts and versions")} onClick={()=>toggle("details")}><Icon name="edit"/></button>}
+        {!thread && localTools && a && selected?.slot.spec.form==="still" && !selected.slot.spec.voxel &&
           <button aria-label={t("像素编辑","Pixel editor")} onClick={()=>setEditing(key)}><Icon name="edit"/></button>}
         <button aria-label={t("素材库","Assets")} onClick={()=>toggle("assets")}><Icon name="layers"/></button>
         <button aria-label={t("适应窗口","Fit")} onClick={()=>zoom(1)}><Icon name="scan"/></button>

@@ -169,14 +169,14 @@ export function AgentWorkbench() {
   if(sets.open&&sets.available)return <RevisionSetView panel={sets}/>;
   const composer = <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
           clearTarget={() => setTarget(null)} />;
-  if (canvasEnabled(search)) return <CanvasWorkbench key={projectId} items={outputs} selected={preview}
+  if (canvasEnabled(search)) return <CanvasWorkbench thread={layered(preview)?thread:undefined} key={projectId} items={outputs} selected={preview}
     choose={choose} composer={composer} versions={versions}
     progress={summary?.running ? progressLabel ?? t("正在生成…","Generating…") : interrupted ? t("任务中断","Interrupted") : ""}
     details={<>{preview?.artifact && (layered(preview)
       ? <VersionPreview item={preview} thread={thread}/>
       : <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={()=>setTarget(preview)}/>)}
       {preview?.artifact && <Link prefetch={false} href={"/library?"+new URLSearchParams({
-        project:projectId,asset:preview.artifact.assetId,revision:preview.artifact.revisionId,
+        project:projectId,asset:preview.artifact.assetId,revision:thread.selected?.id??preview.artifact.revisionId,
       })}>{t("在素材库打开此版本","Open this revision in library")}</Link>}
       {interrupted && <Link href={projectLink(projectId,"production",scoped)}>{t("查看中断原因","Review interruption")}</Link>}
       <WorkbenchReplies />

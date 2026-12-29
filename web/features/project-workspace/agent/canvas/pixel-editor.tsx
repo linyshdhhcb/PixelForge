@@ -112,6 +112,7 @@ export function PixelEditor({asset:a,close}:{asset:SlotOutput;close:()=>void}){
           <button key={i} disabled={locked} aria-pressed={tool===i} onClick={()=>{setTool(i);setMode(0);setCompare(false)}}>{label}</button>)}
         <input aria-label={t("颜色","Color")} type="color" value={color} disabled={locked||!!rules?.colors} onChange={e=>setColor(e.target.value)}/>
         {rules?.colors?.map(c=><button key={c} title={c} aria-label={c} style={{background:c}} onClick={()=>setColor(c)}/>)}
+        {selection&&<button disabled title={t("仅支持手动修改选区","Manual selection edits only")}>{t("选区 AI 未开放","Region AI unavailable")}</button>}
         <button disabled={locked||!selection} onClick={()=>select(undefined)}>{t("取消选区","Deselect")}</button>
         <button disabled={locked||!past.length} onClick={()=>{setFuture([...future,data]);store(past.at(-1)!);setPast(past.slice(0,-1))}}>{t("撤销","Undo")}</button>
         <button disabled={locked||!future.length} onClick={()=>{setPast([...past,data]);store(future.at(-1)!);setFuture(future.slice(0,-1))}}>{t("重做","Redo")}</button>

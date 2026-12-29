@@ -80,3 +80,10 @@
 .v2-motion>select{color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:5px}
 .v2-motion .pf-voxel-viewer,.v2-motion .pf-detail-preview-surface{margin:auto;max-width:100%}
 @media(max-width:700px){.v2-stage:has(.v2-motion){inset:64px 4px 138px 48px}}
+.v2-art[data-diff=true]{isolation:isolate;background:#000}
+.v2-art[data-diff=true] img{position:absolute;inset:0;background:#000}
+.v2-art[data-diff=true] img+img{mix-blend-mode:difference}
+.v2-tabs{max-width:96%;overflow-x:auto;white-space:nowrap}
+.v2-tabs button{flex:none}
+.v2-sheet .aw-version-pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+.v2-sheet .aw-version-picture,.v2-sheet .aw-version{min-width:0;max-width:100%}
