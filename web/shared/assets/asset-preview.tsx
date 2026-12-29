@@ -47,6 +47,13 @@ export function AssetPreview({ image, src, preview, t, studio, sceneLabel, actio
   }, [studio, maxPreviewSize]);
   const frame = preview?.frames[index];
   const animationLength = preview?.kind === "animation" ? preview.frames.length : 0;
+  const [hidden,setHidden]=useState(false);
+  useEffect(()=>{
+    const update=()=>setHidden(document.hidden);
+    update();
+    document.addEventListener("visibilitychange",update);
+    return ()=>document.removeEventListener("visibilitychange",update);
+  },[]);
   const duration = frame?.durationMs ?? 100;
   const last = index === (preview?.frames.length ?? 0) - 1;
   const total = preview?.frames.reduce((ms, item) => ms + (item.durationMs ?? 100), 0);
@@ -61,13 +68,13 @@ export function AssetPreview({ image, src, preview, t, studio, sceneLabel, actio
   }
 
   useEffect(() => {
-    if (!playing || animationLength < 2 || index >= animationLength) return;
+    if (hidden || !playing || animationLength < 2 || index >= animationLength) return;
     const next = window.setTimeout(() => {
       if (last && !looping) setPlaying(false);
       else setIndex(current => (current + 1) % animationLength);
     }, duration / speed);
     return () => window.clearTimeout(next);
-  }, [animationLength, index, duration, last, playing, looping, speed]);
+  }, [hidden, animationLength, index, duration, last, playing, looping, speed]);
 
   useEffect(() => {
     const row = strip.current;

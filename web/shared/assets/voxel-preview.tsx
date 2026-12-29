@@ -88,6 +88,7 @@ function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
       const opened = await openScene(target, context, data, signal);
       if (signal.aborted) return opened.dispose();
       scene.current = opened;
+      if(index!==1)opened.step(index-1);
       setMode("model");
     }
     void load(element).catch(() => fallback("failed"));
@@ -121,7 +122,7 @@ function Preview({ projectId, glbId, atlasId, size, locale }: Props) {
   return <div className="pf-voxel-preview" data-mode={mode} role="group" aria-label={t.preview} onKeyDown={navigate}>
     <div className="pf-voxel-bar">
       <div className="pf-voxel-modes">
-        <button type="button" aria-pressed={!requested} onClick={() => { setNotice(undefined); setMode("atlas"); }}>
+        <button type="button" aria-pressed={!requested} onClick={() => { if(scene.current)setIndex(scene.current.orientation()); setNotice(undefined); setMode("atlas"); }}>
           <StudioIcon name="grid" />{t.atlas}
         </button>
         <button type="button" aria-pressed={requested} onClick={() => {

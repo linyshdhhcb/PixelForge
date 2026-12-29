@@ -178,6 +178,32 @@ test("the three approved voxel samples expose complete and project-scoped downlo
       const files = readZip(response.rawPayload);
       expect([...files.paths].sort()).toEqual(["manifest.json", "slices.png", ...Object.values(VOXEL_FILES).map(f => f.name)].sort());
       expect(new Bun.CryptoHasher("sha256").update(files.read(VOXEL_FILES.glb.name)).digest("hex")).toBe(model.hash);
+      const originals=db.all<{key:string;hash:string;id:string}>(`SELECT file_key AS key,blob_sha256 AS hash,id FROM revision_files
+        WHERE revision_id=(SELECT revision_id FROM revision_files WHERE id=:file)`,{file:model.id});
+      for(const format of ["vox","glb"] as const){
+        const f=originals.find(row=>row.key===VOXEL_FILES[format].key)!;
+        const endpoint=commands["asset.download"].parse({fileId:f.id,format}).path;
+        const download=await api.inject("/api/v1/projects/"+model.project+endpoint);
+        expect(download.statusCode).toBe(200);
+        expect(new Bun.CryptoHasher("sha256").update(download.rawPayload).digest("hex")).toBe(f.hash);
+        expect(new Bun.CryptoHasher("sha256").update(files.read(VOXEL_FILES[format].name)).digest("hex")).toBe(f.hash);
+      }
+      const atlas=decode(files.read("views.png")),strip=decode(files.read("slices.png"));
+      expect(atlas.width).toBe(atlas.height*8);
+      for(let column=0;column<8;column++){
+        expect(atlas.data.some((v,i)=>i%4===3 && v>0 && Math.floor(i/4)%atlas.width>=column*atlas.height &&
+          Math.floor(i/4)%atlas.width<(column+1)*atlas.height)).toBe(true);
+      }
+      const recipe=JSON.parse(new TextDecoder().decode(files.read("recipe.json")));
+      const slices=Buffer.from(recipe.slices,"base64");
+      expect(strip.width).toBe(32);
+      expect(strip.height*32).toBe(slices.length);
+      for(const start of [0,slices.length-1024]){
+        const actual=Buffer.from(strip.data.slice(start*4,(start+1024)*4));
+        const expected=Buffer.concat([...slices.subarray(start,start+1024)].map(i=>
+          i?Buffer.from(recipe.palette[i-1].slice(1)+"ff","hex"):Buffer.alloc(4)));
+        expect(actual.equals(expected)).toBe(true);
+      }
       expect((await api.inject(url(data.m.projectId))).statusCode).toBe(404);
     }
   } finally {

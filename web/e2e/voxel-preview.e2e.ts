@@ -263,3 +263,18 @@ for(const scale of [1,2])test("U06 原生坐标 DPR "+scale,async({browser,baseU
     expect(writes).toEqual([]);
   }finally{await page.close();}
 });
+
+test("P06 连续切换 30 次，保留八向位置并释放旧场景",async({page,isMobile})=>{
+  test.skip(isMobile,"Repeated WebGL context stress in Chromium");
+  test.setTimeout(90000);
+  const {preview,model}=await openVoxel(page);
+  await preview.getByRole("button",{name:"下一个方向"}).click();
+  for(let i=0;i<30;i++){
+    await model.click();
+    await expect(preview).toHaveAttribute("data-mode","model",{timeout:12000});
+    await expect(preview.locator("canvas")).toHaveCount(1);
+    await preview.getByRole("button",{name:"八向图"}).click();
+    await expect(preview.locator("canvas")).toHaveCount(0);
+    await expect(preview).toContainText("90°");
+  }
+});

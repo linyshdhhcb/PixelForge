@@ -76,3 +76,7 @@
 .v2-paper canvas{width:100%;image-rendering:pixelated;display:block;touch-action:none;cursor:crosshair}
 .v2-paper span{position:absolute;outline:2px dashed var(--blue);box-shadow:0 0 0 2px white;pointer-events:none}
 .v2-editor output{font-size:13px}
+.v2-motion{position:absolute;inset:0;margin:auto;max-width:630px;overflow:auto;text-align:center;scrollbar-width:thin;overscroll-behavior:contain;color:var(--ink);--pf-ink:var(--ink);--pf-surface:var(--panel);--pf-muted:var(--pw-muted)}
+.v2-motion>select{color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:5px}
+.v2-motion .pf-voxel-viewer,.v2-motion .pf-detail-preview-surface{margin:auto;max-width:100%}
+@media(max-width:700px){.v2-stage:has(.v2-motion){inset:64px 4px 138px 48px}}

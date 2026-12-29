@@ -38,17 +38,18 @@ import { createHash } from "node:crypto";
 import { encode } from "fast-png";
 import type { Page } from "@playwright/test";
 
-async function canvasFixture(page:Page, count:number){
+async function canvasFixture(page:Page, count:number, animation=false){
   await mockStudioApi(page);
   const project = {...recentProject,id:createdProjectId};
   const base="/api/v1/projects/"+project.id;
-  const sample=Buffer.from(encode({width:16,height:16,channels:3,data:Uint8Array.from({length:768},(_,i)=>[246,112,156][i%3]!)}));
+  const sample=Buffer.from(encode({width:16,height:animation?8:16,channels:3,data:Uint8Array.from({length:animation?384:768},(_,i)=>[246,112,156][i%3]!)}));
   const variants=Array.from({length:count},(_,i)=>{
     const slot=plan.slots[0]!;
     const name="Palette "+i;
     return {id:"item/"+i,planId:"plan_canvas",slot:{...slot,id:"id"+i,spec:{...slot.spec,name}},
       runId:"job_canvas",automatic:false,status:"passed" as const,
-      artifact:{assetId:"asset_"+i,revisionId:"rev_"+i,fileId:"file_"+i,sha256:createHash("sha256").update(sample).digest("hex"),bytes:200,width:16,height:16,title:name},
+      artifact:{...(animation&&{preview:{kind:"animation" as const,playback:"loop" as const,
+        frames:Array.from({length:i===0?2:i===1?4:0},(_,j)=>({name:"f"+j,durationMs:120+j*20,rect:[j*4,0,4,8] as [number,number,number,number]}))}}),assetId:"asset_"+i,revisionId:"rev_"+i,fileId:"file_"+i,sha256:createHash("sha256").update(sample).digest("hex"),bytes:200,width:16,height:animation?8:16,title:name},
       originalRevisionId:"rev_"+i,hasCandidate:false,error:null};
   });
   const data=fixtureSummary(project,{variants,totals:{planned:count,generated:count,passed:count,pending:0,failed:0}});
@@ -226,4 +227,26 @@ test("P05 一笔撤销、恢复本地草稿与候选采用",async({page})=>{
   await click("采用候选");
   await expect(surface).toHaveCount(0);
   expect(calls).toEqual(["rev_0","rev_candidate"]);
+});
+
+test("P06 非方形图集变速、暂停、单步、切换和缺帧",async({page})=>{
+  await canvasFixture(page,3,true);
+  const dock=page.locator(".v2-dock button[aria-pressed]");
+  await expect(dock).toHaveCount(3);
+  for(const i of [0,1]){
+    await dock.nth(i).click();
+    const frames=page.locator(".v2-motion .pf-detail-frames button");
+    await expect(frames).toHaveCount(i?4:2);
+    await frames.first().click();
+    await page.locator(".v2-motion .pf-preview-speed").selectOption({index:0});
+    await frames.first().press("ArrowRight");
+    await expect(frames.nth(1)).toHaveAttribute("aria-pressed","true");
+    await page.waitForTimeout(420);
+    await expect(frames.nth(1)).toHaveAttribute("aria-pressed","true");
+    await frames.nth(1).press("End");
+    await expect(frames.last()).toHaveAttribute("aria-pressed","true");
+  }
+  await dock.nth(2).click();
+  await expect(page.locator(".v2-motion")).toContainText("帧数据不完整");
+  await expect(page.locator(".pf-detail-frames")).toHaveCount(0);
 });

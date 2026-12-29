@@ -7,6 +7,7 @@ import { media, useProjectWorkspace } from "../../project-shell";
 import type { Variant } from "../../types";
 import { canvasLink, documentKey } from "./policy";
 import "./canvas.css";
+import { MotionStage } from "./motion-stage";
 import { PixelEditor } from "./pixel-editor";
 import { CanvasJob } from "./canvas-job";
 
@@ -26,6 +27,7 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
   const [grid,setGrid] = useState(false);
   const [scales,setScales] = useState<Record<string,number>>({});
   const a = selected?.artifact;
+  const motion=!!(a && (a.modelFiles||selected?.slot.spec.voxel||a.preview?.kind==="animation"||selected?.slot.spec.form==="clip"));
   const key = a ? documentKey(projectId,a) : "";
   const scale = scales[key] ?? 1;
   const zoom = (value:number) => setScales(prev=>({...prev,[key]:Math.max(.5,Math.min(5,value))}));
@@ -73,7 +75,9 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
           disabled={v==="compare"&&!prev} onClick={()=>setView(v)}>{[t("画布","Canvas"),t("对比","Compare"),t("场景","Scene")][i]}</button>)}
       </div>
       <div className="v2-stage" data-view={view} data-grid={grid}>
-        {a ? <div key={key} className="v2-art" style={{transform:"scale("+scale+")"}}>
+        {motion && selected && panel!=="details" && view!=="compare" ?
+          <div className="v2-motion" key={key+view}><MotionStage item={selected} items={outputs} choose={select} scene={view==="scene"}/></div>
+          : a ? <div key={key} className="v2-art" style={{transform:"scale("+scale+")"}}>
           {view==="compare"&&prev?.artifact&&<img alt={t("其他版本","Other version")} src={media(projectId,prev.artifact.fileId)}/>}
           <img src={media(projectId,a.fileId)} alt={name} onError={e=>{e.currentTarget.alt=t("预览不可用，请打开详情","Preview unavailable. Open details")}}/>
         </div> : <div className="v2-empty"><Icon name="sparkles"/><h1>{progress||t("想画点什么？","What would you like to make?")}</h1></div>}
@@ -96,9 +100,9 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
       </div>
       <div className="v2-float v2-dock">{outputs.slice(start,start+5).map(o=>tile(o))}
         <button aria-label={t("更多素材","More assets")} onClick={()=>toggle("assets")}>＋</button></div>
-      <div className="v2-float v2-scale"><button aria-label={t("缩小","Zoom out")} onClick={()=>zoom(scale/1.25)}>−</button>
+      {(!motion||view==="compare")&&<div className="v2-float v2-scale"><button aria-label={t("缩小","Zoom out")} onClick={()=>zoom(scale/1.25)}>−</button>
         <button onClick={()=>zoom(1)}>{Math.round(scale*100)}%</button>
-        <button aria-label={t("放大","Zoom in")} onClick={()=>zoom(scale*1.25)}>＋</button></div>
+        <button aria-label={t("放大","Zoom in")} onClick={()=>zoom(scale*1.25)}>＋</button></div>}
       <div className="v2-float v2-prompt"><button className="v2-expand" onClick={()=>toggle("command")} aria-expanded={panel==="command"}>
         <Icon name="sparkles"/>{t("创作指令","Instructions")}</button>{composer}</div>
       {(panel==="details"||panel==="assets")&&<aside className="v2-float v2-sheet">

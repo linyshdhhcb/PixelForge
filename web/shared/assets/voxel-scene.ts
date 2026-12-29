@@ -75,6 +75,7 @@ export async function openScene(canvas: HTMLCanvasElement, context: WebGL2Render
     orbit.addEventListener("change", draw);
     draw();
     return {
+      orientation() { return (8+Math.round(orbit.getAzimuthalAngle()*4/Math.PI))%8; },
       step(direction: number) { orbit.rotateLeft(-direction * Math.PI / 4); },
       zoom(factor: number) {
         camera.zoom = Math.max(orbit.minZoom, Math.min(orbit.maxZoom, camera.zoom * factor));
