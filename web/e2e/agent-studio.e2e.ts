@@ -1,5 +1,23 @@
 import {test,expect} from "@playwright/test";
 import {mockStudioApi,createdProjectId} from "./studio-fixture";
+test("320px 英文画布保留完整的工具和可读的浅色项目导航", async ({ page }) => {
+  await mockStudioApi(page);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/studio/projects/" + createdProjectId + "/agent?workbench=canvas&layout=studio");
+  const shell = page.locator(".pf-studio-lab");
+  await expect(shell).toBeVisible();
+  await page.locator(".pf-theme").click();
+  await page.getByRole("button", { name: "English" }).click();
+  await expect(shell.locator(".ws-project")).toHaveText("Assets");
+  await expect(shell.locator(".ws-bar .ws-primary")).toHaveText("Export");
+  await page.evaluate(() => document.fonts.ready);
+  expect(await shell.evaluate(el => [el, ...el.querySelectorAll(".ws-bar button, section > nav, footer")]
+    .every(node => node.scrollWidth <= node.clientWidth + 1))).toBe(true);
+  const bar = page.locator(".pf-toolbar");
+  await expect(bar).toHaveCSS("background-image", "none");
+  await expect(bar).toHaveCSS("background-color", await page.locator(".pf-shell").evaluate(el => getComputedStyle(el).backgroundColor));
+});
+
 test("W02 studio deep link is accessible and never submits while previewing",async({page,isMobile})=>{
  await mockStudioApi(page);
  const writes:string[]=[];

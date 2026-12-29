@@ -2,14 +2,14 @@
 .pw-view-switch { display: flex; flex: none; }
 .pw-tool-trigger {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 6px 12px; min-height: 38px; border: 1px solid #42616f; border-radius: 9px;
-  background: #1b3242; color: #a1f7e9; text-decoration: none;
-  font-weight: 650; font-size: .91rem; line-height: 1.3; white-space: nowrap;
+  padding: 6px 12px; min-height: 40px; border: 1px solid transparent; border-radius: 999px;
+  background: var(--pf-active); color: var(--pf-cyan); text-decoration: none;
+  font-weight: 550; font-size: 14px; line-height: 1.3; white-space: nowrap;
 }
 .pw-tool-trigger .pw-short { display: none; }
 .pw-tool-trigger .pf-icon { width: 17px; height: 17px; }
 .pw-tool-trigger .pf-icon:last-child { width: 14px; height: 14px; }
-.pw-tool-trigger[aria-expanded="true"] { background: #214452; border-color: #71e9d9; }
+.pw-tool-trigger[aria-expanded="true"] { border-color: var(--pf-cyan); }
 .pw-tool-trigger:focus-visible, .pw-tools :is(button, a):focus-visible, .pw-tabs a:focus-visible {
   outline: 2px solid #74f4e6; outline-offset: 2px;
 }
@@ -77,20 +77,21 @@
 .pw-tabs {
   position: sticky; top: calc(var(--pf-top-offset) + 8px); z-index: 2;
   display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px;
-  padding: 5px; margin: 0 0 16px; border: 1px solid #39465f; border-radius: 13px;
-  background: #161e30; box-shadow: 0 5px 14px #0509162e;
+  padding: 5px; margin: 0 0 16px; border: 1px solid var(--pf-line); border-radius: 16px;
+  background: var(--pf-panel); box-shadow: var(--pf-panel-shadow);
 }
 .pw-tabs a {
   display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 42px;
-  text-decoration: none; color: #c4cfe4; font-size: .98rem; font-weight: 600; border-radius: 8px;
+  text-decoration: none; color: var(--pf-muted); font-size: 15px; font-weight: 450; border-radius: 11px;
 }
 .pw-tabs a .pf-icon { width: 18px; height: 18px; color: var(--tool-ink); }
 .pw-tabs a[aria-current] {
   color: var(--tool-ink); background: color-mix(in srgb, var(--tool-ink) 13%, #162037);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tool-ink) 45%, transparent);
+  font-weight: 600;
 }
 @media (hover: hover) and (pointer: fine) {
-  .pw-tool-trigger:hover, .pw-tools header button:hover { color: white; background: #27495a; }
+  .pw-tool-trigger:hover { border-color: var(--pf-cyan); }
+  .pw-tools header button:hover { color: white; background: #27495a; }
   .pw-tools nav a:hover { border-color: var(--tool-ink); background: #23324b; }
   .pw-tools nav a:hover > .pf-icon { color: var(--tool-ink); transform: translateX(2px); }
   .pw-tabs a:not([aria-current]):hover { background: #233049; color: #fff; }
@@ -107,7 +108,7 @@
   .pw-tool-trigger .pw-short { display: inline; }
   .pw-location-bar { gap: 7px; }
   .pw-tabs { gap: 1px; padding: 3px; margin-bottom: 12px; }
-  .pw-tabs a { flex-direction: column; gap: 4px; min-height: 49px; font-size: clamp(.68rem, 2.7vw, .81rem); }
+  .pw-tabs a { flex-direction: column; gap: 4px; min-height: 49px; font-size: 13px; }
   .pw-tabs a .pf-icon { width: 17px; height: 17px; }
   .pw-crumb { gap: 5px; }
 }

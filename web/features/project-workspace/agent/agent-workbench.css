@@ -277,8 +277,8 @@
   margin: 16px var(--gutter) 0;
   padding: 0;
   gap: 0;
-  border: 1px solid color-mix(in srgb, var(--pw-muted) 33%, transparent);
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--pw-muted) 24%, transparent);
+  border-radius: 20px;
   background: color-mix(in srgb, var(--pw-ink) 4%, transparent);
 }
 .cr-work .aw-instruction:focus-within {
@@ -329,19 +329,19 @@
   field-sizing: content;
   outline: none;
   box-shadow: none;
-  font-size: .9375rem;
-  line-height: 1.55;
+  font-size: 16px;
+  line-height: 1.5;
 }
 .aw-instruction > :is(p,.aw-draft-link) { margin: 8px 14px; font-size: .8125rem; }
 .aw-compose-footer { justify-content: space-between; }
-.aw-key-hint { font-size: .75rem; color: var(--pw-muted); gap: 6px; }
+.aw-key-hint { font-size: 13px; color: var(--pw-muted); gap: 6px; }
 .aw-key-hint kbd { font: inherit; font-weight: 550; }
 .aw-instruction .aw-send {
-  min-height: 34px;
-  padding: 6px 14px;
+  min-height: 42px;
+  padding: 6px 17px;
   margin-inline-start: auto;
-  border-radius: 8px;
-  font-size: .875rem;
+  border-radius: 999px;
+  font-size: 14px;
 }
 .aw-instruction .aw-send:disabled {
   color: var(--pw-muted);
