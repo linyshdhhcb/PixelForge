@@ -23,6 +23,7 @@ import { styleReferences } from "../../project-workspace/workspace-style";
 import { localSettingsOnly } from "../../runtime-settings";
 import type { Studio } from "../../studio";
 import type { ProjectRoute } from "./types";
+import { snapshotReader } from "../snapshot-reader";
 
 const ProjectBody = z.strictObject({ name: z.string().trim().min(1).max(120) });
 const ProjectCreateBody = ProjectBody.extend({ pixelEnginePreference: PixelEnginePreference.default("auto") });
@@ -31,8 +32,11 @@ const ProjectEngineBody = z.strictObject({ preference: PixelEnginePreference, ex
 const SubmissionKey = z.uuid();
 const StyleBody = z.strictObject({ payload: z.unknown(), expectedActiveStyleRevisionId: Id.nullable() });
 
+const StyleLocksBody = z.strictObject({ expectedActiveStyleRevisionId: Id, locks: StyleLocks });
+
 export function registerProjectRoutes(app: FastifyInstance, studio: Studio): void {
-  app.get("/api/v1/projects", req => ({ projects: listProjects(studio.db), canManage: req.headers["x-pixelforge-public-proxy"] !== "1" }));
+  const projects = snapshotReader(studio, () => listProjects(studio.db));
+  app.get("/api/v1/projects", req => ({ projects: projects(), canManage: req.headers["x-pixelforge-public-proxy"] !== "1" }));
   app.post("/api/v1/projects", (req, reply) => {
     const input = readJson(req, ProjectCreateBody);
     if (input.pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
@@ -89,9 +93,10 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     return { project: updated };
   });
   const currentName = z.strictObject({ expectedName: ProjectBody.shape.name });
+  const renameBody = currentName.extend(ProjectBody.shape);
   app.patch<ProjectRoute>(project, req => {
     if (req.headers["x-pixelforge-public-proxy"] === "1") throw new DomainFailure("capability_missing", "Project management requires a local workspace.");
-    const body = readJson(req, currentName.extend(ProjectBody.shape));
+    const body = readJson(req, renameBody);
     const updated = renameProject(studio.db, studio.clock, req.params.projectId, body.name, body.expectedName);
     observe("project.renamed", { outcome: "ok" });
     return { project: updated };
@@ -111,7 +116,7 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
   });
   app.post<ProjectRoute>(`${project}/style/references`,req=>changeReference(studio,req.params.projectId,readJson(req,ReferenceInput),req.headers["x-pixelforge-public-proxy"]==="1"));
   app.put<ProjectRoute>(`${project}/style/locks`, req => {
-    const { expectedActiveStyleRevisionId, locks } = readJson(req, z.strictObject({ expectedActiveStyleRevisionId: Id, locks: StyleLocks }));
+    const { expectedActiveStyleRevisionId, locks } = readJson(req, StyleLocksBody);
     const { projectId } = req.params;
     addObservationFields({ projectId });
     return measure("style.locks", () => ({

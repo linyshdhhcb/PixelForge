@@ -112,6 +112,8 @@ function localDate(now: Date): string {
 }
 
 export class Telemetry {
+  private insertedEvents = 0;
+  get localEventWrites() { return this.insertedEvents; }
   private processLog?: ProcessLog;
   private lastMaintenance = -Infinity;
   private sinkFailureAt: Partial<Record<LogSink, number>> = {};
@@ -141,13 +143,14 @@ export class Telemetry {
       source, name, level, durationMs, attributes: sanitize({ ...attrs, ...(fields.batchId && { batchId: fields.batchId }) }) };
     if (this.processLog) this.writeProcessLog(this.processLog, JSON.stringify(event), now);
     try {
-      this.db.run(`INSERT INTO observability_events
+      const result = this.db.run(`INSERT INTO observability_events
         (occurred_at, level, name, source, trace_id, request_id, project_id, plan_id, job_id, attempt_id, worker_id, slot_id, duration_ms, attributes_json)
         VALUES (:at, :level, :name, :source, :trace, :request, :project, :plan, :job, :attempt, :worker, :slot, :duration, :attributes)`, {
         at: event.occurredAt, level, name, source, trace: event.traceId, request: event.requestId ?? null,
         project: event.projectId ?? null, plan: event.planId ?? null, job: event.jobId ?? null, attempt: event.attemptId ?? null,
         worker: event.workerId ?? null, slot: event.slotId ?? null, duration: durationMs ?? null, attributes: JSON.stringify(event.attributes),
       });
+      this.insertedEvents += result.changes;
     } catch { this.unavailable("sqlite"); }
   }
 

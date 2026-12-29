@@ -50,6 +50,15 @@ export class Db {
     return this.get<{ v: string }>("SELECT sqlite_version() AS v")!.v;
   }
 
+  // data_version changes on commits by other connections, total_changes counts this connection's writes.
+  // A transaction may see an older snapshot or uncommitted data. Never share either with another request.
+  readVersion() {
+    if (this.raw.inTransaction) return undefined;
+    return this.get<{ external: number; local: number }>(
+      "SELECT data_version AS external, total_changes() AS local FROM pragma_data_version",
+    );
+  }
+
   get<T>(sql: string, params: Params = {}): T | undefined {
     return this.raw.query<T, [Params]>(sql).get(params) ?? undefined;
   }

@@ -21,6 +21,7 @@ import { measure } from "../../observability";
 import { localSettingsOnly } from "../../runtime-settings";
 import type { Studio } from "../../studio";
 import type { AssetRoute, ProjectRoute } from "./types";
+import { snapshotReader } from "../snapshot-reader";
 
 type BatchRoute = { Params: ProjectRoute["Params"] & { batchId: string } };
 type RevisionPlanRoute = { Params: AssetRoute["Params"] & { revisionPlanId: string } };
@@ -32,6 +33,18 @@ function queryOf<T>(schema: z.ZodType<T>, value: unknown): T {
 }
 
 const publicTrial = (req: FastifyRequest) => req.headers["x-pixelforge-public-proxy"] === "1";
+
+const RepliesQuery = WorkspaceQuery.extend({
+  planningActivityId: z.uuid().optional(), planningPending: z.literal("1").optional(),
+});
+const StylePageQuery = z.object({ before: z.coerce.number().int().positive().optional() });
+const StyleImpactBody = z.strictObject({ from: Id, to: Id.optional(), draft: StylePayload.optional(), planId: Id.optional() });
+const HistoryQuery = z.strictObject({revisionId:Id.optional()});
+const PlanBody = RevisionPlanInput.extend({ autoGenerate: z.boolean().optional() });
+const SourceQuery = z.strictObject({sourceRevisionId:Id});
+const ManualRevisionBody = z.strictObject({
+  sourceRevisionId: Id, png: z.string().min(16).max(950_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
 
 export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   setRoutes(app,studio);
@@ -47,11 +60,13 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
     return reply.header("Cache-Control","private, no-store").header("X-Content-Type-Options","nosniff")
       .type("image/png").send(preview.bytes);
   });
+  const readSummary = snapshotReader(studio, (projectId: string, query: z.infer<typeof WorkspaceQuery>) =>
+    workspaceSummary(studio.db, projectId, query));
   app.get<ProjectRoute>(generation + "/workspace-summary", req => {
     const attributes: Record<string, unknown> = {};
     return measure("workspace.summary", () => {
       const query = queryOf(WorkspaceQuery, req.query);
-      const summary = workspaceSummary(studio.db, req.params.projectId, query);
+      const summary = readSummary(req.params.projectId, query);
       attributes.scoped = Boolean(query.batchId || query.runId || query.planId);
       attributes.slots = summary.variants.length;
       const preview = summary.running && !publicTrial(req) && activePreview(studio,req.params.projectId,
@@ -60,9 +75,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
     }, "api", attributes);
   });
   app.get<ProjectRoute>(generation + "/workspace-replies", (req, reply) => {
-    const selection = queryOf(WorkspaceQuery.extend({
-      planningActivityId: z.uuid().optional(), planningPending: z.literal("1").optional(),
-    }), req.query);
+    const selection = queryOf(RepliesQuery, req.query);
     return reply.header("cache-control", "no-store").send(readAgentReplies(studio.db, studio.clock, req.params.projectId, selection));
   });
   app.get<ProjectRoute>(generation + "/plans", ({ params }) => {
@@ -90,9 +103,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   }
 
   app.get<ProjectRoute>(project + "/style-revisions", ({ params, query }) => styleVersions(studio.db, params.projectId,
-    queryOf(z.object({ before: z.coerce.number().int().positive().optional() }), query).before));
+    queryOf(StylePageQuery, query).before));
   app.post<ProjectRoute>(project + "/style-impact", req => styleImpact(studio.db, req.params.projectId,
-    readJson(req, z.strictObject({ from: Id, to: Id.optional(), draft: StylePayload.optional(), planId: Id.optional() }))));
+    readJson(req, StyleImpactBody)));
 
   app.post<AssetRoute>(asset + "/voxel-edits",async(req,reply)=>{
     requireLocalVoxel(req);
@@ -104,13 +117,13 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
     return reply.code(201).send(await studioEdit(studio,req.params.projectId,req.params.assetId,readJson(req,StudioEdit)));
   });
   app.get<AssetRoute>(asset + "/edit-history", ({params,query}) => conversationHistory(studio.db,params.projectId,params.assetId,
-    queryOf(z.strictObject({revisionId:Id.optional()}),query).revisionId));
+    queryOf(HistoryQuery,query).revisionId));
   app.get<AssetRoute>(asset + "/revision-plans", ({ params }) => ({
     plans: listRevisionPlans(studio.db, params.projectId, params.assetId),
   }));
   app.post<AssetRoute>(asset + "/revision-plans", async (req, reply) => {
     const { projectId, assetId } = req.params;
-    const { autoGenerate, ...input } = readJson(req, RevisionPlanInput.extend({ autoGenerate: z.boolean().optional() }));
+    const { autoGenerate, ...input } = readJson(req, PlanBody);
     const plan = await prepareRevision(studio, projectId, assetId, input, publicTrial(req));
     if (autoGenerate) return reply.code(202).send(confirmRevision(studio, projectId, assetId, plan.id, plan.digest, publicTrial(req)));
     return reply.code(201).send(plan);
@@ -121,15 +134,13 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   });
   app.get<AssetRoute>(asset + "/revision-imports",req=>{
     localSettingsOnly(publicTrial(req));
-    const {sourceRevisionId}=queryOf(z.strictObject({sourceRevisionId:Id}),req.query);
+    const {sourceRevisionId}=queryOf(SourceQuery,req.query);
     const {colors,binary,frame}=manualSource(studio,req.params.projectId,req.params.assetId,sourceRevisionId);
     return {colors,binary,sha256:frame.sha256};
   });
   app.post<AssetRoute>(asset + "/revision-imports", async (req, reply) => {
     localSettingsOnly(publicTrial(req));
-    const { sourceRevisionId, png } = readJson(req, z.strictObject({
-      sourceRevisionId: Id, png: z.string().min(16).max(950_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-    }));
+    const { sourceRevisionId, png } = readJson(req, ManualRevisionBody);
     return reply.code(201).send(await submitManualRevision(studio, req.params.projectId, req.params.assetId, sourceRevisionId, png));
   });
   app.post<ProjectRoute>(project + "/exports/preview", req => previewDelivery(studio, req.params.projectId, readJson(req, DeliverySelection)));

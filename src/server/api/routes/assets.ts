@@ -13,6 +13,7 @@ import { HttpError, readJson } from "../../http";
 import { CreateAssetInput } from "../../services";
 import type { Studio } from "../../studio";
 import type { AssetListRoute, AssetRoute, MediaRoute, ProjectRoute } from "./types";
+import { snapshotReader } from "../snapshot-reader";
 
 const ReviewBody = z.strictObject({
   revisionId: Id,
@@ -21,16 +22,20 @@ const ReviewBody = z.strictObject({
   expectedActiveRevisionId: Id.nullable(),
 });
 
+const TagBody = z.strictObject({ tag: RevisionTag, enabled: z.boolean() });
+
 export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void {
   const project = "/api/v1/projects/:projectId";
   const asset = `${project}/assets/:assetId`;
+  const search = snapshotReader(studio, (projectId: string | null, filter: z.infer<typeof LibrarySearch>,
+    existingOnly: boolean, groupSkills: boolean) => searchLibrary(studio.db, projectId, filter, existingOnly, groupSkills), 8);
 
   app.get("/api/v1/assets/search", ({ query }) => {
     const filter = CatalogSearch.safeParse(query);
     if (!filter.success) throw new HttpError(400, "invalid_asset_search", "Invalid library filters");
     const { projectId, groupSkills, ...criteria } = filter.data;
     if (projectId) addObservationFields({ projectId });
-    return measure("library.search", () => searchLibrary(studio.db, projectId ?? null, criteria, true, groupSkills === "1"),
+    return measure("library.search", () => search(projectId ?? null, criteria, true, groupSkills === "1"),
       "api", { scoped: Boolean(projectId), groupSkills: groupSkills === "1" });
   });
 
@@ -41,7 +46,7 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
   app.get<ProjectRoute>(`${project}/assets/search`, ({ params, query }) => {
     const filter = LibrarySearch.safeParse(query);
     if (!filter.success) throw new HttpError(400, "invalid_asset_search", "Invalid library filters");
-    return searchLibrary(studio.db, params.projectId, filter.data);
+    return search(params.projectId, filter.data, false, false);
   });
   app.post<ProjectRoute>(`${project}/assets`, (req, reply) => {
     const body = readJson(req, CreateAssetInput);
@@ -51,7 +56,7 @@ export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void 
   });
   app.get<AssetRoute>(asset, ({ params: { projectId, assetId } }) => libraryAsset(studio, projectId, assetId));
   app.post<AssetRoute>(`${asset}/tags`, (req) => {
-    const { tag, enabled } = readJson(req, z.strictObject({ tag: RevisionTag, enabled: z.boolean() }));
+    const { tag, enabled } = readJson(req, TagBody);
     return setAssetTag(studio, req.params.projectId, req.params.assetId, tag, enabled);
   });
   app.get<AssetRoute>(`${asset}/revisions`, ({ params: { projectId, assetId } }) => ({
