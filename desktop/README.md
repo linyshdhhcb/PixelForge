@@ -23,6 +23,15 @@ Windows x64 当前用户安装包。推荐 Windows 11，需要系统 tar.exe 和
 - 迁移时先完全停止原实例，把可信的原 data 完整复制到桌面数据目录的 import\data，确保其中有 studio.sqlite，再选择「导入本地数据」。有未写回的 WAL、版本过新或迁移历史不一致时拒绝导入。
 - 启动后后台检查 GitHub 最新稳定版。确认下载后校验 Tauri 签名与版本，再次确认才退出安装。Windows Authenticode 与此更新签名独立。
 
+## 本地构建缓存
+
+在仓库根目录运行 `bun run clean:preview` 查看上次构建和过期临时包。确认没有桌面构建或调试进程后，运行 `bun run clean:cache` 重试清理。命令不接受路径参数。运行 `bun run check:maintenance` 校验打包输入及隔离的保留、拒绝用例。
+
+- 只有新版 `prepare.mjs` 成功登记在 `desktop/bundle/builds.json` 的临时包参与轮换。每次成功后保留本次和上一次登记的目录。旧版、失败或手动复制的目录一律保留。
+- 当前指针越界、目录身份改变、清单不符、遇到意外链接、Windows 进程占用或无法确认占用时停止清理。文件清单使用路径、大小及修改时间核对，四个会刷新时间的运行文件只核对路径及大小。请把个人文件放在构建目录之外。
+- 准备运行时、压缩和手动清理共用 `desktop/bundle/.build.lock`。异常中断后，先确认 prepare、pack 和调试进程已全部退出，再把遗留锁目录改名保存。如果构建记录与 current 不一致，先备份这两份元数据，保留所有应用目录。核对 current 只指向同级普通应用目录后，将冲突记录移出 bundle 重新 prepare，旧包留待人工核对。不要猜测最新目录或覆盖已有应用。
+- 不处理 `desktop/out`、Rust 工具链、调试目标、项目数据、Web 缓存、日志或历史验收记录。更多细节见[项目维护计划](../docs/plans/maintenance/06-maintenance.md)。
+
 ## 构建
 
 运行 `node desktop/tests/inputs.mjs` 检查打包清单。桌面运行时仅复制迁移、初始数据和关停所需的三个 scripts 文件。新增启动依赖时同步更新 [清单](inputs.mjs) 和 [正反例](tests/inputs.mjs)，不要把研发工具带入安装包。
