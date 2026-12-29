@@ -2,13 +2,14 @@ import sharp from "sharp";
 import { lstat } from "node:fs/promises";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { z } from "zod";
+import { ReferenceVoxelPlan } from "@/contracts/reference-voxel";
 import { VOXEL_FILES, VOXEL_SLOT_BYTES, VoxelRecipe, type VoxelFileKind } from "@/contracts/voxel";
 import { canonicalDigest } from "@/domain/canonical-json";
 import { sha256Hex } from "@/domain/manifest/verify-files";
 import { readPngInfo } from "@/lib/media/png";
 import { readZip, writeZip } from "@/lib/zip";
 import type { RevisionView } from "../catalog/assets";
-import { assertDeliverableFile } from "../catalog/library";
+import { assertDeliverableFile, hasBlockedMaterialLicense } from "../catalog/library";
 import { HttpError } from "../http";
 import { observe } from "../observability";
 import type { Studio } from "../studio";
@@ -33,6 +34,36 @@ export function voxelInventory(revision: RevisionView) {
   return validateVoxelInventory(revision);
 }
 
+/** Local geometry has no generation job. Require the frozen, project-scoped input and its exact render settings. */
+type LocalRevision = Pick<RevisionView, "id" | "projectId" | "assetId" | "styleRevisionId" | "technicalReport">;
+export function validReferenceVoxel(revision: LocalRevision) {
+  return Boolean(verifiedReferenceRecipe(revision));
+}
+
+function verifiedReferenceRecipe(revision: LocalRevision) {
+  const report = revision.technicalReport as {
+    engine?: string; engineVersion?: string; referencePlan?: unknown; recipe?: unknown; recipeKey?: string;
+    raster?: { sha256?: string; width?: number; height?: number; preview?: unknown };
+    spec?: { production?: string; size?: number; form?: string; voxel?: { grid?: number; recipe?: string }; palette?: { colors?: string[] } };
+    voxelDigests?: Record<string, string>; referenceOnly?: boolean;
+  } | null;
+  if (report?.engine !== "voxel" || report.engineVersion !== "3.0.0" || report.spec?.production !== "voxel-static" || report.spec.form !== "still" ||
+      report.referenceOnly || hasBlockedMaterialLicense(report)) return null;
+  const parsed = ReferenceVoxelPlan.safeParse(report.referencePlan);
+  const recipe = VoxelRecipe.safeParse(report.recipe);
+  if (!parsed.success || !recipe.success || recipe.data.version !== "voxel-recipe/3") return null;
+  const { key: _key, digest, ...input } = parsed.data;
+  const { source, volume } = input;
+  return digest === canonicalDigest(input) && source.projectId === revision.projectId &&
+    source.revisionId !== revision.id && source.assetId !== revision.assetId && source.styleRevisionId === revision.styleRevisionId &&
+    volume.grid === report.spec.voxel?.grid && volume.grid === recipe.data.grid && volume.cellPx === report.spec.size &&
+    report.raster?.width === volume.cellPx && report.raster.height === volume.cellPx && !report.raster.preview &&
+    report.raster.sha256 === report.voxelDigests?.[VOXEL_FILES.cover.key] &&
+    report.spec.voxel.recipe === recipe.data.version && report.recipeKey === canonicalDigest(recipe.data) &&
+    report.voxelDigests?.[VOXEL_FILES["voxel-recipe"].key] === report.recipeKey &&
+    JSON.stringify(report.spec.palette?.colors) === JSON.stringify(recipe.data.palette) ? recipe : null;
+}
+
 // Publication validates the entire candidate before the separate review decision.
 export function validateVoxelInventory(revision: RevisionView) {
   const report = revision.technicalReport as {
@@ -44,15 +75,17 @@ export function validateVoxelInventory(revision: RevisionView) {
   const verifiedEdit=revision.origin==="edit" && report?.engineVersion==="3.0.0" &&
     edit?.strategy==="voxel-selection" && edit.version===1 && edit.machinePassed===true &&
     !!revision.predecessorId && edit.sourceRevisionId===revision.predecessorId;
+  const localRecipe = revision.origin === "local_process" ? verifiedReferenceRecipe(revision) : null;
   if (report?.spec?.production !== "voxel-static" || (report.engineVersion !== "1.0.0" && report.engineVersion !== "2.0.0" && report.engineVersion !== "3.0.0") ||
-      (revision.origin !== "generation" && !verifiedEdit) || revision.files.length !== kinds.length ||
+      (revision.origin !== "generation" && !verifiedEdit && !localRecipe) ||
+      revision.files.length !== kinds.length ||
       Object.keys(report.voxelDigests ?? {}).length !== kinds.length) invalid();
   const size = report.spec.size;
-  const recipe = VoxelRecipe.safeParse(report.recipe);
+  const recipe = localRecipe ?? VoxelRecipe.safeParse(report.recipe);
   if ((size !== 64 && size !== 128) || !recipe.success || recipe.data.grid !== report.spec.voxel?.grid ||
       recipe.data.version !== (report.engineVersion === "3.0.0" ? "voxel-recipe/3" : report.engineVersion === "2.0.0" ? "voxel-recipe/2" : "voxel-recipe/1") ||
       JSON.stringify(recipe.data.palette) !== JSON.stringify(report.spec.palette?.colors) ||
-      canonicalDigest(recipe.data) !== report.voxelDigests?.[VOXEL_FILES["voxel-recipe"].key]) invalid();
+      (!localRecipe && canonicalDigest(recipe.data) !== report.voxelDigests?.[VOXEL_FILES["voxel-recipe"].key])) invalid();
   const viewRecipe = recipe.data.parts.some(part => part.ops.some(op => op.op === "views"));
   if ((report.engineVersion === "2.0.0") !== viewRecipe || (report.engineVersion==="3.0.0")!==Boolean(recipe.data.slices)) invalid();
   return kinds.map(kind => {
@@ -91,6 +124,14 @@ async function readVerified(studio: Studio, { file, kind, size }: Entry) {
     if (views?.version !== "voxel-views/1" || views.size !== size || views.columns !== 8 || views.rows !== 1) invalid();
   }
   return bytes;
+}
+
+// The caller verifies project membership, the source edge and the candidate's active status before and after this read.
+export async function readReferencePreview(studio: Studio, revision: RevisionView, kind: "atlas" | "glb") {
+  if (revision.origin !== "local_process" || revision.status !== "candidate" || (kind !== "atlas" && kind !== "glb")) invalid();
+  const entry = validateVoxelInventory(revision).find(item => item.kind === kind);
+  if (!entry) invalid();
+  return readVerified(studio, entry);
 }
 
 async function pack(studio: Studio, entries: Entry[]) {

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import type { ReferencePreview } from "@/contracts/reference-derivation";
 import { canonicalDigest } from "@/domain/canonical-json";
-import { getAsset, getRevision, reviewRevision, type PublishFile, type RevisionView } from "../catalog/catalog";
+import { getAsset, getRevision, revisionBatch, reviewRevision, type PublishFile, type RevisionView } from "../catalog/catalog";
 import { hasBlockedMaterialLicense } from "../catalog/library";
 import { DomainFailure } from "../errors";
 import type { Studio } from "../studio";
@@ -23,27 +23,36 @@ function current(studio: Studio, p: ReferencePreview) {
 }
 
 // Start at the indexed revision edge. The key is scoped to this exact source and never a model credential.
-export function referenceChildren(studio: Studio, p: ReferencePreview, role: string, key?: string) {
-  return studio.db.all<{ id: string }>(`SELECT r.id FROM revision_edges e
-    JOIN asset_revisions r ON r.project_id=e.project_id AND r.id=e.from_revision_id
+export function referenceChildren(studio: Studio, p: ReferencePreview, role: string, followEdits = false) {
+  const { db } = studio;
+  const rows = db.all<{ id: string; title: string; active: string | null }>(`SELECT r.id, a.name title, a.approved_revision_id active
+    FROM revision_edges e JOIN asset_revisions r ON r.id=e.from_revision_id AND r.project_id=e.project_id
     JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
-    WHERE e.project_id=:project AND e.to_revision_id=:source AND e.role=:role AND e.runtime=0 AND r.origin='local_process'
-      AND ((:key IS NOT NULL AND json_extract(r.technical_report_json,'$.referencePlan.key')=:key)
-        OR (:key IS NULL AND a.archived_at IS NULL AND
-          (r.status='candidate' OR (r.status='approved' AND a.approved_revision_id=r.id))))
-    ORDER BY r.rowid DESC LIMIT 24`,
-    { project: p.projectId, source: p.revisionId, role, key: key ?? null })
-    .map(row => getRevision(studio.db, p.projectId, row.id));
+    WHERE e.to_revision_id=:source AND e.project_id=:project AND e.role=:role AND e.runtime=0
+      AND r.origin='local_process' AND a.archived_at IS NULL AND
+      ((r.status='candidate' AND a.approved_revision_id IS NULL) OR (r.status='approved' AND
+        (a.approved_revision_id=r.id OR (:follow=1 AND a.approved_revision_id IS NOT NULL))))
+    ORDER BY r.rowid DESC LIMIT 24`, { source: p.revisionId, project: p.projectId, role, follow: Number(followEdits) });
+  const revisions = revisionBatch(db, p.projectId, rows.flatMap(row => row.active ? [row.id, row.active] : [row.id]));
+  return rows.map(({ id, active, title }) => {
+    const root = revisions.get(id), current = revisions.get(active ?? id);
+    if (!root || !current || root.assetId !== current.assetId) conflict();
+    return { root, current, title };
+  });
 }
 
 export function previousConfirmation(studio: Studio, p: ReferencePreview, role: string, key: string, digest: string) {
-  const [prior] = referenceChildren(studio, p, role, key);
-  if (prior) {
-    if ((prior.technicalReport as {referencePlan?: {digest?: string}})?.referencePlan?.digest !== digest)
-      throw new DomainFailure("idempotency_conflict", "This confirmation belongs to another choice.");
-    if (getAsset(studio.db, p.projectId, prior.assetId).archivedAt) conflict();
-  }
-  return prior;
+  const prior = studio.db.get<{ id: string; digest: string; archived: string | null }>(`
+    SELECT r.id, json_extract(r.technical_report_json,'$.referencePlan.digest') digest, a.archived_at archived
+    FROM revision_edges e JOIN asset_revisions r ON r.id=e.from_revision_id AND r.project_id=e.project_id
+    JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
+    WHERE e.to_revision_id=:source AND e.project_id=:project AND e.role=:role AND e.runtime=0
+      AND r.origin='local_process' AND json_extract(r.technical_report_json,'$.referencePlan.key')=:key LIMIT 1`,
+    { project: p.projectId, source: p.revisionId, role, key });
+  if (!prior) return;
+  if (prior.digest !== digest) throw new DomainFailure("idempotency_conflict", "This confirmation belongs to another choice.");
+  if (prior.archived) conflict();
+  return getRevision(studio.db, p.projectId, prior.id);
 }
 
 export async function decideReference(studio: Studio, p: ReferencePreview, role: string,

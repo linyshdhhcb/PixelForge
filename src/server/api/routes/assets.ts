@@ -17,6 +17,7 @@ import type { Studio } from "../../studio";
 import type { AssetListRoute, AssetRoute, MediaRoute, ProjectRoute } from "./types";
 import { snapshotReader } from "../snapshot-reader";
 import { registerReferenceDerivation } from "./reference-derivation";
+import { registerReferenceVoxel } from "./reference-voxel";
 
 const ReviewBody = z.strictObject({
   revisionId: Id,
@@ -30,6 +31,7 @@ const ReferencePreviewBody = z.strictObject({ revisionId: Id });
 
 export function registerAssetRoutes(app: FastifyInstance, studio: Studio): void {
   registerReferenceDerivation(app, studio);
+  registerReferenceVoxel(app, studio);
   const project = "/api/v1/projects/:projectId";
   const asset = `${project}/assets/:assetId`;
   const search = snapshotReader(studio, (projectId: string | null, filter: z.infer<typeof LibrarySearch>,

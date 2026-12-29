@@ -24,19 +24,23 @@ const copy = {
   },
 };
 
-type Model = "cottage" | `/api/v1/projects/${string}/media/${string}/download?format=glb`;
-type ViewProps = Pick<Props, "size" | "locale"> & { atlas: string; model: Model; onAtlasReady?: (path?: string) => void };
+type Candidate = `/api/v1/projects/${string}/assets/${string}/reference-voxel/${string}`;
+type Model = "cottage" | `/api/v1/projects/${string}/media/${string}/download?format=glb` | `${Candidate}/glb`;
+type ViewProps = Pick<Props, "size" | "locale"> & {
+  atlas: string; model: Model; glbHash?: string; onAtlasReady?: (path?: string) => void;
+};
 
-async function readModel(model: Model, signal: AbortSignal) {
+async function readPreviewFile(model: Model | `${Candidate}/atlas`, signal: AbortSignal, hash?: string) {
   const options = { signal, redirect: "error", mode: "same-origin" } as const;
   // The sample is the single model.glb from docs/media/voxel/cottage.zip.
   const response = model === "cottage"
     ? await fetch("/samples/cottage.glb", { ...options, credentials: "omit",
         integrity: "sha256-MlvPQqVxEIDVlKGMm/JJE3tuuxJnRsfDKB63Z15kOJs=" })
     : await requestApi(model, options);
-  const limit = model === "cottage" ? 289356 : 2560 * 1024; // VOXEL_FILES.glb.maxBytes
-  if (!response.ok || !response.body || response.headers.get("content-type")?.split(";")[0] !== "model/gltf-binary" ||
-      Number(response.headers.get("content-length")) > limit) throw new Error("GLB response");
+  const atlas = model.endsWith("/atlas");
+  const limit = model === "cottage" ? 289356 : (atlas ? 576 : 2560) * 1024;
+  if (!response.ok || !response.body || response.headers.get("content-type")?.split(";")[0] !== (atlas ? "image/png" : "model/gltf-binary") ||
+      Number(response.headers.get("content-length")) > limit) throw new Error("Preview response");
   const reader = response.body.getReader();
   const bytes = new Uint8Array(limit);
   let offset = 0;
@@ -44,12 +48,17 @@ async function readModel(model: Model, signal: AbortSignal) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (offset + value.length > limit) throw new Error("GLB size");
+      if (offset + value.length > limit) throw new Error("Preview size");
       bytes.set(value, offset);
       offset += value.length;
     }
     if (model === "cottage" && offset !== limit) throw new Error("Cottage GLB size");
-    return offset === limit ? bytes.buffer : bytes.buffer.slice(0, offset);
+    const data = offset === limit ? bytes.buffer : bytes.buffer.slice(0, offset);
+    if (hash !== undefined) {
+      const digest = await crypto.subtle.digest("SHA-256", data);
+      if (Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, "0")).join("") !== hash) throw Error("Preview digest");
+    }
+    return data;
   } finally {
     reader.releaseLock();
   }
@@ -66,7 +75,35 @@ export function CottagePreview({ locale, onAtlasReady }: Pick<ViewProps, "locale
   return <Preview size={128} locale={locale} atlas="/samples/cottage.png" model="cottage" onAtlasReady={onAtlasReady} />;
 }
 
-function Preview({ atlas, model, size, locale, onAtlasReady }: ViewProps) {
+// Candidates may be viewed only through the source-bound preview endpoints, never through approved downloads.
+export function ReferenceVoxelPreview({ projectId, assetId, resultId, size, locale, atlasHash, glbHash, onAtlasReady }:
+  Pick<Props, "projectId" | "size" | "locale"> & {
+    assetId: string; resultId: string; atlasHash: string; glbHash: string; onAtlasReady: (path?: string) => void;
+  }) {
+  const path = `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/reference-voxel/${encodeURIComponent(resultId)}` as const;
+  const [atlas, setAtlas] = useState<string>();
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController(), { signal } = controller;
+    let url: string | undefined;
+    readPreviewFile(`${path}/atlas`, signal, atlasHash).then(bytes => {
+      if (signal.aborted) return;
+      const header = new DataView(bytes);
+      if (header.getUint32(16) !== size * 8 || header.getUint32(20) !== size) throw Error("Atlas dimensions");
+      url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+      setAtlas(url);
+    }).catch(() => { if (!signal.aborted) fail(true); });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [path, size, atlasHash, attempt]);
+  if (failed) return <p role="alert">{copy[locale].atlasError} <button type="button" onClick={() => {
+    fail(false); retry(n => n + 1);
+  }}>{locale === "zh-CN" ? "重试八向图" : "Retry 8 views"}</button></p>;
+  if (!atlas) return <p role="status">{locale === "zh-CN" ? "正在核对八向图…" : "Checking all eight views…"}</p>;
+  return <Preview atlas={atlas} model={`${path}/glb`} glbHash={glbHash} size={size} locale={locale} onAtlasReady={onAtlasReady} />;
+}
+
+function Preview({ atlas, model, size, locale, glbHash, onAtlasReady }: ViewProps) {
   const t = copy[locale];
   const [mode, setMode] = useState<"atlas" | "loading" | "model">("atlas");
   const [notice, setNotice] = useState<"webgl" | "failed">();
@@ -74,7 +111,8 @@ function Preview({ atlas, model, size, locale, onAtlasReady }: ViewProps) {
   const [retry, setRetry] = useState(0);
   // A valid PNG with incorrect dimensions can stay in the browser's image cache.
   const atlasPath = retry ? atlas + "?retry=" + retry : atlas;
-  const [index, setIndex] = useState(1);
+  const start = glbHash ? 0 : 1;
+  const [index, setIndex] = useState(start);
   const [background, setBackground] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<Scene | null>(null);
@@ -108,11 +146,11 @@ function Preview({ atlas, model, size, locale, onAtlasReady }: ViewProps) {
     const lost = () => fallback("failed");
     const hide = () => { if (document.hidden) showAtlas(); };
     element.addEventListener("webglcontextlost", lost);
-    if (model === "cottage") document.addEventListener("visibilitychange", hide);
+    if (model === "cottage" || glbHash) document.addEventListener("visibilitychange", hide);
     async function load(target: HTMLCanvasElement) {
       context = target.getContext("webgl2", { alpha: true, antialias: false });
       if (!context) return fallback("webgl");
-      const [{ openScene }, data] = await Promise.all([import("./voxel-scene"), readModel(model, signal)]);
+      const [{ openScene }, data] = await Promise.all([import("./voxel-scene"), readPreviewFile(model, signal, glbHash)]);
       const opened = await openScene(target, context, data, signal);
       if (signal.aborted) return opened.dispose();
       scene.current = opened;
@@ -123,20 +161,21 @@ function Preview({ atlas, model, size, locale, onAtlasReady }: ViewProps) {
     return () => {
       controller.abort();
       element.removeEventListener("webglcontextlost", lost);
-      if (model === "cottage") document.removeEventListener("visibilitychange", hide);
+      if (model === "cottage" || glbHash) document.removeEventListener("visibilitychange", hide);
       scene.current?.dispose();
       scene.current = null;
       context?.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [requested, model]);
+  }, [requested, model, glbHash]);
 
   function step(by: number) {
     if (mode === "model") scene.current?.step(by);
     else if (mode === "atlas") setIndex(i => (8 + i + by) % 8);
   }
   function reset() {
-    setIndex(1);
+    setIndex(start);
     scene.current?.reset();
+    if (start === 0) scene.current?.step(-1);
   }
   function navigate(event: KeyboardEvent) {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -179,7 +218,7 @@ function Preview({ atlas, model, size, locale, onAtlasReady }: ViewProps) {
         <img src={atlasPath} width={size * 8} height={size} alt={direction} draggable={false}
           style={{ left: `-${index * 100}%` }}
           onLoad={({ currentTarget: image }) => {
-            if (model !== "cottage") return;
+            if (!onAtlasReady) return;
             const valid = image.naturalWidth === size * 8 && image.naturalHeight === size;
             setAtlasError(!valid);
             onAtlasReady?.(valid ? atlasPath : undefined);

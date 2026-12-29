@@ -1,5 +1,9 @@
 import {z} from "zod";
-import {Id} from "@/contracts/common";
+import {decode} from "fast-png";
+import {rasterIR} from "@/contracts/asset-ir";
+import {GridPoint,Id} from "@/contracts/common";
+import {ItemPayload} from "@/contracts/vfx-item";
+import {pixelMetrics} from "@/lib/media/pixel-metrics";
 import {VOXEL_FILES,type VoxelRecipe} from "@/contracts/voxel";
 import {sha256Hex} from "@/domain/manifest/verify-files";
 import {canonicalDigest} from "@/domain/canonical-json";
@@ -51,6 +55,16 @@ export function transformSlices(recipe:VoxelRecipe,op:Change["operation"]){
  return {recipe:{...recipe,slices:next.toString("base64")},changed};
 }
 const pending=new Set<string>();
+
+function updatedReference(payload:unknown,cover:Uint8Array,size:number,anchor:unknown){
+ const item=ItemPayload.safeParse(payload),pivot=GridPoint.safeParse(anchor);
+ if(!item.success||!pivot.success||item.data.representations.length!==1)invalid();
+ item.data.representations[0]!.pivot=pivot.data;
+ const {visible,distinctColors}=pixelMetrics(decode(cover));
+ const raster=rasterIR({width:size,height:size,pivot:pivot.data},sha256Hex(cover));
+ return {payload:item.data,report:{raster,foreground:visible,paletteColors:distinctColors}};
+}
+
 export async function voxelChange(studio:WorkerDeps,project:string,asset:string,input:Change){
  if(pending.has(asset)||pending.size>=2)throw new DomainFailure("revision_conflict","Model busy.");
  pending.add(asset);
@@ -58,16 +72,20 @@ export async function voxelChange(studio:WorkerDeps,project:string,asset:string,
    const {db,blobs}=studio;
    const source=sourceFor(db,project,asset,input.sourceRevisionId);
    const entries=voxelInventory(source);
-   const report=source.technicalReport as {recipe:VoxelRecipe;spec:{size:64|128}};
+   const report=source.technicalReport as {recipe:VoxelRecipe;spec:{size:64|128};referencePlan?:unknown;referenceRootId?:string};
    const original=await renderVoxels(report.recipe,report.spec.size);
    for(const {file,kind} of entries){
      if(!await blobs.verify(file.sha256)||sha256Hex(original.files[kind])!==file.sha256)invalid();
    }
    const {recipe,changed}=transformSlices(report.recipe,input.operation);
-   const {files}=await renderVoxels(recipe,report.spec.size);
+   const {files,metadata}=await renderVoxels(recipe,report.spec.size);
    const proof=canonicalDigest({source:source.id,operation:input.operation,vox:sha256Hex(files.vox)});
    if(!input.proof)return {canAdopt:true,changed,proof,preview:Buffer.from(files.atlas).toString("base64")};
    if(proof!==input.proof)invalid();
+   // Only the initial local candidate is reviewed against its source. Edits use the normal revision workflow.
+   const {referencePlan: _plan,...inherited}=report;
+   if(source.origin==="local_process")inherited.referenceRootId=source.id;
+   const reference=inherited.referenceRootId?updatedReference(source.payload,files.cover,report.spec.size,metadata.anchor):null;
    const written:PublishFile[]=[];
    try{
      for(const {file,kind} of entries){
@@ -78,8 +96,8 @@ export async function voxelChange(studio:WorkerDeps,project:string,asset:string,
      return db.transaction(()=>{
        sourceFor(db,project,asset,source.id);
        const revision=publishRevision(db,studio.clock,{projectId:project,assetId:asset,predecessorId:source.id,
-        payload:source.payload,styleRevisionId:source.styleRevisionId,origin:"edit",files:written,
-        edges:sourceEdges(db,project,source.id),technicalReport:{...report,recipe,recipeKey:canonicalDigest(recipe),
+        payload:reference?.payload??source.payload,styleRevisionId:source.styleRevisionId,origin:"edit",files:written,
+        edges:sourceEdges(db,project,source.id),technicalReport:{...inherited,...reference?.report,recipe,recipeKey:canonicalDigest(recipe),
           voxelDigests:Object.fromEntries(written.map(x=>[x.fileKey,x.blob.sha256])),
           workspaceEdit:{version:1,sourceRevisionId:source.id,machinePassed:true,strategy:"voxel-selection",operation:input.operation,changed}}});
        validateVoxelInventory(revision);

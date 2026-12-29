@@ -12,8 +12,10 @@ export async function readReferenceImage(projectId: string, file: ReferencePrevi
   const data = await response.arrayBuffer();
   if (data.byteLength < 33 || data.byteLength > 4194304) throw Error("reference_size");
   const header = new DataView(data);
-  const width = "mode" in file && file.mode === "idle" ? 256 : 64;
-  if (header.getUint32(16) !== width || header.getUint32(20) !== 64) throw Error("reference_size");
+  const width = "mode" in file ? (file.mode === "idle" ? 256 : 64) : file.width;
+  const height = "mode" in file ? 64 : file.height;
+  if (width < 2 || width > 1024 || height < 2 || height > 1024 ||
+    header.getUint32(16) !== width || header.getUint32(20) !== height) throw Error("reference_size");
   const hash = await crypto.subtle.digest("SHA-256", data);
   if (Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, "0")).join("") !== file.sha256) {
     throw Error("reference_digest");
@@ -25,7 +27,7 @@ export async function readReferenceImage(projectId: string, file: ReferencePrevi
     image.src = url;
     await image.decode();
     signal.throwIfAborted();
-    if (image.naturalWidth !== width || image.naturalHeight !== 64) throw Error("reference_size");
+    if (image.naturalWidth !== width || image.naturalHeight !== height) throw Error("reference_size");
     return image;
   } finally {
     URL.revokeObjectURL(url);
@@ -42,11 +44,13 @@ export function ReferenceImage({ image, title, durations }: {
   const [zoom, enlarge] = useState(false);
   const [index, show] = useState(0);
   const [playing, play] = useState(false);
+  const w = durations ? 64 : image.naturalWidth;
+  const h = image.naturalHeight;
   useLayoutEffect(() => {
     const ctx = canvas.current!.getContext("2d")!;
-    ctx.clearRect(0, 0, 64, 64);
-    ctx.drawImage(image, index * 64, 0, 64, 64, 0, 0, 64, 64);
-  }, [image, index]);
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(image, index * w, 0, w, h, 0, 0, w, h);
+  }, [image, index, w, h]);
   useEffect(() => {
     if (!durations || !playing) return;
     const timer = window.setTimeout(() => show(i => (i + 1) % durations.length), durations[index]);
@@ -56,7 +60,7 @@ export function ReferenceImage({ image, title, durations }: {
   }, [playing, index, durations]);
   return <>
     <div className="ws-reference-canvas" data-zoom={zoom}>
-      <canvas width={64} height={64} ref={canvas} role="img" aria-label={title} data-frame={index} />
+      <canvas width={w} height={h} ref={canvas} role="img" aria-label={title} data-frame={index} />
     </div>
     <div className="ws-reference-controls">
       <button type="button" aria-pressed={zoom} onClick={() => enlarge(!zoom)}>

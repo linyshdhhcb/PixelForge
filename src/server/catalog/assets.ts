@@ -205,6 +205,21 @@ export function getRevision(db: Db, projectId: string, revisionId: string): Revi
   return revisionView(row, files);
 }
 
+/** Load only the selected revision IDs, with all associated files in one project-scoped query. */
+export function revisionBatch(db: Db, projectId: string, revisionIds: string[]) {
+  const result = new Map<string, RevisionView>();
+  if (!revisionIds.length) return result;
+  const args = { project: projectId, ids: JSON.stringify([...new Set(revisionIds)]) };
+  const rows = db.all<RevisionRow>(`SELECT * FROM asset_revisions
+    WHERE project_id=:project AND id IN (SELECT value FROM json_each(:ids))`, args);
+  const files = db.all<FileRow>(`${fileQuery}
+    WHERE f.project_id=:project AND f.revision_id IN (SELECT value FROM json_each(:ids))
+    ORDER BY f.revision_id, f.role, f.idx`, args);
+  const byRevision = Map.groupBy(files, file => file.revision_id);
+  for (const row of rows) result.set(row.id, revisionView(row, byRevision.get(row.id) ?? []));
+  return result;
+}
+
 export interface PublishFile {
   /** `fileId` citado no payload (ou papel auxiliar, como `raw`). */
   fileKey: string;

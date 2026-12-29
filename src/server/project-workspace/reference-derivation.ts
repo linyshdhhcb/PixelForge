@@ -31,12 +31,12 @@ function planOf(revision: RevisionView) {
   return { plan, file, raster: report.raster };
 }
 
-function result(studio: Studio, p: ReferencePreview, revision: RevisionView): ReferenceResult {
+function result(studio: Studio, p: ReferencePreview, revision: RevisionView, title?: string): ReferenceResult {
   const record = planOf(revision);
   if (!record || record.plan.digest !== canonicalDigest(lock(p, record.plan.pose, record.plan.mode))) conflict();
   const { file, plan, raster } = record;
   return { projectId: revision.projectId, assetId: revision.assetId, revisionId: revision.id, fileId: file.id,
-    number: revision.number, sha256: file.sha256, title: getAsset(studio.db, p.projectId, revision.assetId).name,
+    number: revision.number, sha256: file.sha256, title: title ?? getAsset(studio.db, p.projectId, revision.assetId).name,
     status: revision.status, mode: plan.mode, pose: plan.pose,
     durations: raster.preview?.frames.map(frame => frame.durationMs ?? 0) ?? [] };
 }
@@ -49,7 +49,8 @@ export async function referenceDerivation(studio: Studio, projectId: string, ass
   const identity = planOf(revision)?.plan;
   const frozen = identity?.mode === "design" ? identity.pose : null;
   if (input.action === "inspect") {
-    return { pose: frozen, results: referenceChildren(studio, preview, role).map(r => result(studio, preview, r)) };
+    return { pose: frozen, results: referenceChildren(studio, preview, role)
+      .map(({ root, title }) => result(studio, preview, root, title)) };
   }
   if ("resultId" in input) {
     const decided = await decideReference(studio, preview, role, input.resultId, input.action, r => result(studio, preview, r));

@@ -167,6 +167,8 @@ Before sending, check the requested output and model usage next to the prompt. Q
 
 In the local workspace, choose **Continue from this version** on an approved 64 × 64 standing sprite. Check the facing, head height, dominant hand and identifying feature, then approve a separate design. Confirm again for a four-frame breathing loop. This edit runs on your device without model calls. Use a transparent background and leave at least one empty row above the head.
 
+With `PIXELFORGE_VOXEL=1` in local Agent mode, select an approved single PNG and choose **Make a static voxel model**. The sprite needs a transparent background, one connected shape and at least two colors. Adjust depth, edges and back colors. This local tool estimates the hidden surfaces from the front silhouette without sending the image to a model. Check the eight views, rotate the candidate, then approve it to edit slices or download the voxel ZIP. The result is a static object with no rig or animation.
+
 Choose a frame or angle before adding an animation or voxel to the canvas. Closing Retouch restores your selected layer, zoom and undo history. Approving an edit keeps existing layers on their original revision. The exported transparent PNG excludes the reference background.
 
 If the workbench cannot confirm a submission, check the job history before retrying. With session storage available, reloading the same tab restores the unconfirmed creation brief for that project without sending it again.

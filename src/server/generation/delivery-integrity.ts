@@ -11,6 +11,7 @@ import { DomainFailure } from "../errors";
 import type { BlobStore } from "../storage/blob-store";
 import type { Graphic } from "@/contracts/asset-ir";
 import { hasBlockedMaterialLicense } from "../catalog/library";
+import { validReferenceVoxel } from "../export/voxel-package";
 import { checkVoxelBytes } from "./engines/voxel/render";
 
 type Delivery = Pick<SlotOutput, "width" | "height" | "preview"> & {
@@ -28,7 +29,7 @@ function hasVoxelModels(files: Delivery["modelFiles"]) {
 
 // Check the promised deliverable at the engine boundary, before automatic approval.
 // This applies to fresh renders, persisted outputs and independent quality reports.
-export function deliveryMismatch(slot: PlanSlot, output: Delivery) {
+export function deliveryMismatch(slot: Pick<PlanSlot, "spec" | "engine">, output: Delivery) {
   const { spec } = slot;
   const { preview } = output;
   if (spec.production === "voxel-static") {
@@ -58,7 +59,7 @@ export function deliveryMismatch(slot: PlanSlot, output: Delivery) {
   }
 }
 
-export function assertRenderedDelivery(slot: PlanSlot, image: Graphic) {
+export function assertRenderedDelivery(slot: Pick<PlanSlot, "id" | "spec" | "engine">, image: Graphic) {
   const fail = (reason: string) => {
     throw new DomainFailure("validation_failed", "The rendered files do not match the planned delivery.",
       { reason, slotId: slot.id });
@@ -98,17 +99,21 @@ function deliveryFiles(output: SlotOutput) {
 export function voxelRevision(db: Db, project: string, asset: string, revision: string, title: string,
   expectedSlot?: PlanSlot): SlotOutput | null {
   const scope = { project, asset, revision };
-  const row = db.get<{ report: string }>(`SELECT r.technical_report_json AS report FROM asset_revisions r
+  const row = db.get<{ report: string; origin: string; styleRevisionId: string | null }>(
+    `SELECT r.technical_report_json AS report, r.origin, r.style_revision_id AS styleRevisionId FROM asset_revisions r
     JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
     WHERE r.id=:revision AND r.project_id=:project AND r.asset_id=:asset AND (r.origin='generation' OR
+      (r.origin='local_process' AND :allowReference=1) OR
       (r.origin='edit' AND json_extract(r.technical_report_json,'$.engineVersion')='3.0.0'
        AND json_extract(r.technical_report_json,'$.workspaceEdit.version')=1
        AND json_extract(r.technical_report_json,'$.workspaceEdit.strategy')='voxel-selection'
        AND json_type(r.technical_report_json,'$.workspaceEdit.machinePassed')='true'
        AND json_extract(r.technical_report_json,'$.workspaceEdit.sourceRevisionId')=r.predecessor_id))
-      AND r.status='approved' AND a.archived_at IS NULL`, scope);
+      AND r.status='approved' AND a.archived_at IS NULL`, { ...scope, allowReference: expectedSlot ? 0 : 1 });
   if (!row?.report) return null;
   const report = JSON.parse(row.report);
+  if (row.origin === "local_process" && !validReferenceVoxel({ id: revision, projectId: project, assetId: asset,
+    styleRevisionId: row.styleRevisionId, technicalReport: report })) return null;
   if (report?.spec?.production !== "voxel-static" || !["1.0.0", "2.0.0","3.0.0"].includes(report.engineVersion) ||
       expectedSlot && report.engineVersion !== expectedSlot.engine?.version ||
       expectedSlot && report.slotDigest !== expectedSlot.digest ||
@@ -136,6 +141,11 @@ export function voxelRevision(db: Db, project: string, asset: string, revision: 
     const { fileId, sha256, bytes } = byKey.get(VOXEL_FILES[kind].key)!;
     return { fileId, sha256, bytes };
   }
+  return voxelSlotOutput(asset, revision, title, size, ref);
+}
+
+export function voxelSlotOutput(asset: string, revision: string, title: string, size: 64 | 128,
+  ref: (kind: VoxelFileKind) => Pick<SlotOutput, "fileId" | "sha256" | "bytes">): SlotOutput {
   const metadata = ref("metadata");
   return { assetId: asset, revisionId: revision, title, ...ref("cover"), width: size, height: size,
     metadataFileId: metadata.fileId, metadataBytes: metadata.bytes, metadataSha256: metadata.sha256,

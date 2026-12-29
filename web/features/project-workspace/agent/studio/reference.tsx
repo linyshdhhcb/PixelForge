@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import type {
   ReferenceDerivation, ReferencePose, ReferencePreview, ReferenceResult, ReferenceState,
 } from "../../../../../src/contracts/reference-derivation";
@@ -12,8 +13,9 @@ import type { Artifact } from "./sheet";
 import { readReferenceImage, ReferenceImage } from "./reference-image";
 import "./reference.css";
 
-type Pin = Pick<ReferencePreview, "assetId" | "revisionId" | "fileId" | "sha256" | "title">;
-type Loaded = { preview: ReferencePreview; image: HTMLImageElement; state: ReferenceState };
+const ReferenceVoxelStudio = dynamic(() => import("./reference-voxel").then(module => module.ReferenceVoxelStudio));
+type Pin = Pick<ReferencePreview, "assetId" | "revisionId" | "fileId" | "sha256" | "title"> & { width?: number; height?: number };
+type Loaded = { preview: ReferencePreview; image: HTMLImageElement; state: ReferenceState | null };
 type T = (cn: string, en: string) => string;
 
 function reason(error: unknown, t: T) {
@@ -48,7 +50,7 @@ function originName(origin: string, t: T) {
   return names[origin] ?? t("项目素材", "Project asset");
 }
 
-export function ReferenceStudio({ source, records }: { source: Artifact; records: Map<string, Variant> }) {
+export function ReferenceStudio({ source, records, voxel = false }: { source: Artifact; records: Map<string, Variant>; voxel?: boolean }) {
   const { t } = useProjectWorkspace();
   const [open, setOpen] = useState(false);
   const [locked, pin] = useState<Pin>();
@@ -60,24 +62,26 @@ export function ReferenceStudio({ source, records }: { source: Artifact; records
     node.showModal();
     return () => { node.close(); trigger.current?.focus({ preventScroll: true }); };
   }, [open]);
-  const title = t("从此版本继续", "Continue from this version");
+  const title = voxel ? t("制作静态体素", "Make a static voxel model") : t("从此版本继续", "Continue from this version");
   return <>
     <button ref={trigger} className="full tile ws-reference-trigger" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <Icon name="image" />{title}
+      <Icon name={voxel ? "package" : "image"} />{title}
     </button>
-    {open && <dialog ref={dialog} aria-label={title} className="ws-reference"
-      onKeyDown={event => event.stopPropagation()} onCancel={event => { event.preventDefault(); setOpen(false); }}>
+    {open && <dialog ref={dialog} aria-label={title} className="ws-reference" data-voxel={voxel}
+      onKeyDown={event => event.stopPropagation()} onCancel={event => {
+        if (event.target === event.currentTarget) { event.preventDefault(); setOpen(false); }
+      }}>
       <div className="ws-reference-title">
         <h2>{title}</h2>
         <button type="button" aria-label={t("关闭", "Close")} onClick={() => setOpen(false)}><Icon name="close" /></button>
       </div>
-      <ReferenceSession source={source} records={records} locked={locked} pin={pin} />
+      <ReferenceSession source={source} records={records} locked={locked} pin={pin} voxel={voxel} />
     </dialog>}
   </>;
 }
 
-function ReferenceSession({ source, records, locked, pin }: {
-  source: Pin; records: Map<string, Variant>; locked?: Pin; pin: (next?: Pin) => void;
+function ReferenceSession({ source, records, locked, pin, voxel }: {
+  source: Pin; records: Map<string, Variant>; locked?: Pin; pin: (next?: Pin) => void; voxel: boolean;
 }) {
   const { t, base, projectId } = useProjectWorkspace();
   const [selected, select] = useState<Pin | undefined>(locked ?? source);
@@ -89,7 +93,8 @@ function ReferenceSession({ source, records, locked, pin }: {
   const options = new Map<string, Pin>();
   for (const item of records.values()) {
     const a = item.artifact;
-    if (item.slot.spec.form === "still" && !item.slot.spec.character && a && !a.modelFiles && !a.preview && a.width === 64 && a.height === 64)
+    if (item.slot.spec.form === "still" && !item.slot.spec.character && a && !a.modelFiles && !a.preview &&
+      (voxel ? a.width >= 2 && a.width <= 1024 && a.height >= 2 && a.height <= 1024 : a.width === 64 && a.height === 64))
       options.set(a.revisionId, a);
   }
   if (selected) options.set(selected.revisionId, selected);
@@ -104,21 +109,22 @@ function ReferenceSession({ source, records, locked, pin }: {
     async function check() {
       const preview = await local<ReferencePreview>(endpoint + "/reference-preview", { revisionId }, signal);
       if (preview.projectId !== projectId || preview.assetId !== selected!.assetId || preview.revisionId !== revisionId ||
-        preview.fileId !== selected!.fileId || preview.sha256 !== sha256 || preview.width !== 64 || preview.height !== 64) throw Error("source");
-      if (preview.bounds[1] < 1 || preview.bounds[2] < 4 || preview.bounds[3] < 10 || preview.colors.length < 2)
+        preview.fileId !== selected!.fileId || preview.sha256 !== sha256 || preview.width !== (voxel ? selected!.width : 64) ||
+        preview.height !== (voxel ? selected!.height : 64)) throw Error("source");
+      if (!voxel && (preview.bounds[1] < 1 || preview.bounds[2] < 4 || preview.bounds[3] < 10 || preview.colors.length < 2))
         throw Error("pose");
       const [image, inspection] = await Promise.all([
         readReferenceImage(projectId, preview, signal),
-        local<ReferenceState>(endpoint + "/reference-derivation", { action: "inspect", revisionId, sha256 }, signal),
+        voxel ? null : local<ReferenceState>(endpoint + "/reference-derivation", { action: "inspect", revisionId, sha256 }, signal),
       ]);
-      if (inspection.results.some(row => row.projectId !== projectId)) throw Error("project");
+      if (inspection?.results.some(row => row.projectId !== projectId)) throw Error("project");
       if (!signal.aborted) setState({ preview, image, state: inspection });
     }
     check().catch(e => { if (!signal.aborted) fail(e instanceof Error && e.message === "pose"
       ? t("请更换为至少两色的透明站姿图，头顶需留白。", "Choose a transparent pose with at least two colors and space above the head.")
       : reason(e, t)); });
     return () => controller.abort();
-  }, [attempt, selected, endpoint, projectId]);
+  }, [attempt, selected, endpoint, projectId, voxel]);
   const preview = state?.preview;
   const pinned = !!selected && locked?.revisionId === selected.revisionId;
   const refresh = () => { fail(""); setState(undefined); retry(n => n + 1); };
@@ -134,39 +140,49 @@ function ReferenceSession({ source, records, locked, pin }: {
       </label>
       <button type="button" className="tile" disabled={!selected || working} onClick={() => change()}>{t("移除", "Remove")}</button>
     </div>
-    {!selected ? <p role="status">{t("已移除，请从项目中选择 64 × 64 透明站姿图。", "Select a 64 × 64 transparent standing sprite.")}</p>
+    {!selected ? <p role="status">{voxel ? t("已移除，请选择一件透明背景的静态素材。", "Select one static sprite with transparency.")
+      : t("已移除，请从项目中选择 64 × 64 透明站姿图。", "Select a 64 × 64 transparent standing sprite.")}</p>
       : error ? <div role="alert">{error} <button type="button" onClick={refresh}>{t("重试", "Retry")}</button></div>
       : !state || !preview ? <p role="status">{t("正在核对来源与权限…", "Checking the source and permissions…")}</p>
       : <div className="ws-reference-columns">
         <div>
           <div>
             <h3>{preview.title} · V{preview.number}</h3>
-            <p>{originName(preview.origin, t)} · 64 × 64 px · PNG</p>
+            <p>{originName(preview.origin, t)} · {preview.width} × {preview.height} px · PNG{voxel && t(" · 正面 +Z", " · Front +Z")}</p>
           </div>
           <div>
           <ReferenceImage image={state.image} title={preview.title} />
           <div className="ws-reference-palette" aria-label={t("原图主色", "Source colors")}>
             {preview.colors.slice(0, 12).map(color => <span key={color} title={color} style={{ backgroundColor: color }} />)}
           </div>
-          <p>{t("可见高度", "Visible height")} {preview.bounds[3]} px · {t("脚底基线", "Baseline")} Y={preview.bounds[1] + preview.bounds[3] - 1}</p>
+          <p>{t("可见高度", "Visible height")} {preview.bounds[3]} px · {voxel ? t("底边", "Base") : t("脚底基线", "Baseline")} Y={preview.bounds[1] + preview.bounds[3] - 1}</p>
           </div>
         </div>
-        {pinned ? <Production data={state} endpoint={endpoint} setWorking={setWorking} refresh={refresh}
+        {pinned ? state.state ? <Production state={state.state} preview={preview} endpoint={endpoint} setWorking={setWorking} refresh={refresh}
           proceed={result => change(result, true)} /> :
+          <ReferenceVoxelStudio preview={preview} endpoint={endpoint} setWorking={setWorking} refresh={refresh} /> :
           <div className="ws-reference-lock">
+            {voxel ? <>
+              <h3>{t("核对物件正面", "Check the front view")}</h3>
+              <p>{t("选择有权使用的单件素材，背景透明，主体至少两色且像素边缘相连。原图朝向为正面 +Z。",
+                "Choose a single object you have rights to. Use a transparent background and at least two colors with connected pixels. The image faces +Z.")}</p>
+              <p>{t("本机按轮廓逐层构建，背面需自行核对。仅限静态模型，无骨骼、无动画。",
+                "Build layers locally from the silhouette. Check the back yourself. The model is static, with no rig or animation.")}</p>
+            </> : <>
             <h3>{t("核对角色站姿", "Check the standing pose")}</h3>
             <p>{t("请选择有权使用的单个角色。背景需透明，头顶留白，头部与躯干相连。",
               "Use a single character you have rights to. Check for a transparent background, space above the head and a connected body.")}</p>
             <p>{t("锁定仅保留本次参考。先核对角色设计，采用后再决定是否制作呼吸待机。",
               "Lock this reference for the current session. Approve the design before choosing whether to make an idle loop.")}</p>
+            </>}
             <button type="button" className="ws-primary full" onClick={() => pin(selected)}>{t("锁定参考图", "Lock reference")}</button>
           </div>}
       </div>}
   </>;
 }
 
-function Production({ data: { state, preview }, endpoint, setWorking, refresh, proceed }: {
-  data: Loaded; endpoint: string; setWorking: (value: boolean) => void; refresh: () => void; proceed: (item: ReferenceResult) => void;
+function Production({ state, preview, endpoint, setWorking, refresh, proceed }: {
+  state: ReferenceState; preview: ReferencePreview; endpoint: string; setWorking: (value: boolean) => void; refresh: () => void; proceed: (item: ReferenceResult) => void;
 }) {
   const { t, projectId } = useProjectWorkspace();
   const [results, update] = useState(() => state.results.filter(row => row.status !== "rejected"));

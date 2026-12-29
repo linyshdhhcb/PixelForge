@@ -184,5 +184,5 @@ export function useStudioPrompt(item:StudioItem|undefined,missing=false,edit:Ret
    setDraft(text,editKey);
    requestAnimationFrame(()=>field.current?.focus());
  };
- return {dock,status,kind,waiting:waiting?message:null,start,quick,finish:()=>setNew(undefined)};
+ return {dock,status,kind,voxel,waiting:waiting?message:null,start,quick,finish:()=>setNew(undefined)};
 }

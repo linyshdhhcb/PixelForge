@@ -23,7 +23,7 @@ const names = [
   "slot.acquired", "slot.released", "slot.waiting", "slot.backoff", "slot.failed", "slot.needs_attention", "run.completed", "slot.prepare", "shader.execute", "slot.render", "slot.inspect", "slot.publish", "qa.inspect", "qa.repair_scope",
   "qa.repair_queued", "revision.dependencies", "library.search", "asset.download", "export.download", "export.confirmed", "export.preflight",
   "starter.open", "starter.download", "recipe.open", "recipe.copy", "recipe.export", "recipe.import",
-  "reference.preview", "reference.derive",
+  "reference.preview", "reference.derive", "reference.voxel", "reference.voxelPreview",
   "scene.read", "scene.prepared", "set.requested", "set.planned", "set.ready", "set.registered", "set.reused", "set.activated", "set.downloaded",
   "style.locks", "style.published", "style.inspected", "revision.planned", "revision.candidate", "revision.reviewed", "batch.preview", "batch.confirmed", "batch.changed", "batch.progress",
 ] as const;

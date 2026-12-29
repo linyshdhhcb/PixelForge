@@ -1,0 +1,25 @@
+.pf-studio-lab.pf-studio-lab dialog.ws-reference[data-voxel="true"] { width: min(808px, 100vw - 24px); }
+.ws-reference[data-voxel="true"] .ws-reference-canvas canvas { object-fit: contain; aspect-ratio: 1; }
+.ws-reference .ws-volume { min-width: 0; }
+.ws-reference .ws-volume .ws-reference-fields label:nth-child(-n+4) { grid-column: auto; }
+.ws-reference .ws-volume .pf-voxel-downloads { margin-block: 12px; }
+.ws-reference .ws-volume .pf-voxel-package-info { overflow-wrap: anywhere; }
+.ws-reference .ws-volume .pf-voxel-preview { max-width: 340px; margin-inline: auto; }
+.ws-reference .ws-volume .pf-voxel-preview button { color: var(--fg); }
+.ws-reference .ws-volume .pf-voxel-preview button[aria-pressed=true] { color: var(--accent); }
+.ws-reference .ws-volume [role=alert] { color: var(--fg); }
+@media (min-width: 621px) {
+  .ws-reference[data-voxel="true"] .ws-reference-columns > div:first-child {
+    position: sticky;
+    align-self: start;
+    top: 0;
+  }
+}
+@media (max-width: 620px) {
+  .ws-reference .ws-volume .pf-voxel-preview { max-width: 296px; }
+  .pf-studio-lab.pf-studio-lab .ws-reference .ws-change .ws-primary { position: static; margin-top: 10px; }
+  .ws-reference .ws-change .vx-edit canvas { width: min(100%, 34dvh); }
+}
+@media (max-width: 360px) {
+  .ws-reference .ws-volume .ws-reference-fields { grid-template-columns: minmax(0, 1fr); }
+}
