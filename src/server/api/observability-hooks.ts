@@ -20,14 +20,15 @@ export function observeHttp(app: FastifyInstance, studio: Studio) {
       done();
     });
   });
-  app.addHook("preHandler", async req => {
+  app.addHook("preHandler", (req, _reply, done) => {
     const log = logs.get(req);
-    if (!log) return;
+    if (!log || !req.routeOptions.url?.includes(":projectId")) return done();
     try {
       linkRequest(studio, req, log.scope.fields);
     } catch {
       // Correlation is best effort. The route retains its own validation and error handling.
     }
+    done();
   });
   app.addHook("onError", (req, _reply, error, done) => {
     const log = logs.get(req);

@@ -4,6 +4,7 @@ import Fastify from "fastify";
 import { EXPORT_PROFILES } from "./export/profiles";
 import { configureHttp, MAX_JSON_BYTES } from "./http";
 import { health } from "./services";
+import { loadMigrations } from "./db/migrate";
 import type { Studio } from "./studio";
 import { registerAssetRoutes } from "./api/routes/assets";
 import { registerExportRoutes } from "./api/routes/exports";
@@ -24,7 +25,9 @@ export function buildApi(studio: Studio, { logger = false }: { logger?: boolean 
   configureHttp(app);
   starterRoutes(app, studio);
 
-  app.get("/api/v1/health", () => health(studio));
+  // Migration files ship with the process. Still verify the live schema and worker state on every poll.
+  let definitions: ReturnType<typeof loadMigrations> | undefined;
+  app.get("/api/v1/health", () => health(studio, definitions ??= loadMigrations()));
   app.get("/api/v1/export-profiles", () => ({ profiles: Object.values(EXPORT_PROFILES) }));
 
   registerProjectRoutes(app, studio);

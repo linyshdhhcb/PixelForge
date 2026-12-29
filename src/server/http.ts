@@ -14,18 +14,14 @@ import { DomainFailure, toDomainError } from "./errors";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 export const MAX_JSON_BYTES = 1024 * 1024;
 
-function allowedHosts(): Set<string> {
-  const extra = (process.env.PIXELFORGE_ALLOWED_HOSTS ?? "").split(",").map((h) => h.trim()).filter(Boolean);
-  return new Set([...LOOPBACK_HOSTS, ...extra]);
-}
-
 function hostname(host: string): string {
   return host.startsWith("[") ? host.slice(0, host.indexOf("]") + 1) : host.split(":")[0]!;
 }
 
 function checkRequestOrigin(req: FastifyRequest): void {
   const host = req.headers.host ?? "";
-  if (!allowedHosts().has(hostname(host))) {
+  const name = hostname(host);
+  if (!name || (!LOOPBACK_HOSTS.has(name) && !(process.env.PIXELFORGE_ALLOWED_HOSTS ?? "").split(",").some(h => h.trim() === name))) {
     throw new HttpError(403, "forbidden_host", tx("Host não autorizado: o Studio atende apenas no endereço local", "Host not allowed: the Studio only serves its local address"));
   }
   if (req.method === "GET" || req.method === "HEAD") return;
@@ -82,11 +78,12 @@ export function configureHttp(app: FastifyInstance): void {
   if (token !== undefined && !/^[A-Za-z0-9_-]{32,128}$/.test(token)) throw new Error("Invalid PixelForge API access token");
   const digest = (value: string) => createHash("sha256").update(value).digest();
   const expected = token && digest(`Bearer ${token}`);
-  app.addHook("onRequest", async (req) => {
+  app.addHook("onRequest", (req, _reply, done) => {
     checkRequestOrigin(req);
     if (expected && !timingSafeEqual(expected, digest(req.headers.authorization ?? ""))) {
       throw new HttpError(401, "authentication_required", "A valid PixelForge API access token is required");
     }
+    done();
   });
 
   // Os clientes anteriores podiam enviar JSON sem declarar Content-Type.

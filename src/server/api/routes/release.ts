@@ -23,6 +23,10 @@ function number(value: unknown) {
 }
 function local(req: FastifyRequest) { localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1"); }
 
+const ReleaseBriefBody = ProjectLaunchBrief.extend({
+  requestedForm: z.enum(["still","clip"]).optional(), autoGenerate: z.boolean().default(false), targetKey: z.string().min(1).optional(),
+});
+
 export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
   const release = "/api/v1/projects/:projectId/release";
   app.get<ProjectRoute>(release, req => {
@@ -39,9 +43,7 @@ export function registerReleaseRoutes(app: FastifyInstance, studio: Studio) {
     return reply.code(201).send(saveReleaseInventory(studio, req.params.projectId, readJson(req, ReleaseInventoryInput)));
   });
   app.post<ProjectRoute>(release + "/intake", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
-    const { autoGenerate, targetKey, requestedForm, ...brief } = readJson(req, ProjectLaunchBrief.extend({
-      requestedForm: z.enum(["still","clip"]).optional(), autoGenerate: z.boolean().default(false), targetKey: z.string().min(1).optional(),
-    }));
+    const { autoGenerate, targetKey, requestedForm, ...brief } = readJson(req, ReleaseBriefBody);
     if (requestedForm && (!autoGenerate || brief.voxel || targetKey || brief.characterPreset ||
         brief.previousPlanId || brief.productionMode === "image" || recognizeReleaseInventory(brief))) {
       throw new HttpError(400, "validation_failed", "A single new 2D output is required.");
