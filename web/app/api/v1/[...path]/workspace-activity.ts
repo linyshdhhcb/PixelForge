@@ -4,7 +4,11 @@ export async function workspaceActivity(upstream: URL, headers: Headers, request
   const read = () => fetch(upstream, { headers, cache: "no-store", redirect: "manual", signal });
   const initial = await read();
   if (!initial.ok) return new Response(initial.body, { status: initial.status, headers: { "content-type": "application/json" } });
-  let summary = await initial.json() as { running: boolean };
+  // Unchanged snapshots are common while an agent is drawing. Compare the wire text first.
+  // Normalize changed JSON before framing it so embedded newlines cannot become SSE fields.
+  let wire = await initial.text();
+  let summary = JSON.parse(wire) as { running: boolean };
+  let payload = JSON.stringify(summary);
   let lastPayload = "";
   let heartbeat = Date.now();
   let timer: ReturnType<typeof setTimeout>;
@@ -21,7 +25,6 @@ export async function workspaceActivity(upstream: URL, headers: Headers, request
 
       function send() {
         if (signal.aborted) return;
-        const payload = JSON.stringify(summary);
         if (payload !== lastPayload && (stream.desiredSize ?? 0) > 0) {
           stream.enqueue(encoder.encode(`data: ${payload}\n\n`));
           lastPayload = payload;
@@ -37,7 +40,12 @@ export async function workspaceActivity(upstream: URL, headers: Headers, request
         try {
           const response = await read();
           if (!response.ok) throw new Error("workspace_unavailable");
-          summary = await response.json() as { running: boolean };
+          const next = await response.text();
+          if (next !== wire) {
+            wire = next;
+            summary = JSON.parse(wire) as { running: boolean };
+            payload = JSON.stringify(summary);
+          }
           send();
         } catch {
           if (!signal.aborted) {

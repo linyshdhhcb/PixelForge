@@ -63,11 +63,16 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       }
       chunks.push(chunk.value);
     }
-    body = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
+    const first = chunks[0];
+    if (chunks.length === 1 && first?.buffer instanceof ArrayBuffer) {
+      body = new Uint8Array(first.buffer, first.byteOffset, first.byteLength);
+    } else {
+      body = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        body.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
     }
   }
   try {
