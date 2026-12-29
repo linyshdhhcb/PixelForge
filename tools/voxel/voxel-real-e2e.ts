@@ -11,8 +11,8 @@ import { executionById } from "@/server/runtime-settings";
 import { buildApi } from "@/server/api";
 import { makeTestStudio } from "@/server/testing";
 import { lookupAssetPlan, readRun } from "@/server/generation/planning/asset-harness";
-import { checkZip, summarize } from "../tests/benchmarks/voxel/workflow";
-import { cases, digest, groups, names as allNames, settings, suiteDigest, suitePath, type Name } from "../tests/benchmarks/voxel/shared-cases";
+import { checkZip, summarize } from "../../tests/benchmarks/voxel/workflow";
+import { cases, digest, groups, names as allNames, settings, suiteDigest, suitePath, type Name } from "../../tests/benchmarks/voxel/shared-cases";
 import { boundedFile, verifyFolder } from "./voxel-verify-real";
 
 const args = process.argv.slice(2);

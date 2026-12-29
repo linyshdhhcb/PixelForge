@@ -1,4 +1,4 @@
-import {openBench} from "../tests/benchmarks/bench/live";
+import {openBench} from "../benchmarks/bench/live";
 import {JobRunner} from "@/server/jobs/runner";
 import {readRun} from "@/server/generation/planning/asset-harness";
 import type {PlanIR} from "@/contracts/asset-plan";

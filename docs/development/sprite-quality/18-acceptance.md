@@ -20,13 +20,13 @@
 
 | 命令 | 作用 |
 |---|---|
-| `python scripts/verify-live-home.py` | 发起四向项目，检查提交记录、质量报告、修订、工作台分层下载和资产库 |
-| `python scripts/verify-live-home.py farm-时间戳` | 继续已有项目并检查相同任务，不创建新项目 |
-| `bun scripts/verify-character-pipeline.ts knight combat-four` | 隔离生成四方向三动作并检查跨项目访问 |
-| `bun scripts/verify-character-pipeline.ts mech idle-eight` | 隔离生成八向待机 |
-| `bun scripts/verify-asset-pipeline.ts style` | 检查色板和修订隔离，参数还可分别指定 terrain、effect、panel |
-| `bun scripts/verify-layer-archives.ts artifacts/pipeline/farm-时间戳` | 解包、重组并比较像素，无模型请求 |
-| `python scripts/verify-character-scenes.py farm-时间戳 mech-时间戳 knight-时间戳` | 在浏览器内临时加载已下载图集，生成场景截图，不写入游戏 |
+| `python tests/acceptance/verify-live-home.py` | 发起四向项目，检查提交记录、质量报告、修订、工作台分层下载和资产库 |
+| `python tests/acceptance/verify-live-home.py farm-时间戳` | 继续已有项目并检查相同任务，不创建新项目 |
+| `bun tests/acceptance/verify-character-pipeline.ts knight combat-four` | 隔离生成四方向三动作并检查跨项目访问 |
+| `bun tests/acceptance/verify-character-pipeline.ts mech idle-eight` | 隔离生成八向待机 |
+| `bun tests/acceptance/verify-asset-pipeline.ts style` | 检查色板和修订隔离，参数还可分别指定 terrain、effect、panel |
+| `bun tests/acceptance/verify-layer-archives.ts artifacts/pipeline/farm-时间戳` | 解包、重组并比较像素，无模型请求 |
+| `python tests/acceptance/verify-character-scenes.py farm-时间戳 mech-时间戳 knight-时间戳` | 在浏览器内临时加载已下载图集，生成场景截图，不写入游戏 |
 
 用脚本输出的实际目录名替换时间戳。场景检查通过绘制拦截器遍历帧，截取每段的首帧，不代表游戏已原生集成新角色或八向控制。动作播放与转向另由测试场及游戏回归验证。
 

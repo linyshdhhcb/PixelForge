@@ -54,7 +54,7 @@ test("CLI generates files from PNG views and does not overwrite an existing resu
     const path = join(dir, "view.png"), out = join(dir, "out");
     const rgba = image(4, 4, true);
     await writeFile(path, await sharp(rgba.data, { raw: { width:4, height:4, channels:4 } }).png().toBuffer());
-    const command = [process.execPath, "tools/ply2d-views.ts", path, path, path, path, out];
+    const command = [process.execPath, "tools/voxel/ply2d-views.ts", path, path, path, path, out];
     const first = Bun.spawn(command, { stdout:"pipe", stderr:"pipe" });
     expect(await first.exited).toBe(0);
     const before = await readFile(join(out, "model.vox"));

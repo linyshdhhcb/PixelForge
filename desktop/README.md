@@ -25,6 +25,8 @@ Windows x64 当前用户安装包。推荐 Windows 11，需要系统 tar.exe 和
 
 ## 构建
 
+运行 `node desktop/tests/inputs.mjs` 检查打包清单。桌面运行时仅复制迁移、初始数据和关停所需的三个 scripts 文件。新增启动依赖时同步更新 [清单](inputs.mjs) 和 [正反例](tests/inputs.mjs)，不要把研发工具带入安装包。
+
 在 Windows x64 安装 MSVC C++ Build Tools、Rust MSVC、Node 24、Bun 和 WebView2。从仓库根目录执行以下 PowerShell 命令。
 
 ```powershell

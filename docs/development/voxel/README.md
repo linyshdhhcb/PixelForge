@@ -7,7 +7,7 @@
 项目提供本地 ply2d 转换工具，将四张透明背景的正交像素图转换为切片、可编辑 VOX 和八方向预览。四张图依次为俯视、侧视、正视、背视。俯视图的正面朝下，侧视图的正面朝左，背视图从背后看。各图的比例、特征和颜色应一致，每图最长边不超过 128 像素。
 
 ```powershell
-bun tools/ply2d-views.ts top.png side.png front.png back.png output-directory
+bun tools/voxel/ply2d-views.ts top.png side.png front.png back.png output-directory
 ```
 
 输出为 `slices.png`、`model.vox` 和 `views.png`，工具不会覆盖同名文件。四视图重建使用视觉外壳，不能可靠推断被遮挡的孔洞与内部结构。此命令行工具需要自行提供四视图；工作台使用下文的逐层绘制流程。
@@ -17,7 +17,7 @@ bun tools/ply2d-views.ts top.png side.png front.png back.png output-directory
 针对从底到顶横向排列的 RGBA 切片图，可以使用本地 CPU 渲染八方向预览。命令的最后一个参数是切片数量。
 
 ```powershell
-bun tools/voxel-slice-preview.ts input-slices.png preview.png 48
+bun tools/voxel/voxel-slice-preview.ts input-slices.png preview.png 48
 ```
 
 输入须为单帧 PNG，每张切片尺寸相同。切片宽度、深度和数量各不超过 128，像素总数不超过 262144。预览使用正交投影、深度遮挡、方向明暗和一像素轮廓，输出为 8 列、每格 128 像素的 PNG。该工具只读取切片，尚未接入素材库或改变已发布修订。它不能恢复缺失的几何或修复不一致的源视图。
@@ -32,7 +32,7 @@ bun tools/voxel-slice-preview.ts input-slices.png preview.png 48
 2. Agent 以冻结色板定义 section(z)，逐层绘制。每个任务预留一次绘制会话，会话内可能多轮调用。解释器只遍历许可的语法节点。预览回传八向色号图和正面投影，支持图像输入的模型还可收到 PNG。拒绝空层和分离结构，保留通过检查的候选。相同可见色数时采用较新的有效稿。
 3. 在素材库查看八向图，按需展开「切片分解」。调节旋转和间距不会改变模型。单素材包里的 slices.png 从上往下每 32 行一层，首层为底层。上方独立命令行工具要求横向排列，不能直接传入这个纵向文件。
 4. 配方中的 slices 为 Base64 编码的逐层字节，按 z、y、x 遍历，零透明，其余从 1 开始指向 palette。VOX 与 GLB 共享该数据。ply2d 在 CPU 上绘制八向图，再映射回项目色板。单素材包从已批准配方派生切片，旧版包没有这个文件。
-5. 可使用 `bun tools/voxel-real-e2e.ts prop1 weapon1 plant1 building4 character3` 在隔离数据库复测，会调用真实模型。检查每个目录的 metrics.json、views.png 和 asset.zip。美术判断需人工看图。
+5. 可使用 `bun tools/voxel/voxel-real-e2e.ts prop1 weapon1 plant1 building4 character3` 在隔离数据库复测，会调用真实模型。检查每个目录的 metrics.json、views.png 和 asset.zip。美术判断需人工看图。
 
 ## 旧版四视图流程（仅供历史任务排查）
 

@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { createPly2dAsset } from "../src/server/generation/engines/voxel/ply2d-views";
+import { createPly2dAsset } from "../../src/server/generation/engines/voxel/ply2d-views";
 
 const args = process.argv.slice(2);
-if (args.length !== 5) throw new Error("Usage: bun tools/ply2d-views.ts top.png side.png front.png back.png output-directory");
+if (args.length !== 5) throw new Error("Usage: bun tools/voxel/ply2d-views.ts top.png side.png front.png back.png output-directory");
 const [top, side, front, back, target] = args as [string, string, string, string, string];
 async function view(path: string) {
   const image = sharp(path, { limitInputPixels: 128 * 128, failOn: "error" });

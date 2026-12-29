@@ -5,7 +5,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { z } from "zod";
 import { VOXEL_FILES, VOXEL_SLOT_BYTES } from "@/contracts/voxel";
-import { boundedFile } from "../../../tools/voxel-verify-real";
+import { boundedFile } from "../../../tools/voxel/voxel-verify-real";
 import { digest, groups, manifest, names, settings, suiteDigest, suitePath } from "./shared-cases";
 import { aggregate, votes, type Entry } from "./shared-review";
 

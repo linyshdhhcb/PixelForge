@@ -7,7 +7,7 @@ import { readModels } from "@/server/generation/engines/voxel/formats";
 import { compileVoxels } from "@/server/generation/engines/voxel/grid";
 import { bakeSections } from "@/server/generation/engines/voxel/bake";
 import { sectionEvidence } from "@/server/generation/engines/voxel/section-review";
-import { verifyVox } from "../../../tools/voxel-verify-real";
+import { verifyVox } from "../../../tools/voxel/voxel-verify-real";
 import {open,openDigest} from "./suite";
 import {digest} from "./probe";
 

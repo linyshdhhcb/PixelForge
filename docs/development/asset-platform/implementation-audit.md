@@ -30,6 +30,6 @@
 
 真实验收使用本地 Codex ACP、PixelBolt identity.3、视觉复核、JobRunner 和媒体下载。首个机甲东向炮口反转，复核拒绝并阻断三个下游。补充枪管与炮口关系后重新生成，四向均发布。仙田通过实际首页提交，魔剑士及机甲通过隔离数据库的同一 launch 接口执行。使用浏览器在现有游戏场景注入下载的 PNG，按修订元数据逐帧渲染并检查方向，未写入 Demo。仙田 44 帧、机甲 16 帧、魔剑士 16 帧。仅覆盖四向待机。仙田青衣偏绿、机甲目镜偏蓝，颜色与原设定仍有差异。
 
-复测使用 bun scripts/verify-character-pipeline.ts farm（或 mech、knight，消耗真实模型额度，依赖本地 Codex ACP、Codex CLI 和基准环境），随后 python scripts/verify-character-scenes.py 对应的输出子目录名。现场记录位于 artifacts/pipeline 下的 farm-home、mech-1798102490483、knight-1798102391634。普通 CI 不发起模型请求。
+复测使用 bun tests/acceptance/verify-character-pipeline.ts farm（或 mech、knight，消耗真实模型额度，依赖本地 Codex ACP、Codex CLI 和基准环境），随后 python tests/acceptance/verify-character-scenes.py 对应的输出子目录名。现场记录位于 artifacts/pipeline 下的 farm-home、mech-1798102490483、knight-1798102391634。普通 CI 不发起模型请求。
 
 bun run check 265 项通过。最后调整角色显示名称后，前后端类型检查与身份、朝向、队列等 9 项专项测试通过，浏览器复核角色测试场四个按钮。验收不包含所有 17 项的重新付费实测。

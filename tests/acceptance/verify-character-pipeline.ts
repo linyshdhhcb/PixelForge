@@ -1,6 +1,6 @@
 import path from "node:path";
 import {mkdirSync} from "node:fs";
-import {openBench} from "../tests/benchmarks/bench/live";
+import {openBench} from "../benchmarks/bench/live";
 import {JobRunner} from "@/server/jobs/runner";
 import {readRun} from "@/server/generation/planning/asset-harness";
 

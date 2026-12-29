@@ -6,4 +6,4 @@ const here=fileURLToPath(new URL(".",import.meta.url));
 const dir=readFileSync(join(here,"bundle/current"),"utf8").trim();
 mkdirSync(join(here,"out"),{recursive:true});
 cpSync(join(here,"runtime"),dir,{recursive:true});
-execFileSync("tar.exe",["-acf",join(here,"out/runtime.zip"),"--exclude=./web/.next/cache","--exclude=*.map","--exclude=.env*","--exclude=.bin","--exclude=*.key","--exclude=./node_modules/web","-C",dir,"."],{stdio:"inherit"});
+execFileSync("tar.exe",["-acf",join(here,"out/runtime.zip"),"--exclude=./web/.next/cache","--exclude=*.map","--exclude=.env*","--exclude=.bin","--exclude=*.key","--exclude=./node_modules/web","--exclude=./node_modules/@pixelforge/web","-C",dir,"."],{stdio:"inherit"});

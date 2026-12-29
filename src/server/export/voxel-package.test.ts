@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { commands } from "@/client";
 import { VOXEL_FILES, type VoxelFileKind, type VoxelRecipe } from "@/contracts/voxel";
 import { sha256Hex } from "@/domain/manifest/verify-files";
-import { verifyVox } from "../../../tools/voxel-verify-real";
+import { verifyVox } from "../../../tools/voxel/voxel-verify-real";
 import { encodeZip, readZip } from "@/lib/zip";
 import { buildApi } from "../api";
 import {

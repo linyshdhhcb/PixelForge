@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { readFileSync, existsSync, lstatSync, writeFileSync } from "node:fs";
-import { verifyVox } from "../../../tools/voxel-verify-real";
+import { verifyVox } from "../../../tools/voxel/voxel-verify-real";
 import { VoxelRecipe } from "@/contracts/voxel";
 import { readZip } from "@/lib/zip";
 import sharp from "sharp";

@@ -96,4 +96,4 @@
 - 本轮开始与结束核对 28 个生成与验收文件的 SHA-256。清单位于本地 `artifacts/qa/voxel/quality-v3/code-hashes.json`，摘要为 `0acfc855a2de17deb1b1aed226ef4a9899955a86801b79960bf921c63b1efb31`。
 - 每次尝试在隔离的 `artifacts/qa/voxel/quality-vN/<题号>[-r]/metrics.json` 保留模型、任务与修订 ID、尺寸、色表、三角面数、字节数、耗时及失败记录。规划失败时无任务 ID。各轮 `summary.json` 含两份独立评审原文、裁决及每次交付文件摘要。返修反馈按散列核对。二进制样本和评审文件仅在本地保留。
 - 在已有本地记录的机器运行 `bun tests/benchmarks/voxel/shared-report.ts quality-v3` 离线复核。该命令重建评审图与汇总，不发起模型请求。
-- 新一轮使用未占用的编号，例如 `bun tools/voxel-real-e2e.ts --suite quality-v4 all`。这会调用本机配置的真实模型并产生用量。先完成独立初审，再逐题使用 `--repair` 追加一次明确反馈。已用目录不会被覆盖。
+- 新一轮使用未占用的编号，例如 `bun tools/voxel/voxel-real-e2e.ts --suite quality-v4 all`。这会调用本机配置的真实模型并产生用量。先完成独立初审，再逐题使用 `--repair` 追加一次明确反馈。已用目录不会被覆盖。

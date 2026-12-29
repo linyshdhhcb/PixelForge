@@ -5,7 +5,7 @@ import { bakeSections } from "@/server/generation/engines/voxel/bake";
 import { compileVoxels } from "@/server/generation/engines/voxel/grid";
 import { connectionAdvice, joinSections, sectionEvidence } from "@/server/generation/engines/voxel/section-review";
 import { renderVoxels } from "@/server/generation/engines/voxel/render";
-import { verifyVox } from "../../../tools/voxel-verify-real";
+import { verifyVox } from "../../../tools/voxel/voxel-verify-real";
 
 function fixture(slices:Buffer): VoxelRecipe {
   return {version:"voxel-recipe/3",grid:32,palette:["#123456","#bbcc66","#dd4444"],parts:[],slices:slices.toString("base64")};

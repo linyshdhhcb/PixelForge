@@ -23,6 +23,8 @@
   "include": [
     "src/**/*.ts",
     "scripts/**/*.ts",
-    "tests/**/*.ts"
+    "tests/**/*.ts",
+    "tools/asset-quality/**/*.ts",
+    "tools/voxel/**/*.ts"
   ]
 }

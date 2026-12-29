@@ -1,11 +1,11 @@
 import sharp from "sharp";
 import { resolve } from "node:path";
-import { renderSlicePreview } from "../src/server/generation/engines/voxel/slice-preview";
+import { renderSlicePreview } from "../../src/server/generation/engines/voxel/slice-preview";
 
 const [input, output, layerArg] = process.argv.slice(2);
 const layers = Number(layerArg);
 if (!input || !output || !Number.isSafeInteger(layers) || layers < 1 || layers > 128 || resolve(input) === resolve(output))
-  throw new Error("Usage: bun tools/voxel-slice-preview.ts input.png output.png layers (1–128)");
+  throw new Error("Usage: bun tools/voxel/voxel-slice-preview.ts input.png output.png layers (1–128)");
 const image = sharp(input, { limitInputPixels: 128 * 128 * 128, failOn: "error" });
 const metadata = await image.metadata();
 if (metadata.format !== "png" || (metadata.pages ?? 1) !== 1 || !metadata.width || !metadata.height ||

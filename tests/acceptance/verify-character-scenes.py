@@ -3,7 +3,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json,base64,sys
 
-root=Path(__file__).resolve().parents[1]/"artifacts/pipeline"
+root=Path(__file__).resolve().parents[2]/"artifacts/pipeline"
 with sync_playwright() as pw:
     browser=pw.chromium.launch()
     for arg in sys.argv[1:]:

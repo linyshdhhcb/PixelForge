@@ -12,7 +12,7 @@
 
 - [x] 新建任务不再使用四视图作者流程。保留第一、二版执行器、独立转换工具和历史审批文件。二维素材生成路径不变。
 - [x] 同步 `tools/readme/template.md.in` 及两种语言的 README。检查安装前提、开关、功能边界和打包方式。
-- [x] 在 `tools/voxel-real-e2e.ts` 验证第三版真实规划、排队、生产、质检、修订和归档。对照 `tools/voxel-verify-real.ts` 检查体素，拒绝不一致的源文件。
+- [x] 在 `tools/voxel/voxel-real-e2e.ts` 验证第三版真实规划、排队、生产、质检、修订和归档。对照 `tools/voxel/voxel-verify-real.ts` 检查体素，拒绝不一致的源文件。
 - [x] 执行安全边界和兼容性检查。自动化通过只允许判定工程流程可用，保留人工美术与新装机验收项。
 
 ## 验收
@@ -25,7 +25,7 @@
 
 ## 真实链路
 
-运行 `bun tools/voxel-real-e2e.ts prop1 weapon1 plant1 building4 character3`。隔离项目内由 deepseek-flash 完成文本规划，Worker 使用 voxel@3.0.0，未指定种子，未启用 Image 生成。对每个修订逐项下载文件，核验 ZIP 与清单，核对 VOX 回读的坐标和 RGBA 与切片 PNG。表中为成功交付记录，时间为成功任务端到端毫秒数。
+运行 `bun tools/voxel/voxel-real-e2e.ts prop1 weapon1 plant1 building4 character3`。隔离项目内由 deepseek-flash 完成文本规划，Worker 使用 voxel@3.0.0，未指定种子，未启用 Image 生成。对每个修订逐项下载文件，核验 ZIP 与清单，核对 VOX 回读的坐标和 RGBA 与切片 PNG。表中为成功交付记录，时间为成功任务端到端毫秒数。
 
 |题目|任务|体素数|层数|耗时|ZIP SHA-256|
 |---|---|---:|---:|---:|---|
