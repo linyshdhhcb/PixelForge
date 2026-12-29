@@ -35,7 +35,15 @@ Private repositories can run the build and tests manually. After making the repo
 
 私有仓库可手动触发构建和测试，不上传站点或发布。仓库公开后，首次在 **Settings → Pages** 选择 **GitHub Actions** 作为来源，再从 **Actions → Pages** 对 main 手动运行一次。此后推送到 main 并通过测试即可自动部署。首次上线验证后，将部署网址填入 About 和双语 README 的入口。请通过 `tools/readme/template.md.in` 修改入口，再运行 `bun run docs:write`。
 
-Expected project URL · 预计地址 `https://linyshdhhcb.github.io/PixelForge/`
+## Search and discovery · 搜索与引用
+
+The [online demo](https://linyshdhhcb.github.io/PixelForge/) links to the [pixel art tutorial](https://linyshdhhcb.github.io/PixelForge/en/guide/) and [voxel downloads](https://linyshdhhcb.github.io/PixelForge/en/voxel/). Both articles are available in English and Simplified Chinese. The [sitemap](https://linyshdhhcb.github.io/PixelForge/sitemap.xml) lists public pages. The optional [llms.txt](https://linyshdhhcb.github.io/PixelForge/llms.txt) links to the source, license and sample inventory. Project, model settings and integration pages use `noindex`.
+
+[在线版](https://linyshdhhcb.github.io/PixelForge/)提供中英文[像素画教程](https://linyshdhhcb.github.io/PixelForge/guide/)和[体素模型下载](https://linyshdhhcb.github.io/PixelForge/voxel/)。公开页面、分享信息和结构化数据由 `tools/pages/seo.mjs` 生成，教程正文在 `tools/pages/guides.mjs`。素材统计取自 `starter/manifest.json`。项目、模型设置和接入页面保留 `noindex`。
+
+Run `bun run pages:build` and `bun run pages:test` after changes. The crawler test disables JavaScript, follows links from the homepage and checks canonical URLs, language alternates, structured data and downloads. GitHub hosts this project under `/PixelForge/`. A [robots.txt file applies at the host root](https://developers.google.com/search/docs/crawling-indexing/robots/create-robots-txt), outside this project's deployment path.
+
+修改后运行上述构建和测试命令。测试会禁用 JavaScript，从首页检查公开页面能否通过普通链接访问，并核对规范网址、语言版本、结构化数据和下载。项目部署在子目录中，抓取规则由域名根目录的 `robots.txt` 管理。
 
 ## Google Search Console
 

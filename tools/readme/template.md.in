@@ -7,12 +7,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-{{**PixelForge** is an open-source AI toolkit for 2D pixel art and 3D voxel assets. Generate transparent PNG sprites from text in your browser. In the local workspace, animate characters, build tilemaps, export Godot scenes and create voxel models with GLB, VOX and eight-view sprite sheets.|**PixelForge** 是一款开源 AI 游戏素材生成工具，支持 2D 像素画和 3D 体素模型。在浏览器中输入描述即可生成透明背景的 PNG 精灵图。本地工作台还支持角色动画、瓦片地图、Godot 场景导出，以及生成 3D 模型并导出 GLB、VOX 和八向图集。}}
+{{**PixelForge** is an open-source AI pixel art generator for game developers. Describe a sprite in text and download a transparent PNG. Run the workspace locally to animate characters, build tilemaps, export scenes to Godot or create static 3D voxel models in VOX and GLB formats.|**PixelForge** 是面向游戏开发者的开源 AI 像素画生成器。用文字描述角色或道具，即可生成透明背景的 PNG 精灵图。在本地工作台还可以制作角色动画和瓦片地图、将场景导出到 Godot，或创建静态 3D 体素模型并导出 VOX 和 GLB 文件。}}
 
 ![{{PixelForge pixel art forge with a farm, a mech and a dungeon knight|PixelForge 像素锻造台与仙田、机甲和地牢骑士}}](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">{{Download for Windows x64|下载 Windows x64 桌面版}}</a> · <a href="desktop/README.md">{{Desktop guide (Chinese)|桌面版指南}}</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">{{Open PixelForge|打开在线版}}</a> · <a href="https://linyshdhhcb.github.io/PixelForge/{{en/guide/|guide/}}">{{Pixel art tutorial|像素画入门指南}}</a> · <a href="{{#features|#功能列表}}">{{Features|功能列表}}</a> · <a href="docs/pages.md">{{Browser demo · Preview and deployment|在线体验版 · 预览与部署}}</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">{{Try PixelForge online|打开在线版}}</a> · <a href="https://linyshdhhcb.github.io/PixelForge/{{en/guide/|guide/}}">{{Pixel art tutorial|像素画入门指南}}</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">{{Download for Windows x64|下载 Windows x64 桌面版}}</a> · <a href="{{#quick-start|#本地启动}}">{{Run from source|从源码启动}}</a> · <a href="{{#features|#功能列表}}">{{Compare editions|功能对比}}</a>
 </p>
 
 <p align="center">
@@ -24,17 +24,24 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-**{{@projects@ projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups skill stages into @cards@ cards. The asset total includes @stages@ stage assets. The pack contains @files@ distinct media objects.|技能分阶段素材合并展示，资产库共 @cards@ 张卡片。素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
+**{{@projects@ sample projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个示例项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups stages of the same skill together, showing @cards@ cards in all. The [starter manifest](starter/manifest.json) includes @stages@ stage assets in the total and lists @files@ distinct media objects.|同一技能的不同阶段合并展示，资产库共 @cards@ 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
+
+## {{Do I need an API key?|使用 PixelForge 需要 API 密钥吗？}}
+
+{{You can [browse and download sample assets](https://linyshdhhcb.github.io/PixelForge/library/), [play three games](#play-the-games) and [download the Godot 4.3 demo](https://linyshdhhcb.github.io/PixelForge/starter/) without a key.|无需密钥即可[浏览和下载示例素材](https://linyshdhhcb.github.io/PixelForge/library/)、[试玩三款游戏](#在线试玩)或[下载 Godot 4.3 示例工程](https://linyshdhhcb.github.io/PixelForge/starter/)。}}
+
+- **{{Generate in the browser|在线生成}}** · {{Bring your own API key for an OpenAI-compatible Chat service. The model writes drawing commands and PixelBolt renders 1–4 static PNGs per batch in your browser. [Browser setup and deployment](docs/pages.md)|使用自己的 API 密钥接入兼容 OpenAI 的 Chat 服务。模型生成绘图指令，PixelBolt 在浏览器中将其绘制为静态 PNG，每批 1–4 张。[在线版配置与部署](docs/pages.md)}}
+- **{{Generate locally|本地生成}}** · {{Install the [Windows app](desktop/README.md) or [self-host PixelForge](#quick-start). Configure a Chat/Coding model or use a signed-in local ACP agent. An image model is optional.|安装 [Windows 桌面版](desktop/README.md)或[在本机部署 PixelForge](#本地启动)。配置 Chat/Coding 模型，或接入已登录的本地 ACP Agent。图像模型为可选项。}}
 
 ## {{From a brief to a revision|从输入需求到比对版本}}
 
-- **{{Before generating|生成前}}** · {{Check the asset type, expected cost and 3D availability before confirming a run.|确认素材类型、预计费用和 3D 可用状态，再提交任务。}}
+- **{{Before generating|生成前}}** · {{In the local workspace, check the asset type, expected cost and 3D availability before confirming a run.|在本地工作台确认素材类型、预计费用和 3D 可用状态，再提交任务。}}
 - **{{When a run stops|任务中断时}}** · {{Retry unfinished tasks and keep the results you already have.|只重试未完成的任务，保留已经生成的结果。}}
 - **{{Before exporting|导出前}}** · {{Compare two revisions in the library, highlight changed pixels and inspect a region at native resolution. For 3D assets, download the model package to get VOX and GLB files.|在素材库对照两个版本，高亮变化的像素，按原始分辨率检查局部。需要 3D 模型时，下载包含 VOX 和 GLB 的模型包。}}
 
-{{The online demo uses sample data. Use the desktop app or run locally to generate with your own model.|在线演示使用示例数据。使用自己的模型生成素材，请安装桌面版或在本地运行。}}
-
 ## {{3D voxel showcase|3D 体素作品}}
+
+[{{Download voxel models and learn which files to use for 2D and 3D games|下载体素模型，了解如何为 2D 和 3D 游戏选择文件}}](https://linyshdhhcb.github.io/PixelForge/{{en/voxel/|voxel/}})
 
 {{In a new local workspace, open **Library → 3D 体素 · 造物工坊**. Select a model to rotate it, inspect its slices or download GLB, VOX and a ZIP with all eight views. The silent OBS recordings show the browser workflow with waiting time shortened.|首次初始化本地工作区后，在**资产库**按项目选择 **3D 体素 · 造物工坊**。打开素材可旋转模型、查看切片，下载 GLB、VOX 或包含八向图集的 ZIP。以下为浏览器操作的 OBS 静音实录，已缩短等待时间。}}
 
@@ -120,9 +127,9 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | {{Storage|数据存储}} | {{IndexedDB in the current browser|当前浏览器的 IndexedDB}} | {{Local SQLite database and asset files|本机 SQLite 数据库和素材文件}} |
 | {{Developer tools|开发者工具}} | {{Requires the local service|需连接本地服务}} | {{MCP, CLI and SDK|MCP、CLI、SDK}} |
 
-**{{Generate online|在线生成}}** · [{{Configure Chat|配置 Chat 模型}}](https://linyshdhhcb.github.io/PixelForge/settings/) → [{{Create a project|创建项目}}](https://linyshdhhcb.github.io/PixelForge/studio/) → {{Describe your sprites, generate and click a preview to download.|输入素材需求并生成，点击预览图下载。}}
+**{{Generate online|在线生成}}** · {{[Configure Chat](https://linyshdhhcb.github.io/PixelForge/settings/), save and select **Open projects** in the same tab. Name your project, describe the sprites and generate. Click a preview to download the PNG.|[配置 Chat 模型](https://linyshdhhcb.github.io/PixelForge/settings/)并保存，在同一标签页点击「**进入项目**」。填写项目名和素材需求并生成，点击预览图下载 PNG。}}
 
-{{Use a trusted service that allows browser requests (CORS). Refreshing clears the API key. Clearing site data deletes browser projects, so download assets you want to keep.|请使用支持浏览器跨域请求（CORS）的可信服务。刷新页面后需重新填写密钥。清除站点数据会删除浏览器中的项目，请及时下载素材。}}
+{{The browser sends your key and prompt directly to the selected service. Use a restricted key and a trusted HTTPS endpoint that supports CORS. Testing and generation may incur charges. Refreshing clears the key. Download your assets before clearing site data, which deletes [browser projects](https://linyshdhhcb.github.io/PixelForge/studio/).|浏览器直接将密钥和需求发给所选服务。请使用限额密钥和支持跨域请求（CORS）的可信 HTTPS 接口。测试和生成可能计费。刷新页面会清除密钥。清除站点数据会删除[浏览器中的项目](https://linyshdhhcb.github.io/PixelForge/studio/)，请提前下载素材。}}
 
 ## {{Quick start|本地启动}}
 

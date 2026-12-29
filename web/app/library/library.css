@@ -21,6 +21,16 @@
 }
 .pf-library-header h1 { font-size: clamp(1.65rem, 2.25vw, 2.1rem); line-height: 1.2; font-weight: 600; letter-spacing: -.03em; }
 .pf-library .pf-library-import { margin-inline-start: auto; }
+.pf-library-samples {
+  background-image: linear-gradient(95deg, #101422 0%, #101422eb 47%, #1014229e 78%, #10142255),
+    url("/studio/asset-library-banner.webp");
+}
+.pf-library-samples > div { max-width: 62ch; line-height: 1.55; }
+.pf-library-samples p { margin-block: 6px 2px; }
+.pf-library .pf-library-samples a { color: #86eddd; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 780px) {
+  .pf-library-samples { background-image: linear-gradient(#101422cc, #101422ed), url("/studio/asset-library-banner.webp"); }
+}
 
 .pf-library-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .pf-library-layout[data-inspecting="true"] { grid-template-columns: minmax(0, 1.35fr) minmax(335px, 1fr); }

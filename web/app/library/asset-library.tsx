@@ -29,6 +29,21 @@ function validProject(value: string | null) {
   return value && projectIdPattern.test(value) ? value : "";
 }
 
+// Keep the catalog introduction available before the URL filters or sample data load.
+export function SampleLibraryHeader({ counts }: { counts: { projects: number; assets: number; animated: number; cards: number } }) {
+  const zh = useWorkspace().locale === "zh-CN";
+  const { projects, assets, animated, cards } = counts;
+  return <header className="pf-library-header pf-library-samples">
+    <div>
+      <h1>{zh ? "像素游戏素材库" : "Pixel art game assets"}</h1>
+      <p>{zh
+        ? `${projects} 个示例项目，${assets} 项素材，含 ${animated} 项动画。合并技能阶段后共 ${cards} 张卡片。无需密钥即可下载。`
+        : `${assets} assets across ${projects} projects, including ${animated} animations. Grouping skill stages gives ${cards} cards. No key needed for downloads.`}</p>
+      <IntentLink href="/starter">{zh ? "在 Godot 4.3 示例中查看角色和特效" : "See sprites and effects in the Godot 4.3 demo"}</IntentLink>
+    </div>
+  </header>;
+}
+
 export function AssetLibrary() {
   const { locale } = useWorkspace();
   const t = copy[locale];
@@ -99,13 +114,13 @@ export function AssetLibrary() {
   const reset = new URLSearchParams();
   if (view === "list") reset.set("view", view);
 
-  return <main className="pf-studio pf-studio-main pf-library">
-    <header className="pf-library-header">
+  return <>
+    {!online && <header className="pf-library-header">
       <h1>{t.title}{filters.has("deliverySet") && (locale==="en"?" · Release":" · 交付版")}</h1>
-      {!online && <IntentLink className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
+      <IntentLink className="outline pf-library-import" href={projectId ? "/library/import?project=" + encodeURIComponent(projectId) : "/library/import"}>
         <Icon name="upload" />{t.importRig}
-      </IntentLink>}
-    </header>
+      </IntentLink>
+    </header>}
     {projects.failed && <div className="pf-library-message"><p role="alert">{t.failed}</p>
       <button className="outline" type="button" onClick={() => setProjectRefresh(value => value + 1)}>{t.retry}</button>
     </div>}
@@ -150,7 +165,7 @@ export function AssetLibrary() {
           <button className="outline" type="button" onClick={() => setRefresh(value => value + 1)}>{t.retry}</button>
         </div> : !results.data ? <p role="status">{t.loading}</p> : <>
           <div className="pf-library-results-toolbar">
-            <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {t.results}</p>
+            <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {online ? (locale === "en" ? "cards" : "张卡片") : t.results}</p>
             {hasFilters && <Link className="pf-library-clear" href={libraryHref(reset)} scroll={false}>{t.clear}</Link>}
             {motionAllowed && results.data.assets.some(asset => asset.coverAnimationFileId) &&
               <button type="button" className="outline pf-library-playback" onClick={() => setPreviewsPaused(value => !value)}>
@@ -228,5 +243,5 @@ export function AssetLibrary() {
       {explicitAsset && <AssetInspector key={projectId + "/" + explicitAsset} prefix={prefix} projectId={projectId} id={explicitAsset} t={t}
         back={listUrl} onChanged={() => setRefresh(value => value + 1)} />}
     </div>
-  </main>;
+  </>;
 }

@@ -531,12 +531,16 @@ export function HomeDashboard() {
               {key && !filteredGames.length && <p className="pf-empty">{locale === "zh-CN" ? "未找到匹配的游戏" : "No matching games"}</p>}
             </section>
             {online && <section className="pf-section pf-home-guide">
-              <h2>{locale === "zh-CN" ? "用 PixelForge 制作像素素材" : "Creating pixel art with PixelForge"}</h2>
+              <h2>{locale === "zh-CN" ? "用 PixelForge 制作游戏素材" : "Creating game assets with PixelForge"}</h2>
               <p>{locale === "zh-CN"
-                ? "从一瓶 32 × 32 的治疗药水开始，学习如何设置模型、编写提示词并导出透明 PNG。"
-                : "Start with a 32 × 32 healing potion. Connect your model, write a prompt and export a transparent PNG."}</p>
+                ? "PixelForge 是开源 AI 像素画生成器。在线生成需自备 Chat 模型的 API 密钥。下载示例素材和 Godot 工程无需密钥。"
+                : "PixelForge is an open-source AI pixel art generator. Bring your own Chat API key to generate sprites. Sample assets and the Godot project are available without a key."}</p>
               <a href={gamesBase + "/guide/"} lang="zh-CN">中文入门指南</a>
               <a href={gamesBase + "/en/guide/"} lang="en">Pixel art tutorial</a>
+              <Link href="/starter">{locale === "zh-CN" ? "Godot 4.3 示例工程" : "Godot 4.3 project"}</Link>
+              <a href={gamesBase + (locale === "zh-CN" ? "/voxel/" : "/en/voxel/")}>
+                {locale === "zh-CN" ? "3D 体素模型与八向图集" : "3D voxel models and sprite sheets"}
+              </a>
             </section>}
           </main>
 

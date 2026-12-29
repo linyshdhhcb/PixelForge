@@ -7,12 +7,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** 是一款开源 AI 游戏素材生成工具，支持 2D 像素画和 3D 体素模型。在浏览器中输入描述即可生成透明背景的 PNG 精灵图。本地工作台还支持角色动画、瓦片地图、Godot 场景导出，以及生成 3D 模型并导出 GLB、VOX 和八向图集。
+**PixelForge** 是面向游戏开发者的开源 AI 像素画生成器。用文字描述角色或道具，即可生成透明背景的 PNG 精灵图。在本地工作台还可以制作角色动画和瓦片地图、将场景导出到 Godot，或创建静态 3D 体素模型并导出 VOX 和 GLB 文件。
 
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="desktop/README.md">桌面版指南</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="#功能列表">功能列表</a> · <a href="docs/pages.md">在线体验版 · 预览与部署</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="#本地启动">从源码启动</a> · <a href="#功能列表">功能对比</a>
 </p>
 
 <p align="center">
@@ -24,17 +24,24 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-**8 个项目，979 项可下载素材，含 510 项动态和 469 项静态。** 技能分阶段素材合并展示，资产库共 911 张卡片。素材总数包含 68 项阶段素材，包内共有 1969 个不同的媒体对象。
+**8 个示例项目，979 项可下载素材，含 510 项动态和 469 项静态。** 同一技能的不同阶段合并展示，资产库共 911 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 68 项阶段素材，包内共有 1969 个不同的媒体对象。
+
+## 使用 PixelForge 需要 API 密钥吗？
+
+无需密钥即可[浏览和下载示例素材](https://linyshdhhcb.github.io/PixelForge/library/)、[试玩三款游戏](#在线试玩)或[下载 Godot 4.3 示例工程](https://linyshdhhcb.github.io/PixelForge/starter/)。
+
+- **在线生成** · 使用自己的 API 密钥接入兼容 OpenAI 的 Chat 服务。模型生成绘图指令，PixelBolt 在浏览器中将其绘制为静态 PNG，每批 1–4 张。[在线版配置与部署](docs/pages.md)
+- **本地生成** · 安装 [Windows 桌面版](desktop/README.md)或[在本机部署 PixelForge](#本地启动)。配置 Chat/Coding 模型，或接入已登录的本地 ACP Agent。图像模型为可选项。
 
 ## 从输入需求到比对版本
 
-- **生成前** · 确认素材类型、预计费用和 3D 可用状态，再提交任务。
+- **生成前** · 在本地工作台确认素材类型、预计费用和 3D 可用状态，再提交任务。
 - **任务中断时** · 只重试未完成的任务，保留已经生成的结果。
 - **导出前** · 在素材库对照两个版本，高亮变化的像素，按原始分辨率检查局部。需要 3D 模型时，下载包含 VOX 和 GLB 的模型包。
 
-在线演示使用示例数据。使用自己的模型生成素材，请安装桌面版或在本地运行。
-
 ## 3D 体素作品
+
+[下载体素模型，了解如何为 2D 和 3D 游戏选择文件](https://linyshdhhcb.github.io/PixelForge/voxel/)
 
 首次初始化本地工作区后，在**资产库**按项目选择 **3D 体素 · 造物工坊**。打开素材可旋转模型、查看切片，下载 GLB、VOX 或包含八向图集的 ZIP。以下为浏览器操作的 OBS 静音实录，已缩短等待时间。
 
@@ -120,9 +127,9 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | 数据存储 | 当前浏览器的 IndexedDB | 本机 SQLite 数据库和素材文件 |
 | 开发者工具 | 需连接本地服务 | MCP、CLI、SDK |
 
-**在线生成** · [配置 Chat 模型](https://linyshdhhcb.github.io/PixelForge/settings/) → [创建项目](https://linyshdhhcb.github.io/PixelForge/studio/) → 输入素材需求并生成，点击预览图下载。
+**在线生成** · [配置 Chat 模型](https://linyshdhhcb.github.io/PixelForge/settings/)并保存，在同一标签页点击「**进入项目**」。填写项目名和素材需求并生成，点击预览图下载 PNG。
 
-请使用支持浏览器跨域请求（CORS）的可信服务。刷新页面后需重新填写密钥。清除站点数据会删除浏览器中的项目，请及时下载素材。
+浏览器直接将密钥和需求发给所选服务。请使用限额密钥和支持跨域请求（CORS）的可信 HTTPS 接口。测试和生成可能计费。刷新页面会清除密钥。清除站点数据会删除[浏览器中的项目](https://linyshdhhcb.github.io/PixelForge/studio/)，请提前下载素材。
 
 ## 本地启动
 

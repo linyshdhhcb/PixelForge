@@ -7,12 +7,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** is an open-source AI toolkit for 2D pixel art and 3D voxel assets. Generate transparent PNG sprites from text in your browser. In the local workspace, animate characters, build tilemaps, export Godot scenes and create voxel models with GLB, VOX and eight-view sprite sheets.
+**PixelForge** is an open-source AI pixel art generator for game developers. Describe a sprite in text and download a transparent PNG. Run the workspace locally to animate characters, build tilemaps, export scenes to Godot or create static 3D voxel models in VOX and GLB formats.
 
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">Download for Windows x64</a> · <a href="desktop/README.md">Desktop guide (Chinese)</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Open PixelForge</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="#features">Features</a> · <a href="docs/pages.md">Browser demo · Preview and deployment</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
 </p>
 
 <p align="center">
@@ -24,17 +24,24 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
 
-**8 projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups skill stages into 911 cards. The asset total includes 68 stage assets. The pack contains 1969 distinct media objects.
+**8 sample projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups stages of the same skill together, showing 911 cards in all. The [starter manifest](starter/manifest.json) includes 68 stage assets in the total and lists 1969 distinct media objects.
+
+## Do I need an API key?
+
+You can [browse and download sample assets](https://linyshdhhcb.github.io/PixelForge/library/), [play three games](#play-the-games) and [download the Godot 4.3 demo](https://linyshdhhcb.github.io/PixelForge/starter/) without a key.
+
+- **Generate in the browser** · Bring your own API key for an OpenAI-compatible Chat service. The model writes drawing commands and PixelBolt renders 1–4 static PNGs per batch in your browser. [Browser setup and deployment](docs/pages.md)
+- **Generate locally** · Install the [Windows app](desktop/README.md) or [self-host PixelForge](#quick-start). Configure a Chat/Coding model or use a signed-in local ACP agent. An image model is optional.
 
 ## From a brief to a revision
 
-- **Before generating** · Check the asset type, expected cost and 3D availability before confirming a run.
+- **Before generating** · In the local workspace, check the asset type, expected cost and 3D availability before confirming a run.
 - **When a run stops** · Retry unfinished tasks and keep the results you already have.
 - **Before exporting** · Compare two revisions in the library, highlight changed pixels and inspect a region at native resolution. For 3D assets, download the model package to get VOX and GLB files.
 
-The online demo uses sample data. Use the desktop app or run locally to generate with your own model.
-
 ## 3D voxel showcase
+
+[Download voxel models and learn which files to use for 2D and 3D games](https://linyshdhhcb.github.io/PixelForge/en/voxel/)
 
 In a new local workspace, open **Library → 3D 体素 · 造物工坊**. Select a model to rotate it, inspect its slices or download GLB, VOX and a ZIP with all eight views. The silent OBS recordings show the browser workflow with waiting time shortened.
 
@@ -120,9 +127,9 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Storage | IndexedDB in the current browser | Local SQLite database and asset files |
 | Developer tools | Requires the local service | MCP, CLI and SDK |
 
-**Generate online** · [Configure Chat](https://linyshdhhcb.github.io/PixelForge/settings/) → [Create a project](https://linyshdhhcb.github.io/PixelForge/studio/) → Describe your sprites, generate and click a preview to download.
+**Generate online** · [Configure Chat](https://linyshdhhcb.github.io/PixelForge/settings/), save and select **Open projects** in the same tab. Name your project, describe the sprites and generate. Click a preview to download the PNG.
 
-Use a trusted service that allows browser requests (CORS). Refreshing clears the API key. Clearing site data deletes browser projects, so download assets you want to keep.
+The browser sends your key and prompt directly to the selected service. Use a restricted key and a trusted HTTPS endpoint that supports CORS. Testing and generation may incur charges. Refreshing clears the key. Download your assets before clearing site data, which deletes [browser projects](https://linyshdhhcb.github.io/PixelForge/studio/).
 
 ## Quick start
 

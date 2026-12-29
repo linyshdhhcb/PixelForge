@@ -1,4 +1,4 @@
-import { prepareMetadata, publishMetadata } from "./seo.mjs";
+import { base, prepareMetadata, publishMetadata } from "./seo.mjs";
 import {
   cpSync,
   existsSync,
@@ -13,10 +13,9 @@ import {
 } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
+import sharp from "sharp";
 
 // Export from a disposable sibling so dev caches, API routes and .env files stay local.
-const base = "/" + (process.env.GITHUB_REPOSITORY || "linyshdhhcb/PixelForge").split("/")[1];
-if (!/^\/[\w.-]+$/.test(base)) throw Error("Invalid Pages path");
 const stage = mkdtempSync(".pages-build-");
 try {
   for (const dir of ["app", "features", "shared", "public", "package.json", "tsconfig.json"]) {
@@ -62,12 +61,17 @@ try {
     env: { ...process.env, NEXT_PUBLIC_PAGES_BASE: base, NEXT_TELEMETRY_DISABLED: "1" },
   });
   const output = join(stage, "out");
-  for (const slug of ["roadster", "fighter", "cottage"]) {
-    for (const ext of ["mp4", "zip"]) {
+  const models = ["roadster", "fighter", "cottage"];
+  for (const slug of models) {
+    for (const ext of ["mp4", "zip", "png"]) {
       const file = slug + "." + ext;
       cpSync(join("docs", "media", "voxel", file), join(output, "voxel", file));
     }
   }
+  // Show all three complete sprite sheets in a 2:1 link preview.
+  await sharp({ create: { width: 1024, height: 512, channels: 3, background: "#101422" } })
+    .composite(models.map((slug, i) => ({ input: join(output, "voxel", slug + ".png"), left: 0, top: 32 + i * 160 })))
+    .png().toFile(join(output, "voxel", "preview.png"));
   cpSync(join("node_modules", "pixelbolt", "LICENSE"), join(output, "pixelbolt-LICENSE.txt"));
   // Static hosts cannot rewrite flattened segment requests to nested Next payloads.
   for (const route of ["library", "starter", ...routes]) {

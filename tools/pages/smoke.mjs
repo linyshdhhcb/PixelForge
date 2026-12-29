@@ -8,8 +8,9 @@ const browser = await chromium.launch();
 try {
   // Inspect the static response without relying on hydration or a signed-in browser.
   const crawler = await browser.newPage({ javaScriptEnabled: false });
-  for (const slug of ["roadster", "fighter", "cottage"]) {
-    for (const [ext, mime] of [["mp4", "video/mp4"], ["zip", "application/zip"]]) {
+  const voxels = ["roadster", "fighter", "cottage"];
+  for (const slug of voxels) {
+    for (const [ext, mime] of [["mp4", "video/mp4"], ["zip", "application/zip"], ["png", "image/png"]]) {
       const file = slug + "." + ext;
       const response = await crawler.request.get(url + "voxel/" + file);
       assert.equal(response.status(), 200);
@@ -20,29 +21,75 @@ try {
   const sitemap = await crawler.request.get(url + "sitemap.xml");
   assert.equal(sitemap.status(), 200);
   const entries = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]));
-  assert.equal(entries.length, 8);
+  const base = new URL(url).pathname;
+  const site = entries.find(entry => entry.pathname === base)?.href;
+  assert(site, "Missing sitemap homepage");
+  const games = ["yimu-xiantian", "gangtie-yujin", "shenyuan-mojian"];
+  const primary = ["", "library/", "starter/", "guide/", "en/guide/", "voxel/", "en/voxel/"];
+  const paths = [...primary, ...games.map(game => "games/" + game + "/")];
+  assert.deepEqual(entries.map(entry => entry.href).sort(), paths.map(path => site + path).sort());
+  const { counts } = JSON.parse(await readFile("starter/manifest.json", "utf8"));
+  const directory = await crawler.request.get(url + "llms.txt");
+  assert.equal(directory.status(), 200);
+  const index = await directory.text();
+  const references = new Set(index.match(/https?:\/\/[^\s)<>]+/g));
+  assert([...references].some(link => new URL(link).pathname.endsWith("/README.md")), "Missing README link");
+  assert.doesNotMatch(index, /[(\/](?:settings|studio|integrations)(?:\/|[?#)\s]|$)/m);
+  for (const path of primary) assert(references.has(site + path), "Missing llms.txt entry: " + path);
+  const linksByPage = new Map();
   const titles = new Set();
   for (const entry of entries) {
     assert.equal(entry.protocol, "https:");
-    assert(entry.pathname.startsWith(new URL(url).pathname));
+    const path = entry.pathname.slice(base.length);
     const response = await crawler.goto(new URL(entry.pathname, url).href);
     assert.equal(response.status(), 200);
     assert.equal(await crawler.locator('link[rel="canonical"]').getAttribute("href"), entry.href);
     assert.equal(await crawler.locator('meta[name="robots"][content*="noindex"]').count(), 0);
     assert(await crawler.locator('meta[name="description"]').getAttribute("content"));
+    assert.equal(await crawler.locator("h1").count(), 1, entry.href);
+    assert((await crawler.locator("h1").textContent()).trim(), entry.href);
+    assert(await crawler.locator('meta[property="og:locale"]').getAttribute("content"));
+    assert(await crawler.locator('meta[property="og:image:alt"]').getAttribute("content"));
+    assert(await crawler.locator('meta[name="twitter:card"]').getAttribute("content"));
     const image = await crawler.locator('meta[property="og:image"]').getAttribute("content");
+    assert(image.startsWith(site), image);
     assert.equal((await crawler.request.head(new URL(new URL(image).pathname, url).href)).status(), 200);
+    const schema = crawler.locator('script[type="application/ld+json"]');
+    assert.equal(await schema.count(), 1, entry.href);
+    const data = JSON.parse(await schema.textContent());
+    assert.equal(data.url, entry.href);
+    assert(data.name?.trim() && data.description?.trim(), entry.href);
+    assert.equal(data.image, image);
     titles.add(await crawler.title());
-    if (entry.pathname.endsWith("/guide/")) {
-      assert.equal(await crawler.locator("link[hreflang]").count(), 2);
-      assert(await crawler.locator("h1").textContent());
+    const section = path.replace(/^en\//, "");
+    if (section === "guide/" || section === "voxel/") {
+      const alternate = lang => crawler.locator(`link[rel="alternate"][hreflang="${lang}"]`).getAttribute("href");
+      const zh = site + section, en = site + "en/" + section;
+      assert.equal(await alternate("zh-CN"), zh);
+      assert.equal(await alternate("en"), en);
+      assert([zh, en].includes(await alternate("x-default")), entry.href);
     }
-    if (entry.pathname.includes("/games/") || entry.pathname === new URL(url).pathname) {
-      const data = JSON.parse(await crawler.locator('script[type="application/ld+json"]').textContent());
-      assert.equal(data.url, entry.href);
+    // Resolve links against the published page without sending requests outside the preview.
+    const hrefs = await crawler.locator("a[href]").evaluateAll(nodes => nodes.map(node => node.getAttribute("href")));
+    const links = new Set(hrefs.map(href => new URL(href, entry).href.split("#")[0]));
+    linksByPage.set(entry.href, links);
+    if (path === "library/") {
+      const body = await crawler.locator("body").innerText();
+      for (const count of [counts.assets, counts.animated]) assert(body.includes(String(count)), body);
+      assert(links.has(site + "starter/"));
+    } else if (path === "starter/") {
+      assert(links.has(site + "samples/godot.zip"));
+      assert.equal((await crawler.request.head(url + "samples/godot.zip")).status(), 200);
+    } else if (section === "voxel/") {
+      for (const slug of voxels) assert(links.has(site + "voxel/" + slug + ".zip"), path + slug);
     }
   }
   assert.equal(titles.size, entries.length);
+  const reachable = new Set([site]);
+  for (const pageUrl of reachable) {
+    for (const link of linksByPage.get(pageUrl)) if (linksByPage.has(link)) reachable.add(link);
+  }
+  for (const entry of entries) assert(reachable.has(entry.href), "Unlinked page: " + entry.href);
   for (const path of ["settings/", "studio/", "integrations/"]) {
     await crawler.goto(url+path);
     assert.equal(await crawler.locator('meta[name="robots"][content*="noindex"]').count(), 1);
@@ -193,7 +240,6 @@ try {
     await page.goto(url);
     await page.locator(".pf-starter-link").waitFor();
     await page.setViewportSize({ width: 1280, height: 720 });
-    const games = ["yimu-xiantian", "gangtie-yujin", "shenyuan-mojian"];
     const linksToGames = await page.locator("#games a").evaluateAll(cards => cards.map(card => card.href));
     assert.deepEqual(linksToGames, games.map(game => new URL("games/" + game + "/", url).href));
     for (const href of linksToGames) {

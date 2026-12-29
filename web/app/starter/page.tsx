@@ -75,6 +75,12 @@ export default function Starter() {
       </span>
     </button>
   );
+  const godotLink = (href: string) => (
+    <a className="pf-recipe-btn pf-remix" href={href} download>
+      <Icon name="download" />
+      {zh ? "下载 Godot 4.3 工程" : "Download Godot 4.3 project"}
+    </a>
+  );
   return (
     <main className="pf-demo">
       <header>
@@ -95,7 +101,7 @@ export default function Starter() {
           </button>
         </p>
       ) : (
-        !s && <p role="status">{zh ? "加载本地场景…" : "Loading local scene…"}</p>
+        !s && !online && <p role="status">{zh ? "加载本地场景…" : "Loading local scene…"}</p>
       )}
       <div className="pf-demo-layout">
         <section className="scene-play">
@@ -145,10 +151,17 @@ export default function Starter() {
             </>
           )}
         </section>
-        {s && (
+        {(online || s) && (
           <aside>
-            <h2>{zh ? "场景素材" : "Scene assets"}</h2>
-            {[s.interaction, s.spell, s.moves["S-walk"], ...s.objects].map((item) => (
+            {online && <>
+              <h2>{zh ? "Godot 4.3 像素游戏示例" : "Godot 4.3 pixel game demo"}</h2>
+              <p>{zh
+                ? "操控魔剑士施法并开启传送门。无需密钥即可下载示例，解压后用 Godot 4.3 打开 project.godot，按 F5 运行。"
+                : "Cast a spell and open the portal. Download the demo without a key, unzip it, open project.godot in Godot 4.3 and press F5."}</p>
+              {godotLink(samples + "/godot.zip")}
+            </>}
+            {s && <h2>{zh ? "场景素材" : "Scene assets"}</h2>}
+            {s && [s.interaction, s.spell, s.moves["S-walk"], ...s.objects].map((item) => (
               <Link
                 key={item.assetId}
                 className="pf-demo-item"
@@ -158,12 +171,9 @@ export default function Starter() {
                 <Icon name="chevron-right" />
               </Link>
             ))}
-            <Recipe project={s.projectId} id={s.interaction.revisionId} />
-            <Link href={"/library?project=" + s.projectId}>{zh ? "查看全部场景素材" : "Explore all assets"}</Link>
-            <a className="pf-recipe-btn pf-remix" href={online ? samples + "/godot.zip" : "/api/v1/projects/" + s.projectId + "/recipes/godot"} download>
-              <Icon name="download" />
-              {zh ? "下载 Godot 4.3 工程" : "Download Godot 4.3 project"}
-            </a>
+            {s && <Recipe project={s.projectId} id={s.interaction.revisionId} />}
+            {s && <Link href={"/library?project=" + s.projectId}>{zh ? "查看全部场景素材" : "Explore all assets"}</Link>}
+            {!online && s && godotLink("/api/v1/projects/" + s.projectId + "/recipes/godot")}
             <small>{online ? "PixelForge · MIT" : zh ? "本地示例 · MIT 许可 · 无需模型" : "Local demo · MIT · No model needed"}</small>
           </aside>
         )}
