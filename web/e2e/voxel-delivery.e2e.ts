@@ -47,7 +47,7 @@ test("从工作台下载体素文件，交付预检说明项目包只含二维�
     revisionIds, digest: plan.digest, problems: [], partitions: [{ revisionIds, dependencies: [], warnings: ["voxel_cover_only"],
       contentBytes: output.bytes, files: [{ path: "items/chest.png", bytes: output.bytes }], manifest: { entries: [] } }],
   } }));
-  await page.goto(root + "/agent");
+  await page.goto(root + "/agent?workbench=classic");
   const downloads = page.locator(".pf-voxel-downloads");
   await expect(downloads).toHaveAttribute("data-revision", output.revisionId);
   await expect(page.locator(".pf-voxel-preview")).toHaveAttribute("data-mode", "atlas");

@@ -81,8 +81,9 @@ test("工作台新增体素使用项目追加接口", async ({ page }, info) => 
   await workspace(page);
   await page.route("**/release/intake", route => route.fulfill({ status: 202, json: { creationId: "job_creation" } }));
   await page.goto("/studio/projects/" + createdProjectId + "/agent");
-  await page.getByRole("radio", { name: "3D 体素" }).check();
-  const field = page.getByRole("textbox", { name: "工作台提示词" });
+  await page.locator(".pf-studio-lab footer select").selectOption("0");
+  await page.getByLabel("体素规格").selectOption("32");
+  const field = page.getByRole("textbox", { name: "创作需求" });
   await field.fill(prompt);
   await fits(page);
   await page.screenshot({ path: info.outputPath("voxel-add.png") });

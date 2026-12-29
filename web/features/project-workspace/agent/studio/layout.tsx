@@ -1,28 +1,27 @@
 "use client";
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import "./studio.css";
 
 type Translate=(cn:string,en:string)=>string;
 export type StudioItem={id:string;name:string;type:number;thumb:ReactNode};
 export type LayoutProps={
-  t:Translate; project:string; back:string; items:StudioItem[]; selected?:StudioItem;
+  t:Translate; project:string; dark?:boolean; items:StudioItem[]; selected?:StudioItem;
   recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
-  stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
+  entry?:ReactNode;stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
   version?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
-  quick?:(text:string)=>void; save?:()=>void; dock:ReactNode; onNew?:(kind?:number)=>void;
+  quick?:(text:string)=>void; save?:()=>void; dock:ReactNode; kind?:number; onNew?:(kind?:number)=>void;
   compare?:boolean; onCompare?:(value:boolean)=>void;
 };
 export function StudioLayout(p:LayoutProps){
  const {t,selected:item}=p;
- const [dark,setDark]=useState(false);
+
  const [drawer,setDrawer]=useState<"assets"|"details">();
  const trigger=useRef<HTMLElement|null>(null);
  const panel=useRef<HTMLElement|null>(null);
 
- const [kind,setKind]=useState(0);
  const types=[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")];
- useEffect(()=>{try{setDark(localStorage.getItem("pf:canvas-theme")==="dark")}catch{}},[]);
+
  function close(){setDrawer(undefined)}
  function open(which:typeof drawer,button:HTMLElement){trigger.current=button;setDrawer(which)}
  useLayoutEffect(()=>{
@@ -35,24 +34,25 @@ export function StudioLayout(p:LayoutProps){
  function side(which:typeof drawer){
    return {className:drawer===which?"drawer":"",ref:drawer===which?panel:undefined,inert:!!drawer&&drawer!==which};
  }
- const dismiss=<button className="ws-dismiss" aria-label={t("关闭","Close")} onClick={close}>✕</button>;
+ const dismiss=<button className="ws-dismiss" aria-label={t("关闭","Close")} onClick={close}><Icon name="close"/></button>;
  function pick(o:StudioItem){if(drawer)close();p.choose?.(o)}
 
- return <div className={"pf-studio-lab"+(dark?" dark":"")} role="region" aria-label={t("Agent 工作台","Agent workspace")}
+ return <div className={"pf-studio-lab"+(p.dark?" dark":"")} role="region" aria-label={t("Agent 工作台","Agent workspace")}
  onKeyDown={e=>{
    if(!drawer)return;
    if(e.key==="Escape")close();
    if(e.key==="Tab"){
-     const focus=[...panel.current!.querySelectorAll<HTMLElement>("button:not(:disabled),select:not(:disabled),a[href]")].filter(n=>n.offsetWidth);
+     const focus=[...panel.current!.querySelectorAll<HTMLElement>("button:not(:disabled),select:not(:disabled),a[href],summary")].filter(n=>n.offsetWidth);
      if(document.activeElement===focus[e.shiftKey?0:focus.length-1]){e.preventDefault();focus[e.shiftKey?focus.length-1:0]?.focus()}
    }
  }}>
- <header inert={!!drawer}>
- <a className="ws-brand" href="/studio" aria-label="PixelForge"><img src="/icons/pixelforge.svg" alt="" width="30"/><strong>PixelForge</strong></a>
- <button className="ws-project" title={p.project} onClick={e=>{if(matchMedia("(max-width:780px)").matches)open("assets",e.currentTarget);else location.assign("/studio")}}><Icon name="folder"/>{p.project}</button>
- <small className="wide">/　{t("Agent 工作台","Agent workspace")}</small><a className="tag wide" href={p.back}>{t("经典版","Classic")}</a><i/>
- <button className="mobile" onClick={e=>open("details",e.currentTarget)}><Icon name="settings"/>{t("详情","Details")}</button>
- <button onClick={()=>{setDark(!dark);try{localStorage.setItem("pf:canvas-theme",dark?"light":"dark")}catch{}}}>{dark?"☀　"+t("浅色","Light"):"◐　"+t("深色","Dark")}</button>
+ <header className="ws-bar" inert={!!drawer}>
+ <h1><Icon name="sparkles"/>{t("Agent 工作台","Agent workspace")}</h1>
+ <button className="ws-project" aria-expanded={drawer==="assets"} onClick={e=>open("assets",e.currentTarget)}><Icon name="layers"/>{t("素材","Assets")}</button>
+ {item&&<span className="ws-current" title={item.name}>{item.name}</span>}
+ <i/>
+ {p.entry}
+ <button className="mobile" aria-expanded={drawer==="details"} onClick={e=>open("details",e.currentTarget)}><Icon name="settings"/>{t("详情","Details")}</button>
  <button className="ws-primary" disabled={!p.save} onClick={p.save}><Icon name="download"/>{t("导出","Export")}</button>
  </header>
  <div className="ws-body">
@@ -67,17 +67,17 @@ export function StudioLayout(p:LayoutProps){
  <button className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
  <button disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
  </div><i/><div className="row panel">{p.tools??<><button disabled><Icon name="grid"/></button><button disabled>−</button><small>100%</small><button disabled>＋</button><button disabled><Icon name="scan"/></button></>}</div></nav>
- {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} className={kind===i?"active":""} onClick={()=>{setKind(i);p.onNew?.(i);}}>{text}</button>)}</div></div>}
+ {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} aria-pressed={p.kind===i} className={p.kind===i?"active":""} onClick={()=>p.onNew?.(i)}>{text}</button>)}</div></div>}
  {p.timeline}
  {p.dock}
  {p.status}
  </section>
- <aside {...side("details")}>{dismiss}<a className="mobile" href={p.back}>{t("经典版","Classic")}</a>
+ <aside {...side("details")}>{dismiss}
  <div className="row"><b style={{overflowWrap:"anywhere"}}>{item?.name??t("新素材","New asset")}</b><i/>{p.version&&<span className="tag">{p.version}</span>}</div><p>{p.meta}</p>
  <label>{t("主要色彩","Palette")}</label><div className="row">{p.colors?.map(k=><div className="swatch" key={k} title={k} style={{backgroundColor:k}}/>)}</div>
  <label>{t("快速修改","Quick edit")}</label><div className="row">{[t("暖橙","Amber"),t("冰蓝","Ice blue"),t("镜像","Flip")].map(s=><button key={s} className="tile" disabled={!p.quick} onClick={()=>{if(drawer)close();p.quick?.(s)}}>{s}</button>)}</div>
  <hr/><div className="row"><b>{t("版本记录","Versions")}</b><i/>{p.versions}</div><hr/>
- <div className="row" style={{color:"var(--accent)"}}><img src="/icons/pixelforge.svg" width="21" alt=""/><b>Forge Agent</b><i/></div>
+ <div className="row" style={{color:"var(--accent)"}}><img src="/home/mark.svg" width="21" alt=""/><b>Forge Agent</b><i/></div>
  <div className="ws-history" aria-live="polite">{p.messages}</div>{p.actions}
  </aside></div></div>
 }

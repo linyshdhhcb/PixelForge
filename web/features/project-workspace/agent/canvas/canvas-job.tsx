@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PixelForgeWait } from "../../creation/pixel-forge";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { projectLink } from "../../../projects/project-workspace-links";
@@ -6,7 +7,7 @@ import { poll, type Status } from "../../creation/creation-progress";
 import { useProjectWorkspace } from "../../project-shell";
 import { useRemote } from "../../workspace-ui";
 
-export function CanvasJob({id}:{id:string}) {
+export function CanvasJob({id,compact}:{id:string;compact:boolean}) {
   const {base, projectId, t, refresh} = useProjectWorkspace();
   const {data,error} = useRemote<Status>(base+"/jobs/"+encodeURIComponent(id),0,poll);
   const router = useRouter();
@@ -28,10 +29,10 @@ export function CanvasJob({id}:{id:string}) {
     router.replace(projectLink(projectId,"agent",query));
     refresh();
   },[result,target,id,projectId,router,refresh]);
-  return <output className="v2-progress">
+  return <output className="v2-progress" data-centered={!compact}>
     {error || (data && (!job || (!poll(data) && !result))) ?
       <Link href={projectLink(projectId,"scope",new URLSearchParams({creationId:id}))}>
         {job?.state==="cancelled"?t("已取消","Cancelled"):t("任务异常","Task interrupted")} · {t("查看任务","Review task")}
-      </Link> : t("正在准备生成…","Preparing generation…")}
+      </Link> : <PixelForgeWait compact={compact} label={t("正在准备生成…","Preparing generation…")}/> }
   </output>;
 }

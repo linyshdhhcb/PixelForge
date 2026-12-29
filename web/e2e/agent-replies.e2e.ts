@@ -28,11 +28,13 @@ test("工作台先显示模型片段，收到后续片段后原位补全并可�
     new URL(response.url()).pathname.endsWith("/generation/workspace-reply-stream") && response.ok(),
   );
   await Promise.all([page.goto(path + "/agent?runId=" + runId), firstReply]);
+  if(test.info().project.name.includes("mobile"))await page.getByText("详情",{exact:true}).click();
   await expect(page.getByText("我正在绘制灯笼", { exact: true })).toBeVisible();
   await expect(page.getByText("正在回复…")).toBeVisible();
   complete = true;
   await expect(page.getByText("我正在绘制灯笼，并检查轮廓。", { exact: true })).toHaveCount(1);
   await expect(page.getByText("正在回复…")).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const switcher = page.getByRole("navigation", { name: "项目视图" });
   await switcher.getByRole("button", { name: "工作流工具" }).click();
   await page.getByRole("dialog").getByRole("link", { name: "生产" }).click();

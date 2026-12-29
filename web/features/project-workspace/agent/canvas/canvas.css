@@ -124,3 +124,6 @@
   .v2-picks button{width:100%}
 }
 @media(max-width:600px){.v2-picks img{width:30px;height:30px}.v2-picks strong{width:100%;text-align:center}}
+
+.pf-v2 .v2-progress:has([data-compact]){background:transparent;box-shadow:none;border:0;pointer-events:none}
+.pf-v2 .v2-progress[data-centered=true]:has([data-compact]){top:38%;transform:translate(-50%,-50%);width:min(240px,65%);justify-content:center}

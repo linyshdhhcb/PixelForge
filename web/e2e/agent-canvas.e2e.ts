@@ -23,7 +23,8 @@ test("P01 原工作台、范围、生产和素材库可直达，刷新不发单"
   const root = "/studio/projects/"+createdProjectId;
   for (const url of [root+"/agent?workbench=classic",root+"/scope?view=inventory",root+"/production?view=canvas","/library?project="+createdProjectId]) {
     await page.goto(url);
-    if (url.includes("agent") || url.includes("inventory")) await expect(page.locator("#aw-title")).toBeVisible();
+    if (url.includes("inventory")) await expect(page.locator(".pf-studio-lab")).toBeVisible();
+    else if (url.includes("agent")) await expect(page.locator("#aw-title")).toBeVisible();
     else await expect(page.locator("main").first()).toBeVisible();
     await expect(page.getByText("404",{exact:true})).toHaveCount(0);
   }
@@ -62,11 +63,11 @@ async function canvasFixture(page:Page, count:number, animation=false){
   await expect(page.locator(".pf-v2")).toBeVisible();
 }
 
-test("P02 空项目显示真实空态，经典布局可回退",async({page})=>{
+test("P02 空项目显示真实空态，可返回 Agent 工作台",async({page})=>{
   await canvasFixture(page,0);
   await expect(page.locator(".v2-empty")).toBeVisible();
   await page.locator(".pf-v2 > header a").click();
-  await expect(page.locator("#aw-title")).toBeVisible({timeout:12000});
+  await expect(page.locator(".pf-studio-lab")).toBeVisible({timeout:12000});
 });
 
 test("P02 大列表按需显示，缩放独立，主题可切换",async({page},info)=>{
@@ -81,7 +82,7 @@ test("P02 大列表按需显示，缩放独立，主题可切换",async({page},i
     await expect(page.locator(".v2-scale")).toContainText(n?"100%":"125%");
   }
   await page.locator(".v2-theme").click();
-  await expect(page.locator(".pf-v2")).toHaveAttribute("data-dark","true");
+  await expect(page.locator(".pf-v2")).toHaveAttribute("data-dark","false");
   await page.screenshot({scale:"css",path:info.outputPath("dark.png")});
   await page.locator(".v2-theme").click();
   await page.screenshot({scale:"css",path:info.outputPath("light.png")});
@@ -114,13 +115,15 @@ for (const outcome of ["succeeded","cancelled","failed","inventory"]) {
     await expect.poll(()=>keys.length).toBe(1);
     await expect(page.locator(".aw-send")).toBeEnabled();
     await page.reload();
-    if(isMobile)await page.locator(".v2-expand").click();
     await expect(prompt).toHaveValue("blue potion");
+    if(isMobile)await page.locator(".v2-expand").click();
+    await expect(prompt).toBeVisible();
     await prompt.press("Enter");
     await expect(page).toHaveURL(outcome==="inventory"?/view=inventory.*workbench=canvas/:/creationId=job_canvas/);
     await page.reload();
     if(outcome!=="inventory"){
-      await expect(page.locator(".v2-progress")).toBeVisible();
+      await expect(page.locator(".v2-progress [role=status]")).toBeVisible();
+      await expect(page.locator(".v2-progress")).toHaveText("");
       state=outcome;
       if(state==="succeeded")await expect(page).toHaveURL(/agent.*workbench=canvas.*batchId=bat_canvas/);
       else await expect(page.locator(".v2-progress a")).toHaveAttribute("href",/scope.*creationId=job_canvas/);

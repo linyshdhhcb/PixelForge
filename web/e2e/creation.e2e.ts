@@ -26,6 +26,10 @@ test("首页一次提交，规划时刷新不重复生产，自动预览、下�
   await expect(page.getByText("正在为你制作素材")).toBeVisible();
   creation.ready = true;
   await expect(page).toHaveURL(/production\?batchId=bat_browserchest&view=canvas$/);
+  await expect(page.locator(".pf-studio-lab")).toBeVisible();
+  await expect(page.locator(".ws-hero")).toBeInViewport();
+  // Also exercise the historical direct-download and free-text revision controls.
+  await page.goto(page.url()+"&workbench=classic");
   const image = page.getByRole("img", { name: "铜边宝箱 · 关闭状态" });
   await expect(image).toHaveAttribute("src", /media\/file_closed$/);
   await expect(image).toBeInViewport();

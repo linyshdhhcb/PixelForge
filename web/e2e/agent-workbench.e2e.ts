@@ -54,19 +54,19 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   const switcher = page.getByRole("navigation", { name: "项目视图" });
   await switcher.getByRole("link", { name: "Agent 工作台" }).click();
   await expect(page).toHaveURL(/\/agent\?runId=job_browserchest/);
-  await expect(page.getByRole("heading", { name: "Agent 工作台" })).toBeVisible();
-  await expect(page.getByText("开始生成", { exact: true })).toBeVisible();
-  const stage = page.locator(".cr-stage").getByRole("status");
+  await expect(page.getByRole("region", { name: "Agent 工作台" })).toBeVisible();
+  await expect(page.locator(".ws-stage [role=status][data-compact]")).toHaveAccessibleName(/开始生成/);
+  const stage = page.locator(".ws-stage [role=status][data-compact]");
   correction = 1;
-  await expect(stage).toHaveText("Agent 正在自动修正 · 第 1 次 · 循环接缝跳变");
+  await expect(stage).toHaveAccessibleName("Agent 正在自动修正 · 第 1 次 · 循环接缝跳变");
   await expect(page.getByText("DO_NOT_DISPLAY_MODEL_PAYLOAD")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("auto-correction.png"), fullPage: true });
   correction = 2;
-  await expect(stage).toHaveText("修正已通过校验 · 第 1 次 · 循环接缝跳变");
+  await expect(stage).toHaveAccessibleName("修正已通过校验 · 第 1 次 · 循环接缝跳变");
   await expect(page.getByText(/读取失败，正在尝试恢复连接/)).toHaveCount(0);
-  await page.getByRole("textbox", { name: "工作台提示词" }).fill("后续增加铜矿素材");
-  await expect(page.getByRole("button", { name: "发送" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "创作需求" }).fill("后续增加铜矿素材");
+  await expect(page.locator(".pf-studio-lab footer .ws-primary")).toBeDisabled();
   const tools = switcher.getByRole("button", { name: "工作流工具" });
   const panel = page.getByRole("dialog", { name: "工作流工具" });
   if (isMobile) await tools.tap();
@@ -80,7 +80,7 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   else await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   if (!isMobile) await expect(tools).toBeFocused();
-  await expect(page.getByRole("textbox", { name: "工作台提示词" })).toHaveValue("后续增加铜矿素材");
+  await expect(page.getByRole("textbox", { name: "创作需求" })).toHaveValue("后续增加铜矿素材");
   await tools.click();
   await panel.getByRole("link", { name: "生产" }).click();
   await expect(page).toHaveURL(/\/production\?runId=job_browserchest/);
@@ -88,11 +88,14 @@ test("Agent 工作台切换期间继续接收真实形状的任务事件并下�
   await expect(page.locator(".pw-timeline")).not.toContainText("slot.correct");
   await expect(tabs.getByRole("link")).toHaveCount(6);
   await switcher.getByRole("link", { name: "Agent 工作台" }).click();
-  await expect(page.getByRole("textbox", { name: "工作台提示词" })).toHaveValue("后续增加铜矿素材");
+  await expect(page.getByRole("textbox", { name: "创作需求" })).toHaveValue("后续增加铜矿素材");
   published = true;
-  await expect(page.getByText("质检通过，产物已登记")).toBeVisible();
+  if(isMobile)await page.getByText("详情",{exact:true}).click();
+  await expect(page.locator(".ws-history")).toContainText("质检通过，产物已登记");
   await page.getByText(/较早的生产事件/).click();
-  await expect(page.locator(".aw-history li").filter({ hasText: "循环接缝跳变" })).toHaveCount(2);
+  await expect(page.locator(".ws-history details p").filter({ hasText: "循环接缝跳变" })).toHaveCount(2);
+  // Keep coverage for legacy bookmarks, including their palette-only request.
+  await page.goto(path+"/agent?workbench=classic&runId="+runId);
   if (isMobile) await page.getByRole("link", { name: "产物", exact: true }).click();
   await page.getByRole("button", { name: "已完成", exact: true }).click();
   await expect(page.getByRole("button", { name: /关闭状态/ })).toHaveCount(1);
@@ -171,6 +174,7 @@ test("视觉评审超时后，生产与 Agent 工作台均显示该修订的回�
   });
   const outcome = "仅完成技术质检 · 评审超时，未重复发送 · 141 秒";
   await page.goto(path + "/agent?runId=" + runId);
+  if(testInfo.project.name.includes("mobile"))await page.getByText("详情",{exact:true}).click();
   await expect(page.locator(".pw-review-note")).toHaveText(outcome);
   await page.locator(".pw-review-note").scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("agent-review.png"), scale: "css" });
@@ -239,14 +243,14 @@ test("P07 画布锁定、候选对比与差异不重新下单",async({page,isMob
 
 test("连续修订按资产隔离草稿，锁定部件只提交给选中候选，撤销重做不重发", async ({page})=>{
   const {url,count}=await layeredProject(page);
-  await page.goto(url+"0");
+  await page.goto(url+"0&workbench=classic");
   const field=page.getByRole("textbox",{name:"工作台提示词"});
   await page.locator(".aw-version-picture").waitFor();
   await field.fill("只修改玻璃颜色");
-  await page.goto(url+"1");
+  await page.goto(url+"1&workbench=classic");
   await page.locator(".aw-version-picture").waitFor();
   await expect(field).toHaveValue("");
-  await page.goto(url+"0");
+  await page.goto(url+"0&workbench=classic");
   await expect(field).toHaveValue("只修改玻璃颜色");
   await page.locator(".aw-version-lock summary").click();
   await page.getByRole("checkbox",{name:"frame"}).check();
@@ -298,7 +302,7 @@ for(const sameAsset of [true,false])test(sameAsset?"同一素材跨批次保留�
     if (route.request().url().includes("bat_old")) await delayed;
     await route.fulfill({ contentType: "text/event-stream", body: "data: " + JSON.stringify(snapshot(route.request().url())) + "\n\n" });
   });
-  await page.goto("/studio/projects/" + project.id + "/production?batchId=bat_new&view=canvas");
+  await page.goto("/studio/projects/" + project.id + "/production?batchId=bat_new&view=canvas&workbench=classic");
   if(sameAsset){
     release();
     await expect(page.locator(".aw-versions button")).toHaveCount(2);
@@ -319,7 +323,7 @@ for(const sameAsset of [true,false])test(sameAsset?"同一素材跨批次保留�
       }
       await route.fulfill({contentType:"text/event-stream",body:"data: "+JSON.stringify(data)+"\n\n"});
     });
-    await page.goto("/studio/projects/"+project.id+"/production?batchId=bat_new&view=canvas&targetKey="+plan.slots[0].spec.key);
+    await page.goto("/studio/projects/"+project.id+"/production?batchId=bat_new&view=canvas&workbench=classic&targetKey="+plan.slots[0].spec.key);
     await expect(page.getByRole("button",{name:"查看原版"})).toBeVisible();
     await expect(page.locator(".aw-asset")).toHaveCount(1);
     return;

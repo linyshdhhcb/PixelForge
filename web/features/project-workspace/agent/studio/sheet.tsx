@@ -5,7 +5,7 @@ import type {Variant} from "../../types";
 
 export type Artifact=NonNullable<Variant["artifact"]>;
 type Frame={rect:number[];yaw?:number;durationMs?:number};
-export type Sheet={image:HTMLImageElement;frames:Frame[];colors:string[];start:number;url:string};
+export type Sheet={image:HTMLImageElement;frames:Frame[];colorsAt:(index:number)=>string[];start:number;url:string};
 export const category=(a:Artifact)=>a.modelFiles?0:a.preview?.kind==="animation"?2:1;
 function palette(img:HTMLImageElement,frame:Frame){
  const c=document.createElement("canvas");
@@ -49,7 +49,17 @@ export async function loadSheet(project:string,a:Artifact,signal:AbortSignal):Pr
    return x<0||y<0||w<1||h<1||x+w>image.naturalWidth||y+h>image.naturalHeight||
      (kind===2&&f.durationMs!=null&&(!Number.isFinite(f.durationMs)||f.durationMs<=0));
  }))throw Error("frame");
- return {image,frames,start,url,colors:palette(image,frames[start]!)};
+ // Sample only frames shown in the inspector. Scene layers never need a palette.
+ const palettes=new Map<number,string[]>();
+ function colorsAt(index:number){
+   let colors=palettes.get(index);
+   if(!colors){
+     colors=palette(image,frames[index]!);
+     palettes.set(index,colors);
+   }
+   return colors;
+ }
+ return {image,frames,start,url,colorsAt};
 }
 export function useSheet(project:string,a?:Artifact){
  const key=JSON.stringify([project,a?.revisionId,a?.fileId]);

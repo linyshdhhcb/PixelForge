@@ -21,7 +21,7 @@ const items=["cottage","down","B021","roadster","I001","fighter"].map((id,j)=>{
 function Sample(){
  const [item,choose]=useState<StudioItem>(items[0]!);
  const n=[8,1,4][item.type]!;
- return <StudioLayout project="像素冒险岛" back="/" t={s=>s} items={items} selected={item} recent={[item]} choose={choose}
+ return <StudioLayout project="像素冒险岛" t={s=>s} items={items} selected={item} recent={[item]} choose={choose}
  stage={<div className="ws-stage center">{frame(item.id,item.type?0:1,undefined,true)}</div>}
  timeline={<><div className="center">{n!==1&&<button>{n===8?"▶ 自动旋转":"▶ 播放"}</button>}<small>{n===8?"右前方　·　45°":n===4?"第 1 / 4 帧":"静态精灵"}</small></div>
  {n!==1&&<div className="row panel ws-strip">{Array.from({length:n},(_,j)=><button key={j} className={j===(item.type?0:1)?"active":""}>{frame(item.id,j)}</button>)}</div>}</>}

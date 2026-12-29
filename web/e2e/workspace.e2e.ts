@@ -224,10 +224,12 @@ test("首页提交十四项清单直接排队两组，刷新后保留素材进�
   await page.getByRole("textbox", { name: "描述你的游戏素材需求" }).fill(list);
   await page.getByRole("button", { name: "创建项目" }).click();
   await expect(page).toHaveURL(/\/scope\?view=inventory$/);
-  await expect(page.getByRole("heading", { name: "Agent 工作台" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Agent 工作台" })).toBeVisible();
+  await page.locator(".ws-inventory").click();
   await expect(page.getByRole("progressbar", { name: "全清单生成进度" })).toHaveAttribute("max", "14");
   await expect(page.getByRole("button", { name: "确认范围并生成" })).toHaveCount(0);
   await page.reload();
+  await page.locator(".ws-inventory").click();
   await page.getByRole("combobox", { name: "发行分组" }).selectOption("2");
   await expect(page.getByText("素材 14", { exact: true })).toBeVisible();
   expect(posts).toEqual(["/api/v1/projects/launch"]);
@@ -451,6 +453,7 @@ test("需求、变体选择、生成质检、预览和下载", async ({ page }, 
   expect((await runRequest).postDataJSON()).toEqual({ selections: [expectedSubmission] });
   await page.getByRole("button", { name: "确认范围并生成" }).click();
   await expect(page).toHaveURL(/\/production\?batchId=/);
+  if(test.info().project.name.includes("mobile"))await page.getByText("详情",{exact:true}).click();
   await page.getByRole("link", { name: "验收已生成素材" }).click();
   await expect(page).toHaveURL(/\/review\?batchId=/);
   await page.getByRole("button", { name: /铜边宝箱.*打开状态/ }).click();
@@ -585,6 +588,7 @@ test("质检可筛选真实响应中的问题，并确认只修复该变体", as
   await page.getByRole("checkbox", { name: "铜边宝箱 · " + variants[1].label, exact: true }).check();
   await page.getByRole("button", { name: "预检范围" }).click();
   await page.getByRole("button", { name: "确认范围并生成" }).click();
+  if(test.info().project.name.includes("mobile"))await page.getByText("详情",{exact:true}).click();
   await page.getByRole("link", { name: "验收已生成素材" }).click();
   await expect(page).toHaveURL(/\/review\?batchId=/);
   await page.locator(".pw-review-list").getByRole("button", { name: /铜边宝箱.*打开状态/ }).click();
@@ -611,6 +615,8 @@ test("英文生成需求保留在编辑页，项目页头显示本地化摘要",
   await expect(tools).toBeHidden();
   await expect(page.getByRole("link", { name: "Scope", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: "Agent Workbench", exact: true }).click();
+  await expect(page.locator(".pf-studio-lab")).toBeVisible();
+  await page.getByRole("link",{name:"Review plan",exact:true}).click();
   await expect(page.getByRole("heading", { name: "Production scope" })).toBeVisible();
   await page.getByRole("button", { name: "中文" }).click();
   await page.getByRole("link", { name: "在首页修改需求" }).click();

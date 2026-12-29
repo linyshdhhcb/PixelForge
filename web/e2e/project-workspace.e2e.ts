@@ -239,7 +239,7 @@ test("分阶段动画默认打开完整序列，缩略图分组和阶段深链�
   await page.getByRole("button", { name: "暂停动画" }).click();
   await expect(page.locator(".animation-timing")).toContainText("单次");
 
-  await page.goto(root + "/agent");
+  await page.goto(root + "/agent?workbench=classic");
   await expect(page.locator("#aw-preview-title")).toContainText("完整序列");
   const format = page.locator(".aw-preview-actions select");
   await expect(format).toHaveValue("gif");
@@ -345,11 +345,13 @@ test("自动拆批项目默认汇总全部产物，仍可查看单独批次", as
   await batchPicker.selectOption("");
   await expect(page.getByRole("progressbar", { name: "整项目已生成素材" })).toHaveAttribute("value", "3");
   await page.getByRole("link", { name: "Agent 工作台" }).click();
+  if(test.info().project.name.includes("mobile"))await page.getByText("详情",{exact:true}).click();
   await page.getByText("需求与规划", { exact: true }).click();
-  await expect(page.locator(".cr-history .aw-steps")).toContainText("已规划 3 个变体");
-  await expect(page.locator(".aw-brief")).toContainText("三批独立素材的原始需求");
+  await expect(page.locator(".ws-history")).toContainText("已规划 3 个变体");
+  await expect(page.locator(".ws-history .bubble")).toContainText("三批独立素材的原始需求");
   await expect(page.getByRole("link", { name: "查看资产范围" })).toHaveAttribute("href", root + "/scope");
-  await page.locator(".aw-asset").filter({ hasText: names[1] }).click();
+  if(test.info().project.name.includes("mobile")){await page.keyboard.press("Escape");await page.locator(".ws-project").click()}
+  await page.locator(".pf-studio-lab .item").filter({ hasText: names[1] }).click();
   await page.getByRole("button", { name: "工作流工具" }).click();
   const reviewTool = page.getByRole("dialog").getByRole("link", { name: "验收" });
   await expect(reviewTool).toHaveAttribute("href", /review\?slotId=release-2$/);

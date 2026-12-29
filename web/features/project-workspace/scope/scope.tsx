@@ -14,6 +14,7 @@ import { api, post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { CreationPlan } from "../creation/creation-plan";
 import { CreationProgress } from "../creation/creation-progress";
+import { studioEnabled } from "../agent/canvas/policy";
 import { AgentWorkbench } from "../agent/agent-workbench";
 import { ReleaseInventory } from "./release-inventory";
 import { useProjectWorkspace } from "../project-shell";
@@ -34,7 +35,7 @@ export function AssetScope() {
   if (creationId) return <CreationProgress key={creationId} id={creationId} />;
   if (query.get("view") === "inventory") return <>
     <AgentWorkbench />
-    {localTools && <ReleaseInventory key={projectId} brief={summary?.projectBrief ?? ""} />}
+    {localTools && !studioEnabled(query) && <ReleaseInventory key={projectId} brief={summary?.projectBrief ?? ""} />}
   </>;
   return <PlanScope key={query.get("batchId") ?? query.get("planId") ?? "project"} />;
 }

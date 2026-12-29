@@ -2,7 +2,7 @@
 
 import { StudioWorkbench } from "./studio/workbench";
 import { CanvasWorkbench } from "./canvas/canvas-workbench";
-import { canvasEnabled, canvasLink } from "./canvas/policy";
+import { canvasEnabled, canvasLink, studioEnabled } from "./canvas/policy";
 import {useEditThread,VersionPreview,layered,type Thread} from "./edit-thread";
 import {RevisionSetView,useRevisionSet} from "./revision-set";
 import Link from "next/link";
@@ -23,6 +23,7 @@ import { post } from "../../../shared/api-client";
 import { WorkspaceIcon as Icon } from "../../../shared/ui/workspace-icon";
 import { media, useProjectWorkspace } from "../project-shell";
 import { CreationStage } from "../creation/creation-stage";
+import { ReleaseInventory } from "../scope/release-inventory";
 import { WorkbenchReplies } from "./workbench-replies";
 import { useBatchHistory } from "./use-batch-history";
 import { ReviewNote } from "../review-note";
@@ -44,7 +45,7 @@ function ActivityStep({ icon, children, tone }: { icon: string; children: ReactN
 }
 
 export function AgentWorkbench() {
-  const { projectId, summary, offline, t, locale, date, base, primeBatch } = useProjectWorkspace();
+  const { projectId, summary, offline, localTools, t, locale, date, base, primeBatch } = useProjectWorkspace();
   const path = usePathname();
   const sets=useRevisionSet(base);
   const search = useSearchParams();
@@ -72,7 +73,10 @@ export function AgentWorkbench() {
   }
   const [target, setTarget] = useState<Variant | null>(null);
   const [filter, setFilter] = useState<"all" | "passed">("all");
-  const studioDrafts = useRef(new Map<string,string>());
+  const studio = studioEnabled(search);
+  const releasePanel=useRef<HTMLDialogElement>(null);
+  const advanced=useRef<HTMLDialogElement>(null);
+  const [advancedOpen,setAdvancedOpen]=useState(false);
   const previewRef = useRef<HTMLElement>(null);
 
   const planning = useProjectPlanning(projectId);
@@ -103,7 +107,7 @@ export function AgentWorkbench() {
   const focused = targetKey ? preferredPreview(visible.filter(item => item.slot.spec.key === targetKey)) : undefined;
   const requested=visible.find(item => item.id === selected) ??
     (selectedAsset ? visible.find(item => item.artifact?.assetId === selectedAsset) : undefined);
-  const missing=canvasEnabled(search) && !!(selected||selectedAsset) && !requested;
+  const missing=(studio || canvasEnabled(search)) && !!(selected||selectedAsset) && !requested;
   const preview = missing ? undefined : requested ?? focused ?? latest ?? preferredPreview(visible);
   const thread=useEditThread(preview);
   const ambiguous=visible.filter(item=>item.artifact).length>1&&!selected&&!selectedAsset&&!focused;
@@ -173,8 +177,64 @@ export function AgentWorkbench() {
   if(sets.open&&sets.available)return <RevisionSetView panel={sets}/>;
   const composer = <WorkbenchComposer sets={sets} key={preview?.artifact?.assetId??"project"} thread={thread} ambiguous={ambiguous} target={chosen ?? null} preview={preview?.artifact && preview.status === "passed" ? preview : undefined}
           clearTarget={() => setTarget(null)} />;
-  if (canvasEnabled(search) && search.get("layout")==="studio") return !summary ? <div role="status">{t("加载项目…","Loading project…")}</div> : <StudioWorkbench drafts={studioDrafts.current} thread={thread} key={projectId} prompt={prompt} selected={preview} missing={missing} items={outputs} choose={choose} back={canvasLink(path,search,false)} />;
-  if (canvasEnabled(search)) return <CanvasWorkbench thread={layered(preview)?thread:undefined} key={projectId} items={outputs} selected={preview}
+  if (studio) {
+    if (!summary) return <div role="status">
+      {offline ? t("项目暂时不可用","Project unavailable") : t("加载项目…","Loading project…")}
+    </div>;
+    const release = localTools && (search.get("view")==="inventory" || !!inventory?.expected);
+    const latestEvent = activity.at(-1);
+    const batchHistory = (history.batches.length > 1 || history.failed) && <details className="ws-batches">
+      <summary>{t("项目批次记录", "Project batch history")} · {history.batches.length}</summary>
+      {history.batches.map(batch => <Link key={batch.id} aria-current={batch.id===summary.batch?.id?"page":undefined}
+        href={projectLink(projectId,"agent",new URLSearchParams({batchId:batch.id}))}>
+        {date(batch.createdAt)} · {batch.count} {t("项","items")}
+        <small>{batch.planIds.map(id=>history.prompts?.get(id)).filter(Boolean).join(" · ")}</small>
+      </Link>)}
+      {history.failed && <button onClick={history.retry}>{t("重新读取历史记录","Retry loading history")}</button>}
+    </details>;
+    return <>
+      {release && <dialog className="aw-studio-advanced" ref={releasePanel} aria-label={t("完整清单","Full inventory")}>
+        <button className="outline" onClick={()=>releasePanel.current?.close()}>{t("返回画布","Back to studio")}</button>
+        <ReleaseInventory key={projectId} brief={summary.projectBrief??""}/>
+      </dialog>}
+      <dialog className="aw-studio-advanced cr-work" onClose={()=>{setAdvancedOpen(false);setTarget(null)}} ref={advanced} aria-label={t("Agent 指令","Agent instructions")}>
+        <button className="outline" onClick={()=>advanced.current?.close()}>{t("返回画布","Back to studio")}</button>
+        {preview && !chosen && canRecolor(preview) &&
+          <button className="outline" type="button" onClick={()=>setTarget(preview)}>
+            <Icon name="palette"/>{t("仅修改配色","Recolor only")}
+          </button>}
+        {advancedOpen&&composer}
+      </dialog>
+      <StudioWorkbench inventory={release ? <button className="tile ws-inventory" onClick={()=>releasePanel.current?.showModal()}>
+        {t("完整清单","Full inventory")}{inventory?.expected ? " · "+inventory.generated+" / "+inventory.expected : ""}
+      </button> : !outputs.some(o=>o.artifact) && !summary.running && !search.has("creationId") && (plan || summary.latest) &&
+        <Link className="tile ws-inventory" href={projectLink(projectId,"scope",scoped)}>{t("查看并确认计划","Review plan")}</Link>}
+      progress={summary.running ? (latestEvent && activityLabel(latestEvent,t)) || progressLabel : undefined}
+      advanced={localTools&&!missing&&!summary.running&&!offline&&!thread.working&&!search.has("creationId")
+        ?()=>{setAdvancedOpen(true);advanced.current?.showModal()}:undefined}
+      thread={thread} key={projectId} prompt={prompt} selected={preview} missing={missing}
+      items={outputs} choose={choose} canvasHref={canvasLink(path,search,true)} history={batchHistory}
+      activity={<>
+        {summary.totals.planned>0 && <details><summary>{t("需求与规划","Brief and plan")}</summary>
+          <p>{t("已规划 "+summary.totals.planned+" 个变体",summary.totals.planned+" variants planned")} · {t("已通过","Passed")} {summary.totals.passed}</p>
+          <Link href={projectLink(projectId,"scope",projectOutputs?undefined:scoped)}>{t("查看资产范围","View scope")}</Link>
+        </details>}
+        <ol className="ws-replies"><WorkbenchReplies /></ol>
+        {latestEvent && <p>{activityLabel(latestEvent,t)}</p>}
+        {!!earlier.length && <details><summary>{t("较早的生产事件","Earlier production events")} · {earlier.length}</summary>
+          {earlier.map(event=><p key={event.seq}>{slotName(event)} · {activityLabel(event,t)}</p>)}
+        </details>}
+      </>}
+      links={<div className="ws-links">
+        {(interrupted || summary.running) && <Link href={projectLink(projectId,"production",scoped)}>
+          {interrupted?t("查看中断原因","Review interruption"):t("查看生产进度","Track progress")}</Link>}
+        {!!summary.totals.passed && <>
+          <Link href={projectLink(projectId,"review",review)}>{t("验收已生成素材","Review generated assets")}</Link>
+          <Link href={projectLink(projectId,"delivery",projectOutputs?undefined:scopeQuery(summary))}>{t("批量交付","Batch delivery")}</Link>
+        </>}
+      </div>}/></>;
+  }
+  if (canvasEnabled(search)) return <CanvasWorkbench switching={leaving} thread={layered(preview)?thread:undefined} key={projectId} items={outputs} selected={preview}
     choose={choose} composer={missing ? <p role="alert">{t("无法恢复指定素材，请从素材栏重新选择。","Select an available asset to continue.")}</p> : composer} versions={versions}
     progress={missing?t("未找到指定素材","Asset unavailable"):summary?.running ? progressLabel ?? t("正在生成…","Generating…") : interrupted ? t("任务中断","Interrupted") : ""}
     details={<>{preview?.artifact && (layered(preview)
@@ -185,7 +245,7 @@ export function AgentWorkbench() {
       })}>{t("在素材库打开此版本","Open this revision in library")}</Link>}
       {interrupted && <Link href={projectLink(projectId,"production",scoped)}>{t("查看中断原因","Review interruption")}</Link>}
       <WorkbenchReplies />
-      <Link href={canvasLink(path,search,false)}>{t("经典工作台","Classic workbench")}</Link></>} />;
+      <Link href={canvasLink(path,search,true)+"&layout=studio"}>{t("Agent 工作台","Agent workbench")}</Link></>} />;
   return <div className="cr-grid cr-work" aria-busy={leaving} inert={leaving}>
     <section className="cr-canvas">
       <header className="aw-header">
@@ -361,6 +421,13 @@ export function AgentWorkbench() {
   </div>;
 }
 
+function canRecolor(item:Variant) {
+  const file=item.artifact;
+  return !!file && !file.modelFiles && item.status==="passed" && !item.editing &&
+    !["tile","layout"].includes(item.slot.spec.form) && !file.auxiliary?.length &&
+    item.slot.spec.production!=="openbone" && item.slot.spec.production!=="voxel-static";
+}
+
 function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => void }) {
   const { projectId, t, locale } = useProjectWorkspace();
   const [failedFile, setFailedFile] = useState<string>();
@@ -373,8 +440,7 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
   </>;
   const url = media(projectId, output.fileId);
   const source = output.preview?.kind === "layers" ? output.auxiliary?.find(file => file.key === "layers") ?? output : output;
-  const editable = item.status === "passed" && !item.editing && item.slot.spec.form !== "tile" &&
-    item.slot.spec.form !== "layout" && !output.auxiliary?.length && item.slot.spec.production !== "openbone";
+  const editable = canRecolor(item);
   const strings = studioCopy[locale];
   const actions = <div className="aw-preview-actions">
       <strong className="aw-spec">{t("素材属性","Properties")} · {source.width} × {source.height} px</strong>
@@ -397,13 +463,13 @@ function WorkbenchPreview({ item, onRevise }: { item: Variant; onRevise: () => v
 }
 
 function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguous }: { sets:ReturnType<typeof useRevisionSet>;thread:Thread;ambiguous:boolean; preview?: Variant; target: Variant | null; clearTarget: () => void }) {
-  const { base, projectId, summary, t, locale, refresh, localTools } = useProjectWorkspace();
+  const { base, projectId, summary, t, locale, refresh, localTools, offline } = useProjectWorkspace();
   const [styleMode,setStyleMode]=useState(false);
   const [published,setPublished]=useState<number>();
   const rule=styleMode&&!target;
   const field = useRef<HTMLTextAreaElement>(null);
   const params = useSearchParams();
-  const canvas = canvasEnabled(params);
+  const canvas = canvasEnabled(params) && !studioEnabled(params);
   const create = useAutomaticCreation(projectId, canvas);
   const [adding, setAdding] = useState(false);
   const editablePreview = preview?.slot.spec.voxel ? undefined : preview;
@@ -419,7 +485,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
   const local=layered(current);
   const waiting = (canvas && params.has("creationId")) || planning?.state === "pending" || busy || (local&&(thread.loading||thread.working||thread.stale||!thread.data?.enabled||!thread.selected?.editable));
   const draftKey = "pixelforge:agent-workbench:"+projectId+(rule?":guide":target?":palette:"+target.artifact?.assetId:current?":"+current.artifact?.assetId:"");
-  const canSend = !!summary && !waiting && (rule || !!target || !summary.running);
+  const canSend = !!summary && (!studioEnabled(params) || (localTools && !offline && !summary.running)) && !waiting && (rule || !!target || !summary.running);
   const scope = scopeQuery(summary);
   if (planning?.state === "completed") {
     scope.delete("runId");

@@ -9,17 +9,18 @@ import { canvasLink, documentKey } from "./policy";
 import "./canvas.css";
 import { MotionStage } from "./motion-stage";
 import { PixelEditor,type PixelSession } from "./pixel-editor";
+import { PixelForgeWait } from "../../creation/pixel-forge";
 import { CanvasJob } from "./canvas-job";
 
 import type { Thread } from '../edit-thread';
 
 type Props = {
-  thread?:Thread;
+  switching?:boolean;thread?:Thread;
   items: Variant[]; selected?: Variant; choose: (item: Variant) => void;
   composer: ReactNode; details: ReactNode; progress: string; versions: Variant[];
 };
 
-export function CanvasWorkbench({thread,items, selected, choose, composer, details, progress, versions}: Props) {
+export function CanvasWorkbench({switching,thread,items, selected, choose, composer, details, progress, versions}: Props) {
   const [swatches,setSwatches]=useState<{id:string;colors:string[]}>();
   const [ink,setInk]=useState("#1946ee");
   function sample(image:HTMLImageElement,id:string){
@@ -41,9 +42,9 @@ export function CanvasWorkbench({thread,items, selected, choose, composer, detai
   const [editing,setEditing]=useState<NonNullable<Variant["artifact"]>>();
   const session=useRef(new Map<string,PixelSession>());
   const positions=useRef(new Map<string,number>());
-  const { projectId, summary, t, localTools } = useProjectWorkspace();
+  const { projectId, summary, t, localTools, dark, toggleTheme } = useProjectWorkspace();
   const path = usePathname(), query = useSearchParams();
-  const [dark,setDark] = useState(false);
+
   const [panel,setPanel] = useState<"details"|"assets"|"command"|null>(null);
   const [offset,setOffset] = useState(0);
   const [views,setViews]=useState<Record<string,string>>({});
@@ -73,7 +74,7 @@ export function CanvasWorkbench({thread,items, selected, choose, composer, detai
   const reference=other?.files.find(f=>f.fileKey==="prop")?.id??prev?.artifact?.fileId;
   const [difference,setDifference]=useState(false);
   const name = selected?.slot.spec.name ?? t("新素材","New asset");
-  const classic=query.get("creationId")?"/studio/projects/"+encodeURIComponent(projectId)+"/scope?creationId="+encodeURIComponent(query.get("creationId")!):canvasLink(path,query,false);
+  const studioHref=query.get("creationId")?"/studio/projects/"+encodeURIComponent(projectId)+"/scope?creationId="+encodeURIComponent(query.get("creationId")!):canvasLink(path,query,true)+"&layout=studio";
   const trigger=useRef<HTMLElement|null>(null);
   const drawer=useRef<HTMLElement>(null);
   function dismiss(){
@@ -101,7 +102,7 @@ export function CanvasWorkbench({thread,items, selected, choose, composer, detai
     }catch{}
   },[outputs,query,projectId,summary?.running,choose]);
   useEffect(()=>{
-    try { setDark(localStorage.getItem("pf:canvas-theme")==="dark"); } catch {}
+
     function close(e:KeyboardEvent){ if(e.key==="Escape"&&!document.querySelector(".v2-editor[open]"))dismiss(); }
     window.addEventListener("keydown",close);
     return ()=>window.removeEventListener("keydown",close);
@@ -118,11 +119,11 @@ export function CanvasWorkbench({thread,items, selected, choose, composer, detai
     {long && <span>{item.slot.spec.name} · {item.slot.spec.variant.label}</span>}</button>;
   return <div className="pf-v2" data-dark={dark} data-panel={panel} aria-label={t("创作画布","Creative canvas")} role="region">
     <header>
-      <Link href={classic} title={t("返回经典工作台","Classic workbench")} aria-label={t("返回经典工作台","Classic workbench")}>
+      <Link href={studioHref} title={t("返回 Agent 工作台","Back to Agent workbench")} aria-label={t("返回 Agent 工作台","Back to Agent workbench")}>
         <img src="/home/mark.svg" width="30" height="30" alt=""/>PixelForge</Link>
       <button onClick={()=>toggle("assets")}><span>{summary?.project.name} / </span>{name}<Icon name="chevron-down"/></button>
       <button className="v2-theme" title={t("切换主题","Switch theme")} aria-label={t("切换主题","Switch theme")} aria-pressed={dark} onClick={()=>{
-        setDark(!dark);try{localStorage.setItem("pf:canvas-theme",dark?"light":"dark")}catch{}
+        toggleTheme();
       }}><Icon name="palette"/></button>
       <button onClick={()=>toggle("details")} aria-expanded={panel==="details"}><Icon name="download"/>{t("详情与导出","Details & export")}</button>
     </header>
@@ -140,10 +141,10 @@ export function CanvasWorkbench({thread,items, selected, choose, composer, detai
           : a ? <div key={key} className="v2-art" data-diff={view==="compare"&&!!reference&&difference} style={{transform:"scale("+scale+")"}}>
           {view==="compare"&&reference&&<img alt={t("其他版本","Other version")} src={media(projectId,reference)}/>}
           <img src={media(projectId,displayed!)} alt={name} onLoad={e=>{if(!motion&&!thread&&localTools)sample(e.currentTarget,displayed!)}} onError={e=>{e.currentTarget.alt=t("预览不可用，请打开详情","Preview unavailable. Open details")}}/>
-        </div> : <div className="v2-empty"><Icon name="sparkles"/><h1>{progress||t("想画点什么？","What would you like to make?")}</h1>
+        </div> : query.get("creationId") ? null : summary?.running&&progress ? <PixelForgeWait label={progress}/> : <div className="v2-empty"><Icon name="sparkles"/><h1>{progress||t("想画点什么？","What would you like to make?")}</h1>
           {!progress&&<p>{t("试试「一瓶带金色瓶塞的蓝色药水」","Try a blue potion with a golden stopper")}</p>}</div>}
       </div>
-      {query.get("creationId") ? <CanvasJob key={query.get("creationId")} id={query.get("creationId")!}/> : progress&&a&&<output className="v2-progress">{progress}</output>}
+      {query.get("creationId") ? <CanvasJob compact={!!a} key={query.get("creationId")} id={query.get("creationId")!}/> : progress&&a&&<output className="v2-progress">{summary?.running?<PixelForgeWait compact label={progress}/>:progress}</output>}
       {ref && ref.previewId!==hidden && <figure className="v2-float v2-draft" key={ref.previewId}>
         <img alt={t("生成中间稿","Generation draft")} data-sha256={ref.sha256}
           src={"/api/v1/projects/"+encodeURIComponent(projectId)+"/generation/previews/"+encodeURIComponent(ref.previewId)}
@@ -154,17 +155,17 @@ export function CanvasWorkbench({thread,items, selected, choose, composer, detai
         <div className="v2-float v2-swatches" aria-label={t("图片取色","Image colors")}>
           <Icon name="palette"/>
           {swatches.colors.map(color=><button key={color} title={color} aria-label={t("用此颜色编辑 ","Edit with ")+color}
-            style={{background:color}} onClick={()=>{setInk(color);setEditing(a!)}}/>)}
+            disabled={switching} style={{background:color}} onClick={()=>{setInk(color);setEditing(a!)}}/>)}
         </div>}
       {editing && <PixelEditor key={editing.revisionId} sessions={session.current} asset={editing} ink={ink} close={()=>setEditing(undefined)}/>}
       <div className="v2-float v2-tools">
         {thread && <button aria-label={t("部件与版本","Parts and versions")} onClick={()=>toggle("details")}><Icon name="edit"/></button>}
         {!thread && localTools && a && selected?.slot.spec.form==="still" && !selected.slot.spec.voxel &&
-          <button aria-label={t("像素编辑","Pixel editor")} onClick={()=>setEditing(a!)}><Icon name="edit"/></button>}
+          <button disabled={switching} aria-label={t("像素编辑","Pixel editor")} onClick={()=>setEditing(a!)}><Icon name="edit"/></button>}
         <button aria-label={t("素材库","Assets")} onClick={()=>toggle("assets")}><Icon name="layers"/></button>
         <button aria-label={t("适应窗口","Fit")} onClick={()=>zoom(1)}><Icon name="scan"/></button>
         <button aria-label={t("网格","Grid")} aria-pressed={grid} onClick={()=>setGrid(!grid)}><Icon name="grid"/></button>
-        <button aria-label={t("经典工作台","Classic")} onClick={()=>location.assign(classic)}><Icon name="sidebar-expand"/></button>
+        <button aria-label={t("返回 Agent 工作台","Back to Agent workbench")} onClick={()=>location.assign(studioHref)}><Icon name="sidebar-expand"/></button>
       </div>
       <div className="v2-float v2-dock">{outputs.slice(start,start+5).map(o=>tile(o))}
         <button aria-label={t("更多素材","More assets")} onClick={()=>toggle("assets")}>＋</button></div>
