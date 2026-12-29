@@ -14,7 +14,7 @@
 ![농장, 메카, 던전 기사가 등장하는 PixelForge 픽셀 아트 대장간](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">온라인으로 PixelForge 체험하기</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">픽셀 아트 튜토리얼</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">Windows x64용 다운로드</a> · <a href="#빠른-시작">소스에서 실행하기</a> · <a href="#기능">버전별 기능 비교</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">온라인으로 PixelForge 체험하기</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">픽셀 아트 튜토리얼</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.4/PixelForge_0.3.4_x64-setup.exe">Windows x64용 다운로드</a> · <a href="#빠른-시작">소스에서 실행하기</a> · <a href="#기능">버전별 기능 비교</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **예제 프로젝트 8개와 다운로드 가능한 에셋 979개를 제공합니다. 에셋은 애니메이션 510개와 정적 이미지 469개로 구성됩니다.** 라이브러리에서는 같은 스킬의 여러 단계를 한데 묶어 총 911개의 카드로 표시합니다. [스타터 매니페스트](starter/manifest.json)의 전체 에셋 수에는 단계별 에셋 68개가 포함되며, 중복을 제외한 미디어 항목은 1969개입니다.
 
-**화면 언어** · 온라인 버전과 소스에서 실행한 로컬 작업 공간의 도구 모음에서 중국어 간체, 영어, 일본어, 한국어, 스페인어, 브라질 포르투갈어, 러시아어를 선택할 수 있습니다. 처음에는 브라우저 언어를 따르며 이후 이 기기에 선택 사항을 저장합니다. 입력한 내용은 그대로 유지됩니다. 새로 추가된 다섯 언어에서는 영어 설정으로 생성 계획을 세웁니다.
+**화면 언어** · 웹 버전, Windows 데스크톱 앱(v0.3.4), 소스에서 실행한 로컬 작업 공간에서 도구 모음을 통해 중국어 간체, 영어, 일본어, 한국어, 스페인어, 브라질 포르투갈어, 러시아어를 선택할 수 있습니다. 처음에는 브라우저 언어를 따릅니다. 브라우저는 사이트별로 선택한 언어를 저장합니다. Windows 앱을 다시 시작하면 언어를 다시 선택해야 할 수 있습니다. 입력한 내용은 그대로 유지됩니다. 새로 추가된 다섯 언어에서는 영어 설정으로 생성 계획을 세웁니다.
 
 ## API 키가 필요한가요?
 

@@ -14,7 +14,7 @@
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="#本地启动">从源码启动</a> · <a href="#功能列表">功能对比</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.4/PixelForge_0.3.4_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="#本地启动">从源码启动</a> · <a href="#功能列表">功能对比</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **8 个示例项目，979 项可下载素材，含 510 项动态和 469 项静态。** 同一技能的不同阶段合并展示，资产库共 911 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 68 项阶段素材，包内共有 1969 个不同的媒体对象。
 
-**界面语言** · 在线版和从源码运行的本地工作台支持简体中文、英语、日语、韩语、西班牙语、巴西葡萄牙语和俄语。首次打开时按浏览器偏好选择语言。在顶部工具栏切换后，浏览器会记住你的选择。输入的原文保持不变，新增五种语言的生成请求沿用英文规划设置。
+**界面语言** · 在线版、Windows 桌面版（v0.3.4）和从源码运行的本地工作台均支持简体中文、英语、日语、韩语、西班牙语、巴西葡萄牙语和俄语。首次打开时按浏览器偏好选择语言。通过顶部工具栏切换后，浏览器会为当前站点保存你的选择。重启 Windows 桌面版后可能需要重新选择语言。输入的原文保持不变，新增五种语言的生成请求沿用英文规划设置。
 
 ## 使用 PixelForge 需要 API 密钥吗？
 

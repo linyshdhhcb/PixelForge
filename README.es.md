@@ -14,7 +14,7 @@
 ![Forja de pixel art de PixelForge con una granja, un mecha y un caballero de mazmorra](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Probar PixelForge en línea</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">Descargar para Windows x64</a> · <a href="#inicio-rápido">Ejecutar desde el código fuente</a> · <a href="#funciones">Comparar ediciones</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Probar PixelForge en línea</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.4/PixelForge_0.3.4_x64-setup.exe">Descargar para Windows x64</a> · <a href="#inicio-rápido">Ejecutar desde el código fuente</a> · <a href="#funciones">Comparar ediciones</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **8 proyectos de ejemplo y 979 recursos descargables, entre ellos 510 animaciones y 469 imágenes estáticas.** La biblioteca agrupa las fases de cada habilidad en una sola tarjeta y muestra 911 tarjetas en total. El [manifiesto del paquete inicial](starter/manifest.json) incluye en el total 68 recursos correspondientes a fases y enumera 1969 archivos multimedia distintos.
 
-**Idioma de la interfaz** · En la versión web y en el entorno local ejecutado desde el código fuente, la barra de herramientas permite elegir chino simplificado, inglés, japonés, coreano, español, portugués de Brasil o ruso. Al inicio se usa el idioma del navegador. Tu selección se guarda en este dispositivo. El texto que escribes se conserva y los cinco idiomas nuevos usan la configuración de planificación en inglés.
+**Idioma de la interfaz** · En la versión web, en la aplicación para Windows (v0.3.4) y al ejecutar PixelForge desde el código fuente, la barra de herramientas permite elegir chino simplificado, inglés, japonés, coreano, español, portugués de Brasil o ruso. Al inicio se usa el idioma del navegador. El navegador guarda tu elección para este sitio. Al reiniciar la aplicación para Windows, quizá tengas que volver a elegir el idioma. El texto que escribes se conserva y los cinco idiomas nuevos usan la configuración de planificación en inglés.
 
 ## ¿Necesito una clave de API?
 
