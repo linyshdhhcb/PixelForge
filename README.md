@@ -107,6 +107,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Feature | Browser | Local workspace |
 | --- | --- | --- |
 | Games | Play all three demos without a key | Run the same games from local files |
+| Try a sample | Local only | Edit a 32 × 32 sprite and download a transparent PNG without setting up a model |
 | Asset library | Search samples, preview animations and download assets | Also manage generated assets and inspect revisions |
 | Models | Bring your own OpenAI-compatible Chat API key | Chat, Coding, optional Image model and local ACP agents |
 | PixelBolt generation | 1–4 static PNGs per batch, from 16 × 16 to 64 × 64 | Sprites, animation frames and autotiles |
@@ -134,6 +135,10 @@ node scripts/pixelforge.mjs setup
 ```
 
 [Home](http://127.0.0.1:3001/) · [Library](http://127.0.0.1:3001/library) · [Play the demo](http://127.0.0.1:3001/starter)
+
+In the local workspace, select **Try a sample** on Home or in an empty Agent workbench. You can edit the 32 × 32 watering can from *Yimu Xiantian* without a model. Recolor it warm orange or ice blue in one click, draw individual pixels, undo or redo a change, or restore the original.
+
+Download the transparent PNG before closing the sample window. Closing it discards your edits. The sample never writes to your project.
 
 No key is required to browse, play or download samples. Setup seeds a new workspace only. Set `PIXELFORGE_STARTER_DATA=0` before first launch to start empty.
 

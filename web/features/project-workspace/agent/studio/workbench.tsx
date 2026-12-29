@@ -12,6 +12,7 @@ import type {Thread} from "../edit-thread";
 import {useStudioVersions} from "./versions";
 import { PixelForgeWait } from "../../creation/pixel-forge";
 import {useStudioPrompt} from "./prompt";
+import {useSampleEditor} from "../../../sample-editor/entry";
 import {StudioLayout,type StudioItem} from "./layout";
 import {Scene} from "./scene";
 import {PixelEditor,type PixelSession} from "../canvas/pixel-editor";
@@ -27,7 +28,7 @@ function Thumbnail({project,o}:{project:string;o:Variant}){
 }
 type Props={inventory:ReactNode;progress?:string|null;advanced?:()=>void;activity:ReactNode;history:ReactNode;links:ReactNode;thread:Thread;items:Variant[];selected?:Variant;choose:(item:Variant)=>void;canvasHref:string;missing:boolean;prompt?:string|null};
 export function StudioWorkbench(p:Props){
- const {projectId,summary,t,locale,dark,studioDrafts}=useProjectWorkspace();
+ const {projectId,summary,t,locale,dark,studioDrafts,localTools}=useProjectWorkspace();
  const [limit,setLimit]=useState(40);
  const records=new Map<string,Variant>();
  for(const o of p.items)if(o.artifact&&!records.has(o.artifact.assetId))records.set(o.artifact.assetId,o);
@@ -109,14 +110,17 @@ export function StudioWorkbench(p:Props){
   switchTo(()=>{composer.finish();p.choose(o)});
   if(action==="edit")edit(o.artifact!.revisionId);
  }
+ const sample=useSampleEditor(locale==="zh-CN",!!summary?.running||switching);
  const retouch=!!(a&&!switching&&versions.editable&&!versions.candidate&&!versions.compare&&sheet&&(selected?.type===1&&p.selected?.slot.spec.form==="still"||selected?.type===2)&&!p.thread.data?.enabled);
  return <>
  {scene&&<Scene items={p.items} initial={a&&{revisionId:a.revisionId,frame:sheet?frame:undefined}} dock={composer.dock} status={composer.status} waiting={composer.waiting} close={()=>setScene(false)} go={fromScene}/>}
  {editing&&retouch&&a&&<PixelEditor key={a.revisionId} asset={a} frame={selected?.type===2?frame:undefined} title={selected?.name+(selected?.type===2?" · "+caption:"")} ink="#1946ee" close={()=>edit(undefined)} sessions={sessions.current}/>}
+ {sample.dialog}
  <StudioLayout entry={<><button aria-label={t("无限画布","Canvas")} onClick={()=>{play(false);setScene(true)}}><Icon name="infinity"/>{t("画布","Canvas")}</button>{a?.modelFiles&&versions.editable&&!switching&&!versions.compare&&!versions.candidate&&<button onClick={()=>{play(false);void versions.modify(t("体素切片","Voxel slices"))}}><Icon name="edit"/>{t("切片","Slices")}</button>}{retouch&&<button onClick={()=>{play(false);edit(revision)}}><Icon name="edit"/>{t("精修","Retouch")}</button>}</>} project={summary!.project.name} t={t} dark={dark} items={items} selected={selected} choose={choose}
  kind={composer.kind} version={versions.version} versions={versions.versions} compare={versions.compare} onCompare={versions.onCompare}
  quick={versions.editable?composer.quick:undefined} dock={!scene&&<>{p.inventory}{composer.dock}</>} save={a&&sheet&&versions.version&&!versions.candidate?()=>{play(false);openExport(revision)}:undefined}
  status={<>{a&&sheet&&versions.version&&exportId===revision&&!versions.candidate&&<StudioExport artifact={a} sheet={sheet} index={frame} caption={caption} version={versions.version} close={()=>openExport(undefined)}/>}{!scene&&composer.status}{versions.popup}</>} onNew={composer.start} recent={recent} more={<>{more}{p.history}</>} plain={!grid}
+ sample={localTools&&!items.length&&sample.button}
  stage={stage} timeline={timeline} colors={sheet?.colorsAt(frame)}
  meta={cell&&[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")][selected!.type]+"　·　"+cell.rect[2]+" × "+cell.rect[3]+" px"+(sheet!.frames.length>1?"　·　"+sheet!.frames.length+(deg!=null?t(" 方向"," views"):t(" 帧"," frames")):"")}
  tools={<>

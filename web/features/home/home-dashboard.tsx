@@ -11,6 +11,7 @@ import type { PixelEnginePreference, PlanIR, VoxelRequest } from "../../../src/c
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, type Theme } from "./home-copy";
+import { useSampleEditor } from "../sample-editor/entry";
 import { CreationGuide, example, Inspiration, type Genre } from "./inspiration";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "../projects/project-session";
 import { updateProjectList } from "../projects/project-management";
@@ -99,6 +100,7 @@ export function HomeDashboard() {
   const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
   const briefBusy = submitting || briefLoading;
   const blocked = briefBusy || Boolean(requestedProject && !briefTarget);
+  const sample = useSampleEditor(locale === "zh-CN", blocked);
   const showPixelEngine = localTools && !briefTarget && !voxel && production !== "image";
   const canReview = (allowTools || !!voxel) && !mode;
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
@@ -472,6 +474,8 @@ export function HomeDashboard() {
             </section>
             {!online && <div className="pf-quick-actions">
               {allowTools && <ToolShelf prompt={prompt} projects={projects} mode={tool} choose={openTool} suggested={mode} disabled={blocked} zh={locale==="zh-CN"}/>}
+              {allowTools && sample.button}
+              {sample.dialog}
               <CreationGuide locale={locale} localTools={localTools}/>
             </div>}
             {!voxel && <Inspiration locale={locale} active={customPrompt === null ? genre : null} disabled={blocked} choose={selectGenre} />}

@@ -1,0 +1,41 @@
+.pf-sample-editor {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: 1.1fr minmax(286px, 1fr);
+  gap: clamp(16px, 3vw, 24px);
+}
+.pf-sample-stage {
+  display: grid; place-items: center;
+  background: conic-gradient(var(--pf-wash) 25%,transparent 0 50%,var(--pf-wash) 0 75%,transparent 0) center / 28px 28px, var(--pf-bg);
+  border: 1px solid var(--pf-line); border-radius: 15px;
+}
+.pf-sample-bitmap { position: relative; width: min(320px, 100%); }
+.pf-sample-bitmap canvas { display: block; width: 100%; aspect-ratio: 1; image-rendering: pixelated; cursor: crosshair; touch-action: none; }
+.pf-sample-bitmap canvas:focus-visible + span {
+  position: absolute; width: 3.125%; height: 3.125%; pointer-events: none; outline: 1px solid white; box-shadow: 0 0 0 2px black;
+}
+.pf-sample-controls { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 20px; align-content: space-between; }
+.pf-sample-row, .pf-sample-tools, .pf-sample-tints, .pf-sample-inks, .pf-sample-controls h4 {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.pf-sample-row { flex-wrap: wrap; }
+.pf-sample-controls h3 { font: 600 18px/1.4 var(--pf-sans); }
+.pf-sample-controls h4 { margin-bottom: 7px; font: 500 14px/1.5 var(--pf-sans); }
+.pf-sample-controls h4 small { font-weight: 400; }
+.pf-sample-tints button { flex: 1; }
+.pf-sample-tints span { width: 15px; height: 15px; background: linear-gradient(135deg,#ffdc6b 50%,#ed8037 50%); border-radius: 4px; }
+.pf-sample-tints button + button span { background: linear-gradient(135deg,#86f6ef 50%,#669dff 50%); }
+.pf-sample-inks { gap: 0; }
+.pf-sample-inks button { flex: 1; padding: 5px; min-width: 0; border-color: transparent; }
+.pf-sample-inks button[aria-pressed=true] { border-color: var(--pf-cyan); background: var(--pf-active); }
+.pf-sample-inks span { width: 100%; max-width: 26px; aspect-ratio: 1; border-radius: 6px; border: 1px solid var(--pf-line); }
+.pf-sample-controls > div:last-child { border-top: 1px solid var(--pf-line); padding-top: 16px; }
+.pf-sample-controls [role=status] { display: block; margin-top: 8px; text-align: end; }
+@media (max-width: 650px) {
+  .pf-sample-editor { margin-top: 12px; grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .pf-sample-bitmap { width: min(100%, 288px, 35dvh); }
+  .pf-sample-controls { gap: 12px; }
+  .pf-sample-controls h4 { margin-bottom: 4px; }
+  .pf-sample-controls > div:last-child { padding-top: 12px; }
+  .pf-sample-controls .pf-sample-primary { padding-inline: 10px; }
+}

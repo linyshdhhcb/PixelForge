@@ -8,7 +8,7 @@ export type StudioItem={id:string;name:string;type:number;thumb:ReactNode};
 export type LayoutProps={
   t:Translate; project:string; dark?:boolean; items:StudioItem[]; selected?:StudioItem;
   recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
-  entry?:ReactNode;stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
+  entry?:ReactNode;sample?:ReactNode;stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
   version?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
   quick?:(text:string)=>void; save?:()=>void; dock:ReactNode; kind?:number; onNew?:(kind?:number)=>void;
   compare?:boolean; onCompare?:(value:boolean)=>void;
@@ -67,7 +67,7 @@ export function StudioLayout(p:LayoutProps){
  <button className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
  <button disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
  </div><i/><div className="row panel">{p.tools??<><button disabled><Icon name="grid"/></button><button disabled>−</button><small>100%</small><button disabled>＋</button><button disabled><Icon name="scan"/></button></>}</div></nav>
- {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} aria-pressed={p.kind===i} className={p.kind===i?"active":""} onClick={()=>p.onNew?.(i)}>{text}</button>)}</div></div>}
+ {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} aria-pressed={p.kind===i} className={p.kind===i?"active":""} onClick={()=>p.onNew?.(i)}>{text}</button>)}{p.sample}</div></div>}
  {p.timeline}
  {p.dock}
  {p.status}

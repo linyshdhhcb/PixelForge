@@ -85,6 +85,7 @@ try {
   try {
     await page.goto(url);
     await page.locator(".pf-starter-link").waitFor();
+    assert.equal(await page.locator(".pf-sample-entry").count(), 0, "Local sample editing must stay out of Pages");
     await page.locator(".pf-hero-art img").evaluate(image => image.decode());
     await page.getByRole("button", { name: "农场经营", exact: true }).click();
     assert.match(await page.locator(".pf-brief textarea").inputValue(), /三枚独立的农场物品图标/);
