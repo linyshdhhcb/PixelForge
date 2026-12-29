@@ -14,7 +14,7 @@
 ![農場、メカ、ダンジョンの騎士をあしらった PixelForge のドット絵工房](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">PixelForge をオンラインで試す</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">ドット絵入門</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.3/PixelForge_0.3.3_x64-setup.exe">Windows x64 版をダウンロード</a> · <a href="#クイックスタート">ソースから起動</a> · <a href="#機能一覧">ブラウザ版とローカル版を比較</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">PixelForge をオンラインで試す</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">ドット絵入門</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.4/PixelForge_0.3.4_x64-setup.exe">Windows x64 版をダウンロード</a> · <a href="#クイックスタート">ソースから起動</a> · <a href="#機能一覧">ブラウザ版とローカル版を比較</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **サンプルプロジェクトは 8 件、ダウンロードできる素材は 979 点です。内訳はアニメーション 510 点、静止画 469 点です。** ライブラリでは、同じスキルの各段階を 1 枚のカードにまとめ、全 911 枚を表示します。[スターターパッケージのマニフェスト](starter/manifest.json)の素材総数には、スキルの各段階に使う素材 68 点が含まれます。メディアファイルは重複を除いて 1969 件です。
 
-**表示言語** · オンライン版とソースから起動したローカル版では、ツールバーから簡体字中国語、英語、日本語、韓国語、スペイン語、ポルトガル語（ブラジル）、ロシア語を選べます。初回はブラウザーの言語に合わせ、選択した言語は端末に保存します。入力内容はそのまま送信され、追加の 5 言語では英語の計画設定が使われます。
+**表示言語** · オンライン版、Windows デスクトップ版（v0.3.4）、ソースから起動したローカル版では、ツールバーから簡体字中国語、英語、日本語、韓国語、スペイン語、ポルトガル語（ブラジル）、ロシア語を選べます。初回はブラウザーの言語に合わせます。ブラウザーはサイトごとに選択した言語を記憶します。Windows 版を再起動すると、言語を選び直す必要がある場合があります。入力内容はそのまま送信され、追加の 5 言語では英語の計画設定が使われます。
 
 ## API キーは必要ですか？
 
