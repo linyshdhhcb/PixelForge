@@ -115,6 +115,19 @@
 .pf-library-card-meta [data-state="approved"] { color: #aee89c; }
 .pf-library-card-meta [data-state="candidate"] { color: #e5b7fa; }
 .pf-library-card-meta [data-state="rejected"] { color: var(--danger); }
+.pf-shell[data-theme="light"] .pf-library-header { --ground: #101422; color: #f5f6fc; }
+.pf-shell[data-theme="light"] .pf-library :is(input:not([type="radio"], [type="range"]), select) {
+  background-color: var(--raised); border-color: var(--control); color: var(--text);
+}
+.pf-shell[data-theme="light"] .pf-library-card-meta [data-state="approved"] { color: var(--detail-good); }
+.pf-shell[data-theme="light"] .pf-library-card-meta [data-state="candidate"] { color: var(--pf-violet); }
+.pf-shell[data-theme="light"] .pf-library-view .outline[aria-current="true"],
+.pf-shell[data-theme="light"] .pf-library-stages a[aria-current="true"] {
+  color: var(--accent); background: var(--detail-focus); border-color: var(--accent);
+}
+.pf-shell[data-theme="light"] :is(.pf-library-disclosure, .pf-library-preview-empty, .pf-library-stages a:hover) {
+  background: var(--raised);
+}
 .pf-library-grid[data-view="list"] { grid-template-columns: 1fr; gap: 8px; }
 .pf-library-grid[data-view="list"] a { grid-template: minmax(0, 1fr) / 108px minmax(0, 1fr); align-items: center; }
 .pf-library-grid[data-view="list"] .pf-library-art { height: 100%; min-height: 80px; aspect-ratio: auto; padding: 6px; }

@@ -133,6 +133,40 @@
 .cr-engine .pw-engine-settings { border: 0; padding: 0; background: transparent; }
 .cr-engine .pw-engine-settings .pw-field { min-width: 0; flex: 1 1 135px; }
 .cr-engine .pw-engine-settings button { font-size: .85rem; }
+
+/* The stage retains its illustrated backdrop. The brief, scope and cost estimate
+   use the same surfaces as the rest of the project forms. */
+.pf-shell[data-theme="light"] .cr-plan :is(.cr-canvas, .cr-assistant) {
+  background: var(--pf-panel);
+  color: var(--pw-ink);
+  border-color: var(--pw-line);
+}
+.pf-shell[data-theme="light"] .cr-plan :is(.cr-spec p, .cr-line, .cr-palette, .cr-budget) { color: var(--pw-muted); }
+.pf-shell[data-theme="light"] .cr-plan .cr-budget strong { color: var(--pw-ink); }
+.pf-shell[data-theme="light"] .cr-plan :is(.cr-palette, .cr-line span + span, .cr-replan, .cr-engine) { border-color: var(--pw-line); }
+.pf-shell[data-theme="light"] .cr-plan :is(.cr-choices li, .cr-replan textarea, .aw-brief, .aw-reply) {
+  color: var(--pw-ink);
+  background: var(--pf-bg);
+  border-color: var(--pw-line);
+}
+.pf-shell[data-theme="light"] .cr-plan .cr-choices li[data-focused="true"] {
+  background: var(--detail-focus);
+  border-color: var(--pw-cyan);
+}
+@media (hover: hover) {
+  .pf-shell[data-theme="light"] .cr-plan .cr-choices li:hover { border-color: var(--pw-cyan); }
+}
+.pf-shell[data-theme="light"] .cr-plan .cr-choices input:disabled + button small { color: var(--detail-warning); }
+.pf-shell[data-theme="light"] .cr-plan .cr-warning p { color: #f5d5c1; }
+
+/* Revision comparisons and the original image still use a dark matte. */
+.pf-shell[data-theme="light"] :is(.cr-work, .cr-plan .aw-original) {
+  --pw-ink: #f5f6fc;
+  --pw-muted: #b6bed1;
+  --pw-cyan: #74f4e6;
+  --pw-line: #46516a;
+  color: var(--pw-ink);
+}
 .cr-work .aw-conversation { min-height: 0; height: auto; border-top: 1px solid #344157; }
 .cr-work .aw-feed { flex: auto; padding: 14px var(--gutter); max-height: min(440px, 52svh); }
 
@@ -199,7 +233,7 @@
   .cr-work .aw-preview .pf-detail-zoom .pf-icon { display: none; }
   .cr-work .cr-canvas > .aw-header { padding-block: 6px; }
   .cr-work .aw-preview header { gap: 5px; }
-  .cr-work .aw-preview .pf-detail-preview-viewport { min-height: 216px; }
+  .cr-work .aw-preview .pf-detail-preview-viewport { min-height: 180px; max-height: 28svh; }
   .cr-work .aw-preview .pf-detail-preview-viewport .transparency { margin-inline: auto; }
 }
 
