@@ -98,6 +98,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 |:---:|:---:|
 | [![{{Project overview|项目概览}}](docs/media/workbench.png)](docs/media/workbench.png) | [![{{Agent workbench|Agent 工作台}}](docs/media/agent.png)](docs/media/agent.png) |
 
+| {{Agent studio (preview)|新版 Agent 工作台（试用）}} | {{Local only|仅本地}} | {{In the classic Agent workbench, open New studio to create 2D sprites, animations or voxels. Compare revisions and export the displayed version. Approve validated voxel edits before downloading. On mobile, open Details to return to Classic.|在经典 Agent 工作台点「新版工作台」，新建 2D 精灵、动画或 3D 体素。可对比原版并导出正在查看的版本。体素修改需校验通过并手动采用后才能下载。手机可从「详情」返回经典版。}} |
 | {{Agent canvas (preview)|Agent 画布（试用）}} | {{Local only|仅本地}} | {{Select Canvas on the home page or in the Agent workbench to track generation, edit supported PNGs, compare revisions and preview animation or voxel assets. Switch back to Classic at any time.|在首页或 Agent 工作台选择「画布模式」，跟踪生成进度，编辑支持的 PNG，对比修订，预览动画或体素。可随时切回经典工作台。}} |
 | {{Asset library|资产库}} | {{Asset details and animation frames|素材详情与动画帧}} |
 |:---:|:---:|

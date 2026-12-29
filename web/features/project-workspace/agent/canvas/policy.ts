@@ -10,6 +10,7 @@ export function documentKey(projectId: string, artifact: {assetId: string; revis
 
 export function canvasLink(path: string, query: Pick<URLSearchParams, "toString">, enabled: boolean) {
   const next = new URLSearchParams(query.toString());
+  next.delete("layout");
   next.set("workbench", enabled ? "canvas" : "classic");
   return path + "?" + next.toString();
 }

@@ -193,6 +193,7 @@ export function AgentWorkbench() {
         {status && <State value={status} />}
         {history.batches[0]&&history.batches[0].id!==summary?.batch?.id&&
           <Link className="aw-latest" href={projectLink(projectId,"production",new URLSearchParams({view:"canvas",batchId:history.batches[0].id}))}>{t("返回最新批次","Latest batch")}</Link>}
+        <Link href={canvasLink(path,search,true)+"&layout=studio"}>{t("新版工作台","New studio")}</Link>
         <Link href={canvasLink(path,search,true)}>{t("画布模式","Canvas mode")}</Link>
         <a className="aw-mobile-assets outline" href="#aw-outputs"><Icon name="layers" />{t("产物", "Outputs")}</a>
       </header>

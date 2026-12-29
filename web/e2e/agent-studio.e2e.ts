@@ -251,3 +251,21 @@ test("W08 a late plan never replaces another asset draft",async({page,isMobile})
  await root.locator(".ws-notice button").click();
  await expect(page).toHaveURL(/batchId=batch_late/);
 });
+
+test("W09 default, studio and classic preserve project and selection",async({page,isMobile})=>{
+ await studioSample(page);
+ const path="/studio/projects/"+createdProjectId+"/agent?slotId=item%2F0";
+ await page.goto(path);
+ await expect(page.locator("#aw-title")).toBeVisible();
+ await page.getByRole("link",{name:"新版工作台",exact:true}).click();
+ const root=page.locator(".pf-studio-lab");
+ await expect(root.locator(".ws-hero")).toBeVisible();
+ if(isMobile)await root.getByText("详情",{exact:true}).click();
+ await root.getByRole("link",{name:"经典版",exact:true}).click();
+ await expect(page.locator("#aw-title")).toBeVisible();
+ expect(new URL(page.url()).searchParams.get("slotId")).toBe("item/0");
+ expect(new URL(page.url()).searchParams.has("layout")).toBe(false);
+ await page.getByRole("link",{name:"画布模式",exact:true}).click();
+ await expect(page.locator(".pf-v2")).toBeVisible();
+ await expect(root).toHaveCount(0);
+});

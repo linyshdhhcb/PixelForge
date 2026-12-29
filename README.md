@@ -98,6 +98,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 |:---:|:---:|
 | [![Project overview](docs/media/workbench.png)](docs/media/workbench.png) | [![Agent workbench](docs/media/agent.png)](docs/media/agent.png) |
 
+| Agent studio (preview) | Local only | In the classic Agent workbench, open New studio to create 2D sprites, animations or voxels. Compare revisions and export the displayed version. Approve validated voxel edits before downloading. On mobile, open Details to return to Classic. |
 | Agent canvas (preview) | Local only | Select Canvas on the home page or in the Agent workbench to track generation, edit supported PNGs, compare revisions and preview animation or voxel assets. Switch back to Classic at any time. |
 | Asset library | Asset details and animation frames |
 |:---:|:---:|

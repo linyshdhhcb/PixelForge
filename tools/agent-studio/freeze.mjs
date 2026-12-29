@@ -2,7 +2,7 @@ import {createRequire} from "node:module";
 import {createHash} from "node:crypto";
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync,chmodSync,readdirSync} from "node:fs";
 const { chromium } = createRequire(new URL("../../web/package.json",import.meta.url))("@playwright/test");
-const root=".pixelforge/studio-ref",source="web/public/agent-lab";
+const root=".pixelforge/studio-ref",source=".pixelforge/agent-lab";
 mkdirSync(root,{recursive:true});
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const files={};
@@ -17,6 +17,11 @@ try{
  const manifest={files,browser:browser.version(),cases:{}};
  for(const [width,height] of [[1280,720],[1440,900],[1920,1080],[1024,768],[390,844]]){
  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,locale:"zh-CN"});
+ await page.route("**/agent-lab/*",route=>{
+   const file=new URL(route.request().url()).pathname.split("/").pop();
+   if(!file||!/^[a-zA-Z0-9_-]+\.(png|html|js)$/.test(file))return route.abort();
+   return route.fulfill({path:".pixelforge/studio-ref/"+file});
+ });
  await page.goto("http://127.0.0.1:3001/agent-lab/index.html");
  await page.locator("#assets button").first().waitFor({state:"attached"});
  for(const mode of ["light","dark"]){

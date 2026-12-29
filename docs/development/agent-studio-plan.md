@@ -1,6 +1,8 @@
 # PixelForge Agent 工作台 · 原型等比例接入方案
 
-状态为待评审。代码基线 `2a39b39`，参考 [本地交互原型](http://127.0.0.1:3001/agent-lab/index.html)。本文件规划新一轮 W01–W09，沿用 [P01–P08](agent-canvas-workbench.md) 的生产能力和回归要求，不修改其历史结论。所有下述阈值都是拟定目标，尚未实测。
+代码基线 `2a39b39`。原型只在本机 .pixelforge/agent-lab 保留，截图基准位于 .pixelforge/studio-ref。沿用 [P01–P08](agent-canvas-workbench.md) 生产能力，保留经典默认入口。下文为原验收目标，实际范围、差异与证据以各批记录为准。
+
+[W01](agent-studio/W01.md) · [W02](agent-studio/W02.md) · [W03](agent-studio/W03.md) · [W04](agent-studio/W04.md) · [W05](agent-studio/W05.md) · [W06](agent-studio/W06.md) · [W07](agent-studio/W07.md) · [W08](agent-studio/W08.md) · [W09](agent-studio/W09.md)
 
 ## 1. 交付定义
 

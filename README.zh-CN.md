@@ -98,6 +98,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 |:---:|:---:|
 | [![项目概览](docs/media/workbench.png)](docs/media/workbench.png) | [![Agent 工作台](docs/media/agent.png)](docs/media/agent.png) |
 
+| 新版 Agent 工作台（试用） | 仅本地 | 在经典 Agent 工作台点「新版工作台」，新建 2D 精灵、动画或 3D 体素。可对比原版并导出正在查看的版本。体素修改需校验通过并手动采用后才能下载。手机可从「详情」返回经典版。 |
 | Agent 画布（试用） | 仅本地 | 在首页或 Agent 工作台选择「画布模式」，跟踪生成进度，编辑支持的 PNG，对比修订，预览动画或体素。可随时切回经典工作台。 |
 | 资产库 | 素材详情与动画帧 |
 |:---:|:---:|

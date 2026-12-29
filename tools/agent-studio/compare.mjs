@@ -9,6 +9,11 @@ try{
  const page=await browser.newPage({locale:"zh-CN"});
  page.on("pageerror",console.error);
  await page.route("**/studio-test",r=>r.fulfill({contentType:"text/html",body:"<!doctype html><meta charset=utf-8><body>"}));
+ await page.route("**/agent-lab/*",route=>{
+   const file=new URL(route.request().url()).pathname.split("/").pop();
+   if(!file||!/^[a-zA-Z0-9_-]+\.(png|html|js)$/.test(file))return route.abort();
+   return route.fulfill({path:".pixelforge/studio-ref/"+file});
+ });
  await page.goto("http://127.0.0.1:3001/studio-test");
  await page.addStyleTag({path:base+"studio-layout.fixture.css"});
  await page.addScriptTag({path:base+"studio-layout.fixture.js"});

@@ -10,7 +10,7 @@ export type LayoutProps={
   recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
   stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
   version?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
-  quick?:(text:string)=>void; save?:()=>void; dock?:ReactNode; onNew?:(kind?:number)=>void;
+  quick?:(text:string)=>void; save?:()=>void; dock:ReactNode; onNew?:(kind?:number)=>void;
   compare?:boolean; onCompare?:(value:boolean)=>void;
 };
 export function StudioLayout(p:LayoutProps){
@@ -19,7 +19,7 @@ export function StudioLayout(p:LayoutProps){
  const [drawer,setDrawer]=useState<"assets"|"details">();
  const trigger=useRef<HTMLElement|null>(null);
  const panel=useRef<HTMLElement|null>(null);
- const entry=useRef<HTMLTextAreaElement>(null);
+
  const [kind,setKind]=useState(0);
  const types=[t("3D 体素","3D voxel"),t("2D 精灵","2D sprite"),t("动画","Animation")];
  useEffect(()=>{try{setDark(localStorage.getItem("pf:canvas-theme")==="dark")}catch{}},[]);
@@ -37,7 +37,7 @@ export function StudioLayout(p:LayoutProps){
  }
  const dismiss=<button className="ws-dismiss" aria-label={t("关闭","Close")} onClick={close}>✕</button>;
  function pick(o:StudioItem){if(drawer)close();p.choose?.(o)}
- const sample=item?(item.type===0?t("屋顶换成暖橙色","Warm orange roof"):t("换成冰蓝色","Ice blue")):t("生成红色跑车","Make a red car");
+
  return <div className={"pf-studio-lab"+(dark?" dark":"")} role="region" aria-label={t("Agent 工作台","Agent workspace")}
  onKeyDown={e=>{
    if(!drawer)return;
@@ -57,7 +57,7 @@ export function StudioLayout(p:LayoutProps){
  </header>
  <div className="ws-body">
  <aside {...side("assets")}>{dismiss}
- <button className="full ws-primary" onClick={()=>{if(drawer)close();p.onNew?.();entry.current?.focus()}}>＋　{t("新建素材","New asset")}</button>
+ <button className="full ws-primary" onClick={()=>{if(drawer)close();p.onNew?.();}}>＋　{t("新建素材","New asset")}</button>
  <label>{t("项目素材","Assets")}</label>
  {p.items.map(o=><button key={o.id} title={o.name} aria-pressed={item?.id===o.id} className={"item"+(item?.id===o.id?" active":"")} onClick={()=>pick(o)}>{o.thumb}<span>{o.name}<small>{types[o.type]}</small></span></button>)}
  {p.more}<hr/><label>{t("最近会话","Recent conversations")}</label>
@@ -67,14 +67,12 @@ export function StudioLayout(p:LayoutProps){
  <button className={!p.compare?"active":""} onClick={()=>p.onCompare?.(false)}>{t("预览","Preview")}</button>
  <button disabled={!p.onCompare} className={p.compare?"active":""} onClick={()=>p.onCompare?.(true)}>{t("对比原版","Compare")}</button>
  </div><i/><div className="row panel">{p.tools??<><button disabled><Icon name="grid"/></button><button disabled>−</button><small>100%</small><button disabled>＋</button><button disabled><Icon name="scan"/></button></>}</div></nav>
- {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} className={kind===i?"active":""} onClick={()=>{setKind(i);p.onNew?.(i);entry.current?.focus()}}>{text}</button>)}</div></div>}
+ {p.stage??<div className="ws-stage center"><div className="ws-empty"><h2>{t("想画点什么？","What will you create?")}</h2>{types.map((text,i)=><button key={text} className={kind===i?"active":""} onClick={()=>{setKind(i);p.onNew?.(i);}}>{text}</button>)}</div></div>}
  {p.timeline}
- {p.dock??<footer><div className="row"><button className="active ws-target">{item?t("修改 · ","Edit · ")+item.name:t("新建素材","New asset")}</button><button>＋ {t("新建","New")}</button><i/><select aria-label={t("素材类型","Type")} value={item?.type??kind} onChange={e=>setKind(+e.target.value)} disabled={!!item}>{types.map((text,i)=><option key={text} value={i}>{text}</option>)}</select></div>
- <textarea ref={entry} aria-label={t("创作需求","Prompt")} placeholder={item?t("想怎么修改？试试换成红色、冰蓝色或水平镜像…","Describe changes…"):t("描述新素材…","Describe a new asset…")}/>
- <div className="row"><button className="tile" onClick={()=>{if(entry.current){entry.current.value=sample;entry.current.focus()}}}><Icon name="sparkles"/>{sample}</button><i/><small>{t("只读预览","Preview only")}</small><button aria-disabled="true" className="ws-primary">{item?t("修改 ↑","Edit ↑"):t("生成 ↑","Create ↑")}</button></div></footer>}
+ {p.dock}
  {p.status}
  </section>
- <aside {...side("details")}>{dismiss}
+ <aside {...side("details")}>{dismiss}<a className="mobile" href={p.back}>{t("经典版","Classic")}</a>
  <div className="row"><b style={{overflowWrap:"anywhere"}}>{item?.name??t("新素材","New asset")}</b><i/>{p.version&&<span className="tag">{p.version}</span>}</div><p>{p.meta}</p>
  <label>{t("主要色彩","Palette")}</label><div className="row">{p.colors?.map(k=><div className="swatch" key={k} title={k} style={{backgroundColor:k}}/>)}</div>
  <label>{t("快速修改","Quick edit")}</label><div className="row">{[t("暖橙","Amber"),t("冰蓝","Ice blue"),t("镜像","Flip")].map(s=><button key={s} className="tile" disabled={!p.quick} onClick={()=>{if(drawer)close();p.quick?.(s)}}>{s}</button>)}</div>
