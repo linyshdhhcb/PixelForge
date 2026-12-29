@@ -174,6 +174,7 @@ export function AssetLibrary() {
               query.set("project", asset.projectId);
               query.set("asset", asset.id);
               const form = formLabel(t, asset.form);
+              const category = [familyLabel(asset.family, locale), form].filter(Boolean).join(" · ");
               const media = "/api/v1/projects/" + encodeURIComponent(asset.projectId) + "/media/";
               const cover = asset.coverFileId ? sampleFile(media + encodeURIComponent(asset.coverFileId)) : null;
               const animation = asset.coverAnimationFileId ? sampleFile(media + encodeURIComponent(asset.coverAnimationFileId), "json") : undefined;
@@ -193,13 +194,13 @@ export function AssetLibrary() {
                     </span>}
                   </span>
                   <span className="pf-library-card-copy">
-                    <strong>{asset.name}</strong>
-                    <small title={asset.projectName}><Icon name="folder" />{asset.projectName}</small>
+                    <strong className="pf-card-title" title={asset.name}>{asset.name}</strong>
+                    <small title={asset.projectName}><Icon name="folder" /><span>{asset.projectName}</span></small>
                     {!Number.isNaN(created.getTime()) && <small>
                       <Icon name="clock" /><time dateTime={asset.createdAt} title={t.date}>{dateFormat.format(created)}</time>
                     </small>}
                     <small className="pf-library-card-meta">
-                      <span>{familyLabel(asset.family, locale)}{form && " · " + form}</span>
+                      <span title={category}>{category}</span>
                       <span data-state={asset.status}>{statusLabel(t, asset.status)}</span>
                     </small>
                   </span>

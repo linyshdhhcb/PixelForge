@@ -39,7 +39,7 @@ export function ProjectCard({ project, locale, section, changed }: { project: Pr
         : <span className="pf-cover-placeholder"><Icon name="folder" /></span>}
     </span>
     <span className="pf-card-body">
-      <strong title={project.name}>{project.name}</strong>
+      <strong className="pf-card-title" title={project.name}>{project.name}</strong>
       <span className="pf-meta">
         {project.activeJobs?<span><Icon name="clock"/>{locale==="en"?"In progress":"任务进行中"} · {project.activeJobs}</span>:<span><Icon name="layers" />{project.assetCount} {count}</span>}
         {!Number.isNaN(updated.getTime()) && <span><Icon name="calendar" /><time dateTime={project.lastActivityAt}>{dates[locale].format(updated)}</time></span>}
