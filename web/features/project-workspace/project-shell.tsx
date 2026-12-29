@@ -80,6 +80,8 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
     if (batch) query.set("batchId", batch);
     if (run) query.set("runId", run);
     if (plan) query.set("planId", plan);
+    const stop = new AbortController();
+    let poll: ReturnType<typeof setTimeout>;
     if (agentView || productionCanvas) {
       const stream = new EventSource(`${base}/generation/workspace-activity?${query}`);
       let received = false;
@@ -101,15 +103,15 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         setProblem("");
       };
       stream.onerror = () => {
-        // Keep the last valid progress during EventSource's first reconnect.
-        if (!received || stream.readyState === EventSource.CLOSED) setProblem("api_unavailable");
-        else reconnect ??= setTimeout(() => setProblem("api_unavailable"), 3500);
+        // Fall back to read-only snapshots when the stream cannot recover.
+        reconnect ??= setTimeout(() => {
+          stream.close();
+          void read();
+        }, received ? 3500 : 800);
       };
-      return () => { clearTimeout(reconnect); stream.close(); };
+      return () => { stop.abort(); clearTimeout(poll); clearTimeout(reconnect); stream.close(); };
     }
 
-    const stop = new AbortController();
-    let poll: ReturnType<typeof setTimeout>;
     async function read() {
       try {
         const result = await api<WorkspaceSummary>(`${base}/generation/workspace-summary?${query}`, { signal: stop.signal });
@@ -119,7 +121,7 @@ export function ProjectWorkspace({ projectId, children }: { projectId: string; c
         const inventory = result.projectInventory;
         const tracksProject = (section === "overview" || section === "production" || inventoryCanvas) && inventory?.autoRun &&
           inventory.generated + inventory.blocked < inventory.expected;
-        if (result.running || tracksProject || ["queued", "running"].includes(result.creation?.state ?? "")) poll = setTimeout(read, 2200);
+        if (agentView || productionCanvas || result.running || tracksProject || ["queued", "running"].includes(result.creation?.state ?? "")) poll = setTimeout(read, 2200);
         else if (section === "review") poll = setTimeout(read, 15_000);
       } catch (error) {
         if (stop.signal.aborted) return;

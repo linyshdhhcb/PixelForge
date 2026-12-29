@@ -7,6 +7,7 @@ import { media, useProjectWorkspace } from "../../project-shell";
 import type { Variant } from "../../types";
 import { canvasLink, documentKey } from "./policy";
 import "./canvas.css";
+import { CanvasJob } from "./canvas-job";
 
 type Props = {
   items: Variant[]; selected?: Variant; choose: (item: Variant) => void;
@@ -68,7 +69,7 @@ export function CanvasWorkbench({items, selected, choose, composer, details, pro
           <img src={media(projectId,a.fileId)} alt={name} onError={e=>{e.currentTarget.alt=t("预览不可用，请打开详情","Preview unavailable. Open details")}}/>
         </div> : <div className="v2-empty"><Icon name="sparkles"/><h1>{progress||t("想画点什么？","What would you like to make?")}</h1></div>}
       </div>
-      {progress&&a&&<output className="v2-progress">{progress}</output>}
+      {query.get("creationId") ? <CanvasJob key={query.get("creationId")} id={query.get("creationId")!}/> : progress&&a&&<output className="v2-progress">{progress}</output>}
       <div className="v2-float v2-tools">
         <button aria-label={t("素材库","Assets")} onClick={()=>toggle("assets")}><Icon name="layers"/></button>
         <button aria-label={t("适应窗口","Fit")} onClick={()=>zoom(1)}><Icon name="scan"/></button>

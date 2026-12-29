@@ -175,6 +175,10 @@ export function AgentWorkbench() {
     details={<>{preview?.artifact && (layered(preview)
       ? <VersionPreview item={preview} thread={thread}/>
       : <WorkbenchPreview key={preview.artifact.revisionId} item={preview} onRevise={()=>setTarget(preview)}/>)}
+      {preview?.artifact && <Link prefetch={false} href={"/library?"+new URLSearchParams({
+        project:projectId,asset:preview.artifact.assetId,revision:preview.artifact.revisionId,
+      })}>{t("在素材库打开此版本","Open this revision in library")}</Link>}
+      {interrupted && <Link href={projectLink(projectId,"production",scoped)}>{t("查看中断原因","Review interruption")}</Link>}
       <WorkbenchReplies />
       <Link href={canvasLink(path,search,false)}>{t("经典工作台","Classic workbench")}</Link></>} />;
   return <div className="cr-grid cr-work" aria-busy={leaving} inert={leaving}>
@@ -392,7 +396,9 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
   const [published,setPublished]=useState<number>();
   const rule=styleMode&&!target;
   const field = useRef<HTMLTextAreaElement>(null);
-  const create = useAutomaticCreation(projectId);
+  const params = useSearchParams();
+  const canvas = canvasEnabled(params);
+  const create = useAutomaticCreation(projectId, canvas);
   const [adding, setAdding] = useState(false);
   const editablePreview = preview?.slot.spec.voxel ? undefined : preview;
   const current = !target && !adding && !rule ? editablePreview : undefined;
@@ -405,7 +411,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
   const [edit, setEdit] = useState<{ draft: EditPlan; assetId: string; slotId: string }>();
   const planning = useProjectPlanning(projectId);
   const local=layered(current);
-  const waiting = planning?.state === "pending" || busy || (local&&(thread.loading||thread.working||thread.stale||!thread.data?.enabled||!thread.selected?.editable));
+  const waiting = (canvas && params.has("creationId")) || planning?.state === "pending" || busy || (local&&(thread.loading||thread.working||thread.stale||!thread.data?.enabled||!thread.selected?.editable));
   const draftKey = "pixelforge:agent-workbench:"+projectId+(rule?":guide":target?":palette:"+target.artifact?.assetId:current?":"+current.artifact?.assetId:"");
   const canSend = !!summary && !waiting && (rule || !!target || !summary.running);
   const scope = scopeQuery(summary);
@@ -455,6 +461,7 @@ function WorkbenchComposer({ sets,target, preview, clearTarget, thread, ambiguou
         await create({ prompt: instruction, locale, ...(voxel && { voxel, productionMode: "agent" }), ...(current && {
           previousPlanId: current.planId, targetKey: current.slot.spec.key,
         }) },current?.artifact?.fileId);
+        if(canvas)setBusy(false);
         write("");
         return;
       }

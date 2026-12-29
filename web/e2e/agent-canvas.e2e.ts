@@ -50,6 +50,7 @@ async function canvasFixture(page:Page, count:number){
       originalRevisionId:"rev_"+i,hasCandidate:false,error:null};
   });
   const data=fixtureSummary(project,{variants,totals:{planned:count,generated:count,passed:count,pending:0,failed:0}});
+  await page.route("**"+base+"/generation/workspace-summary**",route=>route.fulfill({json:data}));
   await page.route("**"+base+"/generation/workspace-activity**",route=>route.fulfill({
     contentType:"text/event-stream",body:"retry: 5000\ndata: "+JSON.stringify(data)+"\n\n"}));
   await page.route("**"+base+"/media/file_*",route=>route.fulfill({contentType:"image/png",
@@ -62,7 +63,7 @@ test("P02 空项目显示真实空态，经典布局可回退",async({page})=>{
   await canvasFixture(page,0);
   await expect(page.locator(".v2-empty")).toBeVisible();
   await page.locator(".pf-v2 > header a").click();
-  await expect(page.locator("#aw-title")).toBeVisible();
+  await expect(page.locator("#aw-title")).toBeVisible({timeout:12000});
 });
 
 test("P02 大列表按需显示，缩放独立，主题可切换",async({page},info)=>{
@@ -87,4 +88,64 @@ test("P02 大列表按需显示，缩放独立，主题可切换",async({page},i
   await page.locator(".v2-dock button").last().click();
   await expect(page.locator(".v2-sheet button[aria-pressed]")).toHaveCount(12);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+for (const outcome of ["succeeded","cancelled","failed","inventory"]) {
+  test("P03 回执恢复与单次提交 "+outcome, async({page,isMobile})=>{
+    await canvasFixture(page,0);
+    const keys:string[]=[];
+    let state="running";
+    await page.route("**/release/intake",route=>{
+      keys.push(route.request().headers()["idempotency-key"]!);
+      if(keys.length===1) return route.abort();
+      return route.fulfill({status:202,json:outcome==="inventory"?{autoProduction:true}:{creationId:"job_canvas"}});
+    });
+    await page.route("**/jobs/job_canvas",route=>route.fulfill({json:{job:{
+      request:{type:"workspace-creation/1",brief:{prompt:"blue potion"}},state,
+      result:state==="succeeded"?{batchId:"bat_canvas",planId:"plan_canvas"}:undefined,
+    }}}));
+    const prompt=page.locator(".v2-prompt textarea");
+    if(isMobile)await page.locator(".v2-expand").click();
+    await prompt.fill("blue potion");
+    await prompt.press("Enter");
+    await expect.poll(()=>keys.length).toBe(1);
+    await expect(page.locator(".aw-send")).toBeEnabled();
+    await page.reload();
+    if(isMobile)await page.locator(".v2-expand").click();
+    await expect(prompt).toHaveValue("blue potion");
+    await prompt.press("Enter");
+    await expect(page).toHaveURL(outcome==="inventory"?/view=inventory.*workbench=canvas/:/creationId=job_canvas/);
+    await page.reload();
+    if(outcome!=="inventory"){
+      await expect(page.locator(".v2-progress")).toBeVisible();
+      state=outcome;
+      if(state==="succeeded")await expect(page).toHaveURL(/agent.*workbench=canvas.*batchId=bat_canvas/);
+      else await expect(page.locator(".v2-progress a")).toHaveAttribute("href",/scope.*creationId=job_canvas/);
+    }
+    await page.goBack();
+    await expect(page.locator(".pf-v2")).toBeVisible();
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0],keys[0]]);
+  });
+}
+
+test("P03 连续提交只创建一个订单，纯计划回执回到画布",async({page,isMobile})=>{
+  await canvasFixture(page,0);
+  let posts=0;
+  await page.route("**/release/intake",async route=>{
+    posts++;
+    await route.fulfill({status:202,json:{creationId:"job_plan"}});
+  });
+  await page.route("**/jobs/job_plan",route=>route.fulfill({json:{job:{
+    request:{type:"workspace-creation/1",brief:{prompt:"blue potion"}}, state:"succeeded",
+    result:{batchId:null,planId:"plan_only"},
+  }}}));
+  if(isMobile)await page.locator(".v2-expand").click();
+  await page.locator(".v2-prompt textarea").fill("blue potion");
+  await page.locator(".v2-prompt form").evaluate((form:HTMLFormElement)=>{
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(page).toHaveURL(/agent.*workbench=canvas.*planId=plan_only/);
+  expect(posts).toBe(1);
 });

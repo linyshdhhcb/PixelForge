@@ -22,16 +22,46 @@ export function creationLink(projectId: string, { creationId, autoProduction }: 
     : autoProduction ? new URLSearchParams({ view: "inventory" }) : undefined);
 }
 
-export function useAutomaticCreation(projectId: string) {
-  const submission = useRef<Submission | null>(null);
-  const router = useRouter();
-  return async (brief: FollowUp, sourceFile?:string) => {
+async function submitCreation(projectId:string, brief:FollowUp, key:string, sourceFile?:string) {
     const receipt = await post<Receipt>(`/api/v1/projects/${projectId}/release/intake`, { ...brief, autoGenerate: true },
-      rememberSubmission(submission, { projectId, brief }));
+      key);
     if (!receipt.creationId && !receipt.autoProduction) throw new Error("capability_missing");
     if(sourceFile&&receipt.creationId){
       try{sessionStorage.setItem("pf:source:"+projectId+":"+receipt.creationId,sourceFile)}catch{}
     }
-    router.push(creationLink(projectId, receipt));
+    return receipt;
+}
+
+export function useAutomaticCreation(projectId: string, canvas = false) {
+  const submission = useRef<Submission | null>(null);
+  const router = useRouter();
+  const pending = useRef(false);
+  return async (brief: FollowUp, sourceFile?:string) => {
+    if (pending.current) throw new Error("request_pending");
+    pending.current = true;
+    let receipt: Receipt;
+    try {
+      const input = {projectId, brief};
+      let key = rememberSubmission(submission, input);
+      let storageKey = "";
+      if (canvas && crypto.subtle) {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(input)));
+        storageKey = "pf:intake:"+projectId+":"+Array.from(new Uint8Array(digest)).join(".");
+        try {
+          key = sessionStorage.getItem(storageKey) || key;
+          sessionStorage.setItem(storageKey,key);
+        } catch {}
+      }
+      receipt = await submitCreation(projectId, brief, key, sourceFile);
+      if (storageKey) try { sessionStorage.removeItem(storageKey); } catch {}
+    } finally {
+      pending.current = false;
+    }
+    submission.current = null;
+    const classic = creationLink(projectId, receipt);
+    if (!canvas) return router.push(classic);
+    router.push(receipt.creationId
+      ? projectLink(projectId, "agent", new URLSearchParams({ workbench:"canvas", creationId:receipt.creationId }))
+      : classic + "&workbench=canvas");
   };
 }

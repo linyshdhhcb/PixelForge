@@ -10,14 +10,14 @@ import { media, useProjectWorkspace } from "../project-shell";
 import { errorCode, Notice, useRemote } from "../workspace-ui";
 import { CreationStage } from "./creation-stage";
 
-type Status = { job: {
+export type Status = { job: {
   request: { type: string; activityId: string; brief: PlanBrief; targetKey?: string };
   state: string;
   result?: { planId: string; batchId: string | null };
   error?: { code: string };
 } };
 
-function poll(status?: Status) {
+export function poll(status?: Status) {
   return !status || status.job.state === "queued" || status.job.state === "running" ? 1300 : 0;
 }
 
