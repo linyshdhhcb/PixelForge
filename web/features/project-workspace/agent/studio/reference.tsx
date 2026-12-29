@@ -11,6 +11,8 @@ import { useProjectWorkspace } from "../../project-shell";
 import type { Variant } from "../../types";
 import type { Artifact } from "./sheet";
 import { readReferenceImage, ReferenceImage } from "./reference-image";
+import { ReferenceDownload } from "./reference-download";
+import type { HeadGuide } from "./reference-image";
 import "./reference.css";
 
 const ReferenceVoxelStudio = dynamic(() => import("./reference-voxel").then(module => module.ReferenceVoxelStudio));
@@ -62,7 +64,7 @@ export function ReferenceStudio({ source, records, voxel = false }: { source: Ar
     node.showModal();
     return () => { node.close(); trigger.current?.focus({ preventScroll: true }); };
   }, [open]);
-  const title = voxel ? t("制作静态体素", "Make a static voxel model") : t("从此版本继续", "Continue from this version");
+  const title = voxel ? t("制作静态体素", "Make a static voxel model") : t("制作待机动画", "Make idle animation");
   return <>
     <button ref={trigger} className="full tile ws-reference-trigger" type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
       <Icon name={voxel ? "package" : "image"} />{title}
@@ -145,21 +147,10 @@ function ReferenceSession({ source, records, locked, pin, voxel }: {
       : error ? <div role="alert">{error} <button type="button" onClick={refresh}>{t("重试", "Retry")}</button></div>
       : !state || !preview ? <p role="status">{t("正在核对来源与权限…", "Checking the source and permissions…")}</p>
       : <div className="ws-reference-columns">
-        <div>
-          <div>
-            <h3>{preview.title} · V{preview.number}</h3>
-            <p>{originName(preview.origin, t)} · {preview.width} × {preview.height} px · PNG{voxel && t(" · 正面 +Z", " · Front +Z")}</p>
-          </div>
-          <div>
-          <ReferenceImage image={state.image} title={preview.title} />
-          <div className="ws-reference-palette" aria-label={t("原图主色", "Source colors")}>
-            {preview.colors.slice(0, 12).map(color => <span key={color} title={color} style={{ backgroundColor: color }} />)}
-          </div>
-          <p>{t("可见高度", "Visible height")} {preview.bounds[3]} px · {voxel ? t("底边", "Base") : t("脚底基线", "Baseline")} Y={preview.bounds[1] + preview.bounds[3] - 1}</p>
-          </div>
-        </div>
-        {pinned ? state.state ? <Production state={state.state} preview={preview} endpoint={endpoint} setWorking={setWorking} refresh={refresh}
-          proceed={result => change(result, true)} /> :
+        {pinned && state.state ? <Production state={state.state} preview={preview} image={state.image} endpoint={endpoint}
+          setWorking={setWorking} refresh={refresh} proceed={result => change(result, true)} /> : <>
+          <SourcePreview preview={preview} image={state.image} voxel={voxel} />
+          {pinned ?
           <ReferenceVoxelStudio preview={preview} endpoint={endpoint} setWorking={setWorking} refresh={refresh} /> :
           <div className="ws-reference-lock">
             {voxel ? <>
@@ -169,27 +160,50 @@ function ReferenceSession({ source, records, locked, pin, voxel }: {
               <p>{t("本机按轮廓逐层构建，背面需自行核对。仅限静态模型，无骨骼、无动画。",
                 "Build layers locally from the silhouette. Check the back yourself. The model is static, with no rig or animation.")}</p>
             </> : <>
-            <h3>{t("核对角色站姿", "Check the standing pose")}</h3>
+            <h3>{t("1 / 3　选择角色", "1 / 3　Choose a character")}</h3>
             <p>{t("请选择有权使用的单个角色。背景需透明，头顶留白，头部与躯干相连。",
               "Use a single character you have rights to. Check for a transparent background, space above the head and a connected body.")}</p>
-            <p>{t("锁定仅保留本次参考。先核对角色设计，采用后再决定是否制作呼吸待机。",
-              "Lock this reference for the current session. Approve the design before choosing whether to make an idle loop.")}</p>
+            <p>{t("接下来标出下巴位置，确认角色后即可制作 4 帧呼吸动画。",
+              "Next, mark the chin and confirm the character to make a 4-frame breathing loop.")}</p>
             </>}
             <button type="button" className="ws-primary full" onClick={() => pin(selected)}>{t("锁定参考图", "Lock reference")}</button>
           </div>}
+        </>}
       </div>}
   </>;
 }
 
-function Production({ state, preview, endpoint, setWorking, refresh, proceed }: {
+function SourcePreview({ preview, image, voxel = false, guide }: {
+  preview: ReferencePreview; image: HTMLImageElement; voxel?: boolean; guide?: HeadGuide;
+}) {
+  const { t } = useProjectWorkspace();
+  return <div>
+    <div>
+      <h3>{preview.title} · V{preview.number}</h3>
+      <p>{originName(preview.origin, t)} · {preview.width} × {preview.height} px · PNG{voxel && t(" · 正面 +Z", " · Front +Z")}</p>
+    </div>
+    <div>
+    <ReferenceImage image={image} title={preview.title} guide={guide} />
+    {!guide && <><div className="ws-reference-palette" aria-label={t("原图主色", "Source colors")}>
+      {preview.colors.slice(0, 12).map(color => <span key={color} title={color} style={{ backgroundColor: color }} />)}
+    </div>
+    <p>{t("可见高度", "Visible height")} {preview.bounds[3]} px · {voxel ? t("底边", "Base") : t("脚底基线", "Baseline")} Y={preview.bounds[1] + preview.bounds[3] - 1}</p></>}
+    </div>
+  </div>;
+}
+
+function Production({ state, preview, image, endpoint, setWorking, refresh, proceed }: {
+  image: HTMLImageElement;
   state: ReferenceState; preview: ReferencePreview; endpoint: string; setWorking: (value: boolean) => void; refresh: () => void; proceed: (item: ReferenceResult) => void;
 }) {
   const { t, projectId } = useProjectWorkspace();
   const [results, update] = useState(() => state.results.filter(row => row.status !== "rejected"));
   const [id, select] = useState<string | undefined>(() => (results.find(row => row.status === "candidate") ?? results[0])?.revisionId);
   const [direction, face] = useState("");
-  const [hand, handedness] = useState("");
-  const [height, headHeight] = useState("");
+  const [hand, handedness] = useState("either");
+  const max = Math.min(56, preview.bounds[3] - 8);
+  const suggested = Math.min(max, Math.round(preview.bounds[3] * 0.42));
+  const [height, headHeight] = useState(String(suggested));
   const [mark, feature] = useState("");
   const [confirmed, confirm] = useState(false);
   const [busy, lock] = useState(false);
@@ -199,7 +213,6 @@ function Production({ state, preview, endpoint, setWorking, refresh, proceed }: 
   const previous = useRef<{ input: string; requestId: string } | null>(null);
   const selected = results.find(row => row.revisionId === id);
   const resultImage = selected && loaded?.id === selected.revisionId ? loaded.image : undefined;
-  const max = Math.min(56, preview.bounds[3] - 8);
   const valid = !!direction && !!hand && Number.isInteger(+height) && +height >= 2 && +height <= max && !!mark.trim();
   const source = { revisionId: preview.revisionId, sha256: preview.sha256 };
   const action = state.pose ? "idle" : "design";
@@ -251,9 +264,15 @@ function Production({ state, preview, endpoint, setWorking, refresh, proceed }: 
   }
   const pose = selected?.pose ?? state.pose;
   const candidate = selected?.status === "candidate";
-  return <div className={selected ? "ws-reference-result" : undefined}>
+  const guide = !selected && !state.pose ? {
+    top: preview.bounds[1], max, value: Math.min(max, Math.max(2, +height || suggested)), busy,
+    change(next: number) { headHeight(String(next)); confirm(false); },
+  } : undefined;
+  return <>
+  <SourcePreview preview={preview} image={image} guide={guide} />
+  <div className={selected ? "ws-reference-result" : undefined}>
     <div>
-    <h3>{action === "design" ? t("角色设计", "Character design") : t("呼吸待机", "Idle breathing")}</h3>
+    <h3>{action === "design" ? t("2 / 3　确认角色", "2 / 3　Check the character") : t("3 / 3　呼吸待机", "3 / 3　Idle breathing")}</h3>
     {results.length > 0 && <select aria-label={t("制作记录", "Results")} value={id ?? ""} disabled={busy}
       onChange={e => { select(e.target.value || undefined); fail(""); confirm(false); }}>
       <option value="">{t("另做一份", "Make another")}</option>
@@ -295,13 +314,16 @@ function Production({ state, preview, endpoint, setWorking, refresh, proceed }: 
         </button>
       </div> : selected.mode === "design" ?
         <button type="button" disabled={!resultImage} className="ws-primary full" onClick={() => proceed(selected)}>{t("从此设计继续", "Use this design")}</button> :
-        resultImage && <p role="status">{t("待机已采用，可在素材库查看。", "Idle animation approved. View it in the library.")}</p>}
+        resultImage && <>
+          <p role="status">{t("待机已采用，已保存到资产库。", "Idle animation approved and saved to your library.")}</p>
+          <ReferenceDownload key={selected.revisionId} result={selected} />
+        </>}
     </> : <>
       <p>{state.pose ? t("仅制作当前方向的 4 帧待机，输出 256 × 64 PNG。", "One direction, 4 idle frames in a 256 × 64 PNG.") :
-        t("保留原图像素，另存一份 64 × 64 角色设计候选。", "Keep the original pixels in a separate 64 × 64 design candidate.")}</p>
+        t("确认朝向和标志物，预览会保留原图像素。", "Check the facing direction and feature. The preview keeps the original pixels.")}</p>
       <label className="ws-reference-consent">
         <input type="checkbox" checked={confirmed} disabled={busy} onChange={e => confirm(e.target.checked)} />
-        {t("确认本次仅在本机制作，不调用模型，不产生模型费用。", "Process this step locally with no model calls or model charges.")}
+        {t("确认本次仅在本机制作，不调用模型，不收费。", "Run this step locally, without model calls or charges.")}
       </label>
       <button type="button" className="ws-primary full" disabled={!confirmed || busy || (!state.pose && !valid)} onClick={() => run(action)}>
         {state.pose ? t("制作待机候选", "Create idle candidate") : t("创建设计候选", "Create design candidate")}
@@ -309,5 +331,6 @@ function Production({ state, preview, endpoint, setWorking, refresh, proceed }: 
     </>}
     {issue && <div role="alert">{issue} <button type="button" onClick={refresh}>{t("重新核对", "Check again")}</button></div>}
     </div>
-  </div>;
+  </div>
+  </>;
 }

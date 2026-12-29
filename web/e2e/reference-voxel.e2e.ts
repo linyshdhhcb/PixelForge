@@ -109,7 +109,7 @@ async function setup(page: Page, mobile: boolean, corrupt = false) {
     await page.getByRole("button", { name: "English" }).click();
   }
   if (mobile) await root.getByRole("button", { name: corrupt ? "Details" : "详情", exact: true }).tap();
-  await expect(root.getByRole("button", { name: /从此版本继续|Continue from this version/ })).toHaveCount(0);
+  await expect(root.getByRole("button", { name: /制作待机动画|Make idle animation/ })).toHaveCount(0);
   const title = corrupt ? "Make a static voxel model" : "制作静态体素";
   const trigger = root.getByRole("button", { name: title });
   await trigger.click();

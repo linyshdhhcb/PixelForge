@@ -122,6 +122,7 @@ test("过短帧不提供 GIF，切换文件后旧响应不能触发下载", asyn
 
 test("体素 ZIP 预检与项目封面分开，模型大小来自所选文件", async ({ page }) => {
   const { details, format, requests } = await openExport(page, "voxel");
+  await expect(format).toHaveValue("voxel.zip");
   await format.selectOption("model.glb");
   await expect(details).toContainText("289,356 B");
   await format.selectOption("voxel.zip");

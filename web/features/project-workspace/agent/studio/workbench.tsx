@@ -170,8 +170,9 @@ export function StudioWorkbench(p:Props){
  <button aria-label={t("重置画布","Reset")} onClick={reset}><Icon name="scan"/></button>
  </>}
  messages={<>{a?.revisionId===p.selected?.artifact?.revisionId&&<ReviewNote artifact={a}/>}{versions.review}{versions.issue}{p.thread.working?t("正在修改…","Editing…"):p.thread.problem}{p.prompt&&<div className="bubble">{p.prompt}</div>}{p.activity}</>}
- actions={<>{reference&&a&&a.width===64&&a.height===64&&<ReferenceStudio key={a.revisionId} source={a} records={records}/>}
- {reference&&a&&composer.voxel&&<ReferenceStudio key={"voxel-"+a.revisionId} source={a} records={records} voxel/>}{p.links}
+ conversions={<>{reference&&a&&a.width===64&&a.height===64&&<ReferenceStudio key={a.revisionId} source={a} records={records}/>}
+ {reference&&a&&composer.voxel&&<ReferenceStudio key={"voxel-"+a.revisionId} source={a} records={records} voxel/>}</>}
+ actions={<>{p.links}
  {a&&versions.version&&canExport&&a.revisionId===p.selected?.artifact?.revisionId&&
    a.sourceFiles?.map(file=><SourceDownload key={file.fileId} media={media(projectId,file.fileId)} revisionId={a.revisionId} t={studioCopy[locale]} label={t("下载 Aseprite 源文件","Download Aseprite source")}/>)}
  {p.advanced&&!versions.candidate&&!versions.compare&&a?.revisionId===p.selected?.artifact?.revisionId&&<button className="full tile" onClick={p.advanced}>{t("Agent 指令与风格","Agent instructions & style")}</button>}<details><summary>{t("高级工具","Advanced tools")}</summary><a target="_blank" rel="noopener" href={p.canvasHref}>{t("手绘与场景 ↗","Paint and scenes ↗")}</a><br/><a target="_blank" rel="noopener" href={"/library?"+new URLSearchParams({project:projectId,...(a?{asset:a.assetId,revision:a.revisionId}:{})})}>{t("素材库 ↗","Library ↗")}</a><br/><a target="_blank" rel="noopener" href={"/library/import?project="+encodeURIComponent(projectId)}>{t("导入骨骼 ↗","Import rig ↗")}</a></details>{a&&canExport&&selected?.type===0&&<><button onClick={()=>{play(false);showModel(true);dialog.current?.showModal()}}>{t("3D 模型与切片","3D model and slices")}</button>

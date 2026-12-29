@@ -34,7 +34,36 @@ export async function readReferenceImage(projectId: string, file: ReferencePrevi
   }
 }
 
-export function ReferenceImage({ image, title, durations }: {
+export type HeadGuide = { top: number; max: number; value: number; busy: boolean; change: (height: number) => void };
+
+function ChinLine({ guide }: { guide: HeadGuide }) {
+  const { t } = useProjectWorkspace();
+  const { value, top, busy, max } = guide;
+  function move(next: number) {
+    if (!busy) guide.change(Math.max(2, Math.min(max, next)));
+  }
+  return <div className="ws-chin-guide" role="slider" aria-orientation="vertical"
+    aria-label={t("下巴位置", "Chin position")} aria-valuemin={2} aria-valuemax={max}
+    aria-valuenow={value} aria-valuetext={value + " px"} aria-disabled={busy} tabIndex={busy ? -1 : 0}
+    onKeyDown={event => {
+      const keys: Record<string, number> = {
+        ArrowDown: value + 1, ArrowRight: value + 1, ArrowUp: value - 1, ArrowLeft: value - 1, Home: 2, End: max,
+      };
+      if (!Object.hasOwn(keys, event.key)) return;
+      event.preventDefault();
+      move(keys[event.key]!);
+    }}
+    onClick={event => {
+      // The guide covers only the rendered 64px image, including when zoomed and scrolled.
+      const rect = event.currentTarget.getBoundingClientRect();
+      move(Math.round((event.clientY - rect.top) * 64 / rect.height) - top);
+    }}>
+    <span aria-hidden="true" style={{ top: ((top + value) / 64 * 100) + "%" }} />
+  </div>;
+}
+
+export function ReferenceImage({ image, title, durations, guide }: {
+  guide?: HeadGuide;
   image: HTMLImageElement;
   title: string;
   durations?: number[];
@@ -60,8 +89,12 @@ export function ReferenceImage({ image, title, durations }: {
   }, [playing, index, durations]);
   return <>
     <div className="ws-reference-canvas" data-zoom={zoom}>
-      <canvas width={w} height={h} ref={canvas} role="img" aria-label={title} data-frame={index} />
+      <div className="ws-reference-bitmap">
+        <canvas width={w} height={h} ref={canvas} role="img" aria-label={title} data-frame={index} />
+        {guide && <ChinLine guide={guide} />}
+      </div>
     </div>
+    {guide && <p className="ws-chin-hint">{t("点下巴或头盔下沿，按 ↑ ↓ 微调。", "Click the chin or helmet edge. Use ↑ ↓ to adjust the guide.")}</p>}
     <div className="ws-reference-controls">
       <button type="button" aria-pressed={zoom} onClick={() => enlarge(!zoom)}>
         {zoom ? t("缩小", "Zoom out") : t("放大", "Zoom in")}

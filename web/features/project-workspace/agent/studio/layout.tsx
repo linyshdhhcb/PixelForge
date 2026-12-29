@@ -9,7 +9,7 @@ export type LayoutProps={
   t:Translate; project:string; dark?:boolean; items:StudioItem[]; selected?:StudioItem;
   recent?:StudioItem[];more?:ReactNode;plain?:boolean; choose?:(item:StudioItem)=>void;
   entry?:ReactNode;sample?:ReactNode;stage?:ReactNode; timeline?:ReactNode; tools?:ReactNode; meta?:string; colors?:string[];
-  version?:string; versionStatus?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; actions?:ReactNode;
+  version?:string; versionStatus?:string; versions?:ReactNode; messages?:ReactNode; status?:ReactNode; conversions?:ReactNode; actions?:ReactNode;
   quick?:(text:string)=>void; save?:()=>void; dock:ReactNode; kind?:number; onNew?:(kind?:number)=>void;
   compare?:boolean; onCompare?:(value:boolean)=>void;
 };
@@ -76,6 +76,7 @@ export function StudioLayout(p:LayoutProps){
  <div className="row"><b style={{overflowWrap:"anywhere"}}>{item?.name??t("新素材","New asset")}</b><i/>{p.version&&<span className="tag" style={{whiteSpace:"nowrap"}} aria-live="polite">{p.version} {p.versionStatus}</span>}</div><p>{p.meta}</p>
  <label>{t("主要色彩","Palette")}</label><div className="row">{p.colors?.map(k=><div className="swatch" key={k} title={k} style={{backgroundColor:k}}/>)}</div>
  <label>{t("快速修改","Quick edit")}</label><div className="row">{[t("暖橙","Amber"),t("冰蓝","Ice blue"),t("镜像","Flip")].map(s=><button key={s} className="tile" disabled={!p.quick} onClick={()=>{if(drawer)close();p.quick?.(s)}}>{s}</button>)}</div>
+ {p.conversions}
  <hr/><div className="row" style={{flexWrap:"wrap"}}><b>{t("版本记录","Versions")}</b><i/>{p.versions}</div><hr/>
  <div className="row" style={{color:"var(--accent)"}}><img src="/home/mark.svg" width="21" alt=""/><b>Forge Agent</b><i/></div>
  <div className="ws-history" aria-live="polite">{p.messages}</div>{p.actions}

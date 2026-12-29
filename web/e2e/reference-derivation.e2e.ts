@@ -95,9 +95,9 @@ async function fixture(page: Page, isMobile: boolean, denied = false) {
   await page.goto("/studio/projects/" + projectId + "/agent?slotId=hero");
   const root = page.locator(".pf-studio-lab");
   if (isMobile) await root.getByRole("button", { name: "详情", exact: true }).tap();
-  const trigger = root.getByRole("button", { name: "从此版本继续" });
+  const trigger = root.getByRole("button", { name: "制作待机动画" });
   await trigger.click();
-  const dialog = page.getByRole("dialog", { name: "从此版本继续" });
+  const dialog = page.getByRole("dialog", { name: "制作待机动画" });
   const button = (name: string) => dialog.getByRole("button", { name, exact: true });
   await expect(dialog).toContainText("山间道士 · V7");
   return { trigger, dialog, button, actions, unexpected };
@@ -128,8 +128,8 @@ test("R01 选择、放大、拒绝、移除与锁定只核对本地参考", asyn
   await page.locator(".pf-theme").click();
   await page.getByRole("button", { name: "English" }).click();
   if (isMobile) await page.locator(".pf-studio-lab").getByRole("button", { name: "Details", exact: true }).tap();
-  await page.getByRole("button", { name: "Continue from this version" }).click();
-  const translated = page.getByRole("dialog", { name: "Continue from this version" });
+  await page.getByRole("button", { name: "Make idle animation" }).click();
+  const translated = page.getByRole("dialog", { name: "Make idle animation" });
   await expect(translated.getByRole("img", { name: "山间道士" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("reference-en-light.png"), scale: "css" });
   expect(await translated.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
@@ -142,10 +142,21 @@ test("R01 角色设计、采用与待机分别确认，放弃后重做不覆盖�
   await button("锁定参考图").click();
   await dialog.getByLabel("角色朝向").selectOption("S");
   await dialog.getByLabel("惯用手").selectOption("left");
-  await dialog.getByLabel(/头部高度/).fill("14");
+  const guide = dialog.getByRole("slider", { name: "下巴位置" });
+  const height = dialog.getByLabel(/头部高度/);
+  await expect(height).toHaveValue("24");
+  await guide.scrollIntoViewIfNeeded();
+  const box = (await guide.boundingBox())!;
+  await guide.click({ position: { x: box.width / 2, y: box.height * 18 / 64 } });
+  await expect(height).toHaveValue("14");
   const mark = dialog.getByLabel("标志物");
   await mark.fill("披风");
   const consent = dialog.getByRole("checkbox");
+  await consent.check();
+  await guide.press("ArrowDown");
+  await expect(height).toHaveValue("15");
+  await expect(consent).not.toBeChecked();
+  await guide.press("ArrowUp");
   await consent.check();
   await mark.fill(pose.feature);
   await expect(consent).not.toBeChecked();
@@ -176,8 +187,19 @@ test("R01 角色设计、采用与待机分别确认，放弃后重做不覆盖�
   await expect(button("制作待机候选")).toBeDisabled();
   await consent.check();
   await button("制作待机候选").click();
+  await expect(button("下载 GIF")).toHaveCount(0);
   await button("采用待机").click();
   await expect(dialog.getByRole("status")).toContainText("待机已采用");
+  const delivered = base + "/media/idle2/download";
+  await page.route(url => url.pathname === delivered, route =>
+    new URL(route.request().url()).searchParams.get("format") === "gif"
+      ? route.fulfill({ status: 403, json: { code: "forbidden" } })
+      : route.fulfill({ body: clip, contentType: "image/png" }));
+  await button("下载 GIF").click();
+  await expect(dialog.getByRole("alert")).toContainText("没有下载权限");
+  const [download] = await Promise.all([page.waitForEvent("download"), button("下载 PNG 序列图").click()]);
+  expect(download.suggestedFilename()).toBe("rev_idle2-atlas.png");
+  expect(readFileSync(await download.path())).toEqual(clip);
   await button("关闭").click();
   await trigger.click();
   await expect(dialog.getByRole("status")).toContainText("待机已采用");

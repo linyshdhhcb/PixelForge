@@ -62,7 +62,7 @@ export function StudioExport({artifact:a,sheet,index,caption,version,status,clos
  for(const model of a.modelFiles??[]){
    const type=model.format==="voxel-recipe"?"json":model.format;
    options.push({title:type==="json"?t("体素配方 JSON","Voxel recipe JSON"):type.toUpperCase(),file:model.fileId,format:type,name:type==="json"?"recipe.json":"model."+type,bytes:model.bytes});
-   if(type==="glb")options.push({title:t("完整体素 ZIP","Voxel ZIP"),file:model.fileId,format:"voxel-zip",name:"voxel.zip"});
+   if(type==="glb")options.unshift({title:t("完整体素 ZIP","Voxel ZIP"),file:model.fileId,format:"voxel-zip",name:"voxel.zip"});
  }
  }
  const current=choice===undefined?options[0]:options.find(o=>o.name===choice);

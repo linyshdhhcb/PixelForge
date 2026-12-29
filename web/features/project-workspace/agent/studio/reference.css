@@ -11,7 +11,7 @@
   white-space: normal;
   color: var(--fg);
 }
-.pf-studio-lab .ws-reference-trigger { margin: 8px 0; white-space: normal; }
+.pf-studio-lab .ws-reference-trigger { margin-top: 8px; min-height: 44px; white-space: normal; }
 .ws-reference :is(h2, h3) { color: var(--fg); font: 600 17px/1.4 var(--pf-sans); margin: 0; }
 .ws-reference h2 { font-size: 20px; }
 .ws-reference .ws-reference-title,
@@ -53,7 +53,16 @@
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.ws-reference .ws-reference-canvas canvas { width: min(256px, 31dvh); height: auto; image-rendering: pixelated; }
+.ws-reference-bitmap { position: relative; width: max-content; }
+.ws-reference .ws-chin-guide { position: absolute; inset: 0; cursor: crosshair; touch-action: manipulation; }
+.ws-chin-guide span { position: absolute; inset-inline: 0; height: 2px; background: var(--accent); box-shadow: 0 0 0 1px #080b18bb; }
+.ws-chin-guide span::before, .ws-chin-guide span::after {
+  content: ""; position: absolute; top: -4px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 1px #080b18bb;
+}
+.ws-chin-guide span::after { right: 0; }
+.pf-studio-lab .ws-reference .ws-chin-hint { color: var(--fg); }
+.ws-reference .ws-reference-canvas canvas { display: block; width: min(256px, 31dvh); height: auto; image-rendering: pixelated; }
 .ws-reference .ws-reference-canvas[data-zoom=true] canvas { width: 448px; max-width: none; }
 .ws-reference .ws-reference-palette { display: flex; height: 16px; gap: 3px; }
 .ws-reference .ws-reference-palette span { flex: 1; border-radius: 4px; }
@@ -81,6 +90,15 @@
 @media (max-width: 620px) {
   .ws-reference .ws-reference-columns { grid-template-columns: minmax(0, 1fr); }
   .ws-reference .ws-reference-canvas { height: min(23dvh, 196px); }
-  .ws-reference .ws-reference-canvas canvas { width: min(22dvh, 192px); }
+  .ws-reference-bitmap { position: relative; width: max-content; }
+.ws-reference .ws-chin-guide { position: absolute; inset: 0; cursor: crosshair; touch-action: manipulation; }
+.ws-chin-guide span { position: absolute; inset-inline: 0; height: 2px; background: var(--accent); box-shadow: 0 0 0 1px #080b18bb; }
+.ws-chin-guide span::before, .ws-chin-guide span::after {
+  content: ""; position: absolute; top: -4px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 1px #080b18bb;
+}
+.ws-chin-guide span::after { right: 0; }
+.pf-studio-lab .ws-reference .ws-chin-hint { color: var(--fg); }
+.ws-reference .ws-reference-canvas canvas { display: block; width: min(22dvh, 192px); }
   .pf-studio-lab .ws-reference :is(input:not([type=checkbox]), select) { font-size: 16px; }
 }

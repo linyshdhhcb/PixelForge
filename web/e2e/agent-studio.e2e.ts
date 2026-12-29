@@ -177,7 +177,8 @@ test("W07 export pauses, rechecks access and keeps the chosen frame on retry",as
  await page.getByRole("button",{name:"导出",exact:true}).click();
  const dlg=page.locator(".ws-export");
  await expect(dlg).toContainText("V1");
- await dlg.locator("select").last().selectOption("4");
+ await dlg.getByLabel("文件格式").selectOption({label:"当前方向 PNG"});
+ await dlg.getByLabel("输出倍率").selectOption("4");
  await dlg.locator("button.full").click();
  await expect(dlg.getByRole("alert")).toBeVisible();
  denied=false;
