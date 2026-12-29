@@ -79,6 +79,26 @@ export function listAssets(db: Db, projectId: string, filter: { family?: AssetFa
     .map(assetView);
 }
 
+/** Project-scoped pickers need only the current PNG, not every revision payload and file. */
+export function approvedPngSources(db: Db, project: string, purpose: "motion" | "tools") {
+  const motion = purpose === "motion";
+  return db.all<{ id: string; name: string; report: string | null; fileId: string; sha256: string; metadata: string }>(
+    `SELECT r.id, a.name, r.technical_report_json AS report, f.id AS fileId,
+            f.blob_sha256 AS sha256, b.metadata_json AS metadata
+     FROM assets a
+     JOIN asset_revisions r ON r.id=a.approved_revision_id AND r.project_id=a.project_id AND r.asset_id=a.id
+     JOIN revision_files f ON f.revision_id=r.id AND f.project_id=r.project_id
+       AND ${motion ? "f.file_key='prop'" : `f.id=(
+         SELECT x.id FROM revision_files x JOIN blobs y ON y.sha256=x.blob_sha256
+         WHERE x.project_id=r.project_id AND x.revision_id=r.id AND y.mime='image/png'
+         ORDER BY (x.file_key='prop') DESC, x.role, x.idx LIMIT 1)`}
+     JOIN blobs b ON b.sha256=f.blob_sha256 AND b.mime='image/png'
+     WHERE a.project_id=:project AND a.archived_at IS NULL AND r.status='approved'
+       ${motion ? "AND json_extract(r.technical_report_json,'$.spec.profile')='character'" : ""}
+     ORDER BY a.updated_at DESC`, { project },
+  );
+}
+
 interface RevisionRow {
   id: string;
   asset_id: string;
@@ -124,12 +144,15 @@ export interface RevisionView {
   files: RevisionFileView[];
 }
 
-function revisionView(db: Db, r: RevisionRow): RevisionView {
-  const files = db.all<{ id: string; role: string; idx: number; file_key: string; blob_sha256: string; mime: string; bytes: number; metadata_json: string }>(
-    `SELECT f.id, f.role, f.idx, f.file_key, f.blob_sha256, b.mime, b.bytes, b.metadata_json
-     FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256 WHERE f.revision_id = :id ORDER BY f.role, f.idx`,
-    { id: r.id },
-  );
+interface FileRow {
+  revision_id: string; id: string; role: string; idx: number; file_key: string;
+  blob_sha256: string; mime: string; bytes: number; metadata_json: string;
+}
+
+const fileQuery = `SELECT f.revision_id, f.id, f.role, f.idx, f.file_key, f.blob_sha256, b.mime, b.bytes, b.metadata_json
+  FROM revision_files f JOIN blobs b ON b.sha256 = f.blob_sha256`;
+
+function revisionView(r: RevisionRow, files: FileRow[]): RevisionView {
   return {
     id: r.id,
     assetId: r.asset_id,
@@ -159,15 +182,27 @@ function revisionView(db: Db, r: RevisionRow): RevisionView {
 
 export function listRevisions(db: Db, projectId: string, assetId: string): RevisionView[] {
   getAsset(db, projectId, assetId);
-  return db
-    .all<RevisionRow>("SELECT * FROM asset_revisions WHERE asset_id = :a ORDER BY number DESC", { a: assetId })
-    .map((r) => revisionView(db, r));
+  const args = { project: projectId, asset: assetId };
+  const revisions = db.all<RevisionRow>(
+    "SELECT * FROM asset_revisions WHERE project_id = :project AND asset_id = :asset ORDER BY number DESC", args,
+  );
+  if (!revisions.length) return [];
+  const files = db.all<FileRow>(
+    `${fileQuery} JOIN asset_revisions r ON r.id = f.revision_id AND r.project_id = f.project_id
+     WHERE r.project_id = :project AND r.asset_id = :asset ORDER BY f.revision_id, f.role, f.idx`, args,
+  );
+  const byRevision = Map.groupBy(files, file => file.revision_id);
+  return revisions.map(row => revisionView(row, byRevision.get(row.id) ?? []));
 }
 
 export function getRevision(db: Db, projectId: string, revisionId: string): RevisionView {
   const row = db.get<RevisionRow>("SELECT * FROM asset_revisions WHERE id = :id AND project_id = :p", { id: revisionId, p: projectId });
   if (!row) throw new DomainFailure("not_found", tx("Revisão não encontrada neste projeto", "Revision not found in this project"));
-  return revisionView(db, row);
+  const files = db.all<FileRow>(
+    `${fileQuery} WHERE f.project_id = :project AND f.revision_id = :id ORDER BY f.role, f.idx`,
+    { project: projectId, id: row.id },
+  );
+  return revisionView(row, files);
 }
 
 export interface PublishFile {

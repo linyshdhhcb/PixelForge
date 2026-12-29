@@ -3,7 +3,8 @@ import {characterCards} from "../../catalog/character-cards";
 import { getRevision } from "../../catalog/catalog";
 import {ToolInput,Confirmation,SaveRequest,toolPlan,queueTool,saveTool,toolSources} from "../../generation/execution/tool-plan";
 import {localSettingsOnly as assertLocalTools} from "../../runtime-settings";
-import {listAssets} from "../../catalog/assets";
+import { approvedPngSources } from "../../catalog/assets";
+import { parseJson } from "../../util";
 import {compileMotion,type ApprovedMotion} from "@/domain/production/motion-set";
 import {PlanDirection,type AssetSpec} from "@/contracts/asset-plan";
 import type {RasterIR} from "@/contracts/asset-ir";
@@ -36,6 +37,11 @@ const PlanningActivity = z.uuid();
 const Cursor = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional();
 type PlanRoute = { Params: ProjectRoute["Params"] & { planId: string } };
 type RunRoute = { Params: ProjectRoute["Params"] & { jobId: string }; Querystring: { after?: string } };
+
+const WorkflowBody = z.strictObject({
+  planId: z.string().max(128), digest: z.string().length(64),
+  root: z.string().max(128), extra: z.array(z.string().max(128)).max(24),
+});
 
 export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): void {
   app.get("/api/v1/generation/pixel-engines", async req => {
@@ -79,22 +85,19 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
     const {projectId}=req.params;
     const clips: ApprovedMotion[]=[];
     const seen=new Set<string>();
-    for(const asset of listAssets(studio.db,projectId)){
-      if(!asset.approvedRevisionId)continue;
-      const rev=getRevision(studio.db,projectId,asset.approvedRevisionId);
-      const report=rev.technicalReport as {spec?:AssetSpec;raster?:RasterIR}|null;
+    for(const rev of approvedPngSources(studio.db,projectId,"motion")){
+      const report=parseJson<{spec?:AssetSpec;raster?:RasterIR}>(rev.report);
       const spec=report?.spec,raster=report?.raster;
-      if(rev.status!=="approved"||spec?.profile!=="character"||raster?.version!=="raster/1")continue;
-      const file=rev.files.find(f=>f.fileKey==="prop"&&f.mime==="image/png"&&f.sha256===raster.sha256);
+      if(spec?.profile!=="character"||raster?.version!=="raster/1"||raster.sha256!==rev.sha256)continue;
       const direction=PlanDirection.safeParse(spec.variant.direction);
-      if(!file||!direction.success)continue;
+      if(!direction.success)continue;
       const action=spec.variant.action??spec.variant.key;
       const identity=[spec.character?.namespace??spec.key,spec.character?.costume].filter(Boolean).join(" · ");
       const key=JSON.stringify([identity,action,direction.data]);
       if(seen.has(key))continue;
       try{
         const clip=compileMotion([{action,direction:direction.data,raster}]).clips[0]!;
-        clips.push({identity,revisionId:rev.id,displayName:spec.name,fileId:file.id,clip});
+        clips.push({identity,revisionId:rev.id,displayName:spec.name,fileId:rev.fileId,clip});
         seen.add(key);
       }catch{continue}
     }
@@ -132,7 +135,7 @@ export function registerGenerationRoutes(app: FastifyInstance, studio: Studio): 
   });
   app.get<PlanRoute>(`${base}/asset-plans/:planId`, req => lookupAssetPlan(studio.db, req.params.projectId, req.params.planId));
   app.post<ProjectRoute>(`${base}/workflow-runs`, (req) => runWorkflow(studio,req.params.projectId,
-    readJson(req,z.strictObject({planId:z.string().max(128),digest:z.string().length(64),root:z.string().max(128),extra:z.array(z.string().max(128)).max(24)})),
+    readJson(req,WorkflowBody),
     req.headers["x-pixelforge-public-proxy"]==="1"));
 
   app.post<ProjectRoute>(`${base}/asset-runs`, (req, reply) => {

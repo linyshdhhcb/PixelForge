@@ -4,7 +4,9 @@ import {canonicalDigest} from "@/domain/canonical-json";
 import type {Studio} from "../../studio";
 import type {HandlerContext} from "../../jobs/context";
 import {DomainFailure} from "../../errors";
-import {listAssets} from "../../catalog/assets";
+import {approvedPngSources} from "../../catalog/assets";
+import {hasBlockedMaterialLicense} from "../../catalog/library";
+import {parseJson} from "../../util";
 import {approved,projectStyle} from "../engines/derived";
 import {runPlanner,activePlannerModel} from "@/agent/pi-session";
 import {vectorPlan,vectorGeometry,createVector} from "../engines/vector";
@@ -28,20 +30,19 @@ function invalid(message:string):never {throw new DomainFailure("validation_fail
 export function toolSources(s:Studio,project:string){
   const options=interactiveReview();
   const style=projectStyle(s,project);
-  const sources=listAssets(s.db,project).flatMap(a=>{
-    const id=a.approvedRevisionId;
-    if(!id)return [];
+  const sources=approvedPngSources(s.db,project,"tools").flatMap(({id,name,fileId,report,metadata})=>{
     try{
-      const file=approved(s,project,id);
-      const {width,height}=file.metadata as {width?:number;height?:number};
+      const details=parseJson<{planId?:string;recipe?:unknown}>(report);
+      if(hasBlockedMaterialLicense(details))return [];
+      const {width,height}=JSON.parse(metadata) as {width?:number;height?:number};
       let repair=false;
       let engine:string|undefined;
-      if(options.reviewer)try{
+      if(options.reviewer&&details?.planId&&details.recipe)try{
         const src=manualSource(s,project,id,options);
         repair=true;
         engine=src.native?"Aseprite":"PixelBolt";
       }catch{}
-      return [{id,name:a.name,file:file.id,width,height,repair,engine}];
+      return [{id,name,file:fileId,width,height,repair,engine}];
     }catch{return []}
   });
   const settings=readSettings(s);
