@@ -8,7 +8,7 @@ import { DomainFailure } from "../errors";
 import type { Studio } from "../studio";
 import { assetLineage, getAsset, getRevision, listRevisions, type RevisionView } from "./assets";
 import { VOXEL_FILES, VOXEL_MODEL_FORMATS } from "@/contracts/voxel";
-import { libraryMembership } from "./library-membership";
+import { latestLibraryCandidate, libraryMembership } from "./library-membership";
 import { getProject } from "./projects";
 
 const coverRect = z.tuple([z.int().nonnegative(), z.int().nonnegative(), z.int().positive(), z.int().positive()]);
@@ -42,11 +42,13 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
         WHEN a.family <> 'audio' THEN 'still' END)`;
   const motion = `CASE WHEN form = 'clip' THEN 'animated'
       WHEN form IN ('still', 'tile', 'layout') THEN 'static' END`;
+  // A release always uses its pinned approvals, even if newer drafts exist.
+  const revision = filter.status === "candidate" && !filter.deliverySet ? latestLibraryCandidate : "a.library_revision_id";
   const view = `WITH ${libraryMembership}, items AS (
-    SELECT a.id, a.updated_at AS updatedAt, a.library_revision_id AS revisionId,
+    SELECT a.id, a.updated_at AS updatedAt, r.id AS revisionId,
       COALESCE(r.status, 'empty') AS status, ${form} AS form
     FROM library_members a
-    LEFT JOIN asset_revisions r ON r.id = a.library_revision_id
+    LEFT JOIN asset_revisions r ON r.id = ${revision}
     WHERE (:family IS NULL OR a.family = :family)
       ${filter.deliverySet ? `AND a.library_revision_id IN (
         SELECT json_extract(e.value,'$.id') FROM revision_sets s,json_each(s.manifest_json,'$.entries') e

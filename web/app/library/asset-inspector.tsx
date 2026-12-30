@@ -24,6 +24,43 @@ import { statusLabel, useLibraryRequest, type Labels } from "./library-data";
 
 type Revision = LibraryDetailView["revisions"][number];
 
+function CandidateReview({ t, saving, review }: {
+  t: Labels; saving: boolean; review: (decision: "approve" | "reject", reason?: string) => Promise<void>;
+}) {
+  const { locale } = useWorkspace();
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (rejecting) input.current?.focus();
+  }, [rejecting]);
+  function cancel() {
+    setReason("");
+    setRejecting(false);
+    trigger.current?.focus();
+  }
+  return <>
+    <div className="pf-library-actions">
+      <button type="button" className="outline" disabled={saving || rejecting} onClick={() => void review("approve")}>{t.approve}</button>
+      <button ref={trigger} type="button" className="outline" disabled={saving} aria-expanded={rejecting}
+        onClick={() => rejecting ? cancel() : setRejecting(true)}>{t.reject}</button>
+    </div>
+    {rejecting && <form className="pf-library-tag-form" onSubmit={event => {
+      event.preventDefault();
+      if (reason.trim()) void review("reject", reason.trim());
+    }}>
+      <label>{uiText(locale, "驳回原因", "Reason for rejection")}
+        <input ref={input} required maxLength={1000} value={reason} disabled={saving}
+          onChange={event => setReason(event.target.value)}
+          onKeyDown={event => { if (event.key === "Escape" && !event.nativeEvent.isComposing) { event.stopPropagation(); cancel(); } }} />
+      </label>
+      <button type="submit" className="outline" disabled={saving || !reason.trim()}>{uiText(locale, "确认驳回", "Confirm rejection")}</button>
+      <button type="button" className="outline" disabled={saving} onClick={cancel}>{uiText(locale, "取消", "Cancel")}</button>
+    </form>}
+  </>;
+}
+
 function useRevisionMedia(prefix: string, revision: Revision | undefined) {
   const file = revision?.files.find(item => item.mime === "image/png" && item.role === "normalized")
     ?? revision?.files.find(item => item.mime === "image/png");
@@ -161,12 +198,12 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
     return "/library?" + next;
   }
 
-  async function review(decision: "approve" | "reject" | "promote") {
-    if (!data || !selected || saving || !window.confirm(t.reviewConfirm)) return;
+  async function review(decision: "approve" | "reject" | "promote", reason?: string) {
+    if (!data || !selected || saving || (decision === "reject" && !reason) || !window.confirm(t.reviewConfirm)) return;
     setSaving(true);
     setReviewError(false);
     try {
-      await post(url + "/reviews", { decision, revisionId: selected.id, expectedActiveRevisionId: data.asset.approvedRevisionId });
+      await post(url + "/reviews", { decision, revisionId: selected.id, expectedActiveRevisionId: data.asset.approvedRevisionId, reason });
       setRefresh(previous => previous + 1);
       onChanged();
     } catch { setReviewError(true); }
@@ -261,10 +298,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
         {typeof drawWidth === "number" && typeof drawHeight === "number" &&
           <p className="pf-library-spec"><Icon name="image" />{drawWidth} × {drawHeight} px</p>}
         {!sequence && isVoxelRevision(selected) && downloads}
-        {!online && selected.status === "candidate" && <div className="pf-library-actions">
-          <button type="button" className="outline" disabled={saving} onClick={() => void review("approve")}>{t.approve}</button>
-          <button type="button" className="outline" disabled={saving} onClick={() => void review("reject")}>{t.reject}</button>
-        </div>}
+        {!online && selected.status === "candidate" && <CandidateReview key={selected.id} t={t} saving={saving} review={review} />}
         {!online && selected.status === "approved" && selected.id !== data.asset.approvedRevisionId &&
           <button type="button" className="outline" disabled={saving} onClick={() => void review("promote")}>{t.promote}</button>}
         {reviewError && <p role="alert">{t.reviewFailed}</p>}

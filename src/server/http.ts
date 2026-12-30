@@ -49,13 +49,15 @@ export class HttpError extends Error {
     readonly status: number,
     readonly code: string,
     message: string | LocalizedText,
+    readonly details?: { reason: string },
   ) {
     super(isLocalized(message) ? message["pt-BR"] : message);
     this.messages = isLocalized(message) ? message : null;
   }
 
-  toJSON(locale?: Locale): { code: string; message: string; messages?: LocalizedText } {
-    return { code: this.code, message: locale && this.messages ? this.messages[locale] : this.message, ...(this.messages ? { messages: this.messages } : {}) };
+  toJSON(locale?: Locale) {
+    return { code: this.code, message: locale && this.messages ? this.messages[locale] : this.message,
+      ...(this.messages && { messages: this.messages }), ...(this.details && { details: this.details }) };
   }
 }
 

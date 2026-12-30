@@ -56,6 +56,19 @@ type Production = "agent" | "image";
 
 const heroIntroKey = "pixelforge:home-hero-intro";
 
+// Only hint on simple name | description rows. The API remains authoritative
+// for counts, numbered lists, dependencies and the complete release grammar.
+function plainInventory(prompt: string) {
+  if (prompt.length > 8000 || !prompt.includes("\n")) return false;
+  const lines = prompt.trim().split(/\r?\n/);
+  return lines.length >= 2 && lines.every(line => {
+    const [name, description, extra] = line.split(/[|｜]/);
+    return extra === undefined && name.trim().length > 0 && name.trim().length <= 80 &&
+      !/^\s*(?:[0-9０-９]+[.．、)）]|[-*+]\s)/.test(name) &&
+      !!description?.trim() && description.trim().length <= 600;
+  });
+}
+
 // Only explicit format requests block submission. Ambiguous art styles stay editable.
 function suggestFormat(prompt: string, voxel: boolean, available: boolean, serverRequiresModel: boolean, locale: Locale) {
   const model = serverRequiresModel || requestsVoxelOutput(prompt);
@@ -135,7 +148,12 @@ export function HomeDashboard() {
     : hasBrief && !mode && !briefTarget && modelReady === false && production !== "image";
   const suggestion = online || mode || unavailableVoxel ? undefined
     : suggestFormat(prompt, !!voxel, offerVoxel, briefError === "voxel_opt_in", locale);
-  const guidance = suggestion?.message;
+  const switchToAutomatic = !suggestion && manual && allowTools && !setupRequired && !unavailableOptions &&
+    (briefError === "inventory_plan_first" || plainInventory(prompt));
+  const guidance = switchToAutomatic ? uiText(locale,
+    "素材清单不支持「先确认方案」。请切换到自动生成，再确认提交。切换本身不会启动任务。",
+    "Asset lists cannot use Review plan first. Switch to automatic, then submit when ready. Switching alone starts no jobs.")
+    : suggestion?.message;
   const switchTo3D = suggestion?.action === "voxel";
   const switchTo2D = suggestion?.action === "sprite";
   const sampleMode = voxel || switchTo3D ? "voxel" : useJoint ? "animation" : "sprite";
@@ -148,6 +166,7 @@ export function HomeDashboard() {
     : undefined;
   const submitLabel = switchTo3D ? (uiText(locale, "切换到 3D", "Switch to 3D"))
     : switchTo2D ? (uiText(locale, "切换到 2D", "Switch to 2D"))
+    : switchToAutomatic ? uiText(locale, "切换到自动生成", "Switch to automatic")
     : guidance ? (uiText(locale, "修改描述", "Edit brief"))
     : setupRequired ? (draft ? t.setup : uiText(locale, "配置模型", "Set up model"))
     : useJoint ? (uiText(locale, "生成角色动画", "Generate character animations"))
@@ -386,9 +405,11 @@ export function HomeDashboard() {
       const { expected, listed, reason } = error instanceof ApiError ? error.details ?? {} : {};
       const rejected = error instanceof ApiError && error.status && error.status >= 400 && error.status < 500
         && error.status !== 408 && error.message !== "submission_uncertain" && error.message !== "idempotency_conflict";
+      const inventoryConflict = manual && error instanceof ApiError && error.status === 400 &&
+        error.message === "validation_failed" && reason === "inventory_plan_first";
       if (ticket && rejected) forgetLaunch(ticket);
       setBriefError(ticket && !rejected ? (ticket.stored ? "unconfirmed" : "no_storage") :
-        reason === "voxel_opt_in" ? reason : error instanceof Error ? error.message : "request");
+        inventoryConflict || reason === "voxel_opt_in" ? reason : error instanceof Error ? error.message : "request");
       if (typeof expected === "number" && typeof listed === "number" && Number.isSafeInteger(expected)
         && Number.isSafeInteger(listed) && expected > 0 && listed >= 0 && expected !== listed) {
         setCounts({ expected, listed });
@@ -499,6 +520,10 @@ export function HomeDashboard() {
                             event.preventDefault();
                             if (switchTo3D) chooseFormat({ grid: 32, cellPx: 64 });
                             else if (switchTo2D) chooseFormat();
+                            else if (switchToAutomatic) {
+                              setPlanFirst(false);
+                              setBriefError("");
+                            }
                             focusBrief();
                           } : undefined}
                           aria-label={summary ? submitLabel+" · "+summary.label : submitLabel}
@@ -547,7 +572,10 @@ export function HomeDashboard() {
                     </div>
                     <div className="pf-launch-options">
                       {canReview && <label className="pf-launch-mode">
-                        <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event=>setPlanFirst(event.target.checked)}/>
+                        <input type="checkbox" checked={planFirst} disabled={blocked||useJoint} onChange={event => {
+                          if (briefError === "inventory_plan_first") setBriefError("");
+                          setPlanFirst(event.target.checked);
+                        }}/>
                         {uiText(locale, "先确认方案", "Review plan first")}
                       </label>}
                       {offerJoint && reviewReady && <label className="pf-launch-mode">

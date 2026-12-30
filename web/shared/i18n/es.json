@@ -2152,5 +2152,13 @@
   "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "Otra pestaña cambió el lienzo. Esta pestaña tiene {0} capas y la versión guardada tiene {1}.",
   "Load saved version": "Cargar versión guardada",
   "Overwrite with this tab": "Sobrescribir con esta pestaña",
-  "This canvas only exists in memory. Leave and discard your changes?": "El lienzo solo está en memoria. ¿Salir y descartar los cambios?"
+  "This canvas only exists in memory. Leave and discard your changes?": "El lienzo solo está en memoria. ¿Salir y descartar los cambios?",
+  "Single tile": "Baldosa individual",
+  "Show individual tiles": "Ver baldosas individuales",
+  "Show tilesets": "Ver conjuntos de baldosas",
+  "Closing now will discard unapproved edits to this model.": "Si cierras ahora, se perderán los cambios sin aprobar de este modelo.",
+  "Confirm rejection": "Confirmar rechazo",
+  "Reason for rejection": "Motivo del rechazo",
+  "Switch to automatic": "Cambiar a generación automática",
+  "Asset lists cannot use Review plan first. Switch to automatic, then submit when ready. Switching alone starts no jobs.": "Las listas de recursos no admiten revisar primero el plan. Cambia a generación automática y envía la solicitud cuando quieras. Cambiar de modo no inicia tareas."
 }

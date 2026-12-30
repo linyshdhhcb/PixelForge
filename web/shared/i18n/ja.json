@@ -2152,5 +2152,13 @@
   "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "別のタブでキャンバスが変更されました。このタブは{0}レイヤー、保存済みは{1}レイヤーです。",
   "Load saved version": "保存済みの版を読み込む",
   "Overwrite with this tab": "このタブの内容で上書き",
-  "This canvas only exists in memory. Leave and discard your changes?": "このキャンバスはメモリ内にしかありません。変更を破棄して移動しますか？"
+  "This canvas only exists in memory. Leave and discard your changes?": "このキャンバスはメモリ内にしかありません。変更を破棄して移動しますか？",
+  "Single tile": "単体タイル",
+  "Show individual tiles": "単体タイルを表示",
+  "Show tilesets": "タイルセットを表示",
+  "Closing now will discard unapproved edits to this model.": "閉じると、このモデルへの未承認の変更は失われます。",
+  "Confirm rejection": "却下を確定",
+  "Reason for rejection": "却下理由",
+  "Switch to automatic": "自動生成に切り替える",
+  "Asset lists cannot use Review plan first. Switch to automatic, then submit when ready. Switching alone starts no jobs.": "素材リストでは事前のプラン確認は使えません。自動生成に切り替えてから送信してください。切り替えるだけでは処理は始まりません。"
 }

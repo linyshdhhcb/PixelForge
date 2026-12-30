@@ -79,6 +79,13 @@ export function AssetLibrary() {
   if (catalogProject) listParams.set("project", catalogProject);
   if (view === "list") listParams.set("view", view);
   const listUrl = libraryHref(listParams);
+  function tileFilterHref(target: "tileset" | "tile") {
+    const next = new URLSearchParams(listParams);
+    next.delete("page");
+    next.delete(target === "tile" ? "family" : "form");
+    next.set(target === "tile" ? "form" : "family", target);
+    return libraryHref(next);
+  }
   const origin = useRef<{node:HTMLAnchorElement; list:string; offset:number} | null>(null);
   useEffect(()=>{
     if(explicitAsset || !origin.current)return;
@@ -166,6 +173,12 @@ export function AssetLibrary() {
           <div className="pf-library-results-toolbar">
             <p role="status">{new Intl.NumberFormat(locale).format(results.data.total)} {online ? (uiText(locale, "张卡片", "cards")) : t.results}</p>
             {hasFilters && <Link className="pf-library-clear" href={libraryHref(reset)} scroll={false}>{t.clear}</Link>}
+            {filters.get("family") === "tileset" && <Link className="pf-library-clear" href={tileFilterHref("tile")} scroll={false}>
+              {uiText(locale, "改查单张瓦片", "Show individual tiles")}
+            </Link>}
+            {filters.get("form") === "tile" && <Link className="pf-library-clear" href={tileFilterHref("tileset")} scroll={false}>
+              {uiText(locale, "改查瓦片集", "Show tilesets")}
+            </Link>}
             {motionAllowed && results.data.assets.some(asset => asset.coverAnimationFileId) &&
               <button type="button" className="outline pf-library-playback" onClick={() => setPreviewsPaused(value => !value)}>
                 {previewsPaused ? t.resumePreviews : t.pausePreviews}
@@ -188,6 +201,9 @@ export function AssetLibrary() {
               query.set("catalogProject", catalogProject || "all");
               query.set("project", asset.projectId);
               query.set("asset", asset.id);
+              if (filters.get("status") === "candidate" && asset.status === "candidate" && asset.revisionId) {
+                query.set("revision", asset.revisionId);
+              }
               const form = formLabel(t, asset.form);
               const category = [familyLabel(asset.family, locale), form].filter(Boolean).join(" · ");
               const media = "/api/v1/projects/" + encodeURIComponent(asset.projectId) + "/media/";

@@ -2152,5 +2152,13 @@
   "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "Outra aba alterou a tela. Esta aba tem {0} camadas e a versão salva tem {1}.",
   "Load saved version": "Carregar versão salva",
   "Overwrite with this tab": "Substituir pelo conteúdo desta aba",
-  "This canvas only exists in memory. Leave and discard your changes?": "Esta tela está apenas na memória. Sair e descartar as alterações?"
+  "This canvas only exists in memory. Leave and discard your changes?": "Esta tela está apenas na memória. Sair e descartar as alterações?",
+  "Single tile": "Bloco individual",
+  "Show individual tiles": "Ver blocos individuais",
+  "Show tilesets": "Ver conjuntos de blocos",
+  "Closing now will discard unapproved edits to this model.": "Se fechar agora, as alterações não aprovadas neste modelo serão perdidas.",
+  "Confirm rejection": "Confirmar rejeição",
+  "Reason for rejection": "Motivo da rejeição",
+  "Switch to automatic": "Mudar para geração automática",
+  "Asset lists cannot use Review plan first. Switch to automatic, then submit when ready. Switching alone starts no jobs.": "Listas de recursos não permitem revisar o plano antes da geração. Mude para geração automática e envie quando quiser. A troca de modo não inicia tarefas."
 }

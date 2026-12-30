@@ -1,5 +1,6 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useId,useRef,useState} from "react";
 import {api,post} from "../../../../shared/api-client";
+import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {useProjectWorkspace,media} from "../../project-shell";
 import type {Artifact} from "./sheet";
 
@@ -21,6 +22,8 @@ export type VoxelAction = "slices" | "mirror" | "ice" | "amber";
 export function VoxelEdit({a,action,instruction,close,done}:{a:Artifact;action:VoxelAction;instruction?:string;close:()=>void;done:(id:string)=>void}){
  const {projectId,t,base}=useProjectWorkspace();
  const dialog=useRef<HTMLDialogElement>(null);
+ const confirm=useRef<HTMLDialogElement>(null);
+ const titleId=useId(),descriptionId=useId();
  const [options,load]=useState<Selection>();
  const [range,setRange]=useState([1,1]);
  const [preview,show]=useState<Preview>();
@@ -65,6 +68,27 @@ export function VoxelEdit({a,action,instruction,close,done}:{a:Artifact;action:V
    });
  }
  const mirror=action==="mirror";
+ // Compare against the initial suggestion, not an empty map. Opening a preset
+ // or returning each painted cell to its original value is not an edit.
+ const initialMap=options&&!slice&&!mirror?suggest(options.palette,action!=="ice"):[];
+ const dirty=slice?cells.size>0:!!options&&!mirror&&(
+   range[0]!==1||range[1]!==options.height||options.map.some((value,i)=>value!==initialMap[i])
+ );
+ useEffect(()=>{
+   if(!dirty)return;
+   function beforeUnload(event:BeforeUnloadEvent){event.preventDefault();event.returnValue=true}
+   window.addEventListener("beforeunload",beforeUnload);
+   return ()=>window.removeEventListener("beforeunload",beforeUnload);
+ },[dirty]);
+ function requestClose(){
+   if(busy)return;
+   if(!dirty)return close();
+   dragging.current=undefined;
+   if(confirm.current&&!confirm.current.open){
+     confirm.current.showModal();
+     confirm.current.querySelector("button")?.focus({preventScroll:true});
+   }
+ }
  const path=base+"/assets/"+a.assetId;
  useEffect(()=>{
    const ctrl=new AbortController();
@@ -99,8 +123,10 @@ export function VoxelEdit({a,action,instruction,close,done}:{a:Artifact;action:V
    }catch{say(t("未能完成，请核对有效版本、选区和颜色变化。","Check the active revision and color selection."))}
    finally{lock(false)}
  }
- return <dialog ref={dialog} className="ws-model ws-change" onCancel={e=>{e.preventDefault();if(!busy)close()}}>
- <div className="row"><b>{slice?t("体素切片","Voxel slices"):mirror?t("水平镜像","Mirror"):t("选择体素颜色与高度","Select colors and layers")}</b><i/><button disabled={busy} onClick={close}>✕</button></div>
+ return <><dialog ref={dialog} className="ws-model ws-change" aria-labelledby={titleId}
+ onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();e.stopPropagation();requestClose()}}>
+ <div className="row"><b id={titleId}>{slice?t("体素切片","Voxel slices"):mirror?t("水平镜像","Mirror"):t("选择体素颜色与高度","Select colors and layers")}</b><i/>
+ <button type="button" aria-label={t("关闭","Close")} disabled={busy} onClick={requestClose}><Icon name="close"/></button></div>
  {!slice&&<p>{instruction}</p>}
  {options&&slice&&<fieldset disabled={busy} className="vx-edit">
  <div className="row"><label>{t("切片层","Layer")} <select disabled={!!cells.size} value={layer} onChange={e=>{choose(+e.target.value);show(undefined);say("")}}>
@@ -126,4 +152,13 @@ export function VoxelEdit({a,action,instruction,close,done}:{a:Artifact;action:V
  {message&&<p role="alert">{message}</p>}
  <button className="ws-primary full" disabled={!options||busy||(slice?!cells.size:!mirror&&!map?.length)||!!preview&&!preview.canAdopt} onClick={submit}>{busy?t("正在重建…","Rebuilding…"):preview&&!preview.canAdopt?t("当前交付规则仅支持预览","Preview only under current delivery rules"):preview?t("确认采用新版本","Approve new revision"):t("预览修改","Preview edit")}</button>
  </dialog>
+ <dialog ref={confirm} className="vx-discard" role="alertdialog" aria-labelledby={titleId+"-discard"} aria-describedby={descriptionId}
+   onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.close()}}>
+   <b id={titleId+"-discard"}>{t("放弃这次修改？","Discard these changes?")}</b>
+   <p id={descriptionId}>{t("关闭后，尚未采用的模型修改将丢失。","Closing now will discard unapproved edits to this model.")}</p>
+   <div className="row" style={{flexWrap:"wrap"}}>
+    <button type="button" className="ws-primary" onClick={()=>confirm.current?.close()}>{t("继续编辑","Keep editing")}</button>
+    <button type="button" className="tile" onClick={()=>{confirm.current?.close();close()}}>{t("放弃修改","Discard changes")}</button>
+   </div>
+ </dialog></>
 }

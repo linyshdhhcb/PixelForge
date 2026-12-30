@@ -75,7 +75,11 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
       }
     }
     const inventory = brief.voxel || brief.characterPreset ? undefined : recognizeReleaseInventory(brief);
-    if(inventory&&planFirst)throw new HttpError(400,"validation_failed","Inventory submissions require automatic processing");
+    if (inventory && planFirst) {
+      observe("plan.inventory_rejected", { reason: "release_inventory", outcome: "blocked", listed: inventory.expectedCount });
+      throw new HttpError(400, "validation_failed", "Inventory submissions require automatic processing",
+        { reason: "inventory_plan_first" });
+    }
     if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];
     const key = inventory || autoGenerate || planFirst ? SubmissionKey.safeParse(submittedKey).data : undefined;

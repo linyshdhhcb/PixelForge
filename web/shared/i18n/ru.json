@@ -2152,5 +2152,13 @@
   "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "Холст изменён в другой вкладке. Здесь слоёв — {0}, в сохранённой версии — {1}.",
   "Load saved version": "Загрузить сохранённую версию",
   "Overwrite with this tab": "Перезаписать версией этой вкладки",
-  "This canvas only exists in memory. Leave and discard your changes?": "Холст хранится только в памяти. Выйти и отменить изменения?"
+  "This canvas only exists in memory. Leave and discard your changes?": "Холст хранится только в памяти. Выйти и отменить изменения?",
+  "Single tile": "Отдельный тайл",
+  "Show individual tiles": "Показать отдельные тайлы",
+  "Show tilesets": "Показать наборы тайлов",
+  "Closing now will discard unapproved edits to this model.": "Если закрыть сейчас, неподтверждённые изменения модели будут потеряны.",
+  "Confirm rejection": "Подтвердить отклонение",
+  "Reason for rejection": "Причина отклонения",
+  "Switch to automatic": "Перейти к автоматической генерации",
+  "Asset lists cannot use Review plan first. Switch to automatic, then submit when ready. Switching alone starts no jobs.": "Для списка ресурсов нельзя предварительно проверить план. Выберите автоматическую генерацию, затем отправьте запрос. Само переключение не запускает задачи."
 }

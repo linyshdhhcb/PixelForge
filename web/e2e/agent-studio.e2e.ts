@@ -352,7 +352,11 @@ test("R01 approved static retouch, denied write stays local",async({page,isMobil
 test("R02 project canvas separates view, instances and history",async({page},info)=>{
  await studioSample(page);
  const board=page.locator(".pf-board");
- const open=()=>page.getByRole("button",{name:"无限画布",exact:true}).click({timeout:4500});
+ const open=async()=>{
+   // Navigation completes before the project summary and its first asset are ready.
+   await page.locator(".pf-studio-lab .ws-hero").waitFor();
+   await page.getByRole("button",{name:"无限画布",exact:true}).click({timeout:4500});
+ };
  const click=(name:string)=>board.getByRole("button",{name,exact:true}).click({timeout:3500});
  await open();
  const art=board.locator("[data-layer] canvas");
@@ -596,6 +600,10 @@ test("R05 slice changes invalidate proof before explicit approval",async({page},
  const preview=dlg.getByText("预览修改"),approve=dlg.getByText("确认采用新版本");
  await preview.click();await expect(approve).toBeVisible();
  expect(changes[0].operation).toEqual({kind:"slice",layer:1,cells:[[first,1]]});
+ await page.keyboard.press("Escape");
+ await page.getByRole("alertdialog").getByRole("button",{name:"继续编辑"}).click();
+ await expect(approve).toBeVisible();
+ expect(changes).toHaveLength(1);
  await paint(second!);await expect(approve).toHaveCount(0);
  expect(reviews).toHaveLength(0);
  await page.screenshot({path:info.outputPath("slice.png"),scale:"css"});
@@ -603,4 +611,91 @@ test("R05 slice changes invalidate proof before explicit approval",async({page},
  await expect.poll(()=>reviews.length).toBe(1);
  expect(changes[2].operation).toEqual(changes[1].operation);
  expect(reviews[0]).toEqual({decision:"approve",revisionId:"revision_new",expectedActiveRevisionId:"rev_0"});
+});
+
+async function editableSlices(page:Page,isMobile:boolean){
+ await studioSample(page);
+ const recipe=JSON.parse(execFileSync("tar",["-xOf","../docs/media/voxel/cottage.zip","recipe.json"]).toString());
+ await page.route("**/media/voxel-recipe/download?format=json",r=>r.fulfill({json:recipe}));
+ const writes:string[]=[];
+ page.on("request",r=>{if(r.method()==="POST")writes.push(r.url())});
+ const dlg=page.locator(".ws-change");
+ const grid=dlg.getByLabel("切片画板");
+ const choose=(name:string)=>dlg.getByRole("button",{name,exact:true});
+ const open=async()=>{
+   const trigger=page.getByRole("button",{name:"切片",exact:true});
+   if(isMobile)await trigger.tap();else await trigger.click();
+   await expect(grid).toBeVisible();
+ };
+ const blank=Buffer.from(recipe.slices,"base64").subarray(0,1024).indexOf(0);
+ expect(blank).toBeGreaterThanOrEqual(0);
+ const paint=async()=>{
+   const box=(await grid.boundingBox())!;
+   const position={x:(blank%32+.5)*box.width/32,y:((blank>>5)+.5)*box.height/32};
+   if(isMobile)await grid.tap({position});else await grid.click({position});
+ };
+ const alpha=()=>grid.evaluate((canvas:HTMLCanvasElement,i)=>canvas.getContext("2d")!.getImageData(i%32,i>>5,1,1).data[3],blank);
+ return {dlg,open,choose,paint,alpha,writes};
+}
+
+test("R06 体素切片按 Esc 或点关闭可继续编辑，明确放弃才退出",async({page,isMobile},info)=>{
+ const {dlg,open,choose,paint,alpha,writes}=await editableSlices(page,isMobile);
+ const confirm=page.getByRole("alertdialog",{name:"放弃这次修改？"});
+ const keep=confirm.getByRole("button",{name:"继续编辑"});
+ const discard=confirm.getByRole("button",{name:"放弃修改"});
+ const warnsOnReload=()=>page.evaluate(()=>!window.dispatchEvent(new Event("beforeunload",{cancelable:true})));
+ await open();
+ expect(await warnsOnReload()).toBe(false);
+ await page.keyboard.press("Escape");
+ await expect(dlg).toHaveCount(0);
+ await open();
+ await paint();
+ await expect.poll(alpha).toBe(255);
+ await expect.poll(warnsOnReload).toBe(true);
+ await page.keyboard.press("Escape");
+ await expect(keep).toBeFocused();
+ await expect(discard).toBeInViewport({ratio:.99});
+ await page.screenshot({path:info.outputPath("voxel-discard.png"),scale:"css"});
+ if(isMobile)await keep.tap();else await keep.press("Enter");
+ await expect(confirm).toHaveCount(0);
+ expect(await alpha()).toBe(255);
+ const exit=choose("关闭");
+ if(isMobile)await exit.tap();else await exit.click();
+ await expect(keep).toBeVisible();
+ await page.keyboard.press("Escape");
+ await expect(confirm).toHaveCount(0);
+ await expect(choose("重置本层")).toBeEnabled();
+ await exit.click();
+ if(isMobile)await discard.tap();else await discard.click();
+ await expect(dlg).toHaveCount(0);
+ await expect.poll(warnsOnReload).toBe(false);
+ await open();
+ expect(await alpha()).toBe(0);
+ await expect(choose("重置本层")).toBeDisabled();
+ expect(writes).toEqual([]);
+});
+
+test("R07 体素切片擦回原样或重置整层后直接关闭",async({page,isMobile},info)=>{
+ const {dlg,open,choose,paint,alpha,writes}=await editableSlices(page,isMobile);
+ await page.locator(".pf-theme").click();
+ await open();
+ await paint();
+ await expect.poll(alpha).toBe(255);
+ await choose("擦除").click();
+ await paint();
+ await expect.poll(alpha).toBe(0);
+ await choose("关闭").click();
+ await expect(dlg).toHaveCount(0);
+ await open();
+ await paint();
+ await expect(choose("重置本层")).toBeEnabled();
+ await choose("关闭").click();
+ await expect(page.getByRole("alertdialog")).toBeVisible();
+ await page.screenshot({path:info.outputPath("voxel-discard-light.png"),scale:"css"});
+ await page.getByRole("button",{name:"继续编辑"}).click();
+ await choose("重置本层").click();
+ await expect.poll(alpha).toBe(0);
+ await page.keyboard.press("Escape");
+ await expect(dlg).toHaveCount(0);
+ expect(writes).toEqual([]);
 });

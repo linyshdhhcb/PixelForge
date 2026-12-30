@@ -2,6 +2,18 @@ import type { Db } from "../db/connection";
 
 export const visibleLibrary = { existingOnly: 1, groupSkills: 1 } as const;
 
+const visibleRevision = `COALESCE(json_extract(r.technical_report_json,'$.bindingOnly'),0)=0`;
+const standaloneRevision = `json_extract(r.technical_report_json,'$.revisionSet') IS NULL AND
+      json_extract(r.technical_report_json,'$.referencePlan') IS NULL`;
+
+// Only ordinary candidates can be reviewed from a library card. Keep one card per asset.
+export const latestLibraryCandidate = `(
+  SELECT r.id FROM asset_revisions r
+  WHERE r.asset_id = a.id AND r.project_id = a.project_id AND r.status = 'candidate'
+    AND ${visibleRevision} AND ${standaloneRevision}
+  ORDER BY r.number DESC LIMIT 1
+)`;
+
 // Unfiltered card membership is shared by library search and project counters.
 // Build the stage membership once per statement so each asset can do an indexed lookup.
 export const libraryMembership = `skill_stages AS MATERIALIZED (
@@ -19,10 +31,8 @@ export const libraryMembership = `skill_stages AS MATERIALIZED (
   LEFT JOIN asset_revisions r ON r.project_id = a.project_id AND r.id = COALESCE(a.approved_revision_id,
     (SELECT rr.id FROM asset_revisions rr WHERE rr.asset_id = a.id ORDER BY rr.number DESC LIMIT 1))
   WHERE (:project IS NULL OR a.project_id = :project) AND a.archived_at IS NULL
-    AND COALESCE(json_extract(r.technical_report_json,'$.bindingOnly'),0)=0
-    AND (a.approved_revision_id IS NOT NULL OR (
-      json_extract(r.technical_report_json,'$.revisionSet') IS NULL AND
-      json_extract(r.technical_report_json,'$.referencePlan') IS NULL))
+    AND ${visibleRevision}
+    AND (a.approved_revision_id IS NOT NULL OR (${standaloneRevision}))
     AND (:existingOnly = 0 OR r.id IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM skill_stages s WHERE s.stageId = a.id)
 )`;

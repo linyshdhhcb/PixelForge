@@ -329,6 +329,15 @@ try {
     await download(".pf-recipe a[download]");
     await page.locator('.pf-navigation a[href*="/library"]').click();
     await page.locator(".pf-library-art").first().waitFor();
+    const tiles = JSON.parse(await readFile("pages-dist/samples/cards.json", "utf8")).filter(card => card.form === "tile");
+    assert(tiles.length > 0);
+    await page.locator('select[name="family"]').selectOption("tileset");
+    await page.locator(".pf-library-filters button[type=submit]").click();
+    await page.getByRole("link", { name: "Show individual tiles", exact: true }).click();
+    await expect(page.locator('.pf-library-results-toolbar [role=status]')).toHaveText(tiles.length + " cards");
+    await expect(page.locator('select[name="form"]')).toHaveValue("tile");
+    await expect(page.locator('select[name="family"]')).toHaveValue("");
+    await page.locator('select[name="form"]').selectOption("");
     await page.locator("select[name=motion]").selectOption("animated");
     await page.locator(".pf-library-filters button[type=submit]").click();
     await page.waitForURL(/motion=animated/);
