@@ -14,7 +14,7 @@
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.4/PixelForge_0.3.4_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.5/PixelForge_0.3.5_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **8 sample projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups stages of the same skill together, showing 911 cards in all. The [starter manifest](starter/manifest.json) includes 68 stage assets in the total and lists 1969 distinct media objects.
 
-**Interface language** · On the web, in the Windows app (v0.3.4) and when running from source, use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. PixelForge initially uses your browser’s preferred language. The browser saves your choice for this site. You may need to select it again after restarting the Windows app. Your text stays unchanged. For the five new languages, generation uses the English planning setting.
+**Interface language** · On the web, in the Windows app (v0.3.5) and when running from source, use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. PixelForge initially uses your browser’s preferred language. The browser saves your choice for this site. You may need to select it again after restarting the Windows app. Your text stays unchanged. For the five new languages, generation uses the English planning setting.
 
 ## Do I need an API key?
 
@@ -40,7 +40,7 @@ You can [browse and download sample assets](https://linyshdhhcb.github.io/PixelF
 ## From a brief to a revision
 
 - **Before generating** · In the local workspace, check the asset type, expected cost and 3D availability before confirming a run.
-- **When a run stops** · Retry unfinished tasks and keep the results you already have.
+- **When a run stops** · After a local connection drops, reload the same tab to check for an existing task before retrying. In the browser demo, keep the tab open without reloading. Download successful images and retry only the listed failures.
 - **Before exporting** · Compare two revisions in the library, highlight changed pixels and inspect a region at native resolution. For 3D assets, download the model package to get VOX and GLB files.
 
 ## 3D voxel showcase

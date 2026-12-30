@@ -14,7 +14,7 @@
 ![Forja de pixel art de PixelForge con una granja, un mecha y un caballero de mazmorra](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Probar PixelForge en línea</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.4/PixelForge_0.3.4_x64-setup.exe">Descargar para Windows x64</a> · <a href="#inicio-rápido">Ejecutar desde el código fuente</a> · <a href="#funciones">Comparar ediciones</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Probar PixelForge en línea</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.5/PixelForge_0.3.5_x64-setup.exe">Descargar para Windows x64</a> · <a href="#inicio-rápido">Ejecutar desde el código fuente</a> · <a href="#funciones">Comparar ediciones</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **8 proyectos de ejemplo y 979 recursos descargables, entre ellos 510 animaciones y 469 imágenes estáticas.** La biblioteca agrupa las fases de cada habilidad en una sola tarjeta y muestra 911 tarjetas en total. El [manifiesto del paquete inicial](starter/manifest.json) incluye en el total 68 recursos correspondientes a fases y enumera 1969 archivos multimedia distintos.
 
-**Idioma de la interfaz** · En la versión web, en la aplicación para Windows (v0.3.4) y al ejecutar PixelForge desde el código fuente, la barra de herramientas permite elegir chino simplificado, inglés, japonés, coreano, español, portugués de Brasil o ruso. Al inicio se usa el idioma del navegador. El navegador guarda tu elección para este sitio. Al reiniciar la aplicación para Windows, quizá tengas que volver a elegir el idioma. El texto que escribes se conserva y los cinco idiomas nuevos usan la configuración de planificación en inglés.
+**Idioma de la interfaz** · En la versión web, en la aplicación para Windows (v0.3.5) y al ejecutar PixelForge desde el código fuente, la barra de herramientas permite elegir chino simplificado, inglés, japonés, coreano, español, portugués de Brasil o ruso. Al inicio se usa el idioma del navegador. El navegador guarda tu elección para este sitio. Al reiniciar la aplicación para Windows, quizá tengas que volver a elegir el idioma. El texto que escribes se conserva y los cinco idiomas nuevos usan la configuración de planificación en inglés.
 
 ## ¿Necesito una clave de API?
 
@@ -40,7 +40,7 @@ Sin clave puedes [explorar y descargar recursos de ejemplo](https://linyshdhhcb.
 ## De la descripción inicial a la revisión
 
 - **Antes de generar** · En el entorno de trabajo local, comprueba el tipo de recurso, el costo estimado y la disponibilidad del modo 3D antes de confirmar la ejecución.
-- **Si se interrumpe la ejecución** · Vuelve a intentar las tareas pendientes sin perder los resultados que ya tienes.
+- **Si se interrumpe la ejecución** · Si se corta la conexión local, recarga la misma pestaña y comprueba si ya existe la tarea antes de reintentar. En la demo en línea, mantén la pestaña abierta sin recargarla. Descarga las imágenes listas y reintenta solo los elementos fallidos de la lista.
 - **Antes de exportar** · Compara dos revisiones en la biblioteca, resalta los píxeles que cambiaron e inspecciona una zona en su resolución original. Para obtener los archivos VOX y GLB de un recurso 3D, descarga el paquete del modelo.
 
 ## Galería de modelos 3D de vóxeles
