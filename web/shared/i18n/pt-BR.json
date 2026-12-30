@@ -2143,5 +2143,14 @@
   "▶ Play": "▶ Reproduzir",
   "▶ Rotate": "▶ Girar",
   "Selected options unavailable. Check local settings or reset options.": "As opções selecionadas estão indisponíveis. Confira as configurações locais ou redefina as opções.",
-  "Draft not saved. Copy your brief before leaving.": "O rascunho não foi salvo. Copie a descrição antes de sair."
+  "Draft not saved. Copy your brief before leaving.": "O rascunho não foi salvo. Copie a descrição antes de sair.",
+  "Failed items": "Itens com falha",
+  "Retry failed": "Tentar itens com falha novamente",
+  "Unsaved. Download the images before deleting this batch.": "Não salvo. Baixe as imagens antes de excluir este lote.",
+  "Describe unnamed or duplicate items separately to generate them.": "Descreva separadamente os itens sem nome ou com nomes repetidos para gerá-los.",
+  "Only these names will be sent. Charges may apply.": "Apenas estes nomes serão enviados. Pode haver cobrança.",
+  "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "Outra aba alterou a tela. Esta aba tem {0} camadas e a versão salva tem {1}.",
+  "Load saved version": "Carregar versão salva",
+  "Overwrite with this tab": "Substituir pelo conteúdo desta aba",
+  "This canvas only exists in memory. Leave and discard your changes?": "Esta tela está apenas na memória. Sair e descartar as alterações?"
 }

@@ -4,6 +4,10 @@ Open **Models and Agent** and enter a trusted HTTPS OpenAI-compatible base URL, 
 
 在 **模型与 Agent** 填写可信的 HTTPS 接口地址（例如以 /v1 结尾）、Chat 模型名及限额 API Key。保存后进入「项目」，填写项目名与需求，每批可生成 1–4 张静态 PNG。同名项目自动追加，点击图片下载。示例和试玩无需密钥。
 
+You can visit other sections in the same tab during generation. Return to Projects to see progress or download completed images. Keep this tab open without reloading. If some drawings fail, **Retry failed** sends only the listed names to the configured model and may incur charges. Successful retries form a new batch. For missing or duplicate names, describe the items separately.
+
+生成期间可在同一标签页切换站内栏目，回到「项目」查看进度或下载已完成的图片。请保持标签页打开，避免刷新。部分绘制失败时，「重试失败项」只把列出的名称发给当前模型，可能产生费用。重试成功的图片会单独成批。缺名或重名的素材请单独描述后生成。
+
 The browser sends your prompt and key directly to the selected service. It must support Chat Completions and CORS for Authorization and Content-Type. Requests including tests may incur charges. Credentials stay in page memory until reload. Projects live in IndexedDB on this browser and origin only. Clearing site data removes them. Use the local app for Aseprite, imports and local agents.
 
 浏览器直接向指定服务发送密钥和提示词。服务须支持 Chat Completions 及带 Authorization 和 Content-Type 的跨域访问。测试和生成可能计费。配置仅保留在页面内存中，刷新后需重填。项目只保存在当前浏览器的 IndexedDB 中，清除站点数据会删除项目。Aseprite、导入和本地 Agent 请使用本地版。

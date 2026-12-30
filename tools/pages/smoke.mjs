@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { readFile, stat } from "node:fs/promises";
 
 import assert from "node:assert/strict";
-const { chromium } = createRequire(new URL("../../web/package.json", import.meta.url))("@playwright/test");
+const { chromium, expect } = createRequire(new URL("../../web/package.json", import.meta.url))("@playwright/test");
 import { server, url } from "./preview.mjs";
 const browser = await chromium.launch();
 try {
@@ -101,14 +101,29 @@ try {
   const failures = [];
   const endpoint = "https://chat.example.invalid/v1/chat/completions";
   const testKey = "test-key-never-persist";
-  let requests = 0;
+  const requests = [];
+  const coin = JSON.stringify({ sprites: [
+    { name: "Coin", ops: [{ op: "ellipse", x: 2, y: 2, w: 28, h: 28, color: "#ffaa22" }] },
+  ] });
+  let finishMixed, finishRetry;
+  const replies = ["OK", coin, coin, "invalid",
+    new Promise(resolve => { finishMixed = resolve; }),
+    new Promise(resolve => { finishRetry = resolve; }),
+  ];
+  // Any unmocked service must stay unreachable, even if the app changes its endpoint.
+  await page.context().route(/^https?:\/\//, route => {
+    if (new URL(route.request().url()).origin === new URL(url).origin) return route.continue();
+    failures.push("Unexpected external request");
+    return route.abort();
+  });
   await page.route(endpoint, async route => {
     const req = route.request();
     assert.equal(req.headers().authorization, "Bearer " + testKey);
     assert.equal(req.postDataJSON().model, "mock-chat");
-    const content = requests++ === 0 ? "OK" : JSON.stringify({ sprites: [
-      { name: "Coin", ops: [{ op: "ellipse", x: 2, y: 2, w: 28, h: 28, color: "#ffaa22" }] }
-    ] });
+    const reply = replies[requests.length];
+    requests.push(req.postDataJSON().messages);
+    if (!reply) return route.abort();
+    const content = await reply;
     await route.fulfill({ json: { choices: [{ message: { content } }] } });
   });
   page.on("response", (r) => {
@@ -130,6 +145,23 @@ try {
     assert((await stat(await file.path())).size > 0);
     console.log(file.suggestedFilename());
   }
+  async function storedBatches() {
+    return page.evaluate(async key => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open("PixelForge.browser.v1");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const data = await new Promise((resolve, reject) => {
+        const req = db.transaction("batches").objectStore("batches").getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      if (JSON.stringify([localStorage, sessionStorage, data]).includes(key)) throw Error("Stored API key");
+      return data.sort((a, b) => a.created - b.created).map(row => row.sprites.map(item => item.name));
+    }, testKey);
+  }
   try {
     await page.goto(url);
     await page.locator(".pf-starter-link").waitFor();
@@ -137,7 +169,7 @@ try {
     await page.locator(".pf-hero-art img").evaluate(image => image.decode());
     await page.getByRole("button", { name: "农场经营", exact: true }).click();
     assert.match(await page.locator(".pf-brief textarea").inputValue(), /三枚独立的农场物品图标/);
-    assert.equal(requests, 0);
+    assert.equal(requests.length, 0);
     for (const colorScheme of ["light", "dark"]) {
       await selectTheme(colorScheme);
       const nav = page.locator(".pf-navigation");
@@ -167,7 +199,7 @@ try {
     await page.getByText("Play Abyss Blade", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Dungeon", exact: true }).click();
     assert.match(await page.locator(".pf-brief textarea").inputValue(), /Three forest ruin icons/);
-    assert.equal(requests, 0);
+    assert.equal(requests.length, 0);
     await page.locator(".pf-brief textarea").fill("test brief");
     await links.nth(4).click();
     for (const colorScheme of ["light", "dark"]) {
@@ -194,7 +226,7 @@ try {
     await page.locator(".pf-sprites img").waitFor();
     await page.getByText("Add assets").click();
     await page.locator(".pf-sprites img").nth(1).waitFor();
-    assert.equal(requests, 3);
+    assert.equal(requests.length, 3);
     const sprite = page.locator(".pf-sprites img").first();
     assert.deepEqual(await sprite.evaluate(async img => {
       await img.decode();
@@ -202,26 +234,92 @@ try {
       ctx.drawImage(img, 0, 0);
       return [img.naturalWidth, img.naturalHeight, ...ctx.getImageData(16, 16, 1, 1).data];
     }), [32, 32, 255, 170, 34, 255]);
-    await page.route(endpoint, route => route.fulfill({ json: { choices: [{ message: { content: "invalid" } }] } }));
     await page.getByText("Add assets").click();
     await page.locator(".pf-browser [role=alert]").waitFor();
     assert.equal(await page.locator(".pf-sprites img").count(), 2);
     await download(".pf-sprites a");
+
+    const brief = "Draw Bronze, Silver and Jade in the orchard";
+    const item = (name, color) => ({ name, ops: [{ op: "rect", x: 3, y: 3, w: 24, h: 24, color }] });
+    const leaveStudio = async () => {
+      await links.nth(3).click();
+      await page.locator('.pf-navigation a[href*="/integrations"][aria-current="page"]').waitFor();
+      await page.getByLabel("Asset brief").waitFor({ state: "hidden" });
+    };
+    const projects = () => links.nth(1).click();
+    const resultImage = name => page.locator(`.pf-sprites img[alt="${name}"]`);
+    const visiblePng = async name => {
+      const img = resultImage(name);
+      await expect(img).toBeVisible();
+      return img.evaluate(async node => {
+        await node.decode();
+        if (node.naturalWidth !== 48 || node.naturalHeight !== 48 || !node.src.startsWith("data:image/png;"))
+          throw Error("Expected a 48 × 48 PNG");
+        return node.src;
+      });
+    };
+    const size = page.locator(".pf-browser-fields select");
+    await size.selectOption("48");
+    await page.getByLabel("Asset brief").fill(brief);
+    await Promise.all([page.waitForRequest(endpoint), page.getByText("Add assets").click()]);
+    await leaveStudio();
+    await projects();
+    await expect(page.locator(".pf-browser [role=status]")).toContainText("Generating… · First project");
+    await expect(page.getByRole("button", { name: "Generating…", exact: true })).toBeDisabled();
+    await expect(page.getByLabel("Project name")).toHaveValue("First project");
+    await expect(page.getByLabel("Asset brief")).toHaveValue(brief);
+    await expect(size).toHaveValue("48");
+    assert.equal(requests.length, 5);
+    await leaveStudio();
+    finishMixed(JSON.stringify({ sprites: [
+      item("Bronze", "#b56622"), item("Silver", "#ccc"), item("Jade", "#00aa77"),
+    ] }));
+    const partial = [["Coin"], ["Coin"], ["Bronze", "Jade"]];
+    await expect.poll(storedBatches).toEqual(partial);
+    await projects();
+    const alert = page.locator(".pf-browser [role=alert]");
+    await expect(alert).toContainText("Silver");
+    await expect(resultImage("Silver")).toHaveCount(0);
+    const bronze = await visiblePng("Bronze");
+    const jade = await visiblePng("Jade");
+    assert.notEqual(bronze, jade);
+    await download('.pf-sprites a[download="Bronze.png"]');
+    await page.locator(".pf-browser").screenshot({ path: ".pages-test/partial-batch.png" });
+    assert.equal(requests.length, 5, "Retry must require an explicit action");
+
+    const retryButton = page.getByRole("button", { name: "Retry failed", exact: true });
+    await Promise.all([page.waitForRequest(endpoint), retryButton.press("Enter")]);
+    await leaveStudio();
+    assert.equal(requests.length, 6);
+    const retryPrompt = JSON.stringify(requests[5]);
+    assert.match(retryPrompt, /Silver/);
+    assert.doesNotMatch(retryPrompt, /Bronze|Jade|orchard/);
+    assert.match(retryPrompt, /48x48/);
+    finishRetry(JSON.stringify({ sprites: [item("Silver", "#cccccc"), item("Bronze", "#000000")] }));
+    const complete = [...partial, ["Silver"]];
+    await expect.poll(storedBatches).toEqual(complete);
+    await projects();
+    await visiblePng("Silver");
+    assert.equal(await visiblePng("Bronze"), bronze);
+    assert.equal(await visiblePng("Jade"), jade);
+    await expect(retryButton).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
+    await expect(page.locator(".pf-sprites img")).toHaveCount(5);
+    assert.equal(requests.length, 6);
+    replies.push(JSON.stringify({ sprites: [item("Unsaved", "#998877")] }));
+    await page.evaluate(() => {
+      IDBObjectStore.prototype.add = () => { throw new DOMException("Full", "QuotaExceededError"); };
+    });
+    await page.getByText("Add assets").click();
+    await expect(alert).toContainText("Unsaved.");
+    await visiblePng("Unsaved");
+    await download('.pf-sprites a[download="Unsaved.png"]');
+    await expect(page.getByText("Add assets")).toBeDisabled();
     await page.reload();
-    await page.locator(".pf-sprites img").nth(1).waitFor();
+    await expect(page.locator(".pf-sprites img")).toHaveCount(5);
     assert.equal(await page.getByLabel("API Key").inputValue(), "");
-    assert.equal(await page.evaluate(async key => {
-      const db = await new Promise(resolve => {
-        const req = indexedDB.open("PixelForge.browser.v1");
-        req.onsuccess = () => resolve(req.result);
-      });
-      const data = await new Promise(resolve => {
-        const req = db.transaction("batches").objectStore("batches").getAll();
-        req.onsuccess = () => resolve(req.result);
-      });
-      db.close();
-      return JSON.stringify([localStorage, sessionStorage, data]).includes(key);
-    }, testKey), false);
+    assert.deepEqual(await storedBatches(), complete);
+    assert.equal(requests.length, 7);
     await links.first().click();
     await page.locator(".pf-starter-link").click();
     await page.locator("canvas[data-ready=true]").waitFor();
@@ -267,7 +365,8 @@ try {
     assert.deepEqual(failures, []);
     console.log("Pages smoke test passed");
   } catch (error) {
-    console.error(failures.slice(0, 12), (await page.locator("body").innerText()).slice(0, 350));
+    const body = await page.locator("body").innerText({ timeout: 1500 }).catch(() => "");
+    console.error(failures.slice(0, 12), body.slice(0, 350));
     throw error;
   }
 } finally {

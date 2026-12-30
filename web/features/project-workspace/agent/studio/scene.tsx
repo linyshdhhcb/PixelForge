@@ -9,10 +9,10 @@ import {Cell,useSheet} from "./sheet";
 import {PixelForgeWait} from "../../creation/pixel-forge";
 import {layered} from "../edit-thread";
 import {exportScene,requireSceneRevision} from "./scene-export";
+import {useSceneDraft, validLayer, type Layer} from "./scene-draft";
 import {PixelEditor,type PixelSession} from "../canvas/pixel-editor";
 import "./scene.css";
 
-type Layer={id:string;asset:string;revision:string;x:number;y:number;width:number;flip:boolean;hidden:boolean;locked:boolean;frame:number};
 type Item=Variant & {artifact:NonNullable<Variant["artifact"]>};
 type Props={dock:ReactNode;status:ReactNode;waiting?:string|null;items:Variant[];initial?:{revisionId:string;frame?:number};close:()=>void;go:(item:Item,frame:number)=>void;sessions:Map<string,PixelSession>;busy:boolean};
 type Retouch={item:Item;layer:Layer;trigger:HTMLElement};
@@ -20,9 +20,6 @@ function canRetouch(item:Item){
  return !layered(item)&&!item.artifact.modelFiles&&
    (item.slot.spec.form==="still"||item.artifact.preview?.kind==="animation");
 }
-const valid=(a:Layer)=>a&&["asset","id","revision"].every(k=>typeof a[k as keyof Layer]==="string")&&
- [a.x,a.y,a.width,a.frame].every(Number.isSafeInteger)&&a.width>=16&&a.width<=2048&&a.frame>=0&&a.frame<1024&&
- Math.abs(a.x)<=1e7&&Math.abs(a.y)<=1e7&&[a.flip,a.hidden,a.locked].every(k=>typeof k==="boolean");
 const Picture=memo(function Picture({item,frame}:{item:Item;frame:number}){
  const {projectId,t}=useProjectWorkspace();
  const {sheet,failed,retry}=useSheet(projectId,item.artifact);
@@ -37,7 +34,6 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
   return {id:crypto.randomUUID(),asset:artifact.assetId,revision:artifact.revisionId,
    x,y,width:artifact.modelFiles?320:160,frame:frame??(artifact.modelFiles?1:0),flip:false,locked:false,hidden:false};
  }
- const storage="pf:scene:1:"+projectId;
  const pending=useRef<AbortController|null>(null);
  const [saving,save]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),board=useRef<HTMLDivElement>(null);
@@ -45,19 +41,12 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  const [checking,check]=useState<Retouch>();
  const [editing,edit]=useState<Retouch>();
  const resume=useRef<HTMLElement|null>(null);
- const [layers,set]=useState<Layer[]>(()=>{
-  try{
-   const saved=localStorage.getItem(storage);
-   if(saved){
-    const list:Layer[]=JSON.parse(saved);
-    if(Array.isArray(list)&&list.length<=100&&list.every(valid)&&new Set(list.map(n=>n.id)).size===list.length)return list;
-    throw Error();
-   }
-  }catch{warn(t("画布草稿读取失败","Cannot read scene draft"))}
+ const draft=useSceneDraft(projectId,()=>{
   const item=initial&&records.get(initial.revisionId);
   if(initial&&!item)warn(t("此版本不在画布素材中，请从素材面板添加已采用的版本","This revision is unavailable. Add an approved version from Assets."));
   return item?[make(item)]:[];
  });
+ const {layers,set,issue}=draft;
  const past=useRef<Layer[][]>([]),future=useRef<Layer[][]>([]);
  const [ids,select]=useState<string[]>([]);
  const picked=layers.filter(n=>ids.includes(n.id)&&!n.locked&&!n.hidden&&source(n));
@@ -103,11 +92,18 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  function leaveFocus(){hide(false);board.current?.focus({preventScroll:true})}
  useEffect(()=>{if(expanded)dialog.current?.querySelector("textarea")?.focus()},[expanded]);
  function persist(next:Layer[]){
-  set(next);
-  try{localStorage.setItem(storage,JSON.stringify(next));warn("")}catch{warn(t("空间不足，仅保留本次修改","Session only. Storage unavailable"))}
+  warn("");draft.persist(next);
+ }
+ function canLeave(){
+  return draft.canLeave()||window.confirm(t("此画布只保留在内存中。离开并放弃修改？","This canvas only exists in memory. Leave and discard your changes?"));
+ }
+ function loadSaved(){
+  if(drag.current||!draft.loadSaved())return;
+  past.current=[];future.current=[];select([]);check(undefined);warn("");center();
+  board.current?.focus({preventScroll:true});
  }
  function commit(next:Layer[],before=layers){
-  if(next.length>100||!next.every(valid)){set(before);warn(t("超出范围或 100 个图层限制","Outside limits or over 100 layers"));return}
+  if(next.length>100||!next.every(validLayer)){set(before);warn(t("超出范围或 100 个图层限制","Outside limits or over 100 layers"));return}
   if(JSON.stringify(before)===JSON.stringify(next))return;
   past.current=[...past.current.slice(-39),before];future.current=[];persist(next);
  }
@@ -237,7 +233,7 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  const total=frameCount?.modelFiles?8:frameCount?.preview?.kind==="animation"?frameCount.preview.frames.length:1;
  return <><dialog ref={dialog} className="pf-board" aria-label={t("无限画布","Canvas")} data-dark={dark} data-focus={focus}
  inert={!!editing} aria-busy={!!checking}
- onCancel={e=>{e.preventDefault();if(focus)leaveFocus();else close()}}
+ onCancel={e=>{e.preventDefault();if(focus)leaveFocus();else if(canLeave())close()}}
  onKeyUp={e=>{if(e.code==="Space")space.current=false}}
  onKeyDown={e=>{
   if((e.target as HTMLElement).matches("input,select,textarea")||drag.current)return;
@@ -252,8 +248,15 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  <button aria-label={t("切换主题","Theme")} onClick={toggleTheme}><Icon name="palette"/></button>
  <button aria-label={t("专注模式","Focus")} onClick={()=>hide(true)}><Icon name="scan"/></button>
  <button className="rt-save" disabled={saving||offline||!layers.some(n=>!n.hidden)} onClick={download}>{saving?"…":t("导出","Export")}</button>
- <button onClick={close}>{t("返回","Back")}</button></header>
+ <button onClick={()=>{if(canLeave())close()}}>{t("返回","Back")}</button></header>
  <div className="sc-body">
+ {issue&&<div role="alert" className="sc-draft">
+  <span>{issue.kind==="conflict"?formatMessage(t("另一标签页更新了画布。本页有 {0} 个图层，已保存版本有 {1} 个。","Another tab changed this canvas. This tab has {0} layers and the saved version has {1}."),layers.length,issue.count):
+   issue.kind==="invalid"?t("画布草稿读取失败","Cannot read scene draft"):t("存储不可用，仅保留本次修改","Session only. Storage unavailable")}</span>
+  {issue.kind==="conflict"&&<button onClick={loadSaved}>{t("载入已保存版本","Load saved version")}</button>}
+  {issue.kind==="unavailable"?<button onClick={draft.retry}>{t("重试","Retry")}</button>:
+   <button onClick={()=>{if(!drag.current)draft.overwrite()}}>{t("用本页版本覆盖","Overwrite with this tab")}</button>}
+ </div>}
  {library&&!focus&&<div className="sc-panel" data-compact={compact}>
  <button aria-label={t("切换缩略模式","Toggle thumbnails")} aria-pressed={compact} onClick={()=>shrink(!compact)}><Icon name="list"/></button>
  <button aria-label={t("收起素材","Hide assets")} onClick={()=>show(false)}>{t("收起素材","Hide assets")} ×</button>
@@ -267,7 +270,7 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  onWheel={e=>{if(!drag.current&&e.deltaY)zoom(e.deltaY>0?.8:1.25,...relative(e.clientX,e.clientY))}}>
  {layers.map(n=>{
   const o=source(n);if(!o||n.hidden)return null;
-  return <div key={n.id} onDoubleClick={()=>canEdit&&canRetouch(o)?start(o,n,board.current!):go(o,n.frame)} data-layer={n.id} data-selected={picked.includes(n)} title={o.slot.spec.name}
+   return <div key={n.id} onDoubleClick={()=>canEdit&&canRetouch(o)?start(o,n,board.current!):canLeave()&&go(o,n.frame)} data-layer={n.id} data-selected={picked.includes(n)} title={o.slot.spec.name}
    style={{width:n.width*camera.z,left:"calc(50% + "+(camera.x+n.x*camera.z)+"px)",top:"calc(50% + "+(camera.y+n.y*camera.z)+"px)",transform:"translate(-50%,-50%) scaleX("+(n.flip?-1:1)+")",pointerEvents:n.locked?"none":undefined}}>
    <Picture item={o} frame={n.frame}/></div>
  })}
@@ -291,7 +294,7 @@ export function Scene({items,initial,close,go,dock,status,waiting,sessions,busy}
  {expanded?<div className="sc-dock"><button aria-label={t("收起创作","Collapse prompt")} onClick={()=>expand(false)}>×</button>{dock}</div>:
  <div className="sc-tools sc-context">{active?<>{target&&<>
  {canEdit&&canRetouch(target)&&<button disabled={!available||!!checking} onClick={e=>start(target,active,e.currentTarget)}><Icon name="edit"/>{t("精修","Retouch")}</button>}
- <button onClick={()=>go(target,active.frame)}>{t("工作台","Studio")}</button>
+  <button onClick={()=>{if(canLeave())go(target,active.frame)}}>{t("工作台","Studio")}</button>
  </>}<button onClick={duplicate}>{t("复制","Duplicate")}</button>
  <button onClick={()=>commit(layers.map(n=>picked.includes(n)?{...n,flip:!n.flip}:n))}>{t("镜像","Flip")}</button>
  <button onClick={()=>patch(active,{width:Math.max(16,Math.round(active.width/2))})}>½</button>

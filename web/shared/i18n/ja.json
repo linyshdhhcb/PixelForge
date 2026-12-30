@@ -2143,5 +2143,14 @@
   "▶ Play": "▶ 再生",
   "▶ Rotate": "▶ 回転",
   "Selected options unavailable. Check local settings or reset options.": "選択した設定を利用できません。ローカル設定を確認するか、オプションをリセットしてください。",
-  "Draft not saved. Copy your brief before leaving.": "下書きを保存できません。移動前に説明をコピーしてください。"
+  "Draft not saved. Copy your brief before leaving.": "下書きを保存できません。移動前に説明をコピーしてください。",
+  "Failed items": "失敗した素材",
+  "Retry failed": "失敗分を再試行",
+  "Unsaved. Download the images before deleting this batch.": "未保存です。このバッチを削除する前に画像をダウンロードしてください。",
+  "Describe unnamed or duplicate items separately to generate them.": "名前がない素材や同名の素材は個別に説明して生成してください。",
+  "Only these names will be sent. Charges may apply.": "以下の名前だけを送信します。料金が発生する場合があります。",
+  "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "別のタブでキャンバスが変更されました。このタブは{0}レイヤー、保存済みは{1}レイヤーです。",
+  "Load saved version": "保存済みの版を読み込む",
+  "Overwrite with this tab": "このタブの内容で上書き",
+  "This canvas only exists in memory. Leave and discard your changes?": "このキャンバスはメモリ内にしかありません。変更を破棄して移動しますか？"
 }

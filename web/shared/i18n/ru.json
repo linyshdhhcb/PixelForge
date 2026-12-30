@@ -2143,5 +2143,14 @@
   "▶ Play": "▶ Воспроизвести",
   "▶ Rotate": "▶ Вращать",
   "Selected options unavailable. Check local settings or reset options.": "Выбранные параметры недоступны. Проверьте локальные настройки или сбросьте параметры.",
-  "Draft not saved. Copy your brief before leaving.": "Черновик не сохранён. Перед выходом скопируйте описание."
+  "Draft not saved. Copy your brief before leaving.": "Черновик не сохранён. Перед выходом скопируйте описание.",
+  "Failed items": "Не удалось создать",
+  "Retry failed": "Повторить для неудачных",
+  "Unsaved. Download the images before deleting this batch.": "Не сохранено. Скачайте изображения, прежде чем удалить эту группу.",
+  "Describe unnamed or duplicate items separately to generate them.": "Опишите объекты без названия или с одинаковыми названиями по отдельности.",
+  "Only these names will be sent. Charges may apply.": "Будут отправлены только эти названия. Возможна плата.",
+  "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "Холст изменён в другой вкладке. Здесь слоёв — {0}, в сохранённой версии — {1}.",
+  "Load saved version": "Загрузить сохранённую версию",
+  "Overwrite with this tab": "Перезаписать версией этой вкладки",
+  "This canvas only exists in memory. Leave and discard your changes?": "Холст хранится только в памяти. Выйти и отменить изменения?"
 }

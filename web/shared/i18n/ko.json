@@ -2143,5 +2143,14 @@
   "▶ Play": "▶ 재생",
   "▶ Rotate": "▶ 회전",
   "Selected options unavailable. Check local settings or reset options.": "선택한 옵션을 사용할 수 없습니다. 로컬 설정을 확인하거나 옵션을 초기화하세요.",
-  "Draft not saved. Copy your brief before leaving.": "초안을 저장할 수 없습니다. 나가기 전에 설명을 복사하세요."
+  "Draft not saved. Copy your brief before leaving.": "초안을 저장할 수 없습니다. 나가기 전에 설명을 복사하세요.",
+  "Failed items": "실패한 항목",
+  "Retry failed": "실패 항목 다시 시도",
+  "Unsaved. Download the images before deleting this batch.": "저장되지 않았습니다. 이 묶음을 삭제하기 전에 이미지를 다운로드하세요.",
+  "Describe unnamed or duplicate items separately to generate them.": "이름이 없거나 중복된 항목은 따로 설명하여 생성하세요.",
+  "Only these names will be sent. Charges may apply.": "다음 이름만 전송합니다. 요금이 부과될 수 있습니다.",
+  "Another tab changed this canvas. This tab has {0} layers and the saved version has {1}.": "다른 탭에서 캔버스를 변경했습니다. 이 탭의 레이어는 {0}개, 저장된 버전은 {1}개입니다.",
+  "Load saved version": "저장된 버전 불러오기",
+  "Overwrite with this tab": "이 탭의 내용으로 덮어쓰기",
+  "This canvas only exists in memory. Leave and discard your changes?": "이 캔버스는 메모리에만 있습니다. 변경 사항을 버리고 나갈까요?"
 }

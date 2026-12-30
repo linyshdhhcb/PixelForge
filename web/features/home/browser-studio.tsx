@@ -1,20 +1,16 @@
 "use client";
 import { translator, type Locale } from "../../shared/i18n/locale";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useWorkspace } from "../../shared/layout/app-shell";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
-import { batches, chat, configure, currentModel, endpoint, rasterize, type Batch } from "./browser-generation";
+import { chat, configure, currentModel, endpoint } from "./browser-generation";
+import {
+  browserSession, connectionError, generateBatch, loadBatches, pendingBrief,
+  removeBatch, serverSession, subscribe, type Notice,
+} from "./browser-session";
 import "./browser-studio.css";
-
-type Notice = "" | "storage" | "endpoint" | "model" | "drawing" | "connected" | "saved" | "format" | "network" | { http: string };
-
-function connectionError(error: unknown): Notice {
-  const code = error instanceof Error ? error.message : "";
-  if (/^HTTP \d{3}$/.test(code)) return { http: code };
-  return code === "format" || error instanceof SyntaxError ? "format" : "network";
-}
 
 function explain(notice: Notice, locale: Locale) {
   const t = translator(locale);
@@ -74,44 +70,37 @@ export function BrowserSettings() {
   </form>;
 }
 
-export const pendingBrief = "pixelforge:online-brief";
-
 export function BrowserStudio() {
   const { locale, query } = useWorkspace();
 
   const t = translator(locale);
-  const [rows, setRows] = useState<Batch[]>([]);
+  const session = useSyncExternalStore(subscribe, browserSession, serverSession);
+  const { busy, task, error, unsaved } = session;
+  const rows = unsaved ? [unsaved, ...(session.rows ?? [])] : session.rows ?? [];
+  const generating = busy && !session.deleting;
   const [project, setProject] = useState("");
   const [prompt, setPrompt] = useState("");
   const [size, setSize] = useState(32);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Notice>("");
-  const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState(false);
   useEffect(() => {
-    try { setPrompt(sessionStorage.getItem(pendingBrief) ?? ""); } catch {}
+    let pending: string | null = null;
+    try { pending = sessionStorage.getItem(pendingBrief); } catch {}
+    const current = browserSession().task;
+    if (current) {
+      setSize(current.size);
+      setProject(current.project);
+    }
+    setPrompt(pending ?? current?.prompt ?? "");
     setSettings(!currentModel());
-    batches().then(data => { setRows(data); setReady(true); }).catch(() => setError("storage"));
+    void loadBatches();
   }, []);
   const names = [...new Set(rows.map(row => row.project))];
-  const shown = rows.filter(row => (!project.trim() || row.project === project.trim()) &&
-    row.project.toLowerCase().includes(query.trim().toLowerCase()));
-  async function generate() {
-    const config = currentModel();
-    if (!config) { setSettings(true); setError("model"); return; }
-    if (!prompt.trim() || !project.trim() || busy || !ready) return;
-    setError(""); setBusy(true);
-    try {
-      const text = await chat(config, prompt.trim(), size);
-      let sprites;
-      try { sprites = await rasterize(text, size); }
-      catch { setError("drawing"); return; }
-      try {
-        setRows(await batches({ id: crypto.randomUUID(), project: project.trim(), prompt, sprites, created: Date.now() }));
-        try { sessionStorage.removeItem(pendingBrief); } catch {}
-      } catch { setError("storage"); }
-    } catch (e) { setError(connectionError(e)); }
-    finally { setBusy(false); }
+  const shown = rows.filter(row => row === unsaved || ((!project.trim() || row.project === project.trim()) &&
+    row.project.toLowerCase().includes(query.trim().toLowerCase())));
+  function generate(retry = false) {
+    if (!currentModel()) setSettings(true);
+    if (retry && task) setProject(task.project);
+    void generateBatch({ project: project.trim(), prompt, size }, retry);
   }
   return <>
     <div className="pf-browser">
@@ -128,10 +117,22 @@ export function BrowserStudio() {
         </div>
         <label>{t("素材需求", "Asset brief")}<textarea required rows={3} maxLength={8000} disabled={busy} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder={t("例如，红宝石长剑和蓝色法力药水", "Ruby sword and blue mana potion")} /></label>
         <div className="pf-browser-actions">
-          <button disabled={!ready || busy || !project.trim() || !prompt.trim()}>{busy ? t("正在生成…", "Generating…") : names.includes(project.trim()) ? t("追加素材", "Add assets") : t("创建项目并生成", "Create and generate")}</button>
+          <button disabled={!session.rows || !!unsaved || busy || !project.trim() || !prompt.trim()}>{generating ? t("正在生成…", "Generating…") : names.includes(project.trim()) ? t("追加素材", "Add assets") : t("创建项目并生成", "Create and generate")}</button>
         </div>
       </form>
-      {error && <p role="alert">{explain(error, locale)}</p>}
+      {generating && task && <p role="status">{t("正在生成…", "Generating…")} · {task.project}</p>}
+      {!busy && (error || !!task?.failed.length) && <div role="alert">
+        {error && <div>{explain(error, locale)}</div>}
+        {unsaved && <div>{t("尚未保存，请先下载图片再删除此批。", "Unsaved. Download the images before deleting this batch.")}</div>}
+        {!!task?.failed.length && <>
+          <div>{task.project} · {t("失败项", "Failed items")} · {task.failed.join(", ")}</div>
+          {task.failed.length > task.retry.length && <div>{t("缺少名称或重名的素材请单独描述后生成。", "Describe unnamed or duplicate items separately to generate them.")}</div>}
+          {!!task.retry.length && <div className="pf-browser-actions">
+            <button type="button" disabled={!!unsaved} onClick={() => generate(true)}>{t("重试失败项", "Retry failed")}</button>
+            <span>{t("只发送以下名称，可能产生费用。", "Only these names will be sent. Charges may apply.")} {task.retry.join(", ")}</span>
+          </div>}
+        </>}
+      </div>}
       {!!names.length && <div className="pf-browser-actions">
         <button disabled={busy} onClick={() => setProject("")}>{t("全部项目", "All projects")}</button>
         {names.map(name => <button key={name} disabled={busy} aria-pressed={name === project.trim()} onClick={() => setProject(name)}>{name}</button>)}
@@ -141,9 +142,9 @@ export function BrowserStudio() {
         <div className="pf-sprites">{row.sprites.map((item,i) => <a key={i} href={item.png} download={item.name + ".png"}>
           <img alt={item.name} src={item.png} /><span>{item.name}</span><small>↓ PNG · {item.size} × {item.size}</small>
         </a>)}</div>
-        <button disabled={busy} onClick={async () => {
+        <button disabled={busy} onClick={() => {
           if (!confirm(t("删除这一批素材？此操作不可撤销。", "Delete this batch permanently?"))) return;
-          try { setRows(await batches(row.id)); } catch { setError("storage"); }
+          void removeBatch(row.id);
         }}>{t("删除此批", "Delete batch")}</button>
       </article>)}
     </div>
