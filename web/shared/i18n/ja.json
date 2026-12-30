@@ -2141,5 +2141,7 @@
   "” and its assets, revisions, task history, and export packages. This cannot be undone.": "」とその素材、リビジョン、タスク履歴、書き出しパッケージを削除します。この操作は取り消せません。",
   "Ⅱ Pause": "Ⅱ 一時停止",
   "▶ Play": "▶ 再生",
-  "▶ Rotate": "▶ 回転"
+  "▶ Rotate": "▶ 回転",
+  "Selected options unavailable. Check local settings or reset options.": "選択した設定を利用できません。ローカル設定を確認するか、オプションをリセットしてください。",
+  "Draft not saved. Copy your brief before leaving.": "下書きを保存できません。移動前に説明をコピーしてください。"
 }

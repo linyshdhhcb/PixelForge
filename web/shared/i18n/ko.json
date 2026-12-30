@@ -2141,5 +2141,7 @@
   "” and its assets, revisions, task history, and export packages. This cannot be undone.": "” 및 관련 에셋, 버전, 작업 기록, 내보내기 패키지가 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
   "Ⅱ Pause": "Ⅱ 일시 정지",
   "▶ Play": "▶ 재생",
-  "▶ Rotate": "▶ 회전"
+  "▶ Rotate": "▶ 회전",
+  "Selected options unavailable. Check local settings or reset options.": "선택한 옵션을 사용할 수 없습니다. 로컬 설정을 확인하거나 옵션을 초기화하세요.",
+  "Draft not saved. Copy your brief before leaving.": "초안을 저장할 수 없습니다. 나가기 전에 설명을 복사하세요."
 }

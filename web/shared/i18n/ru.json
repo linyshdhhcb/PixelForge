@@ -2141,5 +2141,7 @@
   "” and its assets, revisions, task history, and export packages. This cannot be undone.": "» и все его ассеты, версии, история задач и пакеты экспорта. Это действие необратимо.",
   "Ⅱ Pause": "Ⅱ Пауза",
   "▶ Play": "▶ Воспроизвести",
-  "▶ Rotate": "▶ Вращать"
+  "▶ Rotate": "▶ Вращать",
+  "Selected options unavailable. Check local settings or reset options.": "Выбранные параметры недоступны. Проверьте локальные настройки или сбросьте параметры.",
+  "Draft not saved. Copy your brief before leaving.": "Черновик не сохранён. Перед выходом скопируйте описание."
 }

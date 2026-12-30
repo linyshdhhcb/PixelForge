@@ -2141,5 +2141,7 @@
   "” and its assets, revisions, task history, and export packages. This cannot be undone.": "» junto con sus recursos, revisiones, historial de tareas y paquetes de exportación. Esta acción no se puede deshacer.",
   "Ⅱ Pause": "Ⅱ Pausar",
   "▶ Play": "▶ Reproducir",
-  "▶ Rotate": "▶ Girar"
+  "▶ Rotate": "▶ Girar",
+  "Selected options unavailable. Check local settings or reset options.": "Las opciones elegidas no están disponibles. Revisa la configuración local o restablece las opciones.",
+  "Draft not saved. Copy your brief before leaving.": "No se guardó el borrador. Copia la descripción antes de salir."
 }

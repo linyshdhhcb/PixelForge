@@ -21,6 +21,8 @@ import { updateProjectList } from "../projects/project-management";
 import { ProjectCard } from "../projects/project-card";
 import { useAsepriteAvailability } from "../projects/pixel-engine-select";
 import { launchSummary } from "./launch-summary";
+import { clearHomeDraft, readHomeDraft, saveHomeDraft, type HomeDraft } from "./home-draft";
+import { forgetLaunch, recoverLaunch, rememberLaunch } from "./launch-recovery";
 import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
 import { useVoxelAvailability, voxelCopy, voxelFromSpec, VoxelOptions, VoxelSizes } from "../projects/voxel-options";
 import { creationLink, rememberSubmission } from "../projects/automatic-creation";
@@ -112,6 +114,7 @@ export function HomeDashboard() {
   const [reviewReady,setReviewReady]=useState(false);
   const [joint,setJoint]=useState<CharacterPreset|"">("");
   const [planFirst,setPlanFirst]=useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const allowTools=localTools&&!draft&&!requestedProject&&!voxel;
   const mode=allowTools&&regular!==prompt?detectMode(prompt):undefined;
@@ -122,6 +125,10 @@ export function HomeDashboard() {
   const pixelEngine = engineOverride ?? (asepriteAvailable === undefined ? undefined : asepriteAvailable ? "aseprite" : "auto");
   const offerJoint=allowTools&&!mode&&showPixelEngine&&!planFirst;
   const useJoint=offerJoint&&!!joint&&reviewReady;
+  const unavailableOptions = !online && !mode && !unavailableVoxel && (
+    (production === "image" && !imageConfigured) || (offerJoint && !!joint && !reviewReady) ||
+    (showPixelEngine && !useJoint && engineOverride === "aseprite" && asepriteAvailable !== true)
+  );
   const manual = canReview && planFirst;
   const hasBrief = !!prompt.trim();
   const setupRequired = draft ? !modelReady && !(production === "image" && imageConfigured)
@@ -133,7 +140,7 @@ export function HomeDashboard() {
   const switchTo2D = suggestion?.action === "sprite";
   const sampleMode = voxel || switchTo3D ? "voxel" : useJoint ? "animation" : "sprite";
   const sample = useSampleEditor(locale, blocked, sampleMode);
-  const summary = (hasBrief || manual) && !guidance && !unavailableVoxel && !online && !mode && !setupRequired
+  const summary = (hasBrief || manual) && !guidance && !unavailableVoxel && !unavailableOptions && !online && !mode && !setupRequired
     ? launchSummary({
         locale, manual, voxel, joint: useJoint && joint ? joint : undefined,
         mode: production ?? (previousPlanId ? "inherit" : "agent"),
@@ -156,6 +163,24 @@ export function HomeDashboard() {
     } catch {}
     setHeroIntro(true);
   }, []);
+
+  function restoreNewDraft() {
+    const saved = readHomeDraft();
+    setCustomPrompt(saved?.prompt ?? null);
+    setVoxelChoice(saved?.voxelChoice);
+    setEngineOverride(saved?.engineOverride);
+    setProduction(saved?.production);
+    setJoint(saved?.joint ?? "");
+    setPlanFirst(saved?.planFirst ?? false);
+    setRegular(saved?.regular ? saved.prompt : undefined);
+    return saved;
+  }
+
+  useEffect(() => {
+    if (online || briefLoading || submitting || requestedProject || draft || briefError === "request") return;
+    const text = displaced ?? prompt;
+    setStorageFailed(!saveHomeDraft({ prompt: text, voxelChoice, engineOverride, production, planFirst, joint, regular: regular === text }));
+  }, [briefLoading, submitting, requestedProject, draft, briefError, displaced, prompt, voxelChoice, engineOverride, production, planFirst, joint, regular]);
 
   useEffect(() => {
     if (online) {
@@ -194,8 +219,20 @@ export function HomeDashboard() {
         if (!controller.signal.aborted) setBriefLoading(false);
       });
     } else {
-      setCustomPrompt(readNewBrief());
-      setBriefLoading(false);
+      const saved = restoreNewDraft();
+      if (!saved || !localTools) setBriefLoading(false);
+      else void recoverLaunch(saved, controller.signal).then(result => {
+        if (controller.signal.aborted) return;
+        if (!result) { setBriefLoading(false); return; }
+        const { ticket, receipt } = result;
+        let useCanvas = false;
+        try { useCanvas = localStorage.getItem("pf:use-canvas") === "1"; } catch {}
+        forgetLaunch(ticket);
+        clearHomeDraft();
+        router.replace(creationLink(receipt.projectId, receipt, useCanvas));
+      }).catch(() => {
+        if (!controller.signal.aborted) { setBriefError("unconfirmed"); setBriefLoading(false); }
+      });
     }
     return () => {
       controller.abort();
@@ -239,7 +276,7 @@ export function HomeDashboard() {
     if (blocked) return;
     if (customPrompt?.trim()) setDisplaced(customPrompt);
     // A settings detour should keep a first template, without replacing a user's own draft.
-    else if (!displaced && !draft && !requestedProject) saveNewBrief(example(locale, next).prompt);
+    else if (online && !displaced) saveNewBrief(example(locale, next).prompt);
     setBriefError("");
     setGenre(next);
     setCustomPrompt(null);
@@ -252,11 +289,8 @@ export function HomeDashboard() {
     setRequestedProject(null);
     setBriefError("");
     setGenre(null);
-    setProduction(undefined);
-    setVoxelChoice(undefined);
-    setPlanFirst(false);
     setDisplaced(null);
-    setCustomPrompt(readNewBrief());
+    restoreNewDraft();
     window.history.replaceState(null, "", "/#create");
     input.current?.focus({ preventScroll: true });
   }
@@ -267,7 +301,7 @@ export function HomeDashboard() {
     try{
       await api("/api/v1/projects/"+draft.projectId+"/recipes/draft/"+draft.draftId,{method:"DELETE"});
       try{sessionStorage.removeItem(draft.draftId)}catch{}
-      setDraft(undefined);setCustomPrompt(readNewBrief());setGenre(null);setDisplaced(null);
+      setDraft(undefined);restoreNewDraft();setGenre(null);setDisplaced(null);
       window.history.replaceState(window.history.state,"","/#create");
     }catch{setBriefError("request")}finally{setBriefLoading(false)}
   }
@@ -279,7 +313,6 @@ export function HomeDashboard() {
       setProduction(undefined);
       if (genre !== null && customPrompt === null) {
         setCustomPrompt(displaced ?? "");
-        if (!requestedProject) saveNewBrief(displaced ?? "");
         setDisplaced(null);
       }
       setGenre(null);
@@ -288,7 +321,7 @@ export function HomeDashboard() {
 
   async function create(draftPrompt: string, theme?: Theme) {
     if (guidance) return;
-    if (unavailableVoxel || blocked || createRequest.current) return;
+    if (unavailableVoxel || unavailableOptions || blocked || createRequest.current) return;
     if (online) {
       try { sessionStorage.setItem("pixelforge:online-brief", draftPrompt); }
       catch { setBriefError("request"); return; }
@@ -315,6 +348,7 @@ export function HomeDashboard() {
     const brief = { ...(useJoint&&joint?{characterPreset:joint}:{}), prompt: draftPrompt, locale: planLocale(locale), previousPlanId,
       ...(voxel ? { voxel, productionMode: "agent" as const } : { productionMode: production }) };
 
+    let ticket: Awaited<ReturnType<typeof rememberLaunch>> | undefined;
     try {
       let project = briefTarget;
       let autoProduction: boolean | undefined;
@@ -331,18 +365,30 @@ export function HomeDashboard() {
         const engine = useJoint?"pixelbolt":showPixelEngine ? pixelEngine ?? (await whenReady() ? "aseprite" : "auto") : "auto";
         if (controller.signal.aborted) return;
         const payload = { name, brief, autoGenerate: !manual, ...(manual && { planFirst: true }), ...(engine !== "auto" && { pixelEnginePreference: engine }) };
+        const key = rememberSubmission(lastSubmission, payload);
+        if (localTools && !draft) {
+          const input: HomeDraft = { prompt: draftPrompt, voxelChoice, engineOverride, production, planFirst, joint, regular: regular === draftPrompt };
+          ticket = await rememberLaunch(input, key);
+          if (controller.signal.aborted) return;
+          saveHomeDraft(input);
+        }
         ({ project, autoProduction, creationId } = await post<{ project: Project; autoProduction?: boolean; creationId?: string }>(
-          "/api/v1/projects/launch", payload, rememberSubmission(lastSubmission, payload), controller.signal));
+          "/api/v1/projects/launch", payload, ticket?.key ?? key, controller.signal));
       }
       if (controller.signal.aborted) return;
       if (!autoProduction && !creationId) startProjectPlanning(project.id, brief);
       if(draft){try{sessionStorage.removeItem(draft.draftId)}catch{}}
-      else if (!briefTarget) saveNewBrief("");
+      else if (!briefTarget) clearHomeDraft();
+      if (ticket) forgetLaunch(ticket);
       router.push(creationLink(project.id, { creationId, autoProduction }, localTools && canvas && !manual));
     } catch (error) {
       if (controller.signal.aborted) return;
       const { expected, listed, reason } = error instanceof ApiError ? error.details ?? {} : {};
-      setBriefError(reason === "voxel_opt_in" ? reason : error instanceof Error ? error.message : "request");
+      const rejected = error instanceof ApiError && error.status && error.status >= 400 && error.status < 500
+        && error.status !== 408 && error.message !== "submission_uncertain" && error.message !== "idempotency_conflict";
+      if (ticket && rejected) forgetLaunch(ticket);
+      setBriefError(ticket && !rejected ? (ticket.stored ? "unconfirmed" : "no_storage") :
+        reason === "voxel_opt_in" ? reason : error instanceof Error ? error.message : "request");
       if (typeof expected === "number" && typeof listed === "number" && Number.isSafeInteger(expected)
         && Number.isSafeInteger(listed) && expected > 0 && listed >= 0 && expected !== listed) {
         setCounts({ expected, listed });
@@ -353,6 +399,8 @@ export function HomeDashboard() {
   }
 
   function submissionMessage() {
+    if (briefError === "unconfirmed") return uiText(locale, "提交未确认，请先检查任务记录。相同需求重试沿用原提交编号。", "Submission unconfirmed. Check job history before retrying the same request.");
+    if (briefError === "no_storage") return uiText(locale, "提交未确认，请先检查任务记录。浏览器无法保存草稿，刷新前请复制需求。", "Submission unconfirmed. Check job history and copy the prompt before reloading. Storage unavailable.");
     if (briefError === "character_length") return uiText(locale, "请将角色描述缩短至 300 字以内", "Keep the description under 300 characters.");
     if (briefError === "revision_conflict") return uiText(locale, "此项目已有发布清单。请在项目中查看进度，或新建项目提交另一份清单。", "This project already has a release inventory. View its progress or create a project for a different list.");
     if (briefError === "validation_failed" || briefError === "coverage_incomplete") {
@@ -423,7 +471,7 @@ export function HomeDashboard() {
                       setDisplaced(null);
                       setBriefError("");
                       if(draft){try{sessionStorage.setItem(draft.draftId,value)}catch{}}
-                      else if (!requestedProject && !briefTarget) saveNewBrief(value);
+                      else if (online) saveNewBrief(value);
                     }} />
                   <div className="pf-brief-actions">
                     {mode&&<>
@@ -455,7 +503,7 @@ export function HomeDashboard() {
                           } : undefined}
                           aria-label={summary ? submitLabel+" · "+summary.label : submitLabel}
                           aria-describedby={guidance ? "pf-mode-help" : summary ? "pf-launch-summary" : undefined}
-                          data-submitting={submitting || undefined} disabled={unavailableVoxel || blocked || !prompt.trim()}>
+                          data-submitting={submitting || undefined} disabled={unavailableVoxel || unavailableOptions || blocked || !prompt.trim()}>
                           {submitting ? t.submitting : submitLabel}
                           {submitting ? <Icon name="loader" className="pf-brief-submit-loader" />
                             : <Icon name="arrow" className="pf-brief-send-arrow" />}
@@ -465,7 +513,17 @@ export function HomeDashboard() {
                   </div>
                   {unavailableVoxel && <p className="pf-brief-status" role="alert">
                     {uiText(locale, "尚未确认本地 3D 功能可用。请检查服务后刷新，原需求已保留。", "Local 3D support is unconfirmed. Check the service and reload. Your brief is preserved.")}
+                    <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
+                      chooseFormat(); focusBrief();
+                    }}>{voxelCopy[locale].flat}</button>
                   </p>}
+                  {unavailableOptions && <div className="pf-brief-status pf-brief-actions" role="alert">
+                    {uiText(locale, "已选设置暂不可用。请检查本地配置或重置选项。", "Selected options unavailable. Check local settings or reset options.")}
+                    <button type="button" className="pf-restore-brief" disabled={blocked} onClick={() => {
+                      setJoint(""); setProduction(undefined); setEngineOverride(undefined); focusBrief();
+                    }}>{uiText(locale, "重置", "Reset")}</button>
+                  </div>}
+                  {storageFailed && <p className="pf-brief-status" role="status">{uiText(locale, "无法保存草稿，离开前请复制需求。", "Draft not saved. Copy your brief before leaving.")}</p>}
                   {guidance && <p className="pf-mode-help" id="pf-mode-help" role="status">{guidance}</p>}
                   {localTools && !mode && <div className="pf-more-settings" id="pf-more-settings" hidden={!expanded}>
                     <div className="pf-brief-actions">
@@ -477,7 +535,10 @@ export function HomeDashboard() {
                         onChange={setEngineOverride} disabled={blocked||useJoint} locale={locale} />}
                       {!voxel && imageConfigured && <label className="pf-brief-production">
                         <span>{uiText(locale, "生成方式", "Production mode")}</span>
-                        <select value={production ?? ""} disabled={blocked} onChange={event => setProduction((event.target.value || undefined) as Production | undefined)}>
+                        <select value={production ?? ""} disabled={blocked} onChange={event => {
+                          if (event.target.value === "image") setJoint("");
+                          setProduction((event.target.value || undefined) as Production | undefined);
+                        }}>
                           {previousPlanId && <option value="">{uiText(locale, "沿用现有方案", "Keep current mode")}</option>}
                           <option value={previousPlanId ? "agent" : ""}>{uiText(locale, "Agent 绘制", "Agent drawing")}</option>
                           <option value="image">{uiText(locale, "图像模型（静态位图）", "Image model (still bitmap)")}</option>

@@ -3,7 +3,7 @@ import { formatMessage } from "../../shared/i18n/locale";
 
 import Link from "next/link";
 import { GodotDelivery } from "./godot-delivery";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { DeliveryProblems, matchesPreview, PackageDetails, selectionKey, type AssetPlan, type DeliveryPreview } from "./delivery-preflight";
 import type { SlotOutput } from "../../../src/contracts/asset-plan";
 import { AssetCheckbox } from "./scope/asset-plan-panel";
@@ -26,7 +26,7 @@ function VerifiedArchive({archive,url}:{archive:ExportView;url:string}) {
   const {t}=useProjectWorkspace();
   const [state,setState]=useState<"idle"|"checking"|"failed">("idle");
   const transfer=useRef<AbortController|null>(null);
-  useEffect(()=>()=>transfer.current?.abort(),[url]);
+  useLayoutEffect(()=>()=>transfer.current?.abort(),[url]);
   async function save(){
     if(transfer.current)return;
     const controller=new AbortController();
@@ -62,16 +62,9 @@ export function Delivery() {
   const native = query.get("format") === "godot-scene-v1";
   const godot = localTools && query.get("format") === "godot-v1";
   const linked = query.get("revisionId");
-  const archive = query.get("exportId");
+  const exportId = query.get("exportId");
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [selectAll, setSelectAll] = useState(false);
-  const [focusPackage,setFocusPackage]=useState("");
-  useEffect(()=>{
-    if(focusPackage&&focusPackage===archive){
-      document.getElementById("package-status")?.scrollIntoView({block:"center"});
-      setFocusPackage("");
-    }
-  },[focusPackage,archive]);
   const [preflight, setPreflight] = useState<DeliveryPreview>();
   const [problem, setProblem] = useState("");
   const [assetPlan, setAssetPlan] = useState<AssetPlan>();
@@ -83,9 +76,6 @@ export function Delivery() {
   const [entry, setEntry] = useState<string>();
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const { data: history } = useRemote<{ exports: ExportView[] }>(base + "/exports", version);
-  const { data: packageResult, error: packageError } = useRemote<{ export: ExportView }>(archive ? base + "/exports/" + archive : null, version, archive ? 2400 : 0);
-  const result = packageResult?.export;
-  const unavailable = result?.state === "ready" && result.downloadAvailable === false;
   const formId = "delivery-range";
   const available = (summary?.variants ?? []).filter(item => item.artifact && item.status === "passed") as
     (NonNullable<typeof summary>["variants"][number] & { artifact: SlotOutput })[];
@@ -100,7 +90,7 @@ export function Delivery() {
   }
   const revisionIds = chosen.map(item => item.artifact.revisionId);
   const selectedRevisions = new Set(revisionIds);
-  const selected = unique.find(item => item.artifact.revisionId === entry) ?? preferredPreview(chosen);
+  const selected = chosen.find(item => item.artifact.revisionId === entry) ?? preferredPreview(chosen);
   const queryScope = scopeQuery(summary);
   const selectedAnimation = selected?.artifact.preview?.kind === "animation" ? selected.artifact.preview : null;
   const includesVoxel = chosen.some(item => item.slot.spec.production === "voxel-static" || item.artifact.modelFiles);
@@ -114,6 +104,32 @@ export function Delivery() {
   const fmt = (size: number) => size < 1024 ? sizes.format(size) + " B" : sizes.format(size / 1024) + " KiB";
 
   const selection = selectionKey(revisionIds);
+  // A history entry or a single partition can cover fewer revisions than the selection.
+  // Close it synchronously on a scope change, before the router removes its URL.
+  const scope = JSON.stringify([base, query.get("format"), query.get("sceneSet"), linked, native ? null : selection]);
+  const [opened, setOpened] = useState<{ id: string; scope: string }>();
+  const [submittedPackage, setSubmittedPackage] = useState<{ id: string; scope: string }>();
+  const historical = query.get("exportView") === "history";
+  const incoming = !historical && submittedPackage?.id === exportId ? submittedPackage : undefined;
+  const binding = incoming ?? opened;
+  const archive = binding && binding.id === exportId && binding.scope !== scope ? null : exportId;
+  const clearArchive = useEffectEvent(() => replace({ exportId: null, exportView: null }));
+  const loaded = Boolean(summary) || native;
+  useLayoutEffect(() => {
+    // The user can change the selection while Next is still navigating to a newly built ZIP.
+    if (incoming) setOpened(incoming);
+    if (!exportId) setOpened(undefined);
+    else if (!archive) clearArchive();
+    else if (!incoming && loaded && opened?.id !== exportId) setOpened({ id: exportId, scope });
+  }, [exportId, archive, scope, opened, loaded, incoming]);
+  const { data: packageResult, error: packageError } = useRemote<{ export: ExportView }>(archive ? base + "/exports/" + archive : null, version, archive ? 2400 : 0);
+  const result = packageResult?.export;
+  const unavailable = result?.state === "ready" && result.downloadAvailable === false;
+  useEffect(() => {
+    if (!incoming) return;
+    if (archive) document.getElementById("package-status")?.scrollIntoView({ block: "center" });
+    setSubmittedPackage(undefined);
+  }, [incoming, archive]);
   const limit = godot ? 500 : 2000;
   const canPreview = !offline && !busy && revisionIds.length > 0 && revisionIds.length <= limit;
   const names = new Map(chosen.map(item => [item.artifact.revisionId, item.slot.spec.name]));
@@ -130,7 +146,7 @@ export function Delivery() {
 
   function target(format: string | null) {
     cancel(); clearPlan(); setPhase(undefined); setProblem("");
-    replace({ format, sceneSet: null, exportId: null });
+    replace({ format, sceneSet: null, exportId: null, exportView: null });
   }
 
   function toggle(ids: string[], checked: boolean) {
@@ -160,10 +176,10 @@ export function Delivery() {
   }
 
   function submitted(id: string) {
-    replace({ exportId: id });
+    replace({ exportId: id, exportView: null });
     setVersion(value => value + 1);
     clearPlan();
-    setFocusPackage(id);
+    setSubmittedPackage({ id, scope });
   }
 
   async function build(plan: DeliveryPreview, index: number, signal: AbortSignal) {
@@ -218,8 +234,8 @@ export function Delivery() {
       {localTools && <button type="button" aria-pressed={godot} onClick={() => target("godot-v1")}><Icon name="layers"/>{t("Godot 角色与物件","Godot characters and items")}</button>}
       <button type="button" aria-pressed={native} onClick={() => target("godot-scene-v1")}><Icon name="play"/>{t("Godot 可运行工程","Playable Godot project")}</button>
     </div>
-    {native ? <GodotDelivery setId={query.get("sceneSet") ?? undefined} onSelect={sceneSet => replace({sceneSet,exportId:null})}
-      onSubmit={(exportId,sceneSet) => { replace({exportId,sceneSet}); setVersion(n=>n+1); }} /> : <>
+    {native ? <GodotDelivery setId={query.get("sceneSet") ?? undefined} onSelect={sceneSet => replace({sceneSet,exportId:null,exportView:null})}
+      onSubmit={(exportId,sceneSet) => { replace({exportId,sceneSet,exportView:null}); setVersion(n=>n+1); }} /> : <>
     {excludedLinks && <p className="pw-notice" role="alert">{t("链接中的修订不在当前可交付范围内。", "The linked revision is outside the current deliverable selection.")}</p>}
     <div className="pw-split pw-delivery-grid">
       <div className="pw-delivery-gallery">
@@ -278,7 +294,8 @@ export function Delivery() {
                   <label className="pw-check pw-fill"><input type="checkbox" form={formId} name="revision"
                     disabled={locked} checked={selectedRevisions.has(item.artifact.revisionId)} onChange={event => toggle([item.artifact.revisionId], event.target.checked)} />
                     <Thumb fileId={item.artifact.fileId} /><span>{item.slot.spec.name} · {item.slot.spec.variant.label}</span></label>
-                  <button type="button" className="outline" aria-pressed={selected?.id === item.id} onClick={() => setEntry(item.artifact.revisionId)}>
+                  <button type="button" className="outline" disabled={!selectedRevisions.has(item.artifact.revisionId)}
+                    aria-pressed={selected?.id === item.id} onClick={() => setEntry(item.artifact.revisionId)}>
                     {t("文件", "Files")}</button>
                 </div>)}
               </div>
@@ -308,7 +325,7 @@ export function Delivery() {
           {phase === "preview" && <p role="status">{t("正在核对版本、文件与依赖…", "Checking revisions, files and dependencies…")}</p>}
           {issues.length > 0 && <DeliveryProblems problems={issues} names={names} exclude={id => toggle([id], false)} />}
           {preflight?.digest && <a className="pw-inline-link" href="#package-manifest">{t("查看清单并生成 ZIP", "Check manifest and build ZIP")}<Icon name="arrow" /></a>}
-          {archive && <a className="pw-inline-link" href="#package-status">{t("查看资源包状态", "View package status")}<Icon name="arrow" /></a>}
+          {archive && !historical && <a className="pw-inline-link" href="#package-status">{t("查看资源包状态", "View package status")}<Icon name="arrow" /></a>}
         </form>
         {selected && <div className="pw-divider pw-single-download"><h3>{t("单素材下载", "Individual downloads")}</h3>
           <div className="pw-row" data-profile={selected.slot.spec.profile}><FrameStrip artifact={selected.artifact} count={1} /><div><strong>{selected.slot.spec.name}</strong>
@@ -368,8 +385,9 @@ export function Delivery() {
       })}
     </Panel>}
     </>}
-    {archive && <Panel title={t("资源包状态", "Package status")} icon="download" id="package-status" accent>
+    {archive && <Panel title={historical ? t("交付历史", "Delivery history") + " · " + t("资源包状态", "Package status") : t("资源包状态", "Package status")} icon="download" id="package-status" accent>
       {packageError ? <Notice code={packageError} /> : !result ? <p role="status">{t("正在读取资源包…", "Loading package…")}</p> : <>
+        {historical && <p>{date(result.createdAt)} · {result.revisionIds.length} {t("个修订", "revisions")}</p>}
         <div className="pw-row"><strong className="pw-fill">{result.fileName ?? [result.profile,result.id].filter(Boolean).join(" · ")}</strong><State value={unavailable ? "unavailable" : result.state} /></div>
         {unavailable && <p role="status">{t("资源包文件在存储中不可用，可以继续下载单素材。", "The package file is unavailable. Individual downloads are still available.")}</p>}
         {result.state === "ready" && !unavailable && <div className="pw-form">
@@ -388,11 +406,12 @@ export function Delivery() {
       <ul className="pw-rows">{history.exports.map(item => {
         const next = new URLSearchParams(query);
         next.set("exportId", item.id);
+        next.set("exportView", "history");
         if (item.profile === "godot-scene-v1" || (localTools && item.profile === "godot-v1")) next.set("format", item.profile);
         else next.delete("format");
         if (item.sceneSet) next.set("sceneSet", item.sceneSet);
         else next.delete("sceneSet");
-        return <li className="pw-row" key={item.id}><Link className="pw-fill" href={"?" + next}>{date(item.createdAt)} · {item.profile && item.profile+" · "}{item.sceneSet && item.sceneSet.slice(4,12)+" · "}{item.revisionIds.length} {t("个修订", "revisions")}</Link>
+        return <li className="pw-row" key={item.id}><Link className="pw-fill" href={"?" + next + "#package-status"}>{date(item.createdAt)} · {item.profile && item.profile+" · "}{item.sceneSet && item.sceneSet.slice(4,12)+" · "}{item.revisionIds.length} {t("个修订", "revisions")}</Link>
           <State value={result?.id===item.id?result.state:item.state} /></li>;
       })}</ul>
     </Panel> : null}

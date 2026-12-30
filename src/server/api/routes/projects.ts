@@ -44,6 +44,25 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     addObservationFields({ projectId: project.id });
     return reply.code(201).send({ project });
   });
+  // A reload may follow a committed launch whose HTTP response never arrived.
+  // Resolve the original receipt without scheduling work or returning the brief.
+  app.get("/api/v1/projects/launch-receipt", (req, reply) => {
+    reply.header("cache-control", "no-store");
+    localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
+    const key = SubmissionKey.safeParse(req.headers["idempotency-key"]).data;
+    if (!key) throw new HttpError(400, "invalid_idempotency_key", "Expected a submission UUID.");
+    const row = studio.db.get<{ projectId: string; creationId: string | null; inventory: number }>(
+      `SELECT s.project_id AS projectId, j.id AS creationId,
+        EXISTS(SELECT 1 FROM release_inventories i WHERE i.project_id=s.project_id) AS inventory
+       FROM project_release_submissions s
+       LEFT JOIN jobs j ON j.project_id=s.project_id AND j.idempotency_key='creation:' || s.id
+       WHERE s.id=:key`, { key });
+    if (!row) throw new HttpError(404, "not_found", "Submission not found.");
+    addObservationFields({ projectId: row.projectId, ...(row.creationId && { jobId: row.creationId }) });
+    observe("project.receipt", { outcome: "ok" });
+    return { projectId: row.projectId, ...(row.creationId ? { creationId: row.creationId } :
+      row.inventory ? { autoProduction: true } : {}) };
+  });
   app.post("/api/v1/projects/launch", { bodyLimit: MAX_RELEASE_REQUEST_BYTES }, (req, reply) => {
     const { name, brief, pixelEnginePreference, autoGenerate, planFirst } = readJson(req, ProjectLaunchBody);
     if(brief.characterPreset && (!autoGenerate||planFirst||brief.previousPlanId||brief.prompt.length>300||
@@ -59,11 +78,12 @@ export function registerProjectRoutes(app: FastifyInstance, studio: Studio): voi
     if(inventory&&planFirst)throw new HttpError(400,"validation_failed","Inventory submissions require automatic processing");
     if (inventory || pixelEnginePreference === "aseprite") localSettingsOnly(req.headers["x-pixelforge-public-proxy"] === "1");
     const submittedKey = req.headers["idempotency-key"];
-    const key = inventory || autoGenerate ? SubmissionKey.safeParse(submittedKey).data : undefined;
-    if ((autoGenerate || (inventory && submittedKey !== undefined)) && !key) {
+    const key = inventory || autoGenerate || planFirst ? SubmissionKey.safeParse(submittedKey).data : undefined;
+    if ((autoGenerate || ((inventory || planFirst) && submittedKey !== undefined)) && !key) {
       throw new HttpError(400, "invalid_idempotency_key", "The project submission key must be a UUID.");
     }
-    const digest = key ? canonicalDigest({ name, ...(inventory ? { inventory } : { brief }), ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
+    const digest = key ? canonicalDigest({ name, ...(inventory ? { inventory } : { brief }), ...(planFirst && !autoGenerate && { planFirst: true }),
+      ...(pixelEnginePreference !== "auto" && { pixelEnginePreference }) }) : null;
     const schedule = (id: string) => autoGenerate && !inventory && key
       ? enqueueCreation(studio, id, PlanBrief.parse(brief.characterPreset ? {...brief,budget:characterBudget(brief.characterPreset)} : brief), key, req.headers["x-pixelforge-public-proxy"] === "1") : undefined;
     const { project, created, creationId } = studio.db.transaction(() => {

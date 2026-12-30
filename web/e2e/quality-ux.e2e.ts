@@ -77,6 +77,8 @@ test("生成摘要与按钮、回车的实际请求一致，缺能力时禁用�
   }
   await page.route("**/api/v1/settings",route=>route.fulfill({json:{characterReviewAvailable:false}}));
   await page.reload();
+  await expect(page.getByRole("radio", { name: "3D 体素" })).toBeChecked();
+  await page.getByRole("radio", { name: "2D 像素" }).check();
   await expect(joint).toHaveCount(0);
   await page.getByRole("button", { name: "生成设置" }).click();
   await page.locator(".pf-animation-help summary").click();
