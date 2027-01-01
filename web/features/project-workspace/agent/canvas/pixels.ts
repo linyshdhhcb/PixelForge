@@ -28,6 +28,16 @@ export function png(data:BufferRGBA,width:number,height:number){
   for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(text);
 }
+// WebView2 only accepts downloads from the workspace origin. Data URLs
+// have an opaque origin, so keep those for previews and use blobs for files.
+export function downloadPng(encoded:string,filename:string){
+  const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
+  const link=document.createElement("a");
+  link.download=filename;
+  link.href=url;
+  try{link.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),30000)}
+}
 export function paint(data:BufferRGBA,w:number,rect:Box,start:Point,end:Point,rgba:number[],fill=false,mask?:Uint8Array){
   const [left,top,right,bottom]=rect;
   const inside=(x:number,y:number)=>x>=left&&x<right&&y>=top&&y<bottom&&(!mask||!!mask[y*w+x]);

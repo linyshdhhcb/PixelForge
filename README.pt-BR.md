@@ -14,7 +14,7 @@
 ![Forja de pixel art do PixelForge com uma fazenda, um mecha e um cavaleiro de masmorra](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Testar o PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.5/PixelForge_0.3.5_x64-setup.exe">Baixar para Windows x64</a> · <a href="#início-rápido">Executar a partir do código-fonte</a> · <a href="#funcionalidades">Comparar edições</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Testar o PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Baixar para Windows x64</a> · <a href="#início-rápido">Executar a partir do código-fonte</a> · <a href="#funcionalidades">Comparar edições</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **8 projetos de exemplo e 979 recursos para baixar, incluindo 510 animações e 469 imagens estáticas.** A biblioteca agrupa as etapas de cada habilidade em um só cartão e exibe 911 cartões no total. O [manifesto do pacote inicial](starter/manifest.json) inclui na contagem total 68 recursos das etapas e lista 1969 arquivos de mídia distintos.
 
-**Idioma da interface** · Na versão web, no aplicativo para Windows (v0.3.5) e ao executar o PixelForge a partir do código-fonte, use a barra de ferramentas para escolher entre chinês simplificado, inglês, japonês, coreano, espanhol, português do Brasil e russo. O idioma inicial segue as preferências do navegador. O navegador salva sua escolha para este site. Ao reiniciar o aplicativo para Windows, talvez seja preciso selecionar o idioma de novo. O texto digitado é preservado e os cinco novos idiomas usam a configuração de planejamento em inglês.
+**Idioma da interface** · Na versão web, no aplicativo para Windows (v0.3.6) e ao executar o PixelForge a partir do código-fonte, use a barra de ferramentas para escolher entre chinês simplificado, inglês, japonês, coreano, espanhol, português do Brasil e russo. O idioma inicial segue as preferências do navegador. O navegador salva sua escolha para este site. Ao reiniciar o aplicativo para Windows, talvez seja preciso selecionar o idioma de novo. O texto digitado é preservado e os cinco novos idiomas usam a configuração de planejamento em inglês.
 
 ## Desenhe e anime sem chave de API
 
@@ -36,7 +36,7 @@ Na página inicial, escolha **Desenho livre**. A tela transparente começa em 32
 
 Desenhe em camadas separadas. Duplique um quadro e ative a casca de cebola para ajustar a pose. Defina a duração de cada quadro e exporte um PNG, PNG animado (APNG) ou folha de sprites.
 
-**Edição de projetos na versão atual do código-fonte.** Abra o retoque de um recurso e salve o projeto para manter camadas e quadros no servidor local. Renomeie e reordene fases, mova quadros entre elas e defina quando os eventos disparam. Salve e aprove a versão candidata para reproduzir a animação inteira ou cada fase na biblioteca e voltar à edição. O instalador para Windows v0.3.5 ainda não inclui essas mudanças.
+**Edição de projetos no Windows e na versão do código-fonte.** Abra o retoque de um recurso e salve o projeto para manter camadas e quadros no servidor local. Renomeie e reordene fases, mova quadros entre elas e defina quando os eventos disparam. Salve e aprove a versão candidata para reproduzir a animação inteira ou cada fase na biblioteca e voltar à edição.
 
 ## Preciso de uma chave de API?
 

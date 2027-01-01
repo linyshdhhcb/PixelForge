@@ -7,7 +7,7 @@ import {animationPng} from "./animation-png";
 import {memo,useEffect,useRef,useState} from "react";
 import {WorkspaceIcon as Icon} from "../../../../shared/ui/workspace-icon";
 import {moveToStage,canRemove,sameStage,mergeDown,preview,reorder,count,fits,frameAction,sheet,type Book,type Layer} from "./pixel-book";
-import {type BufferRGBA} from "./pixels";
+import {downloadPng,type BufferRGBA} from "./pixels";
 
 type Props={b:Book;w:number;h:number;t:(zh:string,en:string)=>string;locked:boolean;
   commit:(b:Book)=>void;choose:(b:Book)=>void};
@@ -106,10 +106,7 @@ export function Timeline({b,w,h,t,review,locked,stage,setStage,commit,choose,hea
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
   function download(){
-    const a=document.createElement("a");
-    a.download="sprite-"+w+"x"+h+(b.durations?"":"-"+b.fps+"fps")+".png";
-    a.href="data:image/png;base64,"+sheet(b,w,h);
-    a.click();
+    downloadPng(sheet(b,w,h),"sprite-"+w+"x"+h+(b.durations?"":"-"+b.fps+"fps")+".png");
   }
   return <section className="rt-time" aria-label={t("动画时间轴","Animation timeline")}>
     {manage&&!locked&&b.effect&&<EffectControls {...{b,t,label,canAdd,apply}} choose={select} close={()=>setManage(false)}/>}

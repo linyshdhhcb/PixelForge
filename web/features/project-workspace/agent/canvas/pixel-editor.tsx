@@ -12,7 +12,7 @@ import type { SlotOutput } from "../../../../../src/contracts/asset-plan";
 import {validEffectTrack,type PixelProjectRead} from "../../../../../src/contracts/pixel-project";
 import { api,post,ApiError } from "../../../../shared/api-client";
 import { media,useProjectWorkspace } from "../../project-shell";
-import { lasso,box,paint,pixels,png,point,tint,type Box,type Point,type BufferRGBA } from "./pixels";
+import { downloadPng,lasso,box,paint,pixels,png,point,tint,type Box,type Point,type BufferRGBA } from "./pixels";
 
 type Rules={colors:string[]|null;sha256:string;binary:boolean};
 type Drag={first:Point;last:Point;before:BufferRGBA;pointer:number;ink:string};
@@ -512,7 +512,8 @@ function EditorSurface({asset:a,ink,close,sessions,title,frame,onAdopted,unavail
           <button key={i} disabled={locked} aria-pressed={!compare&&mode===i} onClick={()=>{setMode(i);setCompare(false)}}>{label}</button>)}
         {mode>0&&!compare&&<button disabled={locked||hidden} onClick={()=>edit(tinted!)}>{t("应用配色","Apply colors")}</button>}
         {a&&<button aria-pressed={compare} disabled={busy||head!==null} onClick={()=>setCompare(!compare)}>{t("查看原版","Original")}</button>}
-        {!candidate&&!busy&&<a download={(a?.revisionId??"PixelForge-"+size)+(frame===undefined?"":"-"+(frame+1))+".png"} href={preview(shown!,w,h)}><Icon name="download"/>{t("下载副本","Download copy")}</a>}
+        {!candidate&&!busy&&<a download={(a?.revisionId??"PixelForge-"+size)+(frame===undefined?"":"-"+(frame+1))+".png"} href={preview(shown!,w,h)}
+          onClick={e=>{e.preventDefault();downloadPng(png(shown!,w,h),e.currentTarget.download)}}><Icon name="download"/>{t("下载副本","Download copy")}</a>}
       </div>
     </>}
     <output>

@@ -14,7 +14,7 @@
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.5/PixelForge_0.3.5_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
+  <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 **8 sample projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups stages of the same skill together, showing 911 cards in all. The [starter manifest](starter/manifest.json) includes 68 stage assets in the total and lists 1969 distinct media objects.
 
-**Interface language** · On the web, in the Windows app (v0.3.5) and when running from source, use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. PixelForge initially uses your browser’s preferred language. The browser saves your choice for this site. You may need to select it again after restarting the Windows app. Your text stays unchanged. For the five new languages, generation uses the English planning setting.
+**Interface language** · On the web, in the Windows app (v0.3.6) and when running from source, use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. PixelForge initially uses your browser’s preferred language. The browser saves your choice for this site. You may need to select it again after restarting the Windows app. Your text stays unchanged. For the five new languages, generation uses the English planning setting.
 
 ## Draw and animate without an API key
 
@@ -36,7 +36,7 @@ Choose **Free draw** on the home page. Start on a transparent 32 × 32 canvas or
 
 Draw on separate layers. Duplicate a frame, turn on onion skinning and move the next pose a few pixels. Adjust the frame duration, then export a PNG, an animated PNG (APNG) or a sprite sheet.
 
-**Project editing in the current source build.** Open Retouch on a project asset. Save project keeps editable layers and frames on the local server. For effects, rename and reorder stages, move frames between stages and assign event triggers. Save a candidate and approve it to preview the full animation or individual stages in the library. Choose Edit animation to resume. The Windows v0.3.5 installer predates these editor updates.
+**Project editing on Windows and from source.** Open Retouch on a project asset. Save project keeps editable layers and frames on the local server. For effects, rename and reorder stages, move frames between stages and assign event triggers. Save a candidate and approve it to preview the full animation or individual stages in the library. Choose Edit animation to resume.
 
 ## Do I need an API key?
 

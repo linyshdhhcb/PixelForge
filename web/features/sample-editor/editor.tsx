@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import type { Sheet } from "./animation";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
-import { paint, png, point, tint, type Point } from "../project-workspace/agent/canvas/pixels";
+import { downloadPng, paint, png, point, tint, type Point } from "../project-workspace/agent/canvas/pixels";
 import { change, newHistory, readSample, redo, same, undo } from "./history";
 import "./editor.css";
 
@@ -152,10 +152,7 @@ function PixelCopy({ source, locale, onDirty, frame }: Props & {
   }
   function download() {
     try {
-      const a = document.createElement("a");
-      a.href = "data:image/png;base64," + png(current, size, size);
-      a.download = frame === undefined ? "pixelforge-sample.png" : `idle-frame-${frame + 1}-copy.png`;
-      a.click();
+      downloadPng(png(current, size, size), frame === undefined ? "pixelforge-sample.png" : `idle-frame-${frame + 1}-copy.png`);
       setDownloaded(current);
       setError(false);
     } catch { setError(true); }

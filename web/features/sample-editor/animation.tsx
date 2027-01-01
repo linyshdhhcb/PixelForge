@@ -3,7 +3,7 @@ import { formatMessage, translator, type Locale, uiText } from "../../shared/i18
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { WorkspaceIcon as Icon } from "../../shared/ui/workspace-icon";
-import { png } from "../project-workspace/agent/canvas/pixels";
+import { downloadPng, png } from "../project-workspace/agent/canvas/pixels";
 import { frameAt, frameMs, loadIdle } from "./frames";
 import "./editor.css";
 import "./animation.css";
@@ -98,10 +98,7 @@ function Player({ locale, onEdit, initialFrame, restoreFrame, sheet }: Props & {
   function download(strip: boolean) {
     setOrigin(null);
     try {
-      const link = document.createElement("a");
-      link.href = "data:image/png;base64," + (strip ? sheet.original : png(current, 32, 32));
-      link.download = strip ? "pixelforge-idle.png" : `pixelforge-idle-${index + 1}.png`;
-      link.click();
+      downloadPng(strip ? sheet.original : png(current, 32, 32), strip ? "pixelforge-idle.png" : `pixelforge-idle-${index + 1}.png`);
       setFailed(false);
     } catch { setFailed(true); }
   }
