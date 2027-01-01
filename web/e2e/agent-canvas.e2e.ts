@@ -61,6 +61,7 @@ async function canvasFixture(page:Page, count:number, animation=false){
     body:sample}));
   await page.goto("/studio/projects/"+project.id+"/agent?workbench=canvas");
   await expect(page.locator(".pf-v2")).toBeVisible();
+  return {data,project,base};
 }
 
 test("P02 空项目显示真实空态，可返回 Agent 工作台",async({page})=>{
@@ -194,7 +195,7 @@ test("P05 反算边界、四邻域和选区",()=>{
     expect(result.slice(24)).toEqual(data.slice(24));
   }
 });
-test("P05 一笔撤销、恢复本地草稿与候选采用",async({page})=>{
+test("P05 一笔撤销、恢复本地草稿与候选采用",async({page,isMobile},info)=>{
   await canvasFixture(page,1);
   const calls:string[]=[];
   await page.route("**/assets/asset_0/revision-imports**",async r=>{
@@ -214,10 +215,33 @@ test("P05 一笔撤销、恢复本地草稿与候选采用",async({page})=>{
   });
   page.on("request",r=>{if(r.url().endsWith("release/intake"))calls.push("order")});
   const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  if(!isMobile)await page.locator(".v2-theme").click();
   await click("像素编辑");
   const surface=page.locator(".v2-editor canvas");
   await expect(surface).toBeVisible();
   const b=(await surface.boundingBox())!;
+  const swap=page.getByRole("button",{name:"交换主副色"});
+  const ink=page.locator(".rt-colors input[type=color]");
+  const initial=await ink.inputValue();
+  await swap.click();
+  await page.keyboard.press("x");
+  await expect(ink).toHaveValue(initial);
+  await page.mouse.move(b.x+2,b.y+2);
+  await expect(page.locator(".rt-scale code")).toHaveText("X 0 Y 0");
+  if(!isMobile){
+    await page.locator(".rt-colors figcaption button").last().click();
+    await expect(page.locator(".rt-colors figure img")).toHaveAttribute("width","64");
+    await page.mouse.click(b.x+2,b.y+2,{button:"right"});
+    await click("撤销");
+  }
+  await swap.click();
+  await page.keyboard.down("Alt");
+  await page.mouse.click(b.x+2,b.y+2);
+  await page.keyboard.up("Alt");
+  await swap.click();
+  await expect(ink).toHaveValue(initial);
+  await page.screenshot({scale:"css",path:info.outputPath("retouch.png")});
+  await expect(page.getByRole("button",{name:"撤销"})).toBeDisabled();
   await page.mouse.move(b.x+2,b.y+2);await page.mouse.down();
   await page.mouse.move(b.x+b.width-3,b.y+2);await page.mouse.up();
   await click("撤销");
@@ -402,4 +426,375 @@ test("R03 AI palette checks region, original and explicit approval",async({page}
  await expect(page.locator(".pf-retouch a[download]")).toHaveCount(0);
  await click("采用候选");await expect.poll(()=>reviews).toBe(1);
  expect(submissions).toBe(2);
+});
+
+test("像素精修 · 分层动画、撤销和本地恢复",async({page,isMobile},info)=>{
+  await canvasFixture(page,1);
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  const click=(name:string)=>button(name).click();
+  await click("像素编辑");
+  if(isMobile)await click("图层");
+  await expect(button("删除图层")).toBeDisabled();
+  await click("新建图层");
+  await expect(button("图层 2")).toHaveAttribute("aria-pressed","true");
+  if(isMobile)await click("收起图层");
+  const canvas=page.locator(".pf-retouch canvas");
+  const sample=()=>canvas.evaluate((c:HTMLCanvasElement)=>Array.from(c.getContext("2d")!.getImageData(0,0,1,1).data));
+  const initial=await sample();
+  await canvas.click({position:{x:3,y:3}});
+  await expect.poll(sample).not.toEqual(initial);
+  const painted=await sample();
+  if(isMobile)await click("图层");
+  await page.getByLabel("显示 图层 2").uncheck();
+  await expect.poll(sample).toEqual(initial);
+  await page.getByLabel("显示 图层 2").check();
+  if(isMobile)await click("收起图层");
+  await click("复制帧");
+  await click("橡皮");
+  await canvas.click({position:{x:3,y:3}});
+  await expect.poll(sample).toEqual(initial);
+  await click("第 1 帧");
+  await expect.poll(sample).toEqual(painted);
+  await click("新建帧");
+  await expect.poll(sample).toEqual([0,0,0,0]);
+  await click("撤销");
+  await expect(button("第 3 帧")).toHaveCount(0);
+  await page.getByLabel("帧率").selectOption("12");
+  await click("播放");
+  await expect(button("新建帧")).toBeDisabled();
+  await click("暂停");
+  await expect(button("动画草稿")).toBeDisabled();
+  await page.reload();await click("像素编辑");await click("恢复");
+  await expect(page.getByLabel("帧率")).toHaveValue("12");
+  await expect(button("第 2 帧")).toBeVisible();
+  await expect.poll(sample).toEqual(painted);
+  await page.screenshot({scale:"css",path:info.outputPath("timeline.png")});
+  const download=page.waitForEvent("download");
+  await click("导出精灵图");
+  expect((await download).suggestedFilename()).toContain("12fps");
+  await click("洋葱皮");
+  await expect(page.locator(".rt-onion")).toBeVisible();
+  const delay=page.getByRole("spinbutton",{name:"当前帧时长（毫秒）"});
+  await delay.fill("180");await delay.press("Enter");
+  await expect(page.getByLabel("帧率")).toHaveValue("source");
+  if(!isMobile)await button("第 1 帧").dragTo(button("第 2 帧"));
+  else await click("后移");
+  await expect(button("第 2 帧")).toHaveAttribute("aria-pressed","true");
+  await expect(delay).toHaveValue("180");
+  await expect.poll(sample).toEqual(painted);
+  const animation=page.waitForEvent("download");
+  await click("动画 PNG");
+  expect((await animation).suggestedFilename()).toBe("animation-16x16.png");
+  if(isMobile)await click("图层");
+  await click("向下合并");
+  await expect(button("删除图层")).toBeDisabled();
+  await expect.poll(sample).toEqual(painted);
+});
+
+test("服务端工程 · 无本地缓存恢复分层时间轴，旧窗口不可覆盖",async({page,isMobile},info)=>{
+  await canvasFixture(page,1);
+  let version=0,documentText:string|null=null,reads=0;
+  await page.route("**/assets/asset_0/pixel-project**",route=>{
+    if(route.request().method()==="GET"){
+      reads++;
+      return route.fulfill({json:{version,document:documentText}});
+    }
+    const body=route.request().postDataJSON();
+    expect(body.sourceRevisionId).toBe("rev_0");
+    if(body.expectedVersion!==version)return route.fulfill({status:409,json:{code:"revision_conflict"}});
+    documentText=body.document;
+    return route.fulfill({json:{version:++version}});
+  });
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  const click=(name:string)=>button(name).click();
+  await click("像素编辑");
+  if(isMobile)await click("图层");
+  await click("新建图层");
+  await click("重命名图层");
+  const input=page.getByLabel("图层名称");
+  await input.fill("Spark");await input.press("Enter");
+  if(isMobile)await click("收起图层");
+  const canvas=page.locator(".pf-retouch canvas");
+  await canvas.click({position:{x:3,y:3}});
+  const readPixel=()=>canvas.evaluate((c:HTMLCanvasElement)=>Array.from(c.getContext("2d")!.getImageData(0,0,1,1).data));
+  const first=await readPixel();
+  await click("新建帧");
+  await page.getByLabel("帧率").selectOption("15");
+  // Save after changing selection, without another paint operation.
+  await click("第 1 帧");
+  await click("第 2 帧");
+  await click("保存工程");
+  const status=page.locator(".pf-retouch output");
+  await expect(status).toContainText("服务端 v1");
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("pf:pixel:")))).toEqual([]);
+  await click("关闭");
+  await expect(canvas).toHaveCount(0);
+  await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("pf:pixel:")).forEach(k=>localStorage.removeItem(k)));
+  await page.reload();await click("像素编辑");
+  await expect(button("第 2 帧")).toHaveAttribute("aria-pressed","true");
+  await expect(page.getByLabel("帧率")).toHaveValue("15");
+  if(isMobile)await click("图层");
+  await expect(button("Spark")).toHaveAttribute("aria-pressed","true");
+  if(isMobile)await click("收起图层");
+  await click("第 1 帧");await expect.poll(readPixel).toEqual(first);
+  await page.screenshot({scale:"css",path:info.outputPath("server-project.png")});
+  await click("复制帧");await click("第 1 帧");
+  await page.keyboard.press("Control+s");
+  await expect(status).toContainText("服务端 v2");
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("pf:pixel:")))).toEqual([]);
+  await click("关闭");await click("像素编辑");
+  await expect(button("第 3 帧")).toBeVisible();
+  await expect(page.locator(".rt-warning")).toHaveCount(0);
+  expect(reads).toBeGreaterThanOrEqual(2);
+  const persisted=documentText;
+  version++;
+  await click("新建帧");await click("保存工程");
+  await expect(status).toContainText("未覆盖服务端");
+  await expect(button("保存工程")).toBeDisabled();
+  await expect(button("第 4 帧")).toBeVisible();
+  expect(documentText).toBe(persisted);
+});
+
+test("多帧候选采用后在素材库播放，重新进入分层动画",async({page,isMobile},info)=>{
+  const {data,project,base}=await canvasFixture(page,1);
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  const click=(name:string)=>button(name).click();
+  const asset=base+"/assets/asset_0";
+  let document="",adopted=false;
+  const preview={kind:"animation" as const,playback:"loop" as const,frames:[0,1].map(i=>({
+    name:"frame-"+(i+1),rect:[16*i,0,16,16] as [number,number,number,number],durationMs:125}))};
+  const raw=Buffer.alloc(32*16*4);
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++)raw.set([246,112,156,255],(32*y+x)*4);
+  raw.set([25,70,238,255]);
+  const png=Buffer.from(encode({width:32,height:16,channels:4,data:raw}));
+  const hash=createHash("sha256").update(png).digest("hex");
+  await page.route("**"+asset+"/pixel-project**",route=>route.fulfill({json:adopted?
+    {version:1,document}:{version:0,document:null}}));
+  await page.route("**"+asset+"/pixel-candidates",route=>{
+    const body=route.request().postDataJSON();
+    expect(body.expectedVersion).toBe(0);
+    expect(body.sourceRevisionId).toBe("rev_0");
+    document=body.document;
+    expect(JSON.parse(document).layers).toHaveLength(2);
+    return route.fulfill({status:201,json:{id:"rev_animated",version:1}});
+  });
+  await page.route("**"+asset+"/reviews",route=>{
+    expect(route.request().postDataJSON()).toMatchObject({decision:"approve",revisionId:"rev_animated",expectedActiveRevisionId:"rev_0"});
+    adopted=true;
+    Object.assign(data.variants[0]!.artifact!,{revisionId:"rev_animated",fileId:"file_motion",sha256:hash,
+      metadataFileId:"meta_motion",width:32,height:16,preview});
+    return route.fulfill({json:{}});
+  });
+  await page.route("**/media/file_motion",r=>r.fulfill({body:png,contentType:"image/png"}));
+  await page.route("**/media/meta_motion",r=>r.fulfill({json:{preview}}));
+  await click("像素编辑");
+  if(isMobile)await click("图层");
+  await click("新建图层");
+  if(isMobile)await click("收起图层");
+  await page.locator(".pf-retouch canvas").click({position:{x:2,y:2}});
+  await click("新建帧");await click("保存候选");
+  await expect(button("采用候选")).toBeEnabled();
+  expect(adopted).toBe(false);
+  await click("播放");await click("暂停");await click("采用候选");
+  await expect(page.locator(".pf-retouch")).toHaveCount(0);
+  expect(adopted).toBe(true);
+  const item={id:"asset_0",projectId:project.id,projectName:project.name,name:"Animation demo",family:"item",
+    kind:"misc",status:"approved",form:"clip",motion:"animated",coverFileId:"file_motion",coverAnimationFileId:"meta_motion",
+    coverFrame:{width:32,height:16,rect:[0,0,16,16]},createdAt:"2026-12-05T09:30:00.000Z"};
+  await page.route("**/api/v1/assets/search**",r=>r.fulfill({json:{assets:[item],total:1,page:1,limit:20}}));
+  await page.route("**"+asset,r=>r.fulfill({json:{
+    asset:{id:item.id,name:item.name,approvedRevisionId:"rev_animated"},tags:[],lineage:{},
+    revisions:[{id:"rev_animated",status:"approved",number:2,origin:"edit",payload:{},payloadDigest:"a".repeat(64),
+      technicalReport:{workspaceEdit:{strategy:"pixel-animation"}},files:[
+        {id:"file_motion",role:"normalized",mime:"image/png",metadata:{width:32,height:16}},
+        {id:"meta_motion",role:"metadata",mime:"application/json",metadata:{}}]}]}}));
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.goto("/library");
+  const card=page.getByRole("link",{name:/Animation demo/});
+  await card.scrollIntoViewIfNeeded();
+  await expect.poll(()=>card.locator(".pf-library-poster img").evaluate(img=>img.getAnimations()[0]?.effect?.getComputedTiming().currentIteration??-1)).toBeGreaterThan(0);
+  await card.click();
+  const indicator=page.locator(".pf-library-revision [data-frame]").first();
+  await expect(indicator).toBeVisible();
+  const start=await indicator.getAttribute("data-frame");
+  await expect.poll(()=>indicator.getAttribute("data-frame")).not.toBe(start);
+  await page.getByRole("link",{name:"继续编辑动画"}).click();
+  await expect(button("第 2 帧")).toHaveAttribute("aria-pressed","true");
+  await click("第 1 帧");
+  if(isMobile)await click("图层");
+  await expect(button("图层 2")).toHaveAttribute("aria-pressed","true");
+  if(isMobile)await click("收起图层");
+  await click("复制帧");
+  await expect(button("第 3 帧")).toBeVisible();
+  await page.screenshot({scale:"css",path:info.outputPath("animation-reopened.png")});
+});
+
+test("阶段特效 · 编辑、采用、从同一图集分段播放和重开",async({page,isMobile},info)=>{
+  const {data,project,base}=await canvasFixture(page,1,true);
+  const endpoint=base+"/assets/asset_0";
+  const names=["charge","impact"];
+  const stages=names.map((stage,i)=>({stage,firstFrame:i*2,frameCount:2,durationMs:300}));
+  const frames=Array.from({length:4},(_,i)=>({name:names[i>>1]+"-"+(1+i%2),rect:[4*i,0,4,8],durationMs:i%2?180:120}));
+  const preview={kind:"animation",playback:"once",stages,frames};
+  const effect={playback:"once",frames:frames.map((f,i)=>({id:f.name,stage:names[i>>1],events:i%2?[]:[names[i>>1]]}))};
+  const a=data.variants[0]!.artifact!;
+  Object.assign(a,{preview});
+  let document:string|null=null,version=0;
+  await page.route("**"+endpoint+"/pixel-project**",r=>{
+    if(r.request().method()==="GET")return r.fulfill({json:{version,document,effect}});
+    document=r.request().postDataJSON().document;
+    return r.fulfill({json:{version:++version}});
+  });
+  await page.route("**"+endpoint+"/pixel-candidates",r=>{
+    const b=r.request().postDataJSON();
+    expect(b.expectedVersion).toBe(1);
+    document=b.document;
+    expect(JSON.parse(b.document).effect).toEqual(effect);
+    expect(JSON.parse(b.document).durations).toEqual([120,180,225,180]);
+    return r.fulfill({status:201,json:{id:"rev_fx",version:++version}});
+  });
+  await page.route("**"+endpoint+"/reviews",r=>{
+    expect(r.request().postDataJSON()).toMatchObject({revisionId:"rev_fx",decision:"approve"});
+    a.revisionId="rev_fx";
+    stages[1]!.durationMs=405;frames[2]!.durationMs=225;
+    return r.fulfill({json:{}});
+  });
+  const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  const editor=page.locator(".pf-retouch");
+  const phase=(name:string)=>editor.locator(".rt-phases").getByRole("button",{name:new RegExp(name)});
+  await page.reload();await click("像素编辑");
+  await expect(editor.locator(".rt-time>div button:visible")).toHaveCount(4);
+  await phase("命中").click();
+  await expect(editor.locator(".rt-time>div button:visible")).toHaveCount(2);
+  await expect(editor.locator(".rt-phases")).toContainText("事件 impact");
+  await expect(editor.getByRole("button",{name:"删除帧"})).toBeDisabled();
+  await expect(editor.getByRole("button",{name:"前移"})).toBeDisabled();
+  if(isMobile)await click("图层");
+  await click("新建图层");
+  if(isMobile)await click("收起图层");
+  await editor.locator("canvas").click({position:{x:2,y:2}});
+  const hold=editor.getByRole("spinbutton");
+  await hold.fill("225");await hold.press("Enter");
+  await click("保存工程");
+  await expect(editor.locator("output")).toContainText("服务端 v1");
+  await click("保存候选");await click("采用候选");
+  await expect(editor).toHaveCount(0);
+  const card={id:"asset_0",projectId:project.id,projectName:project.name,name:"Pulse",family:"vfx",kind:"burst",
+    form:"clip",motion:"animated",status:"approved",coverFileId:"file_0",coverAnimationFileId:"meta_fx",createdAt:project.lastActivityAt};
+  await page.route("**/api/v1/assets/search**",r=>r.fulfill({json:{assets:[card],total:1,limit:20,page:1}}));
+  await page.route("**/media/meta_fx",r=>r.fulfill({json:{preview}}));
+  await page.route("**"+endpoint,r=>r.fulfill({json:{
+    asset:{id:card.id,name:card.name,approvedRevisionId:"rev_fx"},tags:[],lineage:{},
+    revisions:[{id:"rev_fx",status:"approved",number:2,origin:"edit",payload:{},payloadDigest:"a".repeat(64),
+      technicalReport:{workspaceEdit:{strategy:"pixel-animation"}},files:[
+        {id:"file_0",role:"normalized",mime:"image/png",metadata:{width:16,height:8}},
+        {id:"meta_fx",role:"metadata",mime:"application/json",metadata:{}}]}],
+    effectSequences:{rev_fx:{name:card.name,stages:stages.map(s=>({...s,assetId:"old_"+s.stage,revisionId:"old_"+s.stage}))}}
+  }}));
+  const stale:string[]=[];
+  page.on("request",r=>{if(r.url().includes("/assets/old_"))stale.push(r.url())});
+  await page.goto("/library");await page.getByRole("link",{name:/Pulse/}).click();
+  const nav=page.getByRole("navigation",{name:"动画范围"});
+  const clock=page.locator(".pf-library-revision [data-frame]").first();
+  await expect(clock).toContainText("705 ms");
+  for(const [phaseName,id,total] of [["蓄力","charge","300"],["命中","impact","405"]] as const){
+    await nav.getByRole("link",{name:new RegExp(phaseName)}).click();
+    await expect(clock).toContainText(total+" ms");
+    await expect(clock).toHaveAttribute("data-frame",id+"-2");
+  }
+  expect(stale).toEqual([]);
+  await nav.getByRole("link",{name:"完整序列"}).click();await expect(clock).toContainText("705 ms");
+  await page.getByRole("link",{name:"继续编辑动画"}).click();
+  await expect(hold).toHaveValue("225");
+  await expect(editor.locator(".rt-phases")).toContainText("事件 impact");
+  await page.screenshot({scale:"css",path:info.outputPath("effect-timeline.png")});
+});
+
+test("自由阶段与事件 · 增删改名、跨阶段移帧、采用及回读",async({page, isMobile},info)=>{
+  const {data,project,base}=await canvasFixture(page,1,true);
+  const endpoint=base+"/assets/asset_0",a=data.variants[0]!.artifact!;
+  const frames=Array.from({length:4},(_,i)=>({name:"key-"+i,rect:[4*i,0,4,8],durationMs:100+i*20,events:[] as string[]}));
+  const stages=[{stage:"charge",firstFrame:0,frameCount:2,durationMs:220,label:""},
+    {stage:"impact",firstFrame:2,frameCount:2,durationMs:300,label:""}];
+  const preview={kind:"animation",playback:"once",stages,frames};
+  let effect={playback:"once",frames:frames.map((f,i)=>({id:f.name,stage:stages[i>>1]!.stage,events:i%2?[]:[stages[i>>1]!.stage]}))};
+  Object.assign(a,{preview});
+  let document:string|null=null,version=0;
+  await page.route("**"+endpoint+"/pixel-project**",r=>{
+    if(r.request().method()==="GET")return r.fulfill({json:{version,document,effect}});
+    document=r.request().postDataJSON().document;
+    return r.fulfill({json:{version:++version}});
+  });
+  await page.route("**"+endpoint+"/pixel-candidates",r=>{
+    const input=r.request().postDataJSON();
+    expect(input.document).toBe(document);
+    const book=JSON.parse(input.document);
+    const custom=book.effect.frames[0].stage;
+    expect(book.effect.labels[custom]).toBe("余焰");
+    expect(book.effect.frames.map((f:{stage:string})=>f.stage)).toEqual([custom,custom,"impact","impact"]);
+    expect(book.effect.frames.map((f:{events:string[]})=>f.events)).toEqual([[],["火花"],["impact"],[]]);
+    expect(book.durations).toEqual([125,100,140,160]);
+    return r.fulfill({status:201,json:{id:"rev_free",version:++version}});
+  });
+  await page.route("**"+endpoint+"/reviews",r=>{
+    const book=JSON.parse(document!);
+    effect=book.effect;
+    a.revisionId="rev_free";
+    Object.assign(stages[0]!,{stage:effect.frames[0]!.stage,label:"余焰",durationMs:225});
+    frames.forEach((f,i)=>Object.assign(f,{durationMs:book.durations[i],events:effect.frames[i]!.events,name:effect.frames[i]!.id}));
+    return r.fulfill({json:{}});
+  });
+  const click=(name:string)=>page.getByRole("button",{name,exact:true}).click();
+  await page.reload();
+  if(!isMobile)await page.locator(".v2-theme").click();
+  await click("像素编辑");await click("阶段与事件");
+  const panel=page.locator(".rt-effects");
+  await click("新增阶段");
+  await panel.getByLabel("阶段名称").fill("余焰");await click("重命名");
+  await click("阶段前移");await click("阶段后移");
+  await panel.getByRole("button",{name:"蓄力",exact:true}).click();
+  await panel.getByLabel("目标阶段").selectOption({label:"余焰"});
+  await click("移至末尾");
+  await panel.getByRole("button",{name:"蓄力",exact:true}).click();await click("删除阶段");await click("确认删除");
+  await click("删除事件 charge");
+  await panel.getByLabel("事件名称").fill("火星");
+  await panel.getByLabel("触发帧").selectOption("0");await click("新增事件");
+  await click("编辑事件 火星");
+  await panel.getByLabel("事件名称").fill("火花");
+  await panel.getByLabel("触发帧").selectOption("1");await click("更新事件");
+  await expect(panel).toContainText("125 ms");
+  if(isMobile)await panel.getByLabel("事件名称").scrollIntoViewIfNeeded();
+  await page.screenshot({scale:"css",path:info.outputPath("effect-controls.png")});
+  await click("完成");
+  await click("撤销");
+  await expect(page.locator(".rt-phases")).toContainText("事件 火星");
+  await click("重做");
+  await expect(page.locator(".rt-phases")).toContainText("事件 火花");
+  await click("保存工程");
+  await expect(page.locator(".pf-retouch output")).toContainText("服务端 v1");
+  await click("保存候选");await click("采用候选");
+  await expect(page.locator(".pf-retouch")).toHaveCount(0);
+  const card={id:"asset_0",projectId:project.id,projectName:project.name,name:"Cinder",family:"vfx",kind:"burst",
+    form:"clip",motion:"animated",status:"approved",coverFileId:"file_0",coverAnimationFileId:"meta_free",createdAt:project.lastActivityAt};
+  await page.route("**/api/v1/assets/search**",r=>r.fulfill({json:{assets:[card],total:1,limit:20,page:1}}));
+  await page.route("**/media/meta_free",r=>r.fulfill({json:{preview}}));
+  await page.route("**"+endpoint,r=>r.fulfill({json:{
+    asset:{id:card.id,name:card.name,approvedRevisionId:"rev_free"},tags:[],lineage:{},
+    revisions:[{id:"rev_free",status:"approved",number:2,origin:"edit",payload:{},payloadDigest:"a".repeat(64),
+      technicalReport:{workspaceEdit:{strategy:"pixel-animation"}},files:[
+        {id:"file_0",role:"normalized",mime:"image/png",metadata:{width:16,height:8}},
+        {id:"meta_free",role:"metadata",mime:"application/json",metadata:{}}]}],
+    effectSequences:{rev_free:{name:card.name,stages:stages.map(s=>({...s,assetId:card.id,revisionId:"rev_free"}))}}
+  }}));
+  await page.goto("/library");await page.getByRole("link",{name:/Cinder/}).click();
+  const nav=page.getByRole("navigation",{name:"动画范围"});
+  await expect(nav.getByText(/蓄力/)).toHaveCount(0);
+  await nav.getByRole("link",{name:/余焰/}).click();
+  const clock=page.locator(".pf-library-revision [data-frame]").first();
+  await expect(clock).toContainText("火花");await expect(clock).toContainText("225 ms");
+  await page.getByRole("link",{name:"继续编辑动画"}).click();
+  await expect(page.locator(".rt-phases")).toContainText("事件 火花");
+  await click("阶段与事件");
+  await expect(panel.getByRole("button",{name:"余焰",exact:true})).toBeVisible();
+  await expect(panel.getByRole("button",{name:"编辑事件 火花"})).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { Id } from "@/contracts";
-import { EffectStage } from "@/contracts/asset-plan";
+import { type AssetPreview, EffectStage } from "@/contracts/asset-plan";
 import { LibrarySearch } from "@/contracts/library";
 import type { LibraryCoverFrame, LibraryDetailView, LibraryEffectSequence, LibraryPageView } from "@/contracts/library-view";
 import { z } from "zod";
@@ -95,6 +95,8 @@ export function searchLibrary(db: Db, projectId: string | null, filter: z.infer<
            ORDER BY m.idx LIMIT 1
          ) END AS animationFileId,
          CASE
+           WHEN json_extract(r.technical_report_json, '$.workspaceEdit.strategy') = 'pixel-animation'
+             THEN json_extract(r.technical_report_json, '$.workspaceEdit.output.preview.frames[0].rect')
            WHEN results.form = 'clip' AND json_extract(r.payload_json, '$.frames[0].fileId') = f.file_key
              AND json_type(r.payload_json, '$.frames[0].rect') = 'array'
              THEN json_extract(r.payload_json, '$.frames[0].rect')
@@ -129,6 +131,14 @@ export function libraryAsset(studio: Studio, projectId: string, assetId: string)
     const effectSequences: Record<string, LibraryEffectSequence> = {};
     if (asset.family === "vfx") {
       for (const revision of revisions) {
+        const report=revision.technicalReport as {spec?:{name?:string};workspaceEdit?:{strategy?:string;output?:{preview?:AssetPreview}}}|null;
+        const edit=report?.workspaceEdit;
+        const ranges=edit?.output?.preview?.stages;
+        if(edit?.strategy==="pixel-animation"&&ranges?.length){
+          effectSequences[revision.id]={name:report?.spec?.name??asset.name,
+            stages:ranges.map(({stage,label,frameCount})=>({stage,label,frameCount,assetId,revisionId:revision.id}))};
+          continue;
+        }
         const source = effectSequenceReport.safeParse(revision.technicalReport);
         const payload = effectSequencePayload.safeParse(revision.payload);
         if (!source.success || !payload.success) continue;

@@ -72,7 +72,7 @@ export function useStudioVersions(a:Artifact|undefined,thread:Thread){
  },[path,thread.selected?.id,layered]);
  const all=(data?.revisions??[]).filter(r=>(!r.assetId||r.assetId===a?.assetId)&&(!r.projectId||r.projectId===projectId)&&
    (r.status==="approved"||(r.status==="candidate"&&r.predecessorId===a?.revisionId&&
-     (r.technicalReport?.workspaceEdit?.strategy?.startsWith("studio-")||r.id===thread.selected?.id))))
+     (r.technicalReport?.workspaceEdit?.strategy?.startsWith("studio-")||r.technicalReport?.workspaceEdit?.strategy==="pixel-animation"||r.id===thread.selected?.id))))
    .sort((l,r)=>l.number-r.number);
  const current=all.find(r=>r.id===a?.revisionId&&r.status==="approved");
  const verified=!!(a&&current&&!error&&matchesCurrent(a,current));

@@ -190,6 +190,7 @@
 .pf-library-state[data-state="rejected"] { color: var(--danger); }
 .pf-library-stages { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border: 1px solid var(--control); border-radius: 8px; }
 .pf-library-stages a {
+  max-width: 100%; overflow-wrap: anywhere;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
   padding-inline: 9px; border: 1px solid transparent; border-radius: 5px; text-decoration: none; color: var(--muted);
   font-size: var(--pf-type-small); touch-action: manipulation;

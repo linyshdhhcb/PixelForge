@@ -20,13 +20,6 @@
     "pt-BR": "Histórico de alterações",
     "ru": "История изменений"
   },
-  "**PixelForge** is an open-source AI pixel art generator for game developers. Describe a sprite in text and download a transparent PNG. Run the workspace locally to animate characters, build tilemaps, export scenes to Godot or create static 3D voxel models in VOX and GLB formats.": {
-    "ja": "**PixelForge** は、ゲーム開発者向けにオープンソースで公開されている AI ドット絵生成ツールです。作りたいスプライトを文章で説明すると、背景が透明な PNG をダウンロードできます。ローカルでワークスペースを起動すれば、キャラクターのアニメーションやタイルマップの制作、Godot へのシーンの書き出し、VOX・GLB 形式の静的な 3D ボクセルモデルの作成もできます。",
-    "ko": "**PixelForge**는 게임 개발자를 위한 오픈 소스 AI 픽셀 아트 생성기입니다. 원하는 스프라이트를 글로 설명하면 배경이 투명한 PNG로 다운로드할 수 있습니다. 로컬 작업 공간에서는 캐릭터 애니메이션과 타일맵을 만들고 씬을 Godot로 내보낼 수 있습니다. VOX 및 GLB 형식의 정적 3D 복셀 모델도 만들 수 있습니다.",
-    "es": "**PixelForge** es un generador de pixel art de código abierto que usa IA para crear gráficos para videojuegos. Describe un sprite con palabras y descarga un PNG con fondo transparente. Ejecuta el entorno de trabajo en tu equipo para animar personajes, crear mapas de tiles, exportar escenas a Godot o crear modelos 3D estáticos de vóxeles en formatos VOX y GLB.",
-    "pt-BR": "**PixelForge** é um gerador de pixel art de código aberto que usa IA para criar gráficos para jogos. Descreva um sprite em texto e baixe um PNG com fundo transparente. Execute o ambiente de trabalho localmente para animar personagens, criar mapas de tiles, exportar cenas para o Godot ou criar modelos 3D estáticos de voxels nos formatos VOX e GLB.",
-    "ru": "**PixelForge** — генератор пиксельной графики с открытым исходным кодом для разработчиков игр. Опишите спрайт словами, и ИИ поможет создать PNG с прозрачным фоном. В локальной версии можно анимировать персонажей, собирать тайловые карты, экспортировать сцены в Godot и создавать статичные воксельные 3D-модели в форматах VOX и GLB."
-  },
   "PixelForge pixel art forge with a farm, a mech and a dungeon knight": {
     "ja": "農場、メカ、ダンジョンの騎士をあしらった PixelForge のドット絵工房",
     "ko": "농장, 메카, 던전 기사가 등장하는 PixelForge 픽셀 아트 대장간",
@@ -600,13 +593,6 @@
     "es": "Lienzo y retoque",
     "pt-BR": "Tela de desenho e retoque",
     "ru": "Холст и ретушь"
-  },
-  "Open Canvas in Agent to arrange project assets on layers and export approved artwork as a transparent PNG. Reference images stay in the browser. Retouch supported sprites or save a single animation frame as a local draft. Review and approve changes before delivery.": {
-    "ja": "「Agent」で「Canvas」を開き、プロジェクトの素材をレイヤーに配置して、承認済みの作品を透過 PNG として書き出せます。参照画像はブラウザ内だけで扱います。対応するスプライトをレタッチしたり、アニメーションの 1 フレームをローカルに下書き保存したりできます。納品前に変更内容を確認して承認します。",
-    "ko": "Agent에서 Canvas를 열어 프로젝트 에셋을 레이어별로 배치하고 승인한 그림을 배경이 투명한 PNG로 내보내세요. 참조 이미지는 브라우저에만 남습니다. 보정 기능을 지원하는 스프라이트는 직접 수정할 수 있고, 애니메이션은 한 프레임을 로컬 초안으로 저장할 수 있습니다. 결과물을 전달하기 전에 변경 사항을 검토하고 승인하세요.",
-    "es": "Abre Canvas en Agent para organizar los recursos del proyecto en capas y exportar el diseño aprobado como PNG con fondo transparente. Las imágenes de referencia permanecen en el navegador. Retoca los sprites compatibles o guarda un fotograma de una animación como borrador local. Revisa y aprueba los cambios antes de la entrega.",
-    "pt-BR": "Abra Canvas em Agent para organizar os recursos do projeto em camadas e exportar a arte aprovada como PNG com fundo transparente. As imagens de referência ficam no navegador. Retoque os sprites compatíveis ou salve um único quadro de animação como rascunho local. Revise e aprove as alterações antes da entrega.",
-    "ru": "Откройте Canvas в режиме Agent, распределите ресурсы проекта по слоям и экспортируйте утверждённое изображение в PNG с прозрачным фоном. Референсы остаются в браузере. Можно отретушировать поддерживаемые спрайты или сохранить один кадр анимации как локальный черновик. Перед выдачей результата проверьте и утвердите изменения."
   },
   "Advanced tools": {
     "ja": "高度な制作ツール",
@@ -1314,5 +1300,61 @@
     "es": "Condiciones de uso de los componentes de terceros y los ejemplos",
     "pt-BR": "Termos de uso de componentes de terceiros e exemplos",
     "ru": "Условия использования сторонних компонентов и примеров"
+  },
+  "**PixelForge** is an open-source pixel art editor and AI game asset generator. Draw a sprite on a blank canvas, animate it frame by frame, or describe it in words. The local workspace also builds tilemaps, Godot scenes and 3D voxel models in VOX and GLB formats.": {
+    "ja": "**PixelForge** はオープンソースのピクセルアートエディター兼 AI ゲーム素材生成ツールです。白紙からスプライトを描き、コマごとに動かしたり、文章から素材を生成したりできます。ローカル版ではタイルマップ、Godot シーン、VOX・GLB 形式の 3D ボクセルモデルも作れます。",
+    "ko": "**PixelForge**는 오픈 소스 픽셀 아트 편집기이자 AI 게임 에셋 생성기입니다. 빈 캔버스에 스프라이트를 그리고 프레임별로 애니메이션을 만들거나 텍스트로 에셋을 생성하세요. 로컬 작업 공간에서는 타일맵, Godot 장면, VOX 및 GLB 형식의 3D 복셀 모델도 만들 수 있습니다.",
+    "es": "**PixelForge** es un editor de pixel art y generador de recursos de videojuegos con IA de código abierto. Dibuja un sprite desde cero, anímalo fotograma a fotograma o descríbelo con palabras. En local también puedes crear mapas de teselas, escenas de Godot y modelos 3D de vóxeles en VOX y GLB.",
+    "pt-BR": "**PixelForge** é um editor de pixel art e gerador de recursos de jogos com IA de código aberto. Desenhe um sprite do zero, anime-o quadro a quadro ou descreva-o em texto. No ambiente local, crie também mapas de tiles, cenas do Godot e modelos 3D de voxels em VOX e GLB.",
+    "ru": "**PixelForge** — редактор пиксельной графики и ИИ-генератор игровых ресурсов с открытым исходным кодом. Нарисуйте спрайт с нуля, оживите его покадрово или опишите словами. Локальная версия также создаёт тайловые карты, сцены Godot и воксельные 3D-модели в форматах VOX и GLB."
+  },
+  "Draw and animate without an API key": {
+    "ja": "API キーなしで描いて動かす",
+    "ko": "API 키 없이 그리기와 애니메이션 만들기",
+    "es": "Dibuja y anima sin clave de API",
+    "pt-BR": "Desenhe e anime sem chave de API",
+    "ru": "Рисование и анимация без ключа API"
+  },
+  "Choose **Free draw** on the home page. Start on a transparent 32 × 32 canvas or switch to 16, 64 or 128 px. Each size has its own draft in this browser. Clearing site data removes these drafts.": {
+    "ja": "ホームで**自由制作**を選ぶと、32 × 32 の透明なキャンバスが開きます。16、64、128 px の正方形にも切り替えられます。サイズごとに下書きがブラウザーに保存され、サイトデータを消去すると削除されます。",
+    "ko": "홈에서 **자유 창작**을 누르면 32 × 32 투명 캔버스가 열립니다. 16, 64, 128px 정사각형으로 바꿀 수 있습니다. 크기별 초안은 현재 브라우저에 보관되며 사이트 데이터를 지우면 삭제됩니다.",
+    "es": "Elige **Dibujo libre** en la página de inicio. El lienzo transparente mide 32 × 32 y puedes cambiar a 16, 64 o 128 px por lado. El navegador guarda un borrador por tamaño. Al borrar los datos del sitio se pierden los borradores.",
+    "pt-BR": "Na página inicial, escolha **Desenho livre**. A tela transparente começa em 32 × 32 e pode ter 16, 64 ou 128 px por lado. O navegador mantém um rascunho por tamanho. Limpar os dados do site apaga esses rascunhos.",
+    "ru": "На главной странице нажмите **Рисовать**. Откроется прозрачный холст 32 × 32. Можно выбрать квадрат со стороной 16, 64 или 128 пикселей. Браузер хранит по одному черновику для каждого размера. При очистке данных сайта черновики удаляются."
+  },
+  "Draw on separate layers. Duplicate a frame, turn on onion skinning and move the next pose a few pixels. Adjust the frame duration, then export a PNG, an animated PNG (APNG) or a sprite sheet.": {
+    "ja": "レイヤーを分けて描き、フレームを複製します。オニオンスキンで前のコマを見ながら次のポーズを調整し、表示時間を設定して PNG、アニメーション PNG（APNG）、スプライトシートに書き出せます。",
+    "ko": "레이어를 나눠 그린 뒤 프레임을 복제하세요. 어니언 스킨으로 이전 프레임을 보며 동작을 조정하고 프레임 시간을 설정한 후 PNG, 애니메이션 PNG(APNG) 또는 스프라이트 시트로 내보낼 수 있습니다.",
+    "es": "Dibuja en capas separadas. Duplica un fotograma y activa la piel de cebolla para ajustar la postura. Configura la duración de cada fotograma y exporta un PNG, un PNG animado (APNG) o una hoja de sprites.",
+    "pt-BR": "Desenhe em camadas separadas. Duplique um quadro e ative a casca de cebola para ajustar a pose. Defina a duração de cada quadro e exporte um PNG, PNG animado (APNG) ou folha de sprites.",
+    "ru": "Рисуйте на отдельных слоях. Скопируйте кадр и включите полупрозрачный показ предыдущего кадра, чтобы скорректировать позу. Задайте длительность кадров и экспортируйте PNG, анимированный PNG (APNG) или лист спрайтов."
+  },
+  "**Project editing in the current source build.** Open Retouch on a project asset. Save project keeps editable layers and frames on the local server. For effects, rename and reorder stages, move frames between stages and assign event triggers. Save a candidate and approve it to preview the full animation or individual stages in the library. Choose Edit animation to resume. The Windows v0.3.5 installer predates these editor updates.": {
+    "ja": "**最新のソース版でのプロジェクト編集。** 素材のレタッチ画面でプロジェクトを保存すると、レイヤーとフレームがローカルサーバーに残ります。エフェクトの段階名や順番を変え、段階間でコマを移動し、イベントの発火フレームを設定できます。候補を保存して採用すると、ライブラリで全体と各段階を再生し、編集を再開できます。Windows v0.3.5 にはこれらの更新は含まれません。",
+    "ko": "**최신 소스 버전에서 프로젝트 편집.** 에셋 보정 화면에서 프로젝트를 저장하면 레이어와 프레임이 로컬 서버에 보관됩니다. 효과 단계의 이름과 순서를 변경하고 단계 사이에서 프레임을 옮기거나 이벤트 발생 프레임을 지정할 수 있습니다. 후보를 저장하고 채택하면 라이브러리에서 전체 또는 각 단계를 재생하고 편집을 이어 갈 수 있습니다. Windows v0.3.5 설치 파일에는 이 업데이트가 포함되지 않습니다.",
+    "es": "**Edición de proyectos desde el código fuente actual.** Abre el retoque de un recurso y guarda el proyecto para conservar las capas y los fotogramas en el servidor local. Renombra y reordena fases, mueve fotogramas entre ellas y asigna eventos. Guarda y aprueba la versión candidata para reproducir la animación completa o cada fase en la biblioteca y retomar la edición. El instalador de Windows v0.3.5 aún no incluye estos cambios.",
+    "pt-BR": "**Edição de projetos na versão atual do código-fonte.** Abra o retoque de um recurso e salve o projeto para manter camadas e quadros no servidor local. Renomeie e reordene fases, mova quadros entre elas e defina quando os eventos disparam. Salve e aprove a versão candidata para reproduzir a animação inteira ou cada fase na biblioteca e voltar à edição. O instalador para Windows v0.3.5 ainda não inclui essas mudanças.",
+    "ru": "**Работа с проектами в текущей сборке из исходников.** Откройте ретушь ресурса и сохраните проект на локальном сервере вместе со слоями и кадрами. Меняйте названия и порядок этапов эффекта, переносите кадры и назначайте события. Сохраните и утвердите версию, чтобы просмотреть в библиотеке всю анимацию или отдельные этапы и продолжить редактирование. Установщик Windows v0.3.5 пока не включает эти обновления."
+  },
+  "Arrange assets on the canvas. Edit layers, frames, VFX stages and events in Retouch. Save a project or submit a candidate for approval.": {
+    "ja": "キャンバスに素材を配置し、レタッチでレイヤー、フレーム、エフェクトの段階とイベントを編集。プロジェクトを保存するか候補を提出できます。",
+    "ko": "캔버스에 에셋을 배치하고 레이어, 프레임, 효과 단계와 이벤트를 편집하세요. 프로젝트를 저장하거나 후보를 제출할 수 있습니다.",
+    "es": "Organiza recursos en el lienzo. Edita capas, fotogramas, fases de efectos y eventos. Guarda el proyecto o propón una versión para su aprobación.",
+    "pt-BR": "Organize os recursos na tela. Edite camadas, quadros, fases de efeitos e eventos. Salve o projeto ou envie uma versão para aprovação.",
+    "ru": "Размещайте ресурсы на холсте, редактируйте слои, кадры, этапы эффектов и события. Сохраняйте проект или отправляйте версию на утверждение."
+  },
+  "Free draw": {
+    "ja": "自由制作",
+    "ko": "자유 창작",
+    "es": "Dibujo libre",
+    "pt-BR": "Desenho livre",
+    "ru": "Рисовать"
+  },
+  "Layers, frame animation, PNG, APNG and sprite sheets": {
+    "ja": "レイヤー、コマ撮りアニメ、PNG、APNG、スプライトシート",
+    "ko": "레이어, 프레임 애니메이션, PNG, APNG, 스프라이트 시트",
+    "es": "Capas, animación por fotogramas, PNG, APNG y hojas de sprites",
+    "pt-BR": "Camadas, animação quadro a quadro, PNG, APNG e folhas de sprites",
+    "ru": "Слои, покадровая анимация, PNG, APNG и листы спрайтов"
   }
 }

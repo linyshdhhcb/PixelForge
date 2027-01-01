@@ -14,6 +14,7 @@ import { animationRequirement } from "../../../src/agent/animation-requirements"
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { homeCopy, type Theme } from "./home-copy";
+import { FreeDrawEntry } from "./free-draw-entry";
 import { useSampleEditor } from "../sample-editor/entry";
 import { CreationGuide, example, Inspiration, type Genre } from "./inspiration";
 import { projectDraftKey, projectIdPattern, type Project, type ProjectSummary } from "../projects/project-session";
@@ -609,12 +610,8 @@ export function HomeDashboard() {
                     {uiText(locale, "生成新素材需要连接模型。配置后回到首页，继续使用这段描述。", "Connect a model, then return home to continue with this brief.")}
                   </p>}
                 </form>
-                {!online && localTools && !draft && !requestedProject && <div className="pf-sample-start">
-                  {sample.button}
-                  <span>{sampleMode === "voxel"
-                    ? (uiText(locale, "免费看八向图、下载木屋模型", "Free 3D preview and download"))
-                    : (uiText(locale, "免费改色、试动画，无需配置", "Free edits, no setup"))}</span>
-                </div>}
+                {!draft && !requestedProject && <FreeDrawEntry locale={locale} disabled={blocked}
+                  sample={!online&&localTools?sample.button:undefined}/>}
                 <span className="pf-brief-announcement" role="status">{submitting ? t.submitting : ""}</span>
                 {requestedProject && briefLoading && <p className="pf-brief-status" role="status">{t.briefLoading}</p>}
                 {briefError && !guidance && <p className="pf-brief-status" data-error role="alert">
@@ -681,7 +678,7 @@ export function HomeDashboard() {
             </section>
             {online && <section className="pf-section pf-home-guide">
               <h2>{uiText(locale, "用 PixelForge 制作游戏素材", "Creating game assets with PixelForge")}</h2>
-              <p>{uiText(locale, "PixelForge 是开源 AI 像素画生成器。在线生成需自备 Chat 模型的 API 密钥。下载示例素材和 Godot 工程无需密钥。", "PixelForge is an open-source AI pixel art generator. Bring your own Chat API key to generate sprites. Sample assets and the Godot project are available without a key.")}</p>
+              <p>{uiText(locale, "点击「自由创作」即可手绘像素画、制作分层动画。绘制、导出和下载示例素材或 Godot 工程都无需密钥。使用 AI 生成素材时，请接入自己的 Chat 模型。", "Choose Free draw to paint sprites and animate layers. Drawing, exporting and downloading samples or the Godot project need no key. Bring your own Chat API key for AI generation.")}</p>
               <a href={gamesBase + "/guide/"} lang="zh-CN">中文入门指南</a>
               <a href={gamesBase + "/en/guide/"} lang="en">Pixel art tutorial</a>
               <Link href="/starter">{uiText(locale, "Godot 4.3 示例工程", "Godot 4.3 project")}</Link>

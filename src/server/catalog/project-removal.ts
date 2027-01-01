@@ -24,17 +24,22 @@ const remainingReferences = `SELECT 1 FROM revision_files WHERE blob_sha256=:key
 // Interactive imports publish outside a Worker lease. Recheck presence under the same
 // database write lock as collection before attaching a previously deduplicated file.
 export async function registerProjectBytes<T>(studio: Studio, project: string, bytes: Uint8Array, register: (blob: StoredBlob) => T) {
+  return registerProjectFiles(studio, project, [bytes], blobs => register(blobs[0]!));
+}
+
+export async function registerProjectFiles<T>(studio: Studio, project: string, files: Uint8Array[], register: (blobs: StoredBlob[]) => T) {
   for (;;) {
     getProject(studio.db, project);
-    const blob = await studio.blobs.putBytes(bytes);
+    const blobs: StoredBlob[] = [];
     try {
+      for (const bytes of files) blobs.push(await studio.blobs.putBytes(bytes));
       const result = studio.db.transaction(() => {
         getProject(studio.db, project);
-        return existsSync(blob.path) ? { value: register(blob) } : null;
+        return blobs.every(blob => existsSync(blob.path)) ? { value: register(blobs) } : null;
       });
       if (result) return result.value;
     } catch (error) {
-      studio.db.run("INSERT OR IGNORE INTO project_file_cleanup VALUES ('blob',:key)", { key: blob.sha256 });
+      for (const blob of blobs) studio.db.run("INSERT OR IGNORE INTO project_file_cleanup VALUES ('blob',:key)", { key: blob.sha256 });
       throw error;
     }
   }

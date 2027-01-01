@@ -51,6 +51,15 @@ export function CanvasWorkbench({switching,thread,items, selected, choose, compo
   const [grid,setGrid] = useState(false);
   const [scales,setScales] = useState<Record<string,number>>({});
   const a = selected?.artifact;
+  const opened=useRef("");
+  const canEdit=!thread&&localTools&&!!a&&!a.modelFiles&&!selected?.slot.spec.voxel&&
+    (selected?.slot.spec.form==="still"||a.preview?.kind==="animation"&&!!a.preview.frames.length);
+  useEffect(()=>{
+    const requested=query.get("openPixel");
+    if(!requested||opened.current===requested||!canEdit||switching||!a||
+      a.assetId!==query.get("assetId")||a.revisionId!==requested)return;
+    opened.current=requested;setEditing(a);
+  },[a,canEdit,switching,query]);
   const motion=!!(a && (a.modelFiles||selected?.slot.spec.voxel||a.preview?.kind==="animation"||selected?.slot.spec.form==="clip"));
   const key = a ? documentKey(projectId,a) : "";
   const view=views[key]??"canvas";
@@ -157,10 +166,10 @@ export function CanvasWorkbench({switching,thread,items, selected, choose, compo
           {swatches.colors.map(color=><button key={color} title={color} aria-label={t("用此颜色编辑 ","Edit with ")+color}
             disabled={switching} style={{background:color}} onClick={()=>{setInk(color);setEditing(a!)}}/>)}
         </div>}
-      {editing && <PixelEditor key={editing.revisionId} sessions={session.current} asset={editing} ink={ink} close={()=>setEditing(undefined)}/>}
+      {editing && <PixelEditor key={editing.revisionId} frame={editing.preview?.kind==="animation"?0:undefined} unavailable={a?.revisionId!==editing.revisionId} sessions={session.current} asset={editing} ink={ink} close={()=>setEditing(undefined)}/>}
       <div className="v2-float v2-tools">
         {thread && <button aria-label={t("部件与版本","Parts and versions")} onClick={()=>toggle("details")}><Icon name="edit"/></button>}
-        {!thread && localTools && a && selected?.slot.spec.form==="still" && !selected.slot.spec.voxel &&
+        {canEdit &&
           <button disabled={switching} aria-label={t("像素编辑","Pixel editor")} onClick={()=>setEditing(a!)}><Icon name="edit"/></button>}
         <button aria-label={t("素材库","Assets")} onClick={()=>toggle("assets")}><Icon name="layers"/></button>
         <button aria-label={t("适应窗口","Fit")} onClick={()=>zoom(1)}><Icon name="scan"/></button>

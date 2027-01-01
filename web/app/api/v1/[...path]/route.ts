@@ -1,3 +1,4 @@
+import { PIXEL_PROJECT_BYTES } from "../../../../../src/contracts/pixel-project";
 import { MAX_RELEASE_REQUEST_BYTES } from "../../../../../src/contracts/release";
 import { MAX_RIG_SOURCE_BYTES } from "../../../../../src/contracts/rig-import";
 import { workspaceActivity } from "./workspace-activity";
@@ -51,7 +52,9 @@ async function forward(request: Request, context: { params: Promise<{ path: stri
       headers.get("content-type") === "application/octet-stream";
     const isReleaseInventory = request.method === "POST" && path[0] === "projects" &&
       ((path.length === 2 && path[1] === "launch") || (path.length === 4 && path[2] === "release" && ["inventory", "intake"].includes(path[3]!)));
-    const limit = isRigUpload ? MAX_RIG_SOURCE_BYTES : isReleaseInventory ? MAX_RELEASE_REQUEST_BYTES : 1024 * 1024;
+    const pixelProject = !publicProxy && request.method === "POST" && path.length === 5 &&
+      path[0] === "projects" && path[2] === "assets" && (path[4] === "pixel-project" || path[4] === "pixel-candidates");
+    const limit = pixelProject ? PIXEL_PROJECT_BYTES : isRigUpload ? MAX_RIG_SOURCE_BYTES : isReleaseInventory ? MAX_RELEASE_REQUEST_BYTES : 1024 * 1024;
     const reader = request.body.getReader();
     const chunks: Uint8Array[] = [];
     let length = 0;

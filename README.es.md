@@ -9,7 +9,7 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** es un generador de pixel art de código abierto que usa IA para crear gráficos para videojuegos. Describe un sprite con palabras y descarga un PNG con fondo transparente. Ejecuta el entorno de trabajo en tu equipo para animar personajes, crear mapas de tiles, exportar escenas a Godot o crear modelos 3D estáticos de vóxeles en formatos VOX y GLB.
+**PixelForge** es un editor de pixel art y generador de recursos de videojuegos con IA de código abierto. Dibuja un sprite desde cero, anímalo fotograma a fotograma o descríbelo con palabras. En local también puedes crear mapas de teselas, escenas de Godot y modelos 3D de vóxeles en VOX y GLB.
 
 ![Forja de pixel art de PixelForge con una granja, un mecha y un caballero de mazmorra](docs/media/banner.png)
 
@@ -29,6 +29,14 @@
 **8 proyectos de ejemplo y 979 recursos descargables, entre ellos 510 animaciones y 469 imágenes estáticas.** La biblioteca agrupa las fases de cada habilidad en una sola tarjeta y muestra 911 tarjetas en total. El [manifiesto del paquete inicial](starter/manifest.json) incluye en el total 68 recursos correspondientes a fases y enumera 1969 archivos multimedia distintos.
 
 **Idioma de la interfaz** · En la versión web, en la aplicación para Windows (v0.3.5) y al ejecutar PixelForge desde el código fuente, la barra de herramientas permite elegir chino simplificado, inglés, japonés, coreano, español, portugués de Brasil o ruso. Al inicio se usa el idioma del navegador. El navegador guarda tu elección para este sitio. Al reiniciar la aplicación para Windows, quizá tengas que volver a elegir el idioma. El texto que escribes se conserva y los cinco idiomas nuevos usan la configuración de planificación en inglés.
+
+## Dibuja y anima sin clave de API
+
+Elige **Dibujo libre** en la página de inicio. El lienzo transparente mide 32 × 32 y puedes cambiar a 16, 64 o 128 px por lado. El navegador guarda un borrador por tamaño. Al borrar los datos del sitio se pierden los borradores.
+
+Dibuja en capas separadas. Duplica un fotograma y activa la piel de cebolla para ajustar la postura. Configura la duración de cada fotograma y exporta un PNG, un PNG animado (APNG) o una hoja de sprites.
+
+**Edición de proyectos desde el código fuente actual.** Abre el retoque de un recurso y guarda el proyecto para conservar las capas y los fotogramas en el servidor local. Renombra y reordena fases, mueve fotogramas entre ellas y asigna eventos. Guarda y aprueba la versión candidata para reproducir la animación completa o cada fase en la biblioteca y retomar la edición. El instalador de Windows v0.3.5 aún no incluye estos cambios.
 
 ## ¿Necesito una clave de API?
 
@@ -117,6 +125,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 | Función | Navegador | Entorno de trabajo local |
 | --- | --- | --- |
+| Dibujo libre | Capas, animación por fotogramas, PNG, APNG y hojas de sprites | Capas, animación por fotogramas, PNG, APNG y hojas de sprites |
 | Juegos | Juega las tres demos sin clave | Ejecuta los mismos juegos desde archivos locales |
 | Probar un ejemplo | Solo en local | Edita un sprite, reproduce una animación o gira un modelo de vóxeles sin configurar un proveedor de modelos |
 | Biblioteca de recursos | Busca ejemplos, previsualiza animaciones y descarga recursos | También puedes gestionar los recursos generados y consultar sus revisiones |
@@ -125,7 +134,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Vóxeles 3D (experimental) | Disponible en el entorno de trabajo local | Apila capas de píxeles, gira el modelo y exporta en GLB, VOX y PNG |
 | Proyectos | Crea proyectos, añade recursos y elimina lotes | Planifica lotes, comprueba la calidad, vuelve a ejecutar tareas y compara revisiones |
 | Área de trabajo del agente | Solo en local | Crea sprites, animaciones y recursos de vóxeles en el lienzo. Abre Workflow tools para acceder a las seis vistas del proyecto y vuelve con Agent workbench. Aprueba los cambios validados del modelo de vóxeles antes de descargarlo. |
-| Lienzo y retoque | Entorno de trabajo local | Abre Canvas en Agent para organizar los recursos del proyecto en capas y exportar el diseño aprobado como PNG con fondo transparente. Las imágenes de referencia permanecen en el navegador. Retoca los sprites compatibles o guarda un fotograma de una animación como borrador local. Revisa y aprueba los cambios antes de la entrega. |
+| Lienzo y retoque | Entorno de trabajo local | Organiza recursos en el lienzo. Edita capas, fotogramas, fases de efectos y eventos. Guarda el proyecto o propón una versión para su aprobación. |
 | Herramientas avanzadas | Previsualiza las animaciones y los efectos existentes | Capas de Aseprite, animación esquelética, efectos y mapas de tiles |
 | Exportación y reutilización | Guarda los PNG generados y descarga recetas de ejemplo y la demo de Godot | Importa recetas, empaqueta las revisiones aprobadas y exporta las escenas compatibles a Godot |
 | Almacenamiento | IndexedDB en el navegador actual | Base de datos SQLite y archivos de recursos locales |

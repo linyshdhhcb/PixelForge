@@ -244,7 +244,9 @@ export interface SlotOutput {
   sourceFiles?: Array<{ format: "aseprite"; fileId: string; sha256: string; bytes: number }>;
 }
 
+export type TimelineStage = EffectStage | `stage-${string}`;
 export interface PreviewFrame {
+  events?: string[];
   name: string;
   rect: [number, number, number, number];
   durationMs?: number;
@@ -254,5 +256,5 @@ export interface AssetPreview {
   kind: "tiles" | "layers" | "animation";
   frames: PreviewFrame[];
   playback?: "loop" | "once";
-  stages?: Array<{ stage: EffectStage; firstFrame: number; frameCount: number; durationMs: number }>;
+  stages?: Array<{ stage: TimelineStage; label?: string; firstFrame: number; frameCount: number; durationMs: number }>;
 }

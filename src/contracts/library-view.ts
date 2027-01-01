@@ -1,5 +1,5 @@
-import type { EffectStage, PlanSubmission, ProductionBudget } from "./asset-plan";
-import type { z } from "zod";
+import type { TimelineStage, PlanSubmission, ProductionBudget } from "./asset-plan";
+
 
 export type LibraryCoverFrame = { width: number; height: number; rect: [number, number, number, number] };
 
@@ -15,7 +15,7 @@ export interface LibraryPageView {
 
 export type LibraryEffectSequence = {
   name: string;
-  stages: { stage: z.infer<typeof EffectStage>; frameCount: number; assetId: string; revisionId: string }[];
+  stages: { stage: TimelineStage; label?:string; frameCount: number; assetId: string; revisionId: string }[];
 };
 
 export interface LibraryDetailView {

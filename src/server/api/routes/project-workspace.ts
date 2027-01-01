@@ -1,3 +1,6 @@
+import { submitPixelAnimation } from "../../project-workspace/pixel-animation";
+import { PIXEL_PROJECT_BYTES } from "@/contracts/pixel-project";
+import { PixelQuery, PixelWrite, readPixelProject, writePixelProject } from "../../project-workspace/pixel-project";
 import { activePreview } from "../../generation/canvas-preview";
 import { setRoutes } from "../../project-workspace/sets/routes";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -131,6 +134,27 @@ export function registerWorkspaceRoutes(app: FastifyInstance, studio: Studio) {
   app.post<RevisionPlanRoute>(asset + "/revision-plans/:revisionPlanId/confirm", (req, reply) => {
     const { projectId, assetId, revisionPlanId } = req.params;
     return reply.code(202).send(confirmRevision(studio, projectId, assetId, revisionPlanId, readJson(req, BatchConfirmation).digest, publicTrial(req)));
+  });
+  app.get<AssetRoute>(asset + "/pixel-project", (req, reply) => {
+    localSettingsOnly(publicTrial(req));
+    const { projectId, assetId } = req.params;
+    const result = readPixelProject(studio, projectId, assetId, queryOf(PixelQuery, req.query));
+    observe("pixelProject.read", { projectId, assetId, version: result.version });
+    return reply.header("cache-control", "private, no-store").send(result);
+  });
+  app.post<AssetRoute>(asset + "/pixel-project", { bodyLimit: PIXEL_PROJECT_BYTES }, (req, reply) => {
+    localSettingsOnly(publicTrial(req));
+    const { projectId, assetId } = req.params;
+    const input = readJson(req, PixelWrite);
+    const result = writePixelProject(studio, projectId, assetId, input);
+    observe("pixelProject.saved", { projectId, assetId, version: result.version, size: input.document.length });
+    return reply.header("cache-control", "no-store").send(result);
+  });
+  app.post<AssetRoute>(asset + "/pixel-candidates", { bodyLimit: PIXEL_PROJECT_BYTES }, async (req, reply) => {
+    localSettingsOnly(publicTrial(req));
+    const { projectId, assetId } = req.params;
+    const result = await submitPixelAnimation(studio, projectId, assetId, readJson(req, PixelWrite));
+    return reply.code(201).send(result);
   });
   app.get<AssetRoute>(asset + "/revision-imports",req=>{
     localSettingsOnly(publicTrial(req));

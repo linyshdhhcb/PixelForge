@@ -1,4 +1,5 @@
 "use client";
+import {stageName} from "../../../src/contracts/pixel-project";
 import { uiText } from "../../shared/i18n/locale";
 import { online, sampleFile } from "../../shared/demo";
 
@@ -137,7 +138,7 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   const { data, failed } = useLibraryRequest<LibraryDetailView>(url, refresh);
   const selected = params.get("revision") ? data?.revisions.find(revision => revision.id === params.get("revision"))
     : data?.revisions.find(revision => revision.id === data.asset.approvedRevisionId) ?? data?.revisions[0];
-  const recipeReport=selected?.technicalReport as {example?:boolean;recipeImport?:string}|null;
+  const recipeReport=selected?.technicalReport as {example?:boolean;recipeImport?:string;workspaceEdit?:{strategy?:string}}|null;
   const compared = selected && data?.revisions.find(revision => revision.id === params.get("compare") && revision.id !== selected?.id);
   const sequence = selected && data?.effectSequences?.[selected.id];
   const stage = sequence?.stages.find(item => item.stage === params.get("stage"));
@@ -243,23 +244,30 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
           {statusLabel(t, selected.status)}
         </span>}
       </header>
+      {localTools&&selected&&selected.id===data.asset.approvedRevisionId&&(sequence||recipeReport?.workspaceEdit?.strategy==="pixel-animation")&&
+        <Link className="outline" prefetch={false} href={"/studio/projects/"+encodeURIComponent(projectId)+"/agent?"+
+          new URLSearchParams({workbench:"canvas",assetId:id,openPixel:selected.id})}>
+          <Icon name="edit"/>{uiText(locale,"继续编辑动画","Edit animation")}</Link>}
       {params.get("revision") && !selected && <p role="alert">{uiText(locale, "此修订不可用。", "Revision unavailable.")}
         <button type="button" className="outline" onClick={()=>changeRevision("revision","")}>{t.activeInput}</button></p>}
       {sequence && <nav className="pf-library-stages" aria-label={t.stages}>
         <Link href={stageHref()} scroll={false} aria-current={!stage || undefined}>{phases.sequence}</Link>
         {sequence.stages.map(item => <Link key={item.stage} href={stageHref(item.stage)} scroll={false}
           aria-current={stage?.stage === item.stage || undefined}>
-          {phases[item.stage]} <small>{item.frameCount} {t.frameUnit}</small>
+          {stageName(phases,item.stage,item.label)} <small>{item.frameCount} {t.frameUnit}</small>
         </Link>)}
       </nav>}
-      {stage ? <StageInspector key={stage.revisionId} prefix={prefix} stage={stage} title={title + " · " + phases[stage.stage]} t={t} />
+      {stage && selected && recipeReport?.workspaceEdit?.strategy==="pixel-animation" ?
+        <EditedStage key={selected.id+stage.stage} prefix={prefix} media={currentMedia} revision={selected}
+          stage={stage} title={title+" · "+stageName(phases,stage.stage,stage.label)} t={t}/>
+        : stage ? <StageInspector key={stage.revisionId} prefix={prefix} stage={stage} title={title + " · " + stageName(phases,stage.stage,stage.label)} t={t} />
         : selected ? <>
         {compared && <p className="pf-library-spec">{uiText(locale, "正在查看", "Viewing")} #{selected.number} · {data.asset.approvedRevisionId?
           t.activeInput+" #"+(data.revisions.find(r=>r.id===data.asset.approvedRevisionId)?.number??"—"):t.unapprovedInput}</p>}
         <RevisionPair key={JSON.stringify([prefix,id,selected.id,compared?.id,refresh])} left={track(selected,currentMedia)} right={track(compared,comparedMedia)}>
         <div className="pf-library-revisions" data-comparing={Boolean(compared)}>
           <RevisionPreview key={selected.id} projectId={projectId} prefix={prefix} revision={selected} media={currentMedia} title={title} t={t}
-            labelled={Boolean(compared)} autoPlay={Boolean(sequence && !compared)} stagePicker={!sequence} />
+            labelled={Boolean(compared)} autoPlay={!compared&&recipeReport?.workspaceEdit?.strategy==="pixel-animation"?"all":Boolean(sequence && !compared)} stagePicker={!sequence} />
           {compared && <RevisionPreview key={compared.id} projectId={projectId} prefix={prefix} revision={compared} media={comparedMedia} title={title} t={t}
             labelled stagePicker={!sequence} />}
         </div>
@@ -344,6 +352,24 @@ export function AssetInspector({ prefix, projectId, id, t, back, onChanged }: {
   </section>;
 }
 
+// The stage-source links describe provenance. After hand edits, the source
+// revision is no longer the image the user approved.
+function EditedStage({prefix,media,revision,stage,title,t}:{
+  prefix:string;media:ReturnType<typeof useRevisionMedia>;revision:Revision;
+  stage:LibraryEffectSequence["stages"][number];title:string;t:Labels;
+}){
+  if(media.loading)return <p role="status">{t.loading}</p>;
+  const preview=media.preview;
+  const range=preview?.stages?.find(s=>s.stage===stage.stage);
+  if(media.failed||preview?.kind!=="animation"||!range||range.frameCount!==stage.frameCount||
+    !Number.isInteger(range.firstFrame)||range.firstFrame<0||range.firstFrame+stage.frameCount>preview.frames.length)
+    return <p role="alert">{t.stageUnavailable}</p>;
+  const frames=preview.frames.slice(range.firstFrame,range.firstFrame+range.frameCount);
+  const slice={...preview,frames,stages:[{...range,firstFrame:0}]};
+  return <RevisionPreview prefix={prefix} revision={revision} media={{...media,preview:slice}}
+    title={title} t={t} autoPlay="all" stagePicker={false}/>;
+}
+
 function StageInspector({ prefix, stage, title, t }: {
   prefix: string; stage: LibraryEffectSequence["stages"][number]; title: string; t: Labels;
 }) {
@@ -385,7 +411,7 @@ function RevisionDownloads({ title, prefix, revision, media, t, preferGif = fals
 
 function RevisionPreview({ projectId, prefix, revision, media, title, t, labelled = false, autoPlay = false, stagePicker = true }: {
   projectId?: string; prefix: string; revision: Revision; media: ReturnType<typeof useRevisionMedia>; title: string; t: Labels;
-  labelled?: boolean; autoPlay?: boolean; stagePicker?: boolean;
+  labelled?: boolean; autoPlay?: boolean | "all"; stagePicker?: boolean;
 }) {
   const { locale } = useWorkspace();
   const [unavailable, setUnavailable] = useState(false);

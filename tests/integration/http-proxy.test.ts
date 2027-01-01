@@ -29,14 +29,22 @@ test("proxy sends the exact request bytes while rejecting oversized and cross-or
   delete process.env.PIXELFORGE_WEB_ORIGIN;
   delete process.env.PIXELFORGE_LOCAL_ACCESS_TOKEN;
   try {
-    const send = (body: string, origin = "http://localhost") => POST(new Request("http://localhost/api/v1/projects", {
+    const send = (body: string, origin = "http://localhost", path = ["projects"]) => POST(new Request("http://localhost/api/v1/"+path.join("/"), {
       method: "POST", body, headers: { host: "localhost", origin, "content-type": "application/json" },
-    }), { params: Promise.resolve({ path: ["projects"] }) });
+    }), { params: Promise.resolve({ path }) });
     const body = JSON.stringify({ name: "铜灯" });
     expect((await send(body)).status).toBe(200);
     expect((await send(body, "https://invalid.example")).status).toBe(403);
     expect((await send("a".repeat(1024 * 1024 + 1))).status).toBe(413);
-    expect(bodies).toEqual([body]);
+    const project = ["projects","prj_local","assets","asset_local","pixel-project"];
+    const large = JSON.stringify({document:"a".repeat(1024*1024)});
+    expect((await send(large,undefined,project)).status).toBe(200);
+    expect((await send(large,"https://invalid.example",project)).status).toBe(403);
+    expect((await send(large,undefined,[...project.slice(0,-1),"revision-imports"])).status).toBe(413);
+    const candidates=[...project.slice(0,-1),"pixel-candidates"];
+    expect((await send(large,undefined,candidates)).status).toBe(200);
+    expect((await send(large,"https://invalid.example",candidates)).status).toBe(403);
+    expect(bodies).toEqual([body,large,large]);
   } finally {
     for (const [key, value] of Object.entries({ PIXELFORGE_API_ORIGIN: previous, PIXELFORGE_WEB_ORIGIN: web, PIXELFORGE_LOCAL_ACCESS_TOKEN: token })) {
       if (value === undefined) delete process.env[key];

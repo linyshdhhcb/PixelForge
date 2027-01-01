@@ -1,3 +1,4 @@
+import {stageName} from "../../../src/contracts/pixel-project";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { AssetPreview as AssetPreviewData } from "../../../src/contracts/asset-plan";
 import type { copy } from "../copy/prop-copy";
@@ -181,8 +182,8 @@ export function AssetPreview({ image, src, preview, t, studio, sceneLabel, actio
               title={t.previewOnly} onClick={() => setRepeat(!looping)}>{t.repeatPreview}</button>
           </>}
           <span className="metrics" data-frame={frame.name} aria-live="off">
-            {currentStage && `${t.phases[currentStage.stage]} · `}
-            {t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
+            {currentStage && `${stageName(t.phases,currentStage.stage,currentStage.label)} · `}
+            {frame.events?.length?frame.events.join(", ")+" · ":""}{t.frame} {index + 1}/{preview.frames.length} · {frame.durationMs ?? 100} ms · {total} ms · {preview.playback === "once" ? t.once : t.loop}
           </span>
           {(overlaySteps || scrub && preview.frames.length > 1) && <input className="pw-frame-scrubber" type="range" min={0} max={preview.frames.length - 1}
             value={index} aria-label={t.frame} aria-valuetext={`${index + 1} / ${preview.frames.length}`}
@@ -216,7 +217,7 @@ export function AssetPreview({ image, src, preview, t, studio, sceneLabel, actio
           {preview.stages && chooseStage && <div className="preview-option">
             <label htmlFor={phaseId}>{t.phase}</label>
             <select id={phaseId} value={currentStage?.firstFrame} onChange={event => seek(Number(event.target.value))}>
-              {preview.stages.map(stage => <option value={stage.firstFrame} key={stage.stage}>{t.phases[stage.stage]}</option>)}
+              {preview.stages.map(stage => <option value={stage.firstFrame} key={stage.stage}>{stageName(t.phases,stage.stage,stage.label)}</option>)}
             </select>
           </div>}
           {!reviewControls && <>

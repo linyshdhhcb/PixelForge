@@ -17,7 +17,7 @@ import { readReleaseWorkspace } from "./release-workspace";
 
 type Counts = { planned: number; generated: number; passed: number; pending: number; failed: number };
 type Part = { job_id: string; part_key: string; processed_json: string | null; error_json: string | null; remote_state: string; execution_state: string|null; execution_stage: string|null; wait_for: string|null };
-type Registered = { id: string; active_id: string | null; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; activeBase: string | null; selectedPreview:string|null; native_id:string|null; native_hash:string|null; native_size:number|null; file_id: string | null;
+type Registered = { id: string; active_id: string | null; asset_id: string; status: string; number: number; predecessor_id: string | null; edit: string | null; activeBase: string | null; selectedPreview:string|null; imageWidth:number|null; imageHeight:number|null; native_id:string|null; native_hash:string|null; native_size:number|null; file_id: string | null;
   sha256: string | null; bytes: number | null; metadata_file_id: string | null; metadata_sha256: string | null; metadata_bytes: number | null };
 
 function outputs(db: Db, projectId: string, ids: string[]) {
@@ -31,6 +31,7 @@ function outputs(db: Db, projectId: string, ids: string[]) {
     json_extract(r.technical_report_json,'$.workspaceEdit.expectedActiveRevisionId') AS activeBase,
     json_extract(r.technical_report_json,'$.workspaceEdit.output.preview') AS selectedPreview,
     native.id AS native_id,native.blob_sha256 AS native_hash,nb.bytes AS native_size,
+    json_extract(b.metadata_json,'$.width') AS imageWidth, json_extract(b.metadata_json,'$.height') AS imageHeight,
     f.id AS file_id, f.blob_sha256 AS sha256, b.bytes, m.id AS metadata_file_id,
     m.blob_sha256 AS metadata_sha256, mb.bytes AS metadata_bytes
   FROM descendants d JOIN asset_revisions r ON r.id = d.id AND r.project_id = :p
@@ -56,7 +57,7 @@ function outputs(db: Db, projectId: string, ids: string[]) {
 
 function applyRevision(output: SlotOutput, revision: Registered): SlotOutput {
   if (output.revisionId === revision.id) return output;
-  return { ...output, revisionId: revision.id, fileId: revision.file_id!, sha256: revision.sha256!, bytes: revision.bytes!,
+  return { ...output, width:revision.imageWidth??output.width, height:revision.imageHeight??output.height, revisionId: revision.id, fileId: revision.file_id!, sha256: revision.sha256!, bytes: revision.bytes!,
     metadataFileId: revision.metadata_file_id ?? undefined, metadataSha256: revision.metadata_sha256 ?? undefined,
     metadataBytes: revision.metadata_bytes ?? undefined,visualReview:undefined,
     preview:revision.selectedPreview?JSON.parse(revision.selectedPreview):output.preview,

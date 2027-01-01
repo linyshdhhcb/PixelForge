@@ -9,7 +9,7 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** é um gerador de pixel art de código aberto que usa IA para criar gráficos para jogos. Descreva um sprite em texto e baixe um PNG com fundo transparente. Execute o ambiente de trabalho localmente para animar personagens, criar mapas de tiles, exportar cenas para o Godot ou criar modelos 3D estáticos de voxels nos formatos VOX e GLB.
+**PixelForge** é um editor de pixel art e gerador de recursos de jogos com IA de código aberto. Desenhe um sprite do zero, anime-o quadro a quadro ou descreva-o em texto. No ambiente local, crie também mapas de tiles, cenas do Godot e modelos 3D de voxels em VOX e GLB.
 
 ![Forja de pixel art do PixelForge com uma fazenda, um mecha e um cavaleiro de masmorra](docs/media/banner.png)
 
@@ -29,6 +29,14 @@
 **8 projetos de exemplo e 979 recursos para baixar, incluindo 510 animações e 469 imagens estáticas.** A biblioteca agrupa as etapas de cada habilidade em um só cartão e exibe 911 cartões no total. O [manifesto do pacote inicial](starter/manifest.json) inclui na contagem total 68 recursos das etapas e lista 1969 arquivos de mídia distintos.
 
 **Idioma da interface** · Na versão web, no aplicativo para Windows (v0.3.5) e ao executar o PixelForge a partir do código-fonte, use a barra de ferramentas para escolher entre chinês simplificado, inglês, japonês, coreano, espanhol, português do Brasil e russo. O idioma inicial segue as preferências do navegador. O navegador salva sua escolha para este site. Ao reiniciar o aplicativo para Windows, talvez seja preciso selecionar o idioma de novo. O texto digitado é preservado e os cinco novos idiomas usam a configuração de planejamento em inglês.
+
+## Desenhe e anime sem chave de API
+
+Na página inicial, escolha **Desenho livre**. A tela transparente começa em 32 × 32 e pode ter 16, 64 ou 128 px por lado. O navegador mantém um rascunho por tamanho. Limpar os dados do site apaga esses rascunhos.
+
+Desenhe em camadas separadas. Duplique um quadro e ative a casca de cebola para ajustar a pose. Defina a duração de cada quadro e exporte um PNG, PNG animado (APNG) ou folha de sprites.
+
+**Edição de projetos na versão atual do código-fonte.** Abra o retoque de um recurso e salve o projeto para manter camadas e quadros no servidor local. Renomeie e reordene fases, mova quadros entre elas e defina quando os eventos disparam. Salve e aprove a versão candidata para reproduzir a animação inteira ou cada fase na biblioteca e voltar à edição. O instalador para Windows v0.3.5 ainda não inclui essas mudanças.
 
 ## Preciso de uma chave de API?
 
@@ -117,6 +125,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 | Funcionalidade | Navegador | Ambiente de trabalho local |
 | --- | --- | --- |
+| Desenho livre | Camadas, animação quadro a quadro, PNG, APNG e folhas de sprites | Camadas, animação quadro a quadro, PNG, APNG e folhas de sprites |
 | Jogos | Jogue as três demos sem precisar de uma chave | Execute os mesmos jogos a partir de arquivos locais |
 | Testar um exemplo | Apenas na versão local | Edite um sprite, reproduza uma animação ou gire um modelo de voxels sem configurar um provedor de modelos |
 | Biblioteca de recursos | Pesquise exemplos, visualize animações e baixe recursos | Você também pode gerenciar os recursos gerados e examinar as revisões |
@@ -125,7 +134,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | Voxels 3D (experimental) | Disponível no ambiente de trabalho local | Empilhe camadas de pixels, gire o modelo e exporte em GLB, VOX e PNG |
 | Projetos | Crie projetos, adicione recursos e exclua lotes | Planeje lotes, confira a qualidade, repita tarefas e compare revisões |
 | Bancada de trabalho do agente | Apenas na versão local | Crie sprites, animações e recursos de voxels na tela de desenho. Abra Workflow tools para acessar as seis visualizações do projeto e volte com Agent workbench. Aprove as edições validadas do modelo de voxels antes de baixá-lo. |
-| Tela de desenho e retoque | Ambiente de trabalho local | Abra Canvas em Agent para organizar os recursos do projeto em camadas e exportar a arte aprovada como PNG com fundo transparente. As imagens de referência ficam no navegador. Retoque os sprites compatíveis ou salve um único quadro de animação como rascunho local. Revise e aprove as alterações antes da entrega. |
+| Tela de desenho e retoque | Ambiente de trabalho local | Organize os recursos na tela. Edite camadas, quadros, fases de efeitos e eventos. Salve o projeto ou envie uma versão para aprovação. |
 | Ferramentas avançadas | Visualize animações e efeitos existentes | Camadas do Aseprite, animação esquelética, efeitos e mapas de tiles |
 | Exportação e reutilização | Salve os PNGs gerados e baixe receitas de exemplo e a demo do Godot | Importe receitas, empacote as revisões aprovadas e exporte cenas compatíveis para o Godot |
 | Armazenamento | IndexedDB no navegador atual | Banco de dados SQLite e arquivos de recursos locais |

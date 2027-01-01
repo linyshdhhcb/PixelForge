@@ -167,6 +167,17 @@ try {
     await page.locator(".pf-starter-link").waitFor();
     assert.equal(await page.locator(".pf-sample-entry").count(), 0, "Local sample editing must stay out of Pages");
     await page.locator(".pf-hero-art img").evaluate(image => image.decode());
+    await page.getByRole("button", { name: "自由创作", exact: true }).click();
+    const draw = page.getByRole("dialog", { name: "自由创作" });
+    await expect(draw.locator("canvas")).toHaveAttribute("width", "32");
+    await draw.locator("canvas").click({ position: { x: 3, y: 3 } });
+    await draw.getByRole("button", { name: "复制帧" }).click();
+    await expect(draw.getByRole("button", { name: "第 2 帧" })).toBeVisible();
+    await download(".pf-retouch .rt-foot a[download]");
+    await draw.getByRole("button", { name: "关闭", exact: true }).click();
+    await draw.getByRole("button", { name: "放弃更改" }).click();
+    await expect(draw).toHaveCount(0);
+    assert.equal(requests.length, 0);
     await page.getByRole("button", { name: "农场经营", exact: true }).click();
     assert.match(await page.locator(".pf-brief textarea").inputValue(), /三枚独立的农场物品图标/);
     assert.equal(requests.length, 0);

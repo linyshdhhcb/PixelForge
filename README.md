@@ -9,7 +9,7 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** is an open-source AI pixel art generator for game developers. Describe a sprite in text and download a transparent PNG. Run the workspace locally to animate characters, build tilemaps, export scenes to Godot or create static 3D voxel models in VOX and GLB formats.
+**PixelForge** is an open-source pixel art editor and AI game asset generator. Draw a sprite on a blank canvas, animate it frame by frame, or describe it in words. The local workspace also builds tilemaps, Godot scenes and 3D voxel models in VOX and GLB formats.
 
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
@@ -29,6 +29,14 @@
 **8 sample projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups stages of the same skill together, showing 911 cards in all. The [starter manifest](starter/manifest.json) includes 68 stage assets in the total and lists 1969 distinct media objects.
 
 **Interface language** · On the web, in the Windows app (v0.3.5) and when running from source, use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. PixelForge initially uses your browser’s preferred language. The browser saves your choice for this site. You may need to select it again after restarting the Windows app. Your text stays unchanged. For the five new languages, generation uses the English planning setting.
+
+## Draw and animate without an API key
+
+Choose **Free draw** on the home page. Start on a transparent 32 × 32 canvas or switch to 16, 64 or 128 px. Each size has its own draft in this browser. Clearing site data removes these drafts.
+
+Draw on separate layers. Duplicate a frame, turn on onion skinning and move the next pose a few pixels. Adjust the frame duration, then export a PNG, an animated PNG (APNG) or a sprite sheet.
+
+**Project editing in the current source build.** Open Retouch on a project asset. Save project keeps editable layers and frames on the local server. For effects, rename and reorder stages, move frames between stages and assign event triggers. Save a candidate and approve it to preview the full animation or individual stages in the library. Choose Edit animation to resume. The Windows v0.3.5 installer predates these editor updates.
 
 ## Do I need an API key?
 
@@ -117,6 +125,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 | Feature | Browser | Local workspace |
 | --- | --- | --- |
+| Free draw | Layers, frame animation, PNG, APNG and sprite sheets | Layers, frame animation, PNG, APNG and sprite sheets |
 | Games | Play all three demos without a key | Run the same games from local files |
 | Try a sample | Local only | Edit a sprite, play an animation or rotate a voxel model without setting up a model provider |
 | Asset library | Search samples, preview animations and download assets | Also manage generated assets and inspect revisions |
@@ -125,7 +134,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | 3D voxels (experimental) | Available in the local workspace | Stack pixel slices, rotate and export GLB, VOX and PNG |
 | Projects | Create projects, append assets and delete batches | Plan batches, check quality, retry tasks and compare revisions |
 | Agent workbench | Local only | Create sprites, animations and voxel assets on the canvas. Open Workflow tools for the six project views, then return with Agent workbench. Approve validated voxel edits before downloading. |
-| Canvas and retouch | Local workspace | Open Canvas in Agent to arrange project assets on layers and export approved artwork as a transparent PNG. Reference images stay in the browser. Retouch supported sprites or save a single animation frame as a local draft. Review and approve changes before delivery. |
+| Canvas and retouch | Local workspace | Arrange assets on the canvas. Edit layers, frames, VFX stages and events in Retouch. Save a project or submit a candidate for approval. |
 | Advanced tools | Preview existing animations and effects | Aseprite layers, skeletal animation, effects and tilemaps |
 | Export and reuse | Save generated PNGs, download sample recipes and the Godot demo | Import recipes, package approved revisions and export eligible scenes to Godot |
 | Storage | IndexedDB in the current browser | Local SQLite database and asset files |

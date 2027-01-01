@@ -713,3 +713,25 @@ body:has(.pf-tools[open]){overflow:hidden}
   .pf-brief, .pf-brief-actions button { border-color: ButtonText; }
   .pf-genres button[aria-pressed=true] { outline: 2px solid Highlight; }
 }
+
+/* Keep drawing and the sample beside the brief without competing with Generate. */
+.pf-shell .pf-sample-start .pf-free-entry {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:44px;padding:6px 17px;border-radius:999px;border:1px solid #94f7e9;
+  background:#95f7e8;color:#102638;font:650 14px/1.3 var(--pf-sans);
+  cursor:pointer;touch-action:manipulation;
+}
+.pf-shell .pf-free-entry .pf-icon {width:19px;height:19px;flex:none}
+.pf-shell .pf-free-entry:hover:not(:disabled){background:#b5fff5}
+.pf-shell .pf-free-entry:disabled{opacity:.65;cursor:default}
+.pf-sample-start>span{color:#c2cde2;font-size:13px}
+.pf-shell .pf-sample-start :is(.pf-free-entry,.pf-sample-entry){min-width:0;text-align:center;white-space:normal;overflow-wrap:anywhere}
+@container (max-width:760px){
+  .pf-shell .pf-sample-start {gap:7px}
+  .pf-shell .pf-sample-start :is(.pf-free-entry,.pf-sample-entry){flex:0 1 auto;gap:5px;padding:5px 10px;font-size:13px}
+  .pf-sample-start>span{font-size:12px;min-width:42px;overflow-wrap:anywhere}
+}
+@container (max-width:350px){
+  .pf-shell .pf-sample-start :is(.pf-free-entry,.pf-sample-entry){padding-inline:7px;font-size:12px}
+  .pf-shell .pf-sample-start:not(:lang(zh)) .pf-sample-entry .pf-icon{display:none}
+}

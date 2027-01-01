@@ -155,7 +155,7 @@ export function StudioWorkbench(p:Props){
  {editing&&<PixelEditor key={editing.asset.revisionId} {...editing} ink="#1946ee" sessions={sessions.current}
   unavailable={!retouch||editing.asset.revisionId!==revision||editing.asset.assetId!==a?.assetId}
   onAdopted={id=>update({...view,frame},keyFor(editing.asset.assetId,id))}
-  close={()=>edit(undefined)}/>}
+  close={()=>{edit(undefined);versions.retry()}}/>}
  {sample.dialog}
  <StudioLayout entry={<><button ref={canvasButton} aria-label={t("无限画布","Canvas")} onClick={()=>{play(false);setScene(true)}}><Icon name="infinity"/>{t("画布","Canvas")}</button>{a?.modelFiles&&versions.editable&&!switching&&<button onClick={()=>{play(false);void versions.modify(t("体素切片","Voxel slices"))}}><Icon name="edit"/>{t("切片","Slices")}</button>}{retouch&&<button onClick={e=>beginRetouch(e.currentTarget)}><Icon name="edit"/>{t("精修","Retouch")}</button>}</>} project={summary!.project.name} t={t} dark={dark} items={items} selected={selected} choose={choose}
  kind={composer.kind} version={versions.version} versionStatus={versions.status} versions={versions.versions} compare={versions.compare} onCompare={versions.onCompare}

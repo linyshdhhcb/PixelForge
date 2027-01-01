@@ -496,6 +496,11 @@ test("W01 工作台精修保留非首帧、视口和焦点，不把状态带到�
  await trigger.press("Enter");
  await expect(editor.locator("header strong")).toContainText("第 3 / 4");
  await expect(editor.locator("canvas")).toBeVisible();
+ await editor.getByRole("button",{name:"载入原动画"}).click();
+ await expect(editor.getByRole("button",{name:"第 3 帧"})).toHaveAttribute("aria-pressed","true");
+ await expect(editor.getByLabel("当前帧时长（毫秒）")).toHaveValue("120");
+ await editor.getByRole("button",{name:"撤销"}).click();
+ await expect(editor.getByRole("button",{name:"第 3 帧"})).toHaveCount(0);
  await editor.getByRole("button",{name:"关闭"}).click();
  await expect(trigger).toBeFocused();
  await check();

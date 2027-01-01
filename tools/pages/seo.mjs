@@ -12,12 +12,12 @@ const { counts } = JSON.parse(readFileSync("starter/manifest.json", "utf8"));
 const app = { "@type": "WebApplication", "@id": site + "#app", name: "PixelForge", url: site };
 const routes = {
   "": {
-    title: "PixelForge 开源 AI 像素画生成器与游戏素材库",
-    description: "用自己的 Chat 模型将文字生成透明 PNG 像素精灵。无需密钥即可浏览素材、试玩三款游戏，下载 Godot 4.3 工程和 3D 体素示例。",
+    title: "PixelForge 开源像素画编辑器、AI 游戏素材生成器与素材库",
+    description: "无需密钥即可从空白画布绘制像素画、制作分层动画，导出 PNG、APNG 和精灵图集。也可接入自己的 Chat 模型生成素材，下载 Godot 工程和 3D 体素示例。",
     image: site + "previews/banner.png", alt: "PixelForge 像素工坊、农场、机甲和地牢骑士",
     schema: { ...app, applicationCategory: "DesignApplication", operatingSystem: "Web browser",
       inLanguage: ["zh-CN", "en", "ja", "ko", "es", "pt-BR", "ru"], license: source + "/blob/main/LICENSE", sameAs: source,
-      softwareHelp: site + "guide/", featureList: ["文字生成透明 PNG", "像素动画预览", "示例素材下载"] },
+      softwareHelp: site + "guide/", featureList: ["自由绘制像素画", "分层逐帧动画", "APNG 和精灵图集导出", "文字生成透明 PNG", "像素动画预览", "示例素材下载"] },
   },
   library: {
     title: "像素游戏素材库 · 角色、地图、动画与特效 | PixelForge",
@@ -128,7 +128,7 @@ noscript img{width:100%;height:auto}noscript a{color:#86eddd}noscript p{margin:1
 function directory() {
   return `# PixelForge
 
-> Open-source AI pixel art generator for game developers. PixelForge 是开源 AI 像素画与游戏素材生成器。
+> Open-source pixel art editor and AI game asset generator. Draw layered sprites and export PNG, APNG or sprite sheets without an API key. PixelForge 是开源像素画编辑器与 AI 游戏素材生成器。
 
 The browser demo uses a user-supplied OpenAI-compatible Chat service and PixelBolt to draw 1–4 static PNG sprites per batch. Provider fees may apply. Samples, games and demo downloads need no key. Animation authoring, tilemaps, experimental voxel creation and MCP require the local workspace.
 

@@ -9,7 +9,7 @@
 
 <h1 align="center">PixelForge</h1>
 
-{{**PixelForge** is an open-source AI pixel art generator for game developers. Describe a sprite in text and download a transparent PNG. Run the workspace locally to animate characters, build tilemaps, export scenes to Godot or create static 3D voxel models in VOX and GLB formats.|**PixelForge** 是面向游戏开发者的开源 AI 像素画生成器。用文字描述角色或道具，即可生成透明背景的 PNG 精灵图。在本地工作台还可以制作角色动画和瓦片地图、将场景导出到 Godot，或创建静态 3D 体素模型并导出 VOX 和 GLB 文件。}}
+{{**PixelForge** is an open-source pixel art editor and AI game asset generator. Draw a sprite on a blank canvas, animate it frame by frame, or describe it in words. The local workspace also builds tilemaps, Godot scenes and 3D voxel models in VOX and GLB formats.|**PixelForge** 是开源像素画编辑器和 AI 游戏素材生成器。你可以在空白画布上手绘精灵、逐帧制作动画，也可以用文字描述想要的素材。本地工作台还支持制作瓦片地图、导出 Godot 场景，以及生成 VOX 和 GLB 格式的 3D 体素模型。}}
 
 ![{{PixelForge pixel art forge with a farm, a mech and a dungeon knight|PixelForge 像素锻造台与仙田、机甲和地牢骑士}}](docs/media/banner.png)
 
@@ -29,6 +29,14 @@
 **{{@projects@ sample projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个示例项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups stages of the same skill together, showing @cards@ cards in all. The [starter manifest](starter/manifest.json) includes @stages@ stage assets in the total and lists @files@ distinct media objects.|同一技能的不同阶段合并展示，资产库共 @cards@ 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
 
 {{**Interface language** · On the web, in the Windows app (v0.3.5) and when running from source, use the toolbar to switch between Simplified Chinese, English, Japanese, Korean, Spanish, Brazilian Portuguese and Russian. PixelForge initially uses your browser’s preferred language. The browser saves your choice for this site. You may need to select it again after restarting the Windows app. Your text stays unchanged. For the five new languages, generation uses the English planning setting.|**界面语言** · 在线版、Windows 桌面版（v0.3.5）和从源码运行的本地工作台均支持简体中文、英语、日语、韩语、西班牙语、巴西葡萄牙语和俄语。首次打开时按浏览器偏好选择语言。通过顶部工具栏切换后，浏览器会为当前站点保存你的选择。重启 Windows 桌面版后可能需要重新选择语言。输入的原文保持不变，新增五种语言的生成请求沿用英文规划设置。}}
+
+## {{Draw and animate without an API key|无需密钥，直接画画和做动画}}
+
+{{Choose **Free draw** on the home page. Start on a transparent 32 × 32 canvas or switch to 16, 64 or 128 px. Each size has its own draft in this browser. Clearing site data removes these drafts.|在首页点击**自由创作**，即可打开 32 × 32 的透明画布，也可以切换到 16、64 或 128 像素方图。每种尺寸在当前浏览器中单独保留一份草稿。清除站点数据会删除草稿。}}
+
+{{Draw on separate layers. Duplicate a frame, turn on onion skinning and move the next pose a few pixels. Adjust the frame duration, then export a PNG, an animated PNG (APNG) or a sprite sheet.|用图层分开绘制角色和背景。复制一帧，打开洋葱皮，对照上一帧微调动作。调整每帧时长后，可以导出 PNG、动画 PNG（APNG）或精灵图集。}}
+
+{{**Project editing in the current source build.** Open Retouch on a project asset. Save project keeps editable layers and frames on the local server. For effects, rename and reorder stages, move frames between stages and assign event triggers. Save a candidate and approve it to preview the full animation or individual stages in the library. Choose Edit animation to resume. The Windows v0.3.5 installer predates these editor updates.|**从当前源码运行时**，打开项目素材的「精修」，点击「保存工程」即可将图层和时间轴保存在本机服务端。编辑特效时，可在「阶段与事件」里增删、改名、排序、跨阶段移帧和指定事件触发帧。点击「保存候选」并采用后，在素材库预览完整动画或单个阶段，点击「继续编辑动画」即可接着修改。Windows v0.3.5 安装包尚未包含这些编辑器更新。}}
 
 ## {{Do I need an API key?|使用 PixelForge 需要 API 密钥吗？}}
 
@@ -117,6 +125,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 
 | {{Feature|功能}} | {{Browser|在线版}} | {{Local workspace|本地版}} |
 | --- | --- | --- |
+| {{Free draw|自由创作}} | {{Layers, frame animation, PNG, APNG and sprite sheets|分层绘制、逐帧动画、PNG、APNG 和精灵图集}} | {{Layers, frame animation, PNG, APNG and sprite sheets|分层绘制、逐帧动画、PNG、APNG 和精灵图集}} |
 | {{Games|游戏试玩}} | {{Play all three demos without a key|三款游戏免密钥试玩}} | {{Run the same games from local files|从本地项目加载三款游戏}} |
 | {{Try a sample|试改样例}} | {{Local only|仅本地}} | {{Edit a sprite, play an animation or rotate a voxel model without setting up a model provider|无需配置模型，修改精灵、播放动画或旋转体素模型}} |
 | {{Asset library|资产库}} | {{Search samples, preview animations and download assets|搜索示例、预览动画、下载素材}} | {{Also manage generated assets and inspect revisions|还可管理生成的素材、查看历史修订}} |
@@ -125,7 +134,7 @@ https://github.com/user-attachments/assets/c5522e49-b1a3-49d1-b951-5b43f518eb0f
 | {{3D voxels (experimental)|3D 体素（实验）}} | {{Available in the local workspace|需使用本地版}} | {{Stack pixel slices, rotate and export GLB, VOX and PNG|二维切片堆叠、旋转预览，导出 GLB、VOX 和 PNG}} |
 | {{Projects|项目管理}} | {{Create projects, append assets and delete batches|创建项目、追加素材、按批次删除}} | {{Plan batches, check quality, retry tasks and compare revisions|批量规划、质量检查、任务重试、修订对比}} |
 | {{Agent workbench|Agent 工作台}} | {{Local only|仅本地}} | {{Create sprites, animations and voxel assets on the canvas. Open Workflow tools for the six project views, then return with Agent workbench. Approve validated voxel edits before downloading.|直接在画布新建精灵、动画或体素。通过顶栏「工作流工具」进入六个项目页面，点击「Agent 工作台」回到画布。体素修改需校验通过并手动采用后才能下载。}} |
-| {{Canvas and retouch|画布与精修}} | {{Local workspace|本地工作台}} | {{Open Canvas in Agent to arrange project assets on layers and export approved artwork as a transparent PNG. Reference images stay in the browser. Retouch supported sprites or save a single animation frame as a local draft. Review and approve changes before delivery.|在 Agent 工作台打开「画布」，分层摆放项目素材，将已采用的作品合成为透明 PNG。参考图仅在浏览器中显示。「精修」支持绘制静态精灵和保存动画单帧本地草稿。提交修改后须预览并采用候选版本才能交付。}} |
+| {{Canvas and retouch|画布与精修}} | {{Local workspace|本地工作台}} | {{Arrange assets on the canvas. Edit layers, frames, VFX stages and events in Retouch. Save a project or submit a candidate for approval.|在画布上组合素材。进入精修，编辑图层、动画帧、特效阶段和事件，保存工程或提交候选。}} |
 | {{Advanced tools|进阶制作}} | {{Preview existing animations and effects|预览已有动画和特效}} | {{Aseprite layers, skeletal animation, effects and tilemaps|Aseprite 图层、骨骼动画、技能特效和瓦片地图}} |
 | {{Export and reuse|导出与复用}} | {{Save generated PNGs, download sample recipes and the Godot demo|下载生成的 PNG、示例配方和 Godot 示例工程}} | {{Import recipes, package approved revisions and export eligible scenes to Godot|导入配方、打包已采用的修订、导出符合条件的 Godot 场景}} |
 | {{Storage|数据存储}} | {{IndexedDB in the current browser|当前浏览器的 IndexedDB}} | {{Local SQLite database and asset files|本机 SQLite 数据库和素材文件}} |
