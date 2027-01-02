@@ -3,13 +3,13 @@
 import { OverlayScrollbars } from "overlayscrollbars";
 import { useEffect } from "react";
 
-const hideDelayMs = 1000;
+const hideDelayMs = 200;
 
 export function DocumentScrollbars() {
   useEffect(() => {
     const forcedColors = window.matchMedia("(forced-colors: active)");
     const root = document.documentElement;
-    const nativeHideTimers = new Map<HTMLElement, number>();
+    const hideTimers = new Map<HTMLElement, number>();
     let scrollbar: ReturnType<typeof OverlayScrollbars> | undefined;
     let updateFrame = 0;
     const documentSize = new ResizeObserver(() => {
@@ -17,20 +17,21 @@ export function DocumentScrollbars() {
       updateFrame = window.requestAnimationFrame(() => scrollbar?.update(true));
     });
 
-    function onNativeScroll(event: Event) {
-      const target = event.target;
-      if (!(target instanceof HTMLElement) || !target.matches("textarea, .pf-navigation")) return;
+    function onScroll(event: Event) {
+      if (forcedColors.matches) return;
+      const target = event.target === document ? root : event.target;
+      if (!(target instanceof HTMLElement)) return;
 
-      window.clearTimeout(nativeHideTimers.get(target));
-      target.dataset.scrollbarActive = "";
-      nativeHideTimers.set(target, window.setTimeout(() => {
+      const timer = hideTimers.get(target);
+      if (timer === undefined) target.dataset.scrollbarActive = "";
+      else window.clearTimeout(timer);
+      hideTimers.set(target, window.setTimeout(() => {
         delete target.dataset.scrollbarActive;
-        nativeHideTimers.delete(target);
+        hideTimers.delete(target);
       }, hideDelayMs));
     }
 
     function update() {
-      root.toggleAttribute("data-native-scrollbar-auto-hide", !forcedColors.matches);
       documentSize.disconnect();
       window.cancelAnimationFrame(updateFrame);
       scrollbar?.destroy();
@@ -42,27 +43,30 @@ export function DocumentScrollbars() {
         },
         scrollbars: {
           theme: "pf-scrollbar-theme",
-          autoHide: "scroll",
-          autoHideDelay: hideDelayMs,
+          // The library adds its own idle delay. Use the same clock as nested panels.
+          autoHide: "never",
           clickScroll: "instant",
         },
       });
+      root.removeAttribute("data-overlayscrollbars-initialize");
       if (scrollbar) documentSize.observe(document.body, { box: "border-box" });
     }
 
-    update();
-    document.addEventListener("scroll", onNativeScroll, true);
+    // Wait for the first layout. Strict Mode may immediately tear this effect
+    // down and mount it again, so never measure the document synchronously here.
+    const initialFrame = window.requestAnimationFrame(update);
+    document.addEventListener("scroll", onScroll, true);
     forcedColors.addEventListener("change", update);
     return () => {
-      document.removeEventListener("scroll", onNativeScroll, true);
+      window.cancelAnimationFrame(initialFrame);
+      document.removeEventListener("scroll", onScroll, true);
       forcedColors.removeEventListener("change", update);
       documentSize.disconnect();
       window.cancelAnimationFrame(updateFrame);
-      for (const [element, timer] of nativeHideTimers) {
+      for (const [element, timer] of hideTimers) {
         window.clearTimeout(timer);
         delete element.dataset.scrollbarActive;
       }
-      root.removeAttribute("data-native-scrollbar-auto-hide");
       scrollbar?.destroy();
     };
   }, []);

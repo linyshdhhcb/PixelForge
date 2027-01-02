@@ -103,7 +103,7 @@
 .pf-detail-item-title h3 { font-size: var(--pf-type-heading); }
 .pf-detail-item-title p { color: var(--muted); font-size: var(--pf-type-small); margin-top: 3px; }
 .pf-detail-variant > .metrics { min-width: 0; max-width: 28%; text-align: end; }
-.pf-detail-matrix-scroll { max-width: 100%; overflow-x: auto; scrollbar-color: var(--detail-border) transparent; border: 1px solid var(--detail-border); border-radius: 8px; }
+.pf-detail-matrix-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--detail-border); border-radius: 8px; }
 .pf-detail-matrix { width: 100%; border-collapse: collapse; text-align: center; background: #151d2d; }
 .pf-detail-matrix th, .pf-detail-matrix td { border: 1px solid var(--border); min-inline-size: 42px; padding: 6px; }
 .pf-detail-matrix tr:first-child th { border-top: 0; }

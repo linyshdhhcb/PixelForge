@@ -25,7 +25,7 @@ import { launchSummary } from "./launch-summary";
 import { clearHomeDraft, readHomeDraft, saveHomeDraft, type HomeDraft } from "./home-draft";
 import { forgetLaunch, recoverLaunch, rememberLaunch } from "./launch-recovery";
 import { HomePixelEnginePicker } from "./home-pixel-engine-picker";
-import { useVoxelAvailability, voxelCopy, voxelFromSpec, VoxelOptions, VoxelSizes } from "../projects/voxel-options";
+import { useVoxelStatus, voxelCopy, voxelFromSpec, VoxelOptions, VoxelSizes } from "../projects/voxel-options";
 import { creationLink, rememberSubmission } from "../projects/automatic-creation";
 import { startProjectPlanning } from "../projects/project-planning";
 import { copy as propCopy } from "../../shared/copy/prop-copy";
@@ -107,7 +107,8 @@ export function HomeDashboard() {
   const [imageConfigured, setImageConfigured] = useState(false);
   const [production, setProduction] = useState<Production>();
   const [voxelChoice, setVoxelChoice] = useState<VoxelRequest>();
-  const offerVoxel = useVoxelAvailability(localTools && !draft);
+  const voxelStatus = useVoxelStatus(localTools && !draft);
+  const offerVoxel = voxelStatus === true;
   const voxel = offerVoxel ? voxelChoice : undefined;
   // A restored 3D plan must never silently turn into a 2D order during the capability probe.
   const unavailableVoxel = !!voxelChoice && !offerVoxel;
@@ -176,7 +177,8 @@ export function HomeDashboard() {
     : briefTarget ? t.updatePlan : t.start;
 
   useEffect(() => {
-    if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type === "reload" || !window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
     try {
       if (sessionStorage.getItem(heroIntroKey)) return;
       sessionStorage.setItem(heroIntroKey, "1");
@@ -470,7 +472,7 @@ export function HomeDashboard() {
                   {templatePulse > 0 && <span key={templatePulse} className="pf-brief-template-pulse" aria-hidden="true" />}
                   <div className="pf-brief-heading" data-local={localTools && !draft || undefined}>
                     {offerVoxel && <VoxelOptions locale={locale} value={voxel} disabled={blocked} onChange={chooseFormat} showSizes={false} />}
-                    <div className="pf-brief-hint" id="pf-editor-hint">
+                    <div className="pf-brief-hint" id="pf-editor-hint" data-pending={voxelStatus === undefined || undefined}>
                       <span className="pf-brief-keys">{!guidance && <><kbd>Enter</kbd> {setupRequired ? (uiText(locale, "去设置", "for setup")) : t.submitKey} </>}<kbd>Shift + Enter</kbd> {t.newlineKey}</span>
                       <span hidden={offerVoxel && !prompt && !useJoint} data-limit={useJoint && prompt.trim().length > 300 || undefined}>
                         {useJoint ? prompt.trim().length + " / 300" : prompt.length} {t.chars}

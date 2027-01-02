@@ -129,7 +129,7 @@
 .rt-layers footer{justify-content:space-between}
 .pf-retouch.v2-editor .rt-layers button,.pf-retouch.v2-editor .rt-time :is(button,select){font-size:12px;min-height:30px;padding:4px 8px}
 .rt-time{grid-area:time;background:var(--panel);border-block:1px solid var(--line);min-width:0;padding:4px 10px 7px;margin-bottom:6px}
-.rt-time header,.rt-time>div{overflow-x:auto;scrollbar-width:thin}
+.rt-time header,.rt-time>div{overflow-x:auto}
 .rt-time header>*{flex:none}
 .rt-time select,.rt-time option{background:var(--panel);color:var(--ink)}
 .pf-retouch.v2-editor .rt-time select{border-color:var(--line)}
@@ -168,7 +168,7 @@
  .pf-retouch.v2-editor>header strong{min-width:0;text-overflow:ellipsis}
  .pf-retouch.v2-editor>header button{flex:none;padding-inline:4px}
 }
-.pf-retouch .rt-phases{display:flex;align-items:center;gap:5px;overflow:auto;padding:2px 0 5px;border-bottom:1px solid var(--line);margin-bottom:4px;scrollbar-width:thin}
+.pf-retouch .rt-phases{display:flex;align-items:center;gap:5px;overflow:auto;padding:2px 0 5px;border-bottom:1px solid var(--line);margin-bottom:4px}
 .pf-retouch.v2-editor .rt-phases button{flex:none;min-height:30px;padding:4px 8px;font-size:12px}
 .pf-retouch .rt-time .rt-phases small{position:static;padding:0;background:transparent;color:var(--muted)}
 .rt-phases button[data-active=true]{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--cyan)}
@@ -196,7 +196,7 @@
 .rt-effect-actions{min-height:30px;flex-wrap:wrap}
 .rt-effect-actions button:last-child{margin-left:auto}
 .pf-retouch .rt-time .rt-effects small{position:static;background:none;color:var(--muted);padding:0;font:12px/1.5 var(--pf-sans,system-ui);white-space:normal;overflow-wrap:anywhere}
-.rt-phase-list,.rt-events-list{min-height:108px;max-height:195px;overflow:auto;padding:4px;border:1px solid var(--line);background:var(--base);border-radius:9px;scrollbar-width:thin}
+.rt-phase-list,.rt-events-list{min-height:108px;max-height:195px;overflow:auto;padding:4px;border:1px solid var(--line);background:var(--base);border-radius:9px}
 .pf-retouch.v2-editor .rt-time .rt-phase-list button{width:100%;min-height:38px;justify-content:flex-start;gap:9px}
 .rt-phase-list span,.rt-events-list span{white-space:normal;overflow-wrap:anywhere;text-align:left}
 .rt-phase-list small:last-child{margin-left:auto;flex:none}

@@ -108,7 +108,9 @@
   .pf-brief .pf-brief-heading[data-local] { min-height: 50px; }
 }
 .pf-brief-heading > .pf-brief-hint:only-child { margin-inline: 4px; flex: 1; justify-content: space-between; }
-.pf-brief-hint:only-child .pf-brief-keys { opacity: 1; }
+.pf-brief-hint:only-child:not([data-pending]) .pf-brief-keys { opacity: 1; }
+/* Avoid briefly painting the shortcuts where the format picker will appear. */
+.pf-brief-hint[data-pending] { visibility: hidden; }
 .pf-brief-hint { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 20px; color: #b5c2d9; padding-inline: 5px; margin-inline-start: auto; }
 .pf-brief-keys { opacity: 0; }
 .pf-brief:focus-within .pf-brief-keys { opacity: 1; }
@@ -464,7 +466,7 @@ body:has(.pf-tools[open]){overflow:hidden}
 .pf-tool-body .pf-asset-browser label:has(input[type=search]){display:flex;background:#0d1627;border:1px solid #364562;border-radius:9px;padding:0 12px}
 .pf-tools .pf-asset-browser input[type=search]{flex:1;background:none;border:none;padding:0}
 .pf-tools small{display:block;color:#a7bad2;font-size:13px}
-.pf-thumbs{display:grid;grid-auto-rows:108px;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-content:start;overflow:auto;min-height:250px;height:0;flex:1;padding:3px;scrollbar-width:thin}
+.pf-thumbs{display:grid;grid-auto-rows:108px;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-content:start;overflow:auto;min-height:250px;height:0;flex:1;padding:3px}
 .pf-tools .pf-thumbs button{height:100%;overflow:hidden;padding:6px;font-size:13px;border-color:#31405c}
 .pf-thumbs p,.pf-thumbs button:not(:has(img)){grid-column:1/-1}
 .pf-thumbs span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

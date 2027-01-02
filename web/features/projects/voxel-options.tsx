@@ -26,8 +26,12 @@ export function voxelFromSpec(spec?: AssetSpec): VoxelRequest | undefined {
 }
 
 export function useVoxelAvailability(localTools: boolean) {
+  return useVoxelStatus(localTools) === true;
+}
+
+export function useVoxelStatus(localTools: boolean) {
   const enabled = localTools && !online;
-  const [available, setAvailable] = useState(false);
+  const [available, setAvailable] = useState<boolean>();
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();

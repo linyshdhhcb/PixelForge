@@ -4,7 +4,7 @@ import { online } from "../../shared/demo";
 
 import { IntentLink as Link } from "../ui/intent-link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { WorkspaceIcon as Icon } from "../ui/workspace-icon";
 
 
@@ -49,9 +49,13 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   const router = useRouter();
   const [locale, setLocale] = useState<Locale>("zh-CN");
   const [dark, setDark] = useState(true);
-  useEffect(() => {
-    try { setDark(localStorage.getItem("pf:canvas-theme") !== "light"); } catch {}
-  }, []);
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  useLayoutEffect(() => {
+    if (!preferencesReady) return;
+    const root = document.documentElement;
+    delete root.dataset.pfLight;
+    delete root.dataset.pfCompact;
+  }, [preferencesReady]);
   function toggleTheme() {
     setDark(!dark);
     try { localStorage.setItem("pf:canvas-theme", dark ? "light" : "dark"); } catch {}
@@ -93,9 +97,11 @@ export function WorkspaceShell({ localTools, children }: { localTools: boolean; 
   useEffect(() => {
     let saved: string | null = null;
     try {
+      setDark(localStorage.getItem("pf:canvas-theme") !== "light");
       saved = localStorage.getItem(languageKey);
       setPreferredCollapsed(localStorage.getItem(sidebarKey) === "collapsed");
     } catch {}
+    setPreferencesReady(true);
     void changeLocale(preferredLocale(saved, navigator.languages?.length ? navigator.languages : [navigator.language]), false);
     const shortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {

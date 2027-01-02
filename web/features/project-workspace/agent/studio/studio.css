@@ -115,7 +115,6 @@ footer .row{gap:3px}
 .ws-strip canvas{width:min(7cqw,38px)}
 }
 
-*{scrollbar-width:thin;scrollbar-color:var(--dot) transparent}
 &.dark{color-scheme:dark}
 
 @media(max-width:480px){footer button,footer select{font-size:13px;padding:6px}

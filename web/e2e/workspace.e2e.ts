@@ -105,7 +105,8 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
     document.addEventListener("animationstart", event => document.documentElement.classList.add("seen-" + event.animationName));
   });
   await page.evaluate(() => sessionStorage.clear());
-  await page.reload();
+  await page.goto("about:blank");
+  await page.goto("/");
 
   const root = page.locator("html");
   const engine = page.getByRole("combobox", { name: "像素引擎" });
@@ -143,6 +144,8 @@ test("首页动效适配鼠标、触控和减少动态效果", async ({ page, is
   await expect(root).toHaveClass(/seen-pf-template-pulse/);
   await expectNoHorizontalOverflow(page);
 
+  // A reload must not replay the hero even without the session marker.
+  await page.evaluate(() => sessionStorage.removeItem("pixelforge:home-hero-intro"));
   await page.reload();
   await page.getByRole("button", { name: "生成设置" }).click();
   await expect(engine).toHaveText("自动选择");
@@ -399,20 +402,62 @@ test("查看全部项目打开卡片列表，项目卡片可以进入详情", as
   await expect(page).toHaveURL(/\/studio$/);
 });
 
-test("页面滚动时显示滑块，停止滚动后隐藏", async ({ page, browserName }, testInfo) => {
-  const scrollbar = page.locator(".os-scrollbar-vertical");
-  await expect(scrollbar).toHaveCSS("opacity", "0");
-  await testInfo.attach("首页", { body: await page.screenshot(), contentType: "image/png" });
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  const paintedOpacity = async () => {
-    // WebKit defers transitions until paint. A full desktop capture can outlast the 1s visible interval.
-    if (browserName === "webkit") await page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 } });
-    return scrollbar.evaluate(element => Number(getComputedStyle(element).opacity));
-  };
-  await expect.poll(paintedOpacity).toBeGreaterThan(0.5);
-  await testInfo.attach("滚动后", { body: await page.screenshot(), contentType: "image/png" });
-  await expect.poll(paintedOpacity).toBe(0);
+test("页面滚动时显示滑块，停止滚动后隐藏", async ({page}, testInfo) => {
+  const bar = page.locator(".os-scrollbar-vertical");
+  await expect(bar).toHaveCSS("opacity","0");
+  await expect(bar.locator(".os-scrollbar-track")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
+  const opacity = await bar.evaluate(element => new Promise<string>(resolve => {
+    window.addEventListener("scroll", () => resolve(getComputedStyle(element).opacity), {once:true});
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  }));
+  expect(opacity).toBe("1");
+  await expect(bar).toHaveCSS("opacity","0");
+  await page.screenshot({path:testInfo.outputPath("scroll-end.png"),scale:"css"});
+});
+
+test("整页与嵌套滚动区各自在最后一次滚动 200ms 后隐藏，轨道透明且无箭头", async ({page}) => {
+  await expect(page.locator(".os-scrollbar-vertical")).toBeAttached();
+  const time = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({time});
+  await page.clock.pauseAt(new Date(time.getTime()+10000));
+  const styles = await page.evaluate(() => {
+    const panel = document.createElement("div");
+    panel.className = "pf-detail-matrix-scroll";
+    panel.id = "scroll-test";
+    panel.style.cssText = "position:fixed;inset:0 auto auto 0;width:100px;height:100px;overflow:auto";
+    const field = document.createElement("textarea");
+    field.style.width = "250px";
+    field.value = "line\n".repeat(30);
+    panel.append(field);
+    document.body.append(panel);
+    return [panel,field].map(node => [
+      getComputedStyle(node,"::-webkit-scrollbar-button").display,
+      getComputedStyle(node,"::-webkit-scrollbar-track").backgroundColor,
+      getComputedStyle(node,"::-webkit-scrollbar-thumb").backgroundColor,
+    ]);
+  });
+  for (const style of styles) expect(style).toEqual(["none","rgba(0, 0, 0, 0)","rgba(0, 0, 0, 0)"]);
+  const state = () => page.evaluate(() => [
+    getComputedStyle(document.querySelector(".os-scrollbar-vertical")!).opacity,
+    ...["#scroll-test","#scroll-test textarea"].map(selector =>
+      getComputedStyle(document.querySelector(selector)!).getPropertyValue("--native-scroll-thumb").trim() !== "transparent"),
+  ]);
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("scroll"));
+    document.querySelector("#scroll-test")!.dispatchEvent(new Event("scroll"));
+  });
+  expect(await state()).toEqual(["1",true,false]);
+  await page.clock.fastForward(150);
+  await page.evaluate(() => {
+    document.querySelector("#scroll-test")!.dispatchEvent(new Event("scroll"));
+    document.querySelector("#scroll-test textarea")!.dispatchEvent(new Event("scroll"));
+  });
+  await page.clock.fastForward(50);
+  expect(await state()).toEqual(["0",true,true]);
+  await page.clock.fastForward(149);
+  expect(await state()).toEqual(["0",true,true]);
+  await page.clock.fastForward(1);
+  expect(await state()).toEqual(["0",false,false]);
 });
 
 test("需求、变体选择、生成质检、预览和下载", async ({ page }, testInfo) => {

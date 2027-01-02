@@ -4,7 +4,6 @@
   margin: auto;
   padding: clamp(14px, 3vw, 24px);
   overflow: auto;
-  scrollbar-width: thin;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
   text-align: start;

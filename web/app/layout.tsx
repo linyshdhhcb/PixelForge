@@ -14,10 +14,23 @@ export const metadata: Metadata = {
   icons: { icon: "/home/mark.svg" },
 };
 
+// The static shell can paint before React, including on Pages. Only set
+// known presentation flags here, never interpolate browser storage into HTML.
+const firstPaint = `(() => {
+  const root = document.documentElement;
+  if (!matchMedia("(forced-colors: active)").matches)
+    root.setAttribute("data-overlayscrollbars-initialize", "");
+  try {
+    if (localStorage.getItem("pf:canvas-theme") === "light") root.dataset.pfLight = "";
+    if (localStorage.getItem("pixelforge.sidebar") === "collapsed") root.dataset.pfCompact = "";
+  } catch {}
+})();`;
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: firstPaint }} />
         <link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/noto-sans-sc-ui.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>

@@ -20,12 +20,47 @@ test("延迟返回的体素能力不移动输入框和主按钮", async ({ page 
   const submit = page.locator(".pf-brief-submit");
   await expect(input).toBeEnabled();
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator(".pf-brief-hint")).toHaveCSS("visibility", "hidden");
+  await expect(page.locator(".pf-brief-keys")).toHaveCSS("opacity", "0");
   const before = await Promise.all([input.boundingBox(), submit.boundingBox()]);
   ready.resolve();
   await expect(page.getByRole("radio", { name: "3D 体素" })).toBeVisible();
   for (const [index, element] of [input, submit].entries()) {
     expect(Math.abs((await element.boundingBox())!.y - before[index]!.y)).toBeLessThanOrEqual(1);
   }
+});
+
+test("刷新时首屏保持已选主题、侧栏宽度和横幅位置", async ({page}, info) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    localStorage.setItem("pf:canvas-theme", "light");
+    localStorage.setItem("pixelforge.sidebar", "collapsed");
+    sessionStorage.removeItem("pixelforge:home-hero-intro");
+  });
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/chunks/**", async route => {
+    if (route.request().resourceType() === "script") await scripts.promise;
+    await route.continue();
+  });
+  const banner = page.locator(".pf-hero");
+  const geometry = () => banner.evaluate(node => {
+    const {x, width} = node.getBoundingClientRect();
+    return [Math.round(x), Math.round(width)];
+  });
+  let before: number[];
+  try {
+    await page.reload({waitUntil:"commit"});
+    await expect(banner).toBeVisible();
+    await expect(page.locator(".pf-shell")).toHaveCSS("background-color","rgb(238, 243, 247)");
+    before=await geometry();
+  } finally { scripts.resolve(); }
+  await expect(page.locator(".pf-shell")).toHaveAttribute("data-theme","light");
+  await expect(page.locator(".pf-shell")).toHaveAttribute("data-sidebar-collapsed","true");
+  await expect(page.locator(".os-scrollbar-vertical")).toBeAttached();
+  await expect(page.getByRole("radio",{name:"2D 像素"})).toBeChecked();
+  expect(await geometry()).toEqual(before);
+  await expect(page.locator(".pf-hero-art img")).toHaveCSS("transform","none");
+  await page.screenshot({path:info.outputPath("reload-stable.png"),scale:"css"});
 });
 
 test("空工作区能看见模板，选择、切换和撤回不发送生成任务", async ({ page, isMobile }, info) => {

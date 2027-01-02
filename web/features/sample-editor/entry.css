@@ -23,7 +23,7 @@
   position: fixed; z-index: 141; inset: 0; margin: auto;
   width: min(718px, 100vw - 24px); height: fit-content; max-height: calc(100dvh - 24px);
   padding: clamp(14px, 3vw, 24px);
-  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  overflow: auto; overscroll-behavior: contain;
   background: var(--pf-panel); color: var(--pf-ink); border: 1px solid var(--pf-line); border-radius: 22px;
   box-shadow: 0 20px 70px #05061752;
   font: 400 14px/1.45 var(--pf-sans);
