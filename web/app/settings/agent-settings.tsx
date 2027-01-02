@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { AgentCatalogEntry, AgentCommand, AgentSelection } from "../../../src/contracts/runtime-settings";
 import { api, post } from "../../shared/api-client";
@@ -9,6 +10,7 @@ import { settingsError, type SettingsCopy } from "./settings-copy";
 type Source = "installed" | "registry" | "manual";
 const blank = { name: "", command: "", args: [] as string[] };
 type Props = {
+  guided?:boolean;
   stored: AgentSelection;
   mode: AgentSelection["mode"];
   onModeChange: (mode: AgentSelection["mode"]) => void;
@@ -17,9 +19,9 @@ type Props = {
 };
 const endpoint = "/api/v1/settings/agents";
 
-export function AgentSettings({ stored, mode, onModeChange, onSave, t }: Props) {
+export function AgentSettings({ guided, stored, mode, onModeChange, onSave, t }: Props) {
   const initial = stored.mode === "local" ? stored.command : blank;
-  const [source, setSource] = useState<Source>("manual");
+  const [source, setSource] = useState<Source|null>(guided&&stored.mode!=="local"?null:"manual");
   const [draft, setDraft] = useState(initial);
   const [args, setArgs] = useState(initial.args.join("\n"));
   const [agents, setAgents] = useState<AgentCatalogEntry[]>([]);
@@ -71,9 +73,11 @@ export function AgentSettings({ stored, mode, onModeChange, onSave, t }: Props) 
   const valid = mode === "builtin" || Boolean(command.command && command.name && command.args.length <= 32);
   const shown = agents.filter(agent => (agent.name + " " + agent.id).toLowerCase().includes(query.trim().toLowerCase()));
 
+  const currentStep=guided&&mode==="local"&&!saved?(checked?2:valid?1:0):null;
+
   return <section className="pf-config-panel pf-config-agent" id="agent" aria-labelledby="agent-heading">
     <div className="pf-config-subheading"><Icon name="sparkles" /><h2 id="agent-heading">{t.agent}</h2>
-      <span className="pf-config-state" data-active="true">{stored.mode === "local" ? stored.command.name : t.builtin}</span>
+      {mode===stored.mode&&<span className="pf-config-state" data-active="true">{stored.mode === "local" ? stored.command.name : t.builtin}</span>}
     </div>
     <p>{mode === "local" ? t.localAgentHelp : t.agentHelp}</p>
     <form aria-busy={busy} onSubmit={event => {
@@ -86,13 +90,21 @@ export function AgentSettings({ stored, mode, onModeChange, onSave, t }: Props) 
         <label><input type="radio" name="agent-mode" checked={mode === "local"} onChange={() => { onModeChange("local"); setSaved(false); }} />{t.local}</label>
       </fieldset>
       {mode === "local" && <div className="pf-config-local">
+        {guided&&<div className="pf-acp-steps">
+          <ol>
+            {[t.installed,t.verifyAgent,t.saveAgent].map((step,i)=><li key={step} aria-current={currentStep===i?"step":undefined}>
+              <span>{i+1}</span>{step}
+            </li>)}
+          </ol>
+          <p>{t.acpHint}</p>
+        </div>}
         <p>{t.trust}</p>
         <div className="pf-config-actions" role="group" aria-label={t.local}>
-          <button type="button" disabled={busy} aria-pressed={source === "installed"} onClick={() => open("installed")}>{t.installed}</button>
+          <button type="button" className={currentStep===0&&source===null?"pf-config-cta":undefined} disabled={busy} aria-pressed={source === "installed"} onClick={() => open("installed")}>{t.installed}</button>
           <button type="button" disabled={busy} aria-pressed={source === "registry"} onClick={() => open("registry")}>{t.registry}</button>
           <button type="button" disabled={busy} aria-pressed={source === "manual"} onClick={() => open("manual")}>{t.manual}</button>
         </div>
-        {source !== "manual" && <>
+        {source && source !== "manual" && <>
           {source === "registry" && <label className="pf-config-search">{t.registrySearch}
             <input type="search" name="registry-search" autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} />
           </label>}
@@ -121,13 +133,14 @@ export function AgentSettings({ stored, mode, onModeChange, onSave, t }: Props) 
         {source !== "manual" && command.name && <p>{t.selected} · {command.name}</p>}
       </div>}
       <div className="pf-config-actions">
-        <button className="pf-config-cta" type="submit" disabled={busy || !valid}>{t.saveAgent}</button>
-        {mode === "local" && <button type="button" disabled={busy || !valid} onClick={() => {
+        <button className={!guided||mode==="builtin"||currentStep===2?"pf-config-cta":undefined} type="submit" disabled={busy || !valid}>{t.saveAgent}</button>
+        {mode === "local" && <button type="button" className={currentStep===1?"pf-config-cta":undefined} disabled={busy || !valid} onClick={() => {
           setChecked(false);
           void act(async signal => { await post(endpoint + "/test", command, undefined, signal); setChecked(true); });
         }}>{t.verifyAgent}</button>}
       </div>
       {(busy || checked || saved) && <p className="pf-config-feedback" role="status">{busy ? t.saving : saved ? t.saved : t.acpOk}</p>}
+      {guided&&saved&&mode==="local"&&<Link className="pf-acp-return" href="/#create">{t.backToCreate}<Icon name="arrow"/></Link>}
       {error ? <p role="alert" className="pf-config-error">{settingsError(error, t)}</p> : null}
     </form>
   </section>;

@@ -100,6 +100,7 @@ export function HomeDashboard() {
   // The server cannot read the tab's draft. Enable input only after restoring it.
   const [draft,setDraft]=useState<DraftView>();
   const [modelReady,configured]=useState<boolean>();
+  const [localAgent,setLocalAgent]=useState("");
   const [briefLoading, setBriefLoading] = useState(true);
   const [canvas,setCanvas]=useState(false);
   useEffect(()=>{try{setCanvas(localStorage.getItem("pf:use-canvas")==="1")}catch{}},[]);
@@ -269,6 +270,7 @@ export function HomeDashboard() {
       if (!controller.signal.aborted) {
         setReviewReady(settings.characterReviewAvailable===true);
         setImageConfigured(Boolean(settings.image?.modelId));
+        setLocalAgent(settings.agent?.mode==="local"?settings.agent.command?.name??"":"");
         configured(settings.agent?.mode==="local"||Boolean(settings.chat?.modelId));
       }
     }).catch(() => {});
@@ -461,8 +463,30 @@ export function HomeDashboard() {
                 <img src="/home/forge.webp" alt="" width={1774} height={887} fetchPriority="high" />
               </div>
               <div className="pf-hero-content">
-                <h1 id="pf-title">{online ? t.onlineTitle : <>{t.title}<em>{t.titleAccent}</em></>}</h1>
-                <p className="pf-lead">{online ? t.onlineLead : t.lead}</p>
+                <h1 id="pf-title">{online
+                  ? locale==="zh-CN"?<>一句话生成<em>像素素材</em></>:t.onlineTitle
+                  : <>{t.title}<em>{t.titleAccent}</em></>}</h1>
+                {draft||requestedProject ? <p className="pf-lead">{t.lead}</p> : <>
+                  <p className="pf-lead pf-acp-lead">{online||!localTools
+                    ? uiText(locale,"桌面版通过 ACP 调用本机 Agent，在线版使用 Chat API。","Use the Chat API online, or connect a local Agent via ACP on desktop.")
+                    : localAgent
+                      ? uiText(locale,"已选择本机 Agent。在下方描述素材，点击「创建项目」。","Local Agent selected. Describe your assets below and choose Create project.")
+                      : uiText(locale,"通过 ACP 接入本机 Agent，再输入想画的角色、道具或场景。","Connect a local Agent via ACP, then describe a character, item or scene.")}</p>
+                  <div className="pf-acp-line">
+                    {localAgent
+                      ? <span className="pf-acp-current" title={localAgent}><Icon name="check-round"/><strong>{localAgent}</strong></span>
+                      : <span className="pf-acp-names" lang="en">Codex<i/>Claude Code<i/>OpenCode</span>}
+                    {localTools&&!online
+                      ? <Link className="pf-acp-action" href="/settings?connect=acp" aria-disabled={blocked||undefined}
+                          onClick={event=>{if(blocked)event.preventDefault()}}>
+                          <Icon name="link"/>{localAgent?uiText(locale,"管理 Agent","Manage Agent"):uiText(locale,"接入本机 Agent","Connect Agent")}<Icon name="arrow"/>
+                        </Link>
+                      : <a className="pf-acp-action" href={locale==="zh-CN"
+                          ?"https://github.com/linyshdhhcb/PixelForge/blob/main/README.zh-CN.md#通过-acp-接入本机-agent"
+                          :"https://github.com/linyshdhhcb/PixelForge#connect-a-local-agent-via-acp"}
+                          target="_blank" rel="noopener noreferrer"><Icon name="link"/>{uiText(locale,"桌面版 ACP 教程","Desktop ACP guide")}<Icon name="arrow"/></a>}
+                  </div>
+                </>}
                 {draft&&<div className="pf-starter-row">
                   <strong>{uiText(locale, "配方草稿 · 将创建新项目", "Recipe draft · Creates a new project")}</strong>
                   {!modelReady&&<Link className="pf-recipe-btn" href={"/settings?from="+draft.projectId+"&draft="+draft.draftId}>{uiText(locale, "配置模型或本地 Agent", "Set up a model or local Agent")}</Link>}
@@ -609,7 +633,7 @@ export function HomeDashboard() {
                     <div>{summary.uncertainty}</div>
                   </details>}
                   {setupRequired && !draft && !guidance && <p className="pf-mode-help" role="status">
-                    {uiText(locale, "生成新素材需要连接模型。配置后回到首页，继续使用这段描述。", "Connect a model, then return home to continue with this brief.")}
+                    {uiText(locale, "可在上方接入本机 Agent，或点击「配置模型」填写 API。回来后会保留这段描述。", "Connect an Agent above or set up a model API. Your brief will be here when you return.")}
                   </p>}
                 </form>
                 {!draft && !requestedProject && <FreeDrawEntry locale={locale} disabled={blocked}

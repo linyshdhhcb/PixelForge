@@ -2238,5 +2238,14 @@
   "Export sheet": "시트 내보내기",
   "Could not load the canvas. Try again.": "캔버스를 불러올 수 없습니다. 다시 시도하세요.",
   "Choose Free draw to paint sprites and animate layers. Drawing, exporting and downloading samples or the Godot project need no key. Bring your own Chat API key for AI generation.": "자유 창작에서 스프라이트를 그리고 레이어를 움직여 보세요. 그리기, 내보내기, 예제와 Godot 프로젝트 다운로드에는 키가 필요 없습니다. AI 생성에는 Chat API 키가 필요합니다.",
-  "Edit animation": "애니메이션 편집"
+  "Edit animation": "애니메이션 편집",
+  "Use the Chat API online, or connect a local Agent via ACP on desktop.": "온라인에서는 Chat API를, 데스크톱에서는 ACP로 로컬 에이전트를 연결할 수 있어요.",
+  "Local Agent selected. Describe your assets below and choose Create project.": "로컬 에이전트가 선택됐어요. 아래에 에셋을 설명하고 프로젝트 만들기를 누르세요.",
+  "Connect a local Agent via ACP, then describe a character, item or scene.": "ACP로 로컬 에이전트를 연결하고 캐릭터, 아이템, 장면을 설명하세요.",
+  "Manage Agent": "에이전트 관리",
+  "Connect Agent": "에이전트 연결",
+  "Desktop ACP guide": "PC용 ACP 안내",
+  "Connect an Agent above or set up a model API. Your brief will be here when you return.": "위에서 에이전트를 연결하거나 모델 API를 설정하세요. 돌아와도 입력한 내용이 유지됩니다.",
+  "Sign in to your Agent first. Look for the Codex or Claude Code adapter in the ACP Registry below. OpenCode includes ACP. Tests and generation may use your quota.": "먼저 에이전트에 로그인하세요. 아래 ACP 레지스트리에서 Codex 또는 Claude Code 어댑터를 찾을 수 있습니다. OpenCode는 ACP를 지원합니다. 테스트와 생성 시 사용량이 차감될 수 있습니다.",
+  "Back to creating": "홈에서 만들기"
 }

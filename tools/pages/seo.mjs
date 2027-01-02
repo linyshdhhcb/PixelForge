@@ -13,7 +13,7 @@ const app = { "@type": "WebApplication", "@id": site + "#app", name: "PixelForge
 const routes = {
   "": {
     title: "PixelForge 开源像素画编辑器、AI 游戏素材生成器与素材库",
-    description: "无需密钥即可从空白画布绘制像素画、制作分层动画，导出 PNG、APNG 和精灵图集。也可接入自己的 Chat 模型生成素材，下载 Godot 工程和 3D 体素示例。",
+    description: "在线手绘像素画、制作分层动画，或用自己的 Chat API 生成透明 PNG。桌面版可通过 ACP 调用本机 Codex、Claude Code、OpenCode 等 Agent 制作游戏素材。",
     image: site + "previews/banner.png", alt: "PixelForge 像素工坊、农场、机甲和地牢骑士",
     schema: { ...app, applicationCategory: "DesignApplication", operatingSystem: "Web browser",
       inLanguage: ["zh-CN", "en", "ja", "ko", "es", "pt-BR", "ru"], license: source + "/blob/main/LICENSE", sameAs: source,

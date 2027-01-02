@@ -167,6 +167,11 @@ try {
     await page.locator(".pf-starter-link").waitFor();
     assert.equal(await page.locator(".pf-sample-entry").count(), 0, "Local sample editing must stay out of Pages");
     await page.locator(".pf-hero-art img").evaluate(image => image.decode());
+    await expect(page.locator(".pf-acp-names")).toContainText("OpenCode");
+    await expect(page.getByRole("link", { name: "桌面版 ACP 教程" })).toHaveAttribute("href", /github\.com\/linyshdhhcb\/PixelForge.*#通过-acp-接入本机-agent/);
+    await expect(page.locator('.pf-acp-line a[href*="settings"]')).toHaveCount(0);
+    const acpNames=page.locator(".pf-acp-names");
+    assert(await acpNames.evaluate(el=>el.scrollWidth<=el.clientWidth+1), "Agent names must fit the home page");
     await page.getByRole("button", { name: "自由创作", exact: true }).click();
     const draw = page.getByRole("dialog", { name: "自由创作" });
     await expect(draw.locator("canvas")).toHaveAttribute("width", "32");

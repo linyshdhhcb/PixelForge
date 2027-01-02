@@ -82,3 +82,18 @@
     --pf-banner-shade: linear-gradient(90deg, #101422f7 0%, #101422dd 53%, #1014228a 100%);
   }
 }
+
+.pf-acp-steps { padding:14px 16px; border-radius:12px; background:var(--pf-bg); }
+.pf-acp-steps ol { list-style:none; display:flex; align-items:center; flex-wrap:wrap; gap:10px 22px; margin:0 0 10px; padding:0; }
+.pf-acp-steps li { display:flex; align-items:center; gap:7px; color:var(--pf-muted); font-size:14px; }
+.pf-acp-steps li span { display:grid; place-items:center; width:23px; height:23px; border-radius:50%; background:var(--pf-raised); font-size:12px; }
+.pf-acp-steps li[aria-current] { color:var(--pf-cyan); font-weight:600; }
+.pf-acp-steps li[aria-current] span { background:var(--pf-cyan); color:var(--pf-bg); }
+.pf-config-panel .pf-acp-steps p { font-size:13px; max-width:84ch; }
+.pf-config-panel .pf-acp-return { display:inline-flex; align-items:center; gap:8px; padding:8px 15px;
+  margin-top:12px; min-height:44px; border-radius:var(--pf-action-radius); text-decoration:none;
+  font-weight:600; background:var(--pf-cyan); color:var(--pf-bg); }
+.pf-acp-return .pf-icon { width:16px; height:16px; }
+@media (max-width:570px) {
+  .pf-acp-steps ol { align-items:flex-start; flex-direction:column; gap:6px; }
+}

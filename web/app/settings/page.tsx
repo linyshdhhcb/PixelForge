@@ -14,16 +14,21 @@ import "./settings.css";
 const url = "/api/v1/settings";
 const fields = ["chat", "image"] as const;
 export default function SettingsPage() {
-  const { locale } = useWorkspace();
+  const { locale,localTools } = useWorkspace();
   const t = settingsCopy[locale];
+  const [selectedMode, setSelectedMode] = useState<AgentSelection["mode"]>();
+  const [acpGuide,showAcpGuide]=useState(false);
   const [draftLink,setLink]=useState("");
   useEffect(()=>{
     const q=new URLSearchParams(window.location.search),from=q.get("from"),draft=q.get("draft");
+    if(localTools&&q.get("connect")==="acp"&&!from&&!draft){
+      showAcpGuide(true);
+      setSelectedMode("local");
+    }
     if(from&&draft&&/^prj_[a-f0-9]{32}$/.test(from)&&/^draft_[a-f0-9]{32}$/.test(draft))
       setLink("/?from="+from+"&draft="+draft+"#create");
-  },[]);
+  },[localTools]);
   const [configuration, setConfiguration] = useState<RuntimeSettingsView>();
-  const [selectedMode, setSelectedMode] = useState<AgentSelection["mode"]>();
   const [failure, setFailure] = useState<string>();
   const mode = selectedMode ?? configuration?.agent.mode ?? "builtin";
   const saved = useRef<RuntimeSettingsView | undefined>(undefined);
@@ -58,7 +63,7 @@ export default function SettingsPage() {
     {draftLink&&<Link className="outline" href={draftLink}>{uiText(locale, "返回配方草稿", "Return to recipe draft")}</Link>}
     {failure ? <p role="alert">{failure === "capability_missing" ? t.localOnly : t.error}</p>
       : configuration ? <>
-        <AgentSettings stored={configuration.agent} mode={mode} onModeChange={setSelectedMode} t={t}
+        <AgentSettings guided={acpGuide} stored={configuration.agent} mode={mode} onModeChange={setSelectedMode} t={t}
           onSave={async agent => { await update({ agent }); }} />
         <div className="pf-config-models" hidden={mode === "local"}>{fields.map(kind => {
           const view = configuration[kind];

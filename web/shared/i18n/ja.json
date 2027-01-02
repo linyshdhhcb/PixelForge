@@ -2238,5 +2238,14 @@
   "Export sheet": "シートを書き出す",
   "Could not load the canvas. Try again.": "キャンバスを読み込めません。再試行してください。",
   "Choose Free draw to paint sprites and animate layers. Drawing, exporting and downloading samples or the Godot project need no key. Bring your own Chat API key for AI generation.": "自由制作でスプライトを描き、レイヤーをアニメーション化できます。描画、書き出し、素材例や Godot プロジェクトのダウンロードにはキーが不要です。AI 生成には Chat API キーをご用意ください。",
-  "Edit animation": "アニメを編集"
+  "Edit animation": "アニメを編集",
+  "Use the Chat API online, or connect a local Agent via ACP on desktop.": "オンライン版では Chat API、デスクトップ版では ACP でローカルエージェントも使えます。",
+  "Local Agent selected. Describe your assets below and choose Create project.": "ローカルエージェントを選択済みです。素材を説明し、「プロジェクトを作成」を押してください。",
+  "Connect a local Agent via ACP, then describe a character, item or scene.": "ACP でローカルエージェントを接続し、キャラクターや道具、場面を説明してください。",
+  "Manage Agent": "エージェント設定",
+  "Connect Agent": "エージェントを接続",
+  "Desktop ACP guide": "PC 版 ACP ガイド",
+  "Connect an Agent above or set up a model API. Your brief will be here when you return.": "上のボタンからエージェントを接続するか、モデルの API を設定してください。戻っても説明は残ります。",
+  "Sign in to your Agent first. Look for the Codex or Claude Code adapter in the ACP Registry below. OpenCode includes ACP. Tests and generation may use your quota.": "先にエージェントにログインしてください。Codex と Claude Code のアダプターは下の ACP Registry から検索できます。OpenCode は ACP 内蔵です。テストや生成で利用枠を消費する場合があります。",
+  "Back to creating": "ホームで作成"
 }

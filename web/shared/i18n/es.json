@@ -2238,5 +2238,14 @@
   "Export sheet": "Exportar hoja",
   "Could not load the canvas. Try again.": "No se pudo cargar el lienzo. Inténtalo de nuevo.",
   "Choose Free draw to paint sprites and animate layers. Drawing, exporting and downloading samples or the Godot project need no key. Bring your own Chat API key for AI generation.": "Elige Dibujo libre para pintar sprites y animar capas. No necesitas clave para dibujar, exportar ni descargar muestras o el proyecto de Godot. Para generar con IA, usa tu clave de API de Chat.",
-  "Edit animation": "Editar animación"
+  "Edit animation": "Editar animación",
+  "Use the Chat API online, or connect a local Agent via ACP on desktop.": "Usa la API de Chat en la web o conecta un agente local por ACP en el escritorio.",
+  "Local Agent selected. Describe your assets below and choose Create project.": "Agente local seleccionado. Describe los recursos y pulsa Crear proyecto.",
+  "Connect a local Agent via ACP, then describe a character, item or scene.": "Conecta un agente local por ACP y describe un personaje, objeto o escena.",
+  "Manage Agent": "Gestionar agente",
+  "Connect Agent": "Conectar agente",
+  "Desktop ACP guide": "Guía de ACP para PC",
+  "Connect an Agent above or set up a model API. Your brief will be here when you return.": "Conecta un agente arriba o configura la API de un modelo. Al volver, tu descripción seguirá aquí.",
+  "Sign in to your Agent first. Look for the Codex or Claude Code adapter in the ACP Registry below. OpenCode includes ACP. Tests and generation may use your quota.": "Inicia sesión en tu agente. Busca el adaptador de Codex o Claude Code en el registro ACP. OpenCode ya incluye ACP. Las pruebas y la generación pueden consumir cuota.",
+  "Back to creating": "Volver al inicio"
 }

@@ -117,7 +117,10 @@ test("home passes the explicit still-image mode when an Image model is configure
     return route.fulfill({ status: 404, json: { code: "not_found" } });
   });
   await page.goto("/");
+  // WebKit can expose the server-rendered selector before React attaches its handler.
+  await expect(page.locator(".pf-brief textarea")).toBeEnabled();
   await page.locator(".pf-language-select").selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("lang","en");
   await page.getByRole("button", { name: "Options" }).click();
   const picker = page.getByRole("combobox", { name: "Production mode" });
   await expect(picker).toBeVisible();
@@ -137,4 +140,59 @@ test("home passes the explicit still-image mode when an Image model is configure
   await page.getByRole("button", { name: "创建项目" }).click();
   await expect(page).toHaveURL(/\/studio\/projects\/prj_imagetest\/scope$/);
   await expect.poll(() => selected).toMatchObject({ productionMode: "image", locale: "zh-CN" });
+});
+
+test("首页 ACP 接入指引保留原需求，仅手动检测、测试和保存",async({page,isMobile},info)=>{
+  const command={name:"OpenCode",command:"opencode",args:["acp"]};
+  const calls:string[]=[];
+  let saved=false;
+  await page.route("**/api/v1/**",async route=>{
+    const request=route.request();
+    const path=new URL(request.url()).pathname;
+    if(path==="/api/v1/settings"&&request.method()==="GET")return route.fulfill({json:{
+      revision:saved?"rev-acp":null,chat:null,image:null,agent:saved?{mode:"local",command}:{mode:"builtin"}}});
+    if(path==="/api/v1/projects"&&request.method()==="GET")return route.fulfill({json:{projects:[]}});
+    if(path.endsWith("/generation/capabilities"))return route.fulfill({json:{voxel:true}});
+    if(path.endsWith("/generation/pixel-engines"))return route.fulfill({json:{aseprite:{available:false}}});
+    calls.push(request.method()+" "+path);
+    if(path.endsWith("/agents/installed"))return route.fulfill({json:{agents:[{id:"opencode",name:"OpenCode",supported:true,command}]}});
+    if(path.endsWith("/agents/test")){
+      expect(request.postDataJSON()).toEqual(command);
+      return route.fulfill({json:{protocolVersion:1,structuredTools:true}});
+    }
+    if(request.method()==="PUT"&&path==="/api/v1/settings"){
+      expect(request.postDataJSON()).toEqual({revision:null,agent:{mode:"local",command}});
+      saved=true;
+      return route.fulfill({json:{revision:"rev-acp",chat:null,image:null,agent:{mode:"local",command}}});
+    }
+    return route.fulfill({status:403,json:{code:"capability_missing"}});
+  });
+  await page.goto("/");
+  const entry=page.getByRole("link",{name:"接入本机 Agent",exact:true});
+  await expect(entry).toBeInViewport({ratio:1});
+  await expect(page.locator(".pf-acp-line")).toContainText(/Codex.*Claude Code.*OpenCode/);
+  await page.evaluate(()=>document.fonts.ready);
+  await page.screenshot({path:info.outputPath("agent-home.png"),scale:"css",animations:"disabled"});
+  const prompt=page.locator(".pf-brief textarea");
+  const brief="画一个金色锁扣的像素宝箱";
+  await prompt.fill(brief);
+  await entry.click();
+  await expect(page.getByRole("radio",{name:"本地 Agent"})).toBeChecked();
+  await expect(page.locator(".pf-acp-steps")).toContainText("ACP Registry");
+  expect(calls).toEqual([]);
+  await page.screenshot({path:info.outputPath("agent-guide.png"),scale:"css",animations:"disabled"});
+  await page.getByRole("button",{name:"检测本机 Agent"}).click();
+  await page.getByRole("button",{name:"使用 OpenCode"}).click();
+  expect(calls).toEqual(["GET /api/v1/settings/agents/installed"]);
+  await page.getByRole("button",{name:"测试 ACP 连接"}).click();
+  await expect(page.getByText("ACP v1 与结构化工具验证通过")).toBeVisible();
+  await page.getByRole("button",{name:"保存 Agent"}).click();
+  await page.getByRole("link",{name:"回首页创作"}).click();
+  await expect(prompt).toHaveValue(brief);
+  await expect(page.locator(".pf-acp-current")).toHaveText("OpenCode");
+  await expect(page.locator(".pf-brief-submit")).toHaveText("创建项目");
+  await expect(page.locator(".pf-brief-submit")).toBeEnabled();
+  expect(calls).toEqual(["GET /api/v1/settings/agents/installed","POST /api/v1/settings/agents/test","PUT /api/v1/settings"]);
+  if(!isMobile)await page.locator(".pf-theme").click();
+  await page.screenshot({path:info.outputPath("agent-selected.png"),scale:"css",animations:"disabled"});
 });
