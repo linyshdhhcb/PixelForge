@@ -9,12 +9,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** 是开源像素画编辑器和 AI 游戏素材生成器。你可以在空白画布上手绘精灵、逐帧制作动画，也可以用文字描述想要的素材。本地工作台还支持制作瓦片地图、导出 Godot 场景，以及生成 VOX 和 GLB 格式的 3D 体素模型。
+**PixelForge** 能通过 **ACP** 调用你电脑上的 **Codex、Claude Code、OpenCode** 等 Agent 来做游戏素材。说说你想要什么，比如一张 2D 精灵图、一段角色动画、一个技能特效或一个 3D 体素模型。你也可以接自己的大模型 API，或打开这个开源像素画编辑器，直接动手画。
 
 ![PixelForge 像素锻造台与仙田、机甲和地牢骑士](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="#本地启动">从源码启动</a> · <a href="#功能列表">功能对比</a>
+  <a href="#通过-acp-接入本机-agent">接入本机 Agent</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">打开在线版</a> · <a href="https://linyshdhhcb.github.io/PixelForge/guide/">像素画入门指南</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">下载 Windows x64 桌面版</a> · <a href="#本地启动">从源码启动</a> · <a href="#功能列表">功能对比</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,31 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
+
+## 通过 ACP 接入本机 Agent
+
+请用 **Windows 桌面版**或[从源码启动](#本地启动)。在线演示版不能启动你电脑上的程序。[ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) 就是 PixelForge 跟本机 Agent 沟通的方式。你写需求，Agent 给出绘制步骤，PixelForge 把它们画成素材。
+
+先打开你想用的 Agent，完成登录，试着问一句话，确认它能正常回复。下面几种方式**选一种就行**。
+
+| Agent | 需要安装什么 | 可执行文件或命令 | 启动参数 |
+| --- | --- | --- | --- |
+| Codex | [Codex 的 ACP 适配器](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | 留空 |
+| Claude Code | [Claude 的 ACP 适配器](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | 留空 |
+| OpenCode | [OpenCode 命令行版自带 ACP](https://opencode.ai/docs/acp/) | `opencode` | `acp` |
+
+1. 打开「模型与 Agent」，选「本地 Agent」，点击「检测本机 Agent」。找到想用的 Agent 后，点它旁边的「使用」。
+2. **没找到？** 点「打开 ACP Registry」，搜索对应的适配器。如果有可用版本，点「安装」。它会以你当前的系统账号运行，只安装你信任的程序。
+3. 点「测试 ACP 连接」，看到「ACP v1 与结构化工具验证通过」后，点「保存 Agent」。PixelForge 沿用 Agent 的登录状态，不用再填 Chat API 密钥。测试和生成都可能消耗额度或产生费用。
+4. 回到首页，输入“画一个 32×32 的像素宝箱，金色锁扣，透明背景”，点击「创建项目」。看到结果后，在工作台接着说“把箱盖打开，锁扣还是金色”。对比新旧版本，满意再采用。
+
+**ACP 和 MCP 选哪个？** 在 PixelForge 里让 Agent 干活，选 ACP。在 Agent 里调用 PixelForge 的工具，才需要配置 MCP。
+
+**手动填写。** 点「手动添加命令」，给 Agent 起个名字，照上表分栏填写。以 OpenCode 为例，命令栏填 `opencode`，参数栏单独一行填 `acp`。Windows 上可以填 `.exe` 的完整路径。若适配器是 JS 脚本，命令填 `node`，参数第一行填脚本路径。测试失败时，先检查登录状态，再确认 Agent 支持 ACP v1 和工具调用。
+
+**想用自己的 API？** 选「内置 Agent」，点「保存 Agent」。在「Chat / Coding 模型」中填写供应商、Base URL、Model ID 和 API Key，点「测试连接」，成功后点「保存模型」。想自己画，直接点首页的「自由创作」。
+
+## 示例与界面语言
 
 **8 个示例项目，979 项可下载素材，含 510 项动态和 469 项静态。** 同一技能的不同阶段合并展示，资产库共 911 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 68 项阶段素材，包内共有 1969 个不同的媒体对象。
 

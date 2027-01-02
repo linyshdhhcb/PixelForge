@@ -811,13 +811,6 @@
     "pt-BR": "Crie seu primeiro recurso",
     "ru": "Создайте первый игровой ресурс"
   },
-  "In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.": {
-    "ja": "「Models & Agents」で OpenAI 互換の Chat または Coding モデルを設定するか、ローカルでサインイン済みの ACP エージェントを選びます。Image プロバイダーの設定は任意です。",
-    "ko": "Models & Agents에서 OpenAI 호환 Chat 또는 Coding 모델을 설정하거나 로그인한 로컬 ACP 에이전트를 선택하세요. Image 제공업체 설정은 선택 사항입니다.",
-    "es": "En Models & Agents, configura un modelo de Chat/Coding compatible con OpenAI o selecciona un agente ACP local con la sesión iniciada. El proveedor de imágenes (Image) es opcional.",
-    "pt-BR": "Em Models & Agents, configure um modelo de Chat/Coding compatível com a OpenAI ou selecione um agente ACP local já autenticado. O provedor de imagens (Image) é opcional.",
-    "ru": "В разделе Models & Agents настройте модель Chat/Coding с API, совместимым с OpenAI, или выберите локальный агент ACP, в котором вы уже вошли в аккаунт. Подключать провайдера Image необязательно."
-  },
   "On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. In **Options**, check **Review plan first** to inspect variants before drawing. Planning may incur charges.": {
     "ja": "「Home」で **Start with a template** を選ぶか、以下の制作指示を入力します。テンプレートを選ぶと、エディターに内容が入力されるだけで、まだ生成は始まりません。利用量に関する注意書きを確認し、**Create project** をクリックします。描画前にバリエーションを確認するには、**Options** で **Review plan first** にチェックを入れます。計画の作成にも料金がかかる場合があります。",
     "ko": "Home에서 **Start with a template**을 선택하거나 아래 설명을 입력하세요. 템플릿을 선택하면 편집기에 내용만 채워집니다. 사용량 안내를 확인한 후 **Create project**를 클릭하세요. 그리기 전에 변형안을 살펴보려면 **Options**에서 **Review plan first**를 선택하세요. 계획을 세우는 단계에서도 비용이 발생할 수 있습니다.",
@@ -1301,13 +1294,6 @@
     "pt-BR": "Termos de uso de componentes de terceiros e exemplos",
     "ru": "Условия использования сторонних компонентов и примеров"
   },
-  "**PixelForge** is an open-source pixel art editor and AI game asset generator. Draw a sprite on a blank canvas, animate it frame by frame, or describe it in words. The local workspace also builds tilemaps, Godot scenes and 3D voxel models in VOX and GLB formats.": {
-    "ja": "**PixelForge** はオープンソースのピクセルアートエディター兼 AI ゲーム素材生成ツールです。白紙からスプライトを描き、コマごとに動かしたり、文章から素材を生成したりできます。ローカル版ではタイルマップ、Godot シーン、VOX・GLB 形式の 3D ボクセルモデルも作れます。",
-    "ko": "**PixelForge**는 오픈 소스 픽셀 아트 편집기이자 AI 게임 에셋 생성기입니다. 빈 캔버스에 스프라이트를 그리고 프레임별로 애니메이션을 만들거나 텍스트로 에셋을 생성하세요. 로컬 작업 공간에서는 타일맵, Godot 장면, VOX 및 GLB 형식의 3D 복셀 모델도 만들 수 있습니다.",
-    "es": "**PixelForge** es un editor de pixel art y generador de recursos de videojuegos con IA de código abierto. Dibuja un sprite desde cero, anímalo fotograma a fotograma o descríbelo con palabras. En local también puedes crear mapas de teselas, escenas de Godot y modelos 3D de vóxeles en VOX y GLB.",
-    "pt-BR": "**PixelForge** é um editor de pixel art e gerador de recursos de jogos com IA de código aberto. Desenhe um sprite do zero, anime-o quadro a quadro ou descreva-o em texto. No ambiente local, crie também mapas de tiles, cenas do Godot e modelos 3D de voxels em VOX e GLB.",
-    "ru": "**PixelForge** — редактор пиксельной графики и ИИ-генератор игровых ресурсов с открытым исходным кодом. Нарисуйте спрайт с нуля, оживите его покадрово или опишите словами. Локальная версия также создаёт тайловые карты, сцены Godot и воксельные 3D-модели в форматах VOX и GLB."
-  },
   "Draw and animate without an API key": {
     "ja": "API キーなしで描いて動かす",
     "ko": "API 키 없이 그리기와 애니메이션 만들기",
@@ -1356,5 +1342,159 @@
     "es": "Capas, animación por fotogramas, PNG, APNG y hojas de sprites",
     "pt-BR": "Camadas, animação quadro a quadro, PNG, APNG e folhas de sprites",
     "ru": "Слои, покадровая анимация, PNG, APNG и листы спрайтов"
+  },
+  "**PixelForge** lets you ask **Codex, Claude Code or OpenCode** on your computer to make game art through **ACP**. Describe a 2D sprite, a character animation, a spell effect or a 3D voxel model. You can also connect your own LLM API or draw by hand in the open-source pixel editor.": {
+    "ja": "**PixelForge** は **ACP** を通じて、PC 上の **Codex、Claude Code、OpenCode** にゲーム素材の制作を依頼できます。2D スプライト、キャラクターアニメ、スキルのエフェクト、3D ボクセルモデルなど、作りたいものを言葉で伝えてください。自分の LLM API を接続したり、オープンソースのピクセルエディターで手描きしたりすることもできます。",
+    "ko": "**PixelForge**는 **ACP**를 통해 PC에 있는 **Codex, Claude Code, OpenCode**에 게임 에셋 제작을 요청할 수 있습니다. 2D 스프라이트, 캐릭터 애니메이션, 스킬 효과, 3D 복셀 모델 등 원하는 것을 설명하세요. 직접 LLM API를 연결하거나 오픈 소스 픽셀 편집기에서 손으로 그려도 됩니다.",
+    "es": "Con **PixelForge** puedes pedirle a **Codex, Claude Code u OpenCode** en tu equipo que cree recursos de juego mediante **ACP**. Describe un sprite 2D, una animación, un efecto de hechizo o un modelo 3D de vóxeles. También puedes conectar tu propia API de un modelo de lenguaje o dibujar a mano en el editor de pixel art de código abierto.",
+    "pt-BR": "Com o **PixelForge**, você pode usar o **ACP** para pedir ao **Codex, Claude Code ou OpenCode** no seu computador que crie recursos para jogos. Descreva um sprite 2D, uma animação, um efeito de magia ou um modelo 3D de voxels. Também dá para conectar sua própria API de LLM ou desenhar à mão no editor de pixel art de código aberto.",
+    "ru": "**PixelForge** через **ACP** передаёт задачи установленным на компьютере агентам **Codex, Claude Code и OpenCode**. Опишите нужный ресурс, например 2D-спрайт, анимацию персонажа, эффект заклинания или воксельную 3D-модель. Можно также подключить собственный API языковой модели или рисовать вручную в редакторе пиксельной графики с открытым кодом."
+  },
+  "Connect a local Agent via ACP": {
+    "ja": "ACP でローカルエージェントを接続する",
+    "ko": "ACP로 로컬 에이전트 연결하기",
+    "es": "Conecta un agente local por ACP",
+    "pt-BR": "Conecte um agente local via ACP",
+    "ru": "Подключение локального агента через ACP"
+  },
+  "Use the **Windows app** or [run from source](#quick-start). The hosted demo cannot launch programs on your computer. [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) lets PixelForge send your request to an Agent and turn its drawing instructions into game assets.": {
+    "ja": "**Windows 版**または[ソースから起動した環境](#クイックスタート)を使います。オンラインデモから PC 上のプログラムは起動できません。PixelForge は [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) で依頼を送り、エージェントの描画指示をゲーム素材に変えます。",
+    "ko": "**Windows 앱**을 사용하거나 [소스에서 실행](#빠른-시작)하세요. 온라인 데모에서는 PC의 프로그램을 실행할 수 없습니다. PixelForge는 [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction)로 요청을 전달하고 에이전트의 그리기 명령으로 게임 에셋을 만듭니다.",
+    "es": "Usa la **aplicación de Windows** o [ejecuta el código fuente](#inicio-rápido). La demo web no puede abrir programas en tu equipo. PixelForge envía tu petición por [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) y convierte las instrucciones de dibujo del agente en recursos de juego.",
+    "pt-BR": "Use o **aplicativo para Windows** ou [execute o código-fonte](#início-rápido). A demonstração online não pode iniciar programas no seu computador. O PixelForge envia seu pedido via [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) e transforma as instruções de desenho do agente em recursos de jogo.",
+    "ru": "Используйте **приложение для Windows** или [запустите проект из исходников](#быстрый-старт). Веб-демо не запускает программы на вашем компьютере. PixelForge передаёт запрос агенту через [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) и рисует игровые ресурсы по его инструкциям."
+  },
+  "First, sign in to the Agent you want to use and check that it can answer a prompt on its own. Pick **one** of the setups below.": {
+    "ja": "使いたいエージェントにログインし、単独で質問に答えられることを確認します。下から **1 つ**選んでください。",
+    "ko": "사용할 에이전트에 로그인한 뒤 질문에 답하는지 확인하세요. 아래에서 **하나만** 선택하면 됩니다.",
+    "es": "Inicia sesión en el agente y comprueba que responde a una pregunta por sí solo. Elige **una** de estas opciones.",
+    "pt-BR": "Entre na conta do agente e confirme que ele responde a uma pergunta por conta própria. Escolha **uma** opção abaixo.",
+    "ru": "Войдите в учётную запись агента и проверьте, что он отвечает на вопросы самостоятельно. Выберите **один** из вариантов ниже."
+  },
+  "What to install": {
+    "ja": "必要なもの",
+    "ko": "설치할 항목",
+    "es": "Qué instalar",
+    "pt-BR": "O que instalar",
+    "ru": "Что установить"
+  },
+  "Executable": {
+    "ja": "実行ファイル",
+    "ko": "실행 파일",
+    "es": "Ejecutable",
+    "pt-BR": "Executável",
+    "ru": "Программа"
+  },
+  "Arguments": {
+    "ja": "引数",
+    "ko": "실행 인수",
+    "es": "Argumentos",
+    "pt-BR": "Argumentos",
+    "ru": "Аргументы"
+  },
+  "[Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp)": {
+    "ja": "[Codex 用 ACP アダプター](https://github.com/agentclientprotocol/codex-acp)",
+    "ko": "[Codex용 ACP 어댑터](https://github.com/agentclientprotocol/codex-acp)",
+    "es": "[Adaptador ACP para Codex](https://github.com/agentclientprotocol/codex-acp)",
+    "pt-BR": "[Adaptador ACP para Codex](https://github.com/agentclientprotocol/codex-acp)",
+    "ru": "[Адаптер ACP для Codex](https://github.com/agentclientprotocol/codex-acp)"
+  },
+  "[Claude Agent ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp)": {
+    "ja": "[Claude 用 ACP アダプター](https://github.com/agentclientprotocol/claude-agent-acp)",
+    "ko": "[Claude용 ACP 어댑터](https://github.com/agentclientprotocol/claude-agent-acp)",
+    "es": "[Adaptador ACP para Claude](https://github.com/agentclientprotocol/claude-agent-acp)",
+    "pt-BR": "[Adaptador ACP para Claude](https://github.com/agentclientprotocol/claude-agent-acp)",
+    "ru": "[Адаптер ACP для Claude](https://github.com/agentclientprotocol/claude-agent-acp)"
+  },
+  "[OpenCode CLI includes ACP](https://opencode.ai/docs/acp/)": {
+    "ja": "[OpenCode CLI は ACP 内蔵](https://opencode.ai/docs/acp/)",
+    "ko": "[OpenCode CLI에 ACP 내장](https://opencode.ai/docs/acp/)",
+    "es": "[OpenCode CLI incluye ACP](https://opencode.ai/docs/acp/)",
+    "pt-BR": "[O OpenCode CLI já inclui ACP](https://opencode.ai/docs/acp/)",
+    "ru": "[OpenCode CLI уже поддерживает ACP](https://opencode.ai/docs/acp/)"
+  },
+  "Leave blank": {
+    "ja": "空欄",
+    "ko": "비워 두기",
+    "es": "En blanco",
+    "pt-BR": "Deixe em branco",
+    "ru": "Оставьте пустым"
+  },
+  "Open **Models and Agent** → **Local Agent** → **Find installed Agents**. Click **Use** next to your Agent.": {
+    "ja": "**モデルとエージェント** → **ローカルエージェント** → **インストール済みのエージェントを検索** を開き、使うエージェントの横の **使用** をクリックします。",
+    "ko": "**모델 및 에이전트** → **로컬 에이전트** → **설치된 에이전트 찾기**를 열고 원하는 에이전트 옆의 **사용**을 누르세요.",
+    "es": "Ve a **Modelos y agente** → **Agente local** → **Buscar agentes instalados**. Pulsa **Usar** junto al agente.",
+    "pt-BR": "Abra **Modelos e agente** → **Agente local** → **Buscar agentes instalados**. Clique em **Usar** ao lado do agente.",
+    "ru": "Откройте **Модели и агент** → **Локальный агент** → **Найти установленных агентов**. Рядом с нужным агентом нажмите **Использовать**."
+  },
+  "**Missing from the list?** Choose **Open ACP Registry**, search for the adapter and click **Install** if available. Only install software you trust. It runs with your user account’s permissions.": {
+    "ja": "**見つからない場合**は **ACP Registry を開く** でアダプターを検索し、利用可能なら **インストール** を押します。自分の権限で動くため、信頼できるソフトだけを選んでください。",
+    "ko": "**목록에 없나요?** **ACP 레지스트리 열기**에서 어댑터를 검색하고 사용 가능하면 **설치**를 누르세요. 내 계정 권한으로 실행되므로 신뢰하는 프로그램만 설치하세요.",
+    "es": "**¿No aparece?** Pulsa **Abrir el registro ACP**, busca el adaptador y pulsa **Instalar** si está disponible. Solo instala programas de confianza porque se ejecutan con tus permisos.",
+    "pt-BR": "**Não apareceu?** Clique em **Abrir registro ACP**, procure o adaptador e clique em **Instalar** se disponível. Instale apenas programas confiáveis, pois eles usam as permissões da sua conta.",
+    "ru": "**Агента нет в списке?** Нажмите **Открыть реестр ACP**, найдите адаптер и выберите **Установить**, если кнопка доступна. Устанавливайте только проверенные программы, поскольку они работают с вашими правами."
+  },
+  "Click **Test ACP connection**, then **Save Agent** once the test passes. PixelForge uses the Agent’s account. You can skip the Chat API fields. Testing and generating may use your quota or incur charges.": {
+    "ja": "**ACP 接続をテスト** を押し、成功したら **エージェントを保存** を押します。エージェントのアカウントを使うので Chat API キーの入力は不要です。テストや生成で利用枠を消費したり料金が発生したりする場合があります。",
+    "ko": "**ACP 연결 테스트**를 누르고 성공하면 **에이전트 저장**을 누르세요. 에이전트 계정을 사용하므로 Chat API 키를 따로 입력할 필요가 없습니다. 테스트와 생성에 사용량이 차감되거나 요금이 부과될 수 있습니다.",
+    "es": "Pulsa **Probar conexión ACP** y, si funciona, **Guardar agente**. Se usa la cuenta del agente y puedes omitir la clave de la API de Chat. Las pruebas y la generación pueden consumir cuota o generar cargos.",
+    "pt-BR": "Clique em **Testar conexão ACP** e, se funcionar, em **Salvar agente**. O PixelForge usa a conta do agente. Não é preciso preencher a chave da API de Chat. Testes e geração podem consumir sua cota ou gerar cobranças.",
+    "ru": "Нажмите **Проверить подключение к ACP**, а после успешной проверки — **Сохранить агента**. PixelForge использует аккаунт агента, поэтому ключ Chat API можно не вводить. Проверка и генерация могут расходовать лимит или стоить денег."
+  },
+  "Back on Home, try “Draw a 32×32 pixel treasure chest with a gold lock on a transparent background.” Click **Create project**. In the workbench, try “Open the lid but keep the lock gold.” Compare the versions before approving the change.": {
+    "ja": "ホームで「透明背景に金の錠前が付いた 32×32 の宝箱を描いて」と入力し、**プロジェクトを作成** を押します。ワークベンチで「錠前は金色のまま、ふたを開けて」と頼み、変更前後を比較してから採用します。",
+    "ko": "홈에서 “투명 배경에 금색 자물쇠가 달린 32×32 픽셀 보물 상자를 그려 줘”라고 입력하고 **프로젝트 만들기**를 누르세요. 작업대에서 “자물쇠 색은 유지하고 뚜껑을 열어 줘”라고 요청한 뒤 두 버전을 비교하고 채택하세요.",
+    "es": "En Inicio, escribe «Dibuja un cofre de 32×32 píxeles con cierre dorado y fondo transparente» y pulsa **Crear proyecto**. Luego pide «Abre la tapa y conserva el cierre dorado». Compara las versiones antes de aprobar el cambio.",
+    "pt-BR": "Na página inicial, digite “Desenhe um baú de 32×32 pixels com fecho dourado e fundo transparente” e clique em **Criar projeto**. Depois peça “Abra a tampa e mantenha o fecho dourado”. Compare as versões antes de aprovar.",
+    "ru": "На главной введите «Нарисуй сундук 32×32 пикселя с золотым замком на прозрачном фоне» и нажмите **Создать проект**. Затем попросите «Открой крышку, но оставь замок золотым». Сравните версии перед утверждением."
+  },
+  "**Manual setup.** Choose **Enter a custom command**, give the Agent a name and use the table above. For OpenCode, put `opencode` in the command field and `acp` on its own line in the arguments field. On Windows use the full path to the `.exe`. For a JavaScript adapter, enter `node` as the command and the script path as the first argument. If the test fails, check the login and make sure the Agent supports ACP v1 and tool calls.": {
+    "ja": "**手動設定。** **カスタムコマンドを入力** で名前を付け、上の表に従います。OpenCode はコマンドに `opencode`、引数に `acp` を単独の行で入力します。Windows では `.exe` のフルパスを使います。JS ならコマンドは `node`、最初の引数はスクリプトのパスです。失敗したらログイン状態と ACP v1・ツール呼び出しの対応を確認してください。",
+    "ko": "**수동 설정.** **사용자 지정 명령 입력**에서 이름을 정하고 위 표를 참고하세요. OpenCode는 명령에 `opencode`, 인수에 `acp`를 한 줄로 입력합니다. Windows에서는 `.exe` 전체 경로를 사용하세요. JS 어댑터라면 명령은 `node`, 첫 번째 인수는 스크립트 경로입니다. 실패하면 로그인 상태와 ACP v1 및 도구 호출 지원을 확인하세요.",
+    "es": "**Configuración manual.** Pulsa **Escribir un comando personalizado**, ponle un nombre y sigue la tabla. Para OpenCode escribe `opencode` como comando y `acp` en una línea de argumentos. En Windows usa la ruta completa al `.exe`. Para un adaptador JS usa `node` y la ruta del script como primer argumento. Si falla, comprueba la sesión y la compatibilidad con ACP v1 y llamadas a herramientas.",
+    "pt-BR": "**Configuração manual.** Em **Inserir comando personalizado**, dê um nome ao agente e siga a tabela. Para o OpenCode, use `opencode` como comando e `acp` em uma linha dos argumentos. No Windows, use o caminho completo do `.exe`. Para um adaptador JS, use `node` e passe o caminho do script como primeiro argumento. Se falhar, confira o login e o suporte a ACP v1 e chamadas de ferramentas.",
+    "ru": "**Ручная настройка.** Нажмите **Ввести свою команду**, укажите имя и сверьтесь с таблицей. Для OpenCode введите `opencode` в поле команды, а `acp` — отдельной строкой в аргументах. В Windows укажите полный путь к `.exe`. Для JS-адаптера задайте команду `node` и путь к скрипту первым аргументом. При ошибке проверьте вход в аккаунт, поддержку ACP v1 и вызова инструментов."
+  },
+  "**Prefer your own API?** Select **Built-in Agent** and click **Save Agent**. Under **Chat / Coding model**, enter your provider, Base URL, Model ID and API key. Click **Test connection**, then **Save model**. To draw without AI, choose **Free draw** on Home.": {
+    "ja": "**自分の API を使う場合**は **内蔵エージェント** を選んで **エージェントを保存** を押します。**Chat / Coding モデル** でプロバイダー、Base URL、Model ID、API キーを入力し、**接続テスト** の後に **モデルを保存** を押します。手描きならホームの **自由制作** を選びます。",
+    "ko": "**직접 API를 쓰려면** **내장 에이전트**를 선택하고 **에이전트 저장**을 누르세요. **Chat / Coding 모델**에서 제공업체, Base URL, Model ID, API 키를 입력하고 **연결 테스트** 후 **모델 저장**을 누르세요. 직접 그리려면 홈에서 **자유 창작**을 선택하세요.",
+    "es": "**¿Prefieres tu API?** Elige **Agente integrado** y pulsa **Guardar agente**. En **Modelo de chat o programación**, introduce proveedor, Base URL, Model ID y clave de API. Pulsa **Probar conexión** y luego **Guardar modelo**. Para dibujar sin IA, elige **Dibujo libre** en Inicio.",
+    "pt-BR": "**Prefere sua API?** Selecione **Agente integrado** e clique em **Salvar agente**. Em **Modelo de chat ou programação**, informe provedor, Base URL, Model ID e chave da API. Clique em **Testar conexão** e em **Salvar modelo**. Para desenhar à mão, escolha **Desenho livre** na página inicial.",
+    "ru": "**Свой API?** Выберите **Встроенный агент** и нажмите **Сохранить агента**. В разделе **Модель Chat / Coding** укажите провайдера, Base URL, Model ID и ключ API. Нажмите **Проверить подключение**, затем **Сохранить модель**. Чтобы рисовать без ИИ, выберите **Рисовать** на главной."
+  },
+  "In Models and Agent, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.": {
+    "ja": "「Models & Agents」で OpenAI 互換の Chat または Coding モデルを設定するか、ローカルでサインイン済みの ACP エージェントを選びます。Image プロバイダーの設定は任意です。",
+    "ko": "Models & Agents에서 OpenAI 호환 Chat 또는 Coding 모델을 설정하거나 로그인한 로컬 ACP 에이전트를 선택하세요. Image 제공업체 설정은 선택 사항입니다.",
+    "es": "En Models & Agents, configura un modelo de Chat/Coding compatible con OpenAI o selecciona un agente ACP local con la sesión iniciada. El proveedor de imágenes (Image) es opcional.",
+    "pt-BR": "Em Models & Agents, configure um modelo de Chat/Coding compatível com a OpenAI ou selecione um agente ACP local já autenticado. O provedor de imagens (Image) é opcional.",
+    "ru": "В разделе Models & Agents настройте модель Chat/Coding с API, совместимым с OpenAI, или выберите локальный агент ACP, в котором вы уже вошли в аккаунт. Подключать провайдера Image необязательно."
+  },
+  "**ACP or MCP?** Use ACP when you want PixelForge to call your Agent. Use MCP when you want to call PixelForge tools from inside the Agent.": {
+    "ja": "**ACP と MCP の違い**　PixelForge からエージェントに依頼するなら ACP、エージェントから PixelForge のツールを呼び出すなら MCP を使います。",
+    "ko": "**ACP와 MCP 중 무엇을 쓰나요?** PixelForge에서 에이전트에 작업을 맡기려면 ACP를, 에이전트에서 PixelForge 도구를 호출하려면 MCP를 사용하세요.",
+    "es": "**¿ACP o MCP?** Usa ACP para que PixelForge llame a tu agente. Usa MCP para que tu agente llame a las herramientas de PixelForge.",
+    "pt-BR": "**ACP ou MCP?** Use ACP para o PixelForge chamar seu agente. Use MCP para o agente chamar as ferramentas do PixelForge.",
+    "ru": "**ACP или MCP?** Выберите ACP, чтобы PixelForge вызывал агента. Используйте MCP, чтобы агент мог вызывать инструменты PixelForge."
+  },
+  "Samples and languages": {
+    "ja": "サンプルと言語",
+    "ko": "예제 및 언어",
+    "es": "Ejemplos e idiomas",
+    "pt-BR": "Exemplos e idiomas",
+    "ru": "Примеры и языки"
+  },
+  "#connect-a-local-agent-via-acp": {
+    "ja": "#acp-でローカルエージェントを接続する",
+    "ko": "#acp로-로컬-에이전트-연결하기",
+    "es": "#conecta-un-agente-local-por-acp",
+    "pt-BR": "#conecte-um-agente-local-via-acp",
+    "ru": "#подключение-локального-агента-через-acp"
+  },
+  "Connect via ACP": {
+    "ja": "ACP で接続",
+    "ko": "ACP 연결",
+    "es": "Conectar por ACP",
+    "pt-BR": "Conectar via ACP",
+    "ru": "Подключение через ACP"
   }
 }

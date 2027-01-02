@@ -9,12 +9,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge**는 오픈 소스 픽셀 아트 편집기이자 AI 게임 에셋 생성기입니다. 빈 캔버스에 스프라이트를 그리고 프레임별로 애니메이션을 만들거나 텍스트로 에셋을 생성하세요. 로컬 작업 공간에서는 타일맵, Godot 장면, VOX 및 GLB 형식의 3D 복셀 모델도 만들 수 있습니다.
+**PixelForge**는 **ACP**를 통해 PC에 있는 **Codex, Claude Code, OpenCode**에 게임 에셋 제작을 요청할 수 있습니다. 2D 스프라이트, 캐릭터 애니메이션, 스킬 효과, 3D 복셀 모델 등 원하는 것을 설명하세요. 직접 LLM API를 연결하거나 오픈 소스 픽셀 편집기에서 손으로 그려도 됩니다.
 
 ![농장, 메카, 던전 기사가 등장하는 PixelForge 픽셀 아트 대장간](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">온라인으로 PixelForge 체험하기</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">픽셀 아트 튜토리얼</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Windows x64용 다운로드</a> · <a href="#빠른-시작">소스에서 실행하기</a> · <a href="#기능">버전별 기능 비교</a>
+  <a href="#acp로-로컬-에이전트-연결하기">ACP 연결</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">온라인으로 PixelForge 체험하기</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">픽셀 아트 튜토리얼</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Windows x64용 다운로드</a> · <a href="#빠른-시작">소스에서 실행하기</a> · <a href="#기능">버전별 기능 비교</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,31 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
+
+## ACP로 로컬 에이전트 연결하기
+
+**Windows 앱**을 사용하거나 [소스에서 실행](#빠른-시작)하세요. 온라인 데모에서는 PC의 프로그램을 실행할 수 없습니다. PixelForge는 [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction)로 요청을 전달하고 에이전트의 그리기 명령으로 게임 에셋을 만듭니다.
+
+사용할 에이전트에 로그인한 뒤 질문에 답하는지 확인하세요. 아래에서 **하나만** 선택하면 됩니다.
+
+| Agent | 설치할 항목 | 실행 파일 | 실행 인수 |
+| --- | --- | --- | --- |
+| Codex | [Codex용 ACP 어댑터](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | 비워 두기 |
+| Claude Code | [Claude용 ACP 어댑터](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | 비워 두기 |
+| OpenCode | [OpenCode CLI에 ACP 내장](https://opencode.ai/docs/acp/) | `opencode` | `acp` |
+
+1. **모델 및 에이전트** → **로컬 에이전트** → **설치된 에이전트 찾기**를 열고 원하는 에이전트 옆의 **사용**을 누르세요.
+2. **목록에 없나요?** **ACP 레지스트리 열기**에서 어댑터를 검색하고 사용 가능하면 **설치**를 누르세요. 내 계정 권한으로 실행되므로 신뢰하는 프로그램만 설치하세요.
+3. **ACP 연결 테스트**를 누르고 성공하면 **에이전트 저장**을 누르세요. 에이전트 계정을 사용하므로 Chat API 키를 따로 입력할 필요가 없습니다. 테스트와 생성에 사용량이 차감되거나 요금이 부과될 수 있습니다.
+4. 홈에서 “투명 배경에 금색 자물쇠가 달린 32×32 픽셀 보물 상자를 그려 줘”라고 입력하고 **프로젝트 만들기**를 누르세요. 작업대에서 “자물쇠 색은 유지하고 뚜껑을 열어 줘”라고 요청한 뒤 두 버전을 비교하고 채택하세요.
+
+**ACP와 MCP 중 무엇을 쓰나요?** PixelForge에서 에이전트에 작업을 맡기려면 ACP를, 에이전트에서 PixelForge 도구를 호출하려면 MCP를 사용하세요.
+
+**수동 설정.** **사용자 지정 명령 입력**에서 이름을 정하고 위 표를 참고하세요. OpenCode는 명령에 `opencode`, 인수에 `acp`를 한 줄로 입력합니다. Windows에서는 `.exe` 전체 경로를 사용하세요. JS 어댑터라면 명령은 `node`, 첫 번째 인수는 스크립트 경로입니다. 실패하면 로그인 상태와 ACP v1 및 도구 호출 지원을 확인하세요.
+
+**직접 API를 쓰려면** **내장 에이전트**를 선택하고 **에이전트 저장**을 누르세요. **Chat / Coding 모델**에서 제공업체, Base URL, Model ID, API 키를 입력하고 **연결 테스트** 후 **모델 저장**을 누르세요. 직접 그리려면 홈에서 **자유 창작**을 선택하세요.
+
+## 예제 및 언어
 
 **예제 프로젝트 8개와 다운로드 가능한 에셋 979개를 제공합니다. 에셋은 애니메이션 510개와 정적 이미지 469개로 구성됩니다.** 라이브러리에서는 같은 스킬의 여러 단계를 한데 묶어 총 911개의 카드로 표시합니다. [스타터 매니페스트](starter/manifest.json)의 전체 에셋 수에는 단계별 에셋 68개가 포함되며, 중복을 제외한 미디어 항목은 1969개입니다.
 

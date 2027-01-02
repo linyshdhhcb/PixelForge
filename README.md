@@ -9,12 +9,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** is an open-source pixel art editor and AI game asset generator. Draw a sprite on a blank canvas, animate it frame by frame, or describe it in words. The local workspace also builds tilemaps, Godot scenes and 3D voxel models in VOX and GLB formats.
+**PixelForge** lets you ask **Codex, Claude Code or OpenCode** on your computer to make game art through **ACP**. Describe a 2D sprite, a character animation, a spell effect or a 3D voxel model. You can also connect your own LLM API or draw by hand in the open-source pixel editor.
 
 ![PixelForge pixel art forge with a farm, a mech and a dungeon knight](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
+  <a href="#connect-a-local-agent-via-acp">Connect via ACP</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Try PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Pixel art tutorial</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Download for Windows x64</a> · <a href="#quick-start">Run from source</a> · <a href="#features">Compare editions</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,31 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
+
+## Connect a local Agent via ACP
+
+Use the **Windows app** or [run from source](#quick-start). The hosted demo cannot launch programs on your computer. [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) lets PixelForge send your request to an Agent and turn its drawing instructions into game assets.
+
+First, sign in to the Agent you want to use and check that it can answer a prompt on its own. Pick **one** of the setups below.
+
+| Agent | What to install | Executable | Arguments |
+| --- | --- | --- | --- |
+| Codex | [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | Leave blank |
+| Claude Code | [Claude Agent ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | Leave blank |
+| OpenCode | [OpenCode CLI includes ACP](https://opencode.ai/docs/acp/) | `opencode` | `acp` |
+
+1. Open **Models and Agent** → **Local Agent** → **Find installed Agents**. Click **Use** next to your Agent.
+2. **Missing from the list?** Choose **Open ACP Registry**, search for the adapter and click **Install** if available. Only install software you trust. It runs with your user account’s permissions.
+3. Click **Test ACP connection**, then **Save Agent** once the test passes. PixelForge uses the Agent’s account. You can skip the Chat API fields. Testing and generating may use your quota or incur charges.
+4. Back on Home, try “Draw a 32×32 pixel treasure chest with a gold lock on a transparent background.” Click **Create project**. In the workbench, try “Open the lid but keep the lock gold.” Compare the versions before approving the change.
+
+**ACP or MCP?** Use ACP when you want PixelForge to call your Agent. Use MCP when you want to call PixelForge tools from inside the Agent.
+
+**Manual setup.** Choose **Enter a custom command**, give the Agent a name and use the table above. For OpenCode, put `opencode` in the command field and `acp` on its own line in the arguments field. On Windows use the full path to the `.exe`. For a JavaScript adapter, enter `node` as the command and the script path as the first argument. If the test fails, check the login and make sure the Agent supports ACP v1 and tool calls.
+
+**Prefer your own API?** Select **Built-in Agent** and click **Save Agent**. Under **Chat / Coding model**, enter your provider, Base URL, Model ID and API key. Click **Test connection**, then **Save model**. To draw without AI, choose **Free draw** on Home.
+
+## Samples and languages
 
 **8 sample projects and 979 downloadable assets, including 510 animations and 469 stills.** The library groups stages of the same skill together, showing 911 cards in all. The [starter manifest](starter/manifest.json) includes 68 stage assets in the total and lists 1969 distinct media objects.
 
@@ -173,7 +198,7 @@ Switch languages in the header. Walk up to the gate to activate the portal or pr
 
 ## Create your first asset
 
-1. In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.
+1. In Models and Agent, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.
 2. On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. In **Options**, check **Review plan first** to inspect variants before drawing. Planning may incur charges.
 
    > Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.

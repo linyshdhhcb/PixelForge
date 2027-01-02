@@ -9,12 +9,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-{{**PixelForge** is an open-source pixel art editor and AI game asset generator. Draw a sprite on a blank canvas, animate it frame by frame, or describe it in words. The local workspace also builds tilemaps, Godot scenes and 3D voxel models in VOX and GLB formats.|**PixelForge** 是开源像素画编辑器和 AI 游戏素材生成器。你可以在空白画布上手绘精灵、逐帧制作动画，也可以用文字描述想要的素材。本地工作台还支持制作瓦片地图、导出 Godot 场景，以及生成 VOX 和 GLB 格式的 3D 体素模型。}}
+{{**PixelForge** lets you ask **Codex, Claude Code or OpenCode** on your computer to make game art through **ACP**. Describe a 2D sprite, a character animation, a spell effect or a 3D voxel model. You can also connect your own LLM API or draw by hand in the open-source pixel editor.|**PixelForge** 能通过 **ACP** 调用你电脑上的 **Codex、Claude Code、OpenCode** 等 Agent 来做游戏素材。说说你想要什么，比如一张 2D 精灵图、一段角色动画、一个技能特效或一个 3D 体素模型。你也可以接自己的大模型 API，或打开这个开源像素画编辑器，直接动手画。}}
 
 ![{{PixelForge pixel art forge with a farm, a mech and a dungeon knight|PixelForge 像素锻造台与仙田、机甲和地牢骑士}}](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">{{Try PixelForge online|打开在线版}}</a> · <a href="https://linyshdhhcb.github.io/PixelForge/{{en/guide/|guide/}}">{{Pixel art tutorial|像素画入门指南}}</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">{{Download for Windows x64|下载 Windows x64 桌面版}}</a> · <a href="{{#quick-start|#本地启动}}">{{Run from source|从源码启动}}</a> · <a href="{{#features|#功能列表}}">{{Compare editions|功能对比}}</a>
+  <a href="{{#connect-a-local-agent-via-acp|#通过-acp-接入本机-agent}}">{{Connect via ACP|接入本机 Agent}}</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">{{Try PixelForge online|打开在线版}}</a> · <a href="https://linyshdhhcb.github.io/PixelForge/{{en/guide/|guide/}}">{{Pixel art tutorial|像素画入门指南}}</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">{{Download for Windows x64|下载 Windows x64 桌面版}}</a> · <a href="{{#quick-start|#本地启动}}">{{Run from source|从源码启动}}</a> · <a href="{{#features|#功能列表}}">{{Compare editions|功能对比}}</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,31 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
+
+## {{Connect a local Agent via ACP|通过 ACP 接入本机 Agent}}
+
+{{Use the **Windows app** or [run from source](#quick-start). The hosted demo cannot launch programs on your computer. [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) lets PixelForge send your request to an Agent and turn its drawing instructions into game assets.|请用 **Windows 桌面版**或[从源码启动](#本地启动)。在线演示版不能启动你电脑上的程序。[ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) 就是 PixelForge 跟本机 Agent 沟通的方式。你写需求，Agent 给出绘制步骤，PixelForge 把它们画成素材。}}
+
+{{First, sign in to the Agent you want to use and check that it can answer a prompt on its own. Pick **one** of the setups below.|先打开你想用的 Agent，完成登录，试着问一句话，确认它能正常回复。下面几种方式**选一种就行**。}}
+
+| Agent | {{What to install|需要安装什么}} | {{Executable|可执行文件或命令}} | {{Arguments|启动参数}} |
+| --- | --- | --- | --- |
+| Codex | {{[Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp)|[Codex 的 ACP 适配器](https://github.com/agentclientprotocol/codex-acp)}} | `codex-acp` | {{Leave blank|留空}} |
+| Claude Code | {{[Claude Agent ACP adapter](https://github.com/agentclientprotocol/claude-agent-acp)|[Claude 的 ACP 适配器](https://github.com/agentclientprotocol/claude-agent-acp)}} | `claude-agent-acp` | {{Leave blank|留空}} |
+| OpenCode | {{[OpenCode CLI includes ACP](https://opencode.ai/docs/acp/)|[OpenCode 命令行版自带 ACP](https://opencode.ai/docs/acp/)}} | `opencode` | `acp` |
+
+1. {{Open **Models and Agent** → **Local Agent** → **Find installed Agents**. Click **Use** next to your Agent.|打开「模型与 Agent」，选「本地 Agent」，点击「检测本机 Agent」。找到想用的 Agent 后，点它旁边的「使用」。}}
+2. {{**Missing from the list?** Choose **Open ACP Registry**, search for the adapter and click **Install** if available. Only install software you trust. It runs with your user account’s permissions.|**没找到？** 点「打开 ACP Registry」，搜索对应的适配器。如果有可用版本，点「安装」。它会以你当前的系统账号运行，只安装你信任的程序。}}
+3. {{Click **Test ACP connection**, then **Save Agent** once the test passes. PixelForge uses the Agent’s account. You can skip the Chat API fields. Testing and generating may use your quota or incur charges.|点「测试 ACP 连接」，看到「ACP v1 与结构化工具验证通过」后，点「保存 Agent」。PixelForge 沿用 Agent 的登录状态，不用再填 Chat API 密钥。测试和生成都可能消耗额度或产生费用。}}
+4. {{Back on Home, try “Draw a 32×32 pixel treasure chest with a gold lock on a transparent background.” Click **Create project**. In the workbench, try “Open the lid but keep the lock gold.” Compare the versions before approving the change.|回到首页，输入“画一个 32×32 的像素宝箱，金色锁扣，透明背景”，点击「创建项目」。看到结果后，在工作台接着说“把箱盖打开，锁扣还是金色”。对比新旧版本，满意再采用。}}
+
+{{**ACP or MCP?** Use ACP when you want PixelForge to call your Agent. Use MCP when you want to call PixelForge tools from inside the Agent.|**ACP 和 MCP 选哪个？** 在 PixelForge 里让 Agent 干活，选 ACP。在 Agent 里调用 PixelForge 的工具，才需要配置 MCP。}}
+
+{{**Manual setup.** Choose **Enter a custom command**, give the Agent a name and use the table above. For OpenCode, put `opencode` in the command field and `acp` on its own line in the arguments field. On Windows use the full path to the `.exe`. For a JavaScript adapter, enter `node` as the command and the script path as the first argument. If the test fails, check the login and make sure the Agent supports ACP v1 and tool calls.|**手动填写。** 点「手动添加命令」，给 Agent 起个名字，照上表分栏填写。以 OpenCode 为例，命令栏填 `opencode`，参数栏单独一行填 `acp`。Windows 上可以填 `.exe` 的完整路径。若适配器是 JS 脚本，命令填 `node`，参数第一行填脚本路径。测试失败时，先检查登录状态，再确认 Agent 支持 ACP v1 和工具调用。}}
+
+{{**Prefer your own API?** Select **Built-in Agent** and click **Save Agent**. Under **Chat / Coding model**, enter your provider, Base URL, Model ID and API key. Click **Test connection**, then **Save model**. To draw without AI, choose **Free draw** on Home.|**想用自己的 API？** 选「内置 Agent」，点「保存 Agent」。在「Chat / Coding 模型」中填写供应商、Base URL、Model ID 和 API Key，点「测试连接」，成功后点「保存模型」。想自己画，直接点首页的「自由创作」。}}
+
+## {{Samples and languages|示例与界面语言}}
 
 **{{@projects@ sample projects and @assets@ downloadable assets, including @animated@ animations and @static@ stills.|@projects@ 个示例项目，@assets@ 项可下载素材，含 @animated@ 项动态和 @static@ 项静态。}}** {{The library groups stages of the same skill together, showing @cards@ cards in all. The [starter manifest](starter/manifest.json) includes @stages@ stage assets in the total and lists @files@ distinct media objects.|同一技能的不同阶段合并展示，资产库共 @cards@ 张卡片。[示例包清单](starter/manifest.json)的素材总数包含 @stages@ 项阶段素材，包内共有 @files@ 个不同的媒体对象。}}
 
@@ -173,7 +198,7 @@ node scripts/pixelforge.mjs setup
 
 ## {{Create your first asset|生成第一项素材}}
 
-1. {{In Models & Agents, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.|在「模型与 Agent」配置兼容 OpenAI 接口的 Chat/Coding 模型，或选择已登录的本地 ACP Agent。Image 模型可选。}}
+1. {{In Models and Agent, configure an OpenAI-compatible Chat/Coding model or select a signed-in local ACP agent. An Image provider is optional.|在「模型与 Agent」配置兼容 OpenAI 接口的 Chat/Coding 模型，或选择已登录的本地 ACP Agent。Image 模型可选。}}
 2. {{On Home, choose **Start with a template** or type the brief below. Selecting a template only fills the editor. Review the usage note, then click **Create project**. In **Options**, check **Review plan first** to inspect variants before drawing. Planning may incur charges.|在首页「从模板开始」选一幅场景，或输入以下需求。选模板只填入描述，可以继续修改。核对用量提示后点击「创建项目」。想在绘制前检查变体，打开「生成设置」并勾选「先确认方案」。规划也可能收费。}}
 
    > {{Draw a 32×32 brass lantern for a top-down fantasy game. Use a transparent background, upper-left light, a distinct handle and a warm amber core.|为俯视奇幻游戏绘制一盏 32×32 铜灯。透明背景，左上受光，提手轮廓清晰，灯芯为暖琥珀色。}}

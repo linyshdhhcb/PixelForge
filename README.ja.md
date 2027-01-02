@@ -9,12 +9,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** はオープンソースのピクセルアートエディター兼 AI ゲーム素材生成ツールです。白紙からスプライトを描き、コマごとに動かしたり、文章から素材を生成したりできます。ローカル版ではタイルマップ、Godot シーン、VOX・GLB 形式の 3D ボクセルモデルも作れます。
+**PixelForge** は **ACP** を通じて、PC 上の **Codex、Claude Code、OpenCode** にゲーム素材の制作を依頼できます。2D スプライト、キャラクターアニメ、スキルのエフェクト、3D ボクセルモデルなど、作りたいものを言葉で伝えてください。自分の LLM API を接続したり、オープンソースのピクセルエディターで手描きしたりすることもできます。
 
 ![農場、メカ、ダンジョンの騎士をあしらった PixelForge のドット絵工房](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">PixelForge をオンラインで試す</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">ドット絵入門</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Windows x64 版をダウンロード</a> · <a href="#クイックスタート">ソースから起動</a> · <a href="#機能一覧">ブラウザ版とローカル版を比較</a>
+  <a href="#acp-でローカルエージェントを接続する">ACP で接続</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">PixelForge をオンラインで試す</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">ドット絵入門</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Windows x64 版をダウンロード</a> · <a href="#クイックスタート">ソースから起動</a> · <a href="#機能一覧">ブラウザ版とローカル版を比較</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,31 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
+
+## ACP でローカルエージェントを接続する
+
+**Windows 版**または[ソースから起動した環境](#クイックスタート)を使います。オンラインデモから PC 上のプログラムは起動できません。PixelForge は [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) で依頼を送り、エージェントの描画指示をゲーム素材に変えます。
+
+使いたいエージェントにログインし、単独で質問に答えられることを確認します。下から **1 つ**選んでください。
+
+| Agent | 必要なもの | 実行ファイル | 引数 |
+| --- | --- | --- | --- |
+| Codex | [Codex 用 ACP アダプター](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | 空欄 |
+| Claude Code | [Claude 用 ACP アダプター](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | 空欄 |
+| OpenCode | [OpenCode CLI は ACP 内蔵](https://opencode.ai/docs/acp/) | `opencode` | `acp` |
+
+1. **モデルとエージェント** → **ローカルエージェント** → **インストール済みのエージェントを検索** を開き、使うエージェントの横の **使用** をクリックします。
+2. **見つからない場合**は **ACP Registry を開く** でアダプターを検索し、利用可能なら **インストール** を押します。自分の権限で動くため、信頼できるソフトだけを選んでください。
+3. **ACP 接続をテスト** を押し、成功したら **エージェントを保存** を押します。エージェントのアカウントを使うので Chat API キーの入力は不要です。テストや生成で利用枠を消費したり料金が発生したりする場合があります。
+4. ホームで「透明背景に金の錠前が付いた 32×32 の宝箱を描いて」と入力し、**プロジェクトを作成** を押します。ワークベンチで「錠前は金色のまま、ふたを開けて」と頼み、変更前後を比較してから採用します。
+
+**ACP と MCP の違い**　PixelForge からエージェントに依頼するなら ACP、エージェントから PixelForge のツールを呼び出すなら MCP を使います。
+
+**手動設定。** **カスタムコマンドを入力** で名前を付け、上の表に従います。OpenCode はコマンドに `opencode`、引数に `acp` を単独の行で入力します。Windows では `.exe` のフルパスを使います。JS ならコマンドは `node`、最初の引数はスクリプトのパスです。失敗したらログイン状態と ACP v1・ツール呼び出しの対応を確認してください。
+
+**自分の API を使う場合**は **内蔵エージェント** を選んで **エージェントを保存** を押します。**Chat / Coding モデル** でプロバイダー、Base URL、Model ID、API キーを入力し、**接続テスト** の後に **モデルを保存** を押します。手描きならホームの **自由制作** を選びます。
+
+## サンプルと言語
 
 **サンプルプロジェクトは 8 件、ダウンロードできる素材は 979 点です。内訳はアニメーション 510 点、静止画 469 点です。** ライブラリでは、同じスキルの各段階を 1 枚のカードにまとめ、全 911 枚を表示します。[スターターパッケージのマニフェスト](starter/manifest.json)の素材総数には、スキルの各段階に使う素材 68 点が含まれます。メディアファイルは重複を除いて 1969 件です。
 

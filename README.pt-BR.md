@@ -9,12 +9,12 @@
 
 <h1 align="center">PixelForge</h1>
 
-**PixelForge** é um editor de pixel art e gerador de recursos de jogos com IA de código aberto. Desenhe um sprite do zero, anime-o quadro a quadro ou descreva-o em texto. No ambiente local, crie também mapas de tiles, cenas do Godot e modelos 3D de voxels em VOX e GLB.
+Com o **PixelForge**, você pode usar o **ACP** para pedir ao **Codex, Claude Code ou OpenCode** no seu computador que crie recursos para jogos. Descreva um sprite 2D, uma animação, um efeito de magia ou um modelo 3D de voxels. Também dá para conectar sua própria API de LLM ou desenhar à mão no editor de pixel art de código aberto.
 
 ![Forja de pixel art do PixelForge com uma fazenda, um mecha e um cavaleiro de masmorra](docs/media/banner.png)
 
 <p align="center">
-  <a href="https://linyshdhhcb.github.io/PixelForge/">Testar o PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Baixar para Windows x64</a> · <a href="#início-rápido">Executar a partir do código-fonte</a> · <a href="#funcionalidades">Comparar edições</a>
+  <a href="#conecte-um-agente-local-via-acp">Conectar via ACP</a> · <a href="https://linyshdhhcb.github.io/PixelForge/">Testar o PixelForge online</a> · <a href="https://linyshdhhcb.github.io/PixelForge/en/guide/">Tutorial de pixel art</a> · <a href="https://github.com/linyshdhhcb/PixelForge/releases/download/v0.3.6/PixelForge_0.3.6_x64-setup.exe">Baixar para Windows x64</a> · <a href="#início-rápido">Executar a partir do código-fonte</a> · <a href="#funcionalidades">Comparar edições</a>
 </p>
 
 <p align="center">
@@ -25,6 +25,31 @@
   <a href="src/server/db"><img alt="SQLite" src="https://img.shields.io/badge/SQLite-Catalog-0F80CC?style=flat-square&amp;logo=sqlite" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1F947C?style=flat-square" /></a>
 </p>
+
+## Conecte um agente local via ACP
+
+Use o **aplicativo para Windows** ou [execute o código-fonte](#início-rápido). A demonstração online não pode iniciar programas no seu computador. O PixelForge envia seu pedido via [ACP (Agent Client Protocol)](https://agentclientprotocol.com/get-started/introduction) e transforma as instruções de desenho do agente em recursos de jogo.
+
+Entre na conta do agente e confirme que ele responde a uma pergunta por conta própria. Escolha **uma** opção abaixo.
+
+| Agent | O que instalar | Executável | Argumentos |
+| --- | --- | --- | --- |
+| Codex | [Adaptador ACP para Codex](https://github.com/agentclientprotocol/codex-acp) | `codex-acp` | Deixe em branco |
+| Claude Code | [Adaptador ACP para Claude](https://github.com/agentclientprotocol/claude-agent-acp) | `claude-agent-acp` | Deixe em branco |
+| OpenCode | [O OpenCode CLI já inclui ACP](https://opencode.ai/docs/acp/) | `opencode` | `acp` |
+
+1. Abra **Modelos e agente** → **Agente local** → **Buscar agentes instalados**. Clique em **Usar** ao lado do agente.
+2. **Não apareceu?** Clique em **Abrir registro ACP**, procure o adaptador e clique em **Instalar** se disponível. Instale apenas programas confiáveis, pois eles usam as permissões da sua conta.
+3. Clique em **Testar conexão ACP** e, se funcionar, em **Salvar agente**. O PixelForge usa a conta do agente. Não é preciso preencher a chave da API de Chat. Testes e geração podem consumir sua cota ou gerar cobranças.
+4. Na página inicial, digite “Desenhe um baú de 32×32 pixels com fecho dourado e fundo transparente” e clique em **Criar projeto**. Depois peça “Abra a tampa e mantenha o fecho dourado”. Compare as versões antes de aprovar.
+
+**ACP ou MCP?** Use ACP para o PixelForge chamar seu agente. Use MCP para o agente chamar as ferramentas do PixelForge.
+
+**Configuração manual.** Em **Inserir comando personalizado**, dê um nome ao agente e siga a tabela. Para o OpenCode, use `opencode` como comando e `acp` em uma linha dos argumentos. No Windows, use o caminho completo do `.exe`. Para um adaptador JS, use `node` e passe o caminho do script como primeiro argumento. Se falhar, confira o login e o suporte a ACP v1 e chamadas de ferramentas.
+
+**Prefere sua API?** Selecione **Agente integrado** e clique em **Salvar agente**. Em **Modelo de chat ou programação**, informe provedor, Base URL, Model ID e chave da API. Clique em **Testar conexão** e em **Salvar modelo**. Para desenhar à mão, escolha **Desenho livre** na página inicial.
+
+## Exemplos e idiomas
 
 **8 projetos de exemplo e 979 recursos para baixar, incluindo 510 animações e 469 imagens estáticas.** A biblioteca agrupa as etapas de cada habilidade em um só cartão e exibe 911 cartões no total. O [manifesto do pacote inicial](starter/manifest.json) inclui na contagem total 68 recursos das etapas e lista 1969 arquivos de mídia distintos.
 
